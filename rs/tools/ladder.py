@@ -33,6 +33,7 @@ is 25%, not 50%.
 from __future__ import annotations
 
 import argparse
+import atexit
 import json
 import math
 import os
@@ -52,6 +53,17 @@ RACES = REPO / "data" / "races"
 LEDGER = RACES / "LADDER.jsonl"
 PINNED = RACES / "bin"
 
+# A generation under construction lives here and is moved into CKPT only once
+# it is trained, exported and verified to be a real safetensors container. The
+# name starts with a dot so `newest_gen`'s glob cannot see it: a half-trained
+# net that the next run picks up as "newest" would poison every rung after it.
+PENDING = CKPT / ".pending"
+
+try:
+    from tqdm import tqdm
+except ImportError:                          # progress bars are a nicety
+    tqdm = None
+
 # The fixed references. These must never change, or the ladder stops meaning
 # anything: a moving baseline turns "we got better" into "it got worse".
 ANCHOR_NET = "p2000"
@@ -60,6 +72,41 @@ GREEDY = "heuristic:full"
 
 FAST_SIMS, DEEP_SIMS = 2048, 8192
 FAST_FLAGS, DEEP_FLAGS = "cp=0.06,pri=eval", "deeper,pri=eval"
+
+
+# ---------------------------------------------------------------- quarantine
+
+
+def discard_pending() -> None:
+    """Delete the half-built generation, if any.
+
+    Registered with `atexit` as well as called on the interrupt path, so it
+    runs whether the script is stopped, crashes, or exits with an error. The
+    self-play *games* are never discarded: every game in a shard is complete
+    and flushed as it lands, so the directory is valid however it was stopped,
+    and it is the expensive part -- hours, against minutes for the training.
+    """
+    if PENDING.exists() and any(PENDING.iterdir()):
+        names = sorted(p.name for p in PENDING.iterdir())
+        shutil.rmtree(PENDING, ignore_errors=True)
+        say(f"\n  discarded the unfinished generation: {', '.join(names)}")
+    elif PENDING.exists():
+        shutil.rmtree(PENDING, ignore_errors=True)
+
+
+def publish_pending(gen_base: str) -> None:
+    """Move a finished generation into the checkpoint directory, atomically.
+
+    `os.replace` per file, after the container check has already passed, so
+    there is no window in which `newest_gen` can see a partial net.
+    """
+    CKPT.mkdir(parents=True, exist_ok=True)
+    moved = []
+    for src in sorted(PENDING.glob(f"{gen_base}.*")):
+        dst = CKPT / src.name
+        os.replace(src, dst)
+        moved.append(dst.name)
+    say(f"\n  published {gen_base}: {', '.join(moved)}")
 
 
 # ------------------------------------------------------------- small helpers
@@ -212,12 +259,33 @@ def pin_arena() -> Path:
     return pinned
 
 
+# Every stage already prints "done/total" of something; these turn each one
+# into a bar rather than a scrolling wall. (counter, unit, extra) -- `extra`
+# is whatever that stage says about itself that is worth watching go by.
+PROGRESS = (
+    (re.compile(r"\b(\d+)/(\d+)\s+games\b"), "game",
+     re.compile(r"mean score\s+([-+]?[\d.]+)"), "score"),
+    (re.compile(r"\bstep\s+(\d+)/(\d+)\b"), "step",
+     re.compile(r"\bloss\s+([\d.]+)"), "loss"),
+    (re.compile(r"\b(\d+)/(\d+)\s+blocks\b"), "block",
+     re.compile(r"centred\s+([-+][\d.]+\s*\+/-\s*[\d.]+)"), "centred"),
+)
+
+
 class Runner:
-    """Runs children, forwarding Ctrl-C so each one flushes and exits."""
+    """Runs children, rendering their progress and forwarding Ctrl-C.
+
+    Children report progress by rewriting one line with a carriage return, so
+    their output is read as a stream and split on both `\r` and `\n`. Anything
+    that is not a progress counter is echoed through -- an interrupted stage
+    should not hide the error that interrupted it -- and the last lines are
+    kept so a failure can show them after the bar is torn down.
+    """
 
     def __init__(self) -> None:
         self.stopping = False
-        self.proc: subprocess.Popen | None = None
+        self.proc = None
+        self.tail: list[str] = []
         signal.signal(signal.SIGINT, self._on_sigint)
 
     def _on_sigint(self, _s, _f) -> None:
@@ -227,7 +295,16 @@ class Runner:
         self.stopping = True
         say("\n  stopping -- letting the current step flush; Ctrl-C again to kill")
         if self.proc:
-            self.proc.send_signal(signal.SIGINT)
+            try:
+                self.proc.send_signal(signal.SIGINT)
+            except ProcessLookupError:
+                pass
+
+    def _emit(self, line: str, bar) -> None:
+        if bar is not None and tqdm is not None:
+            tqdm.write(line)
+        else:
+            say(line)
 
     def run(self, cmd: list[str], label: str) -> int:
         if self.stopping:
@@ -235,10 +312,64 @@ class Runner:
         say(f"\n=== {label}")
         say("  " + " ".join(f"'{c}'" if " " in c or "," in c else c for c in cmd))
         t0 = time.time()
-        self.proc = subprocess.Popen(cmd, cwd=REPO)
-        rc = self.proc.wait()
-        self.proc = None
+        self.tail = []
+        self.proc = subprocess.Popen(
+            cmd, cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
+
+        bar = None
+        buf = ""
+        try:
+            while True:
+                chunk = os.read(self.proc.stdout.fileno(), 8192)
+                if not chunk:
+                    break
+                buf += chunk.decode("utf-8", "replace")
+                # Split on either terminator: progress rewrites with \r, real
+                # output ends with \n, and a stage emits both.
+                parts = re.split(r"[\r\n]", buf)
+                buf = parts.pop()
+                for raw in parts:
+                    line = raw.rstrip()
+                    if not line:
+                        continue
+                    hit = None
+                    for pat, unit, xpat, xname in PROGRESS:
+                        m = pat.search(line)
+                        if m:
+                            hit = (int(m.group(1)), int(m.group(2)), unit,
+                                   xpat.search(line), xname)
+                            break
+                    if hit is None:
+                        self.tail.append(line)
+                        del self.tail[:-40]
+                        self._emit("  " + line, bar)
+                        continue
+                    done, total, unit, xm, xname = hit
+                    if tqdm is None:
+                        self._emit("  " + line, None)
+                        continue
+                    if bar is None:
+                        bar = tqdm(total=total, unit=" " + unit, leave=True,
+                                   desc=f"  {label[:34]:<34}", dynamic_ncols=True,
+                                   bar_format="{desc} {percentage:3.0f}%|{bar}| "
+                                              "{n_fmt}/{total_fmt} [{elapsed}<{remaining}"
+                                              "{postfix}]")
+                    if total != bar.total:
+                        bar.total = total
+                    bar.update(max(0, done - bar.n))
+                    if xm:
+                        bar.set_postfix_str(f"{xname} {xm.group(1)}", refresh=False)
+        finally:
+            if bar is not None:
+                bar.close()
+            rc = self.proc.wait()
+            self.proc = None
+
         say(f"  [{label}] exit {rc} after {(time.time() - t0) / 60:.1f} min")
+        if rc not in (0, 130) and self.tail:
+            say("  last output:")
+            for line in self.tail[-12:]:
+                say("    " + line)
         return rc
 
 
@@ -256,11 +387,17 @@ def main() -> int:
     ap.add_argument("--selfplay-concurrency", type=int, default=24)
     ap.add_argument("--skip-selfplay", action="store_true",
                     help="train on whatever games are already there")
+    ap.add_argument("--keep-partial", action="store_true",
+                    help="keep a half-built generation in .pending instead of "
+                         "discarding it (for debugging a failed train or export)")
     ap.add_argument("--report", action="store_true", help="print the ladder, run nothing")
     ap.add_argument("--dry-run", action="store_true", help="say what would run")
     args = ap.parse_args()
 
     RACES.mkdir(parents=True, exist_ok=True)
+    if not args.keep_partial:
+        atexit.register(discard_pending)
+    discard_pending()          # anything left by a previous interrupted run
 
     if args.report:
         report()
@@ -312,35 +449,39 @@ def main() -> int:
         report()
         return 130
 
-    # 2 -- train. Warm-started: without --init each generation throws away the
-    #      one before it and the ladder restarts from noise every turn.
-    if not (CKPT / f"{nxt_base}.pt").exists():
-        rc = r.run([torch_py, "train/train.py", "--replay", str(replay),
-                    "--out", str(CKPT), "--gen", str(nxt), "--steps", str(args.steps),
-                    "--init", str(CKPT / base)],
-                   f"train {nxt_base} ({args.steps} steps, warm start from {base})")
-        if rc != 0 and not r.stopping:
-            return 1
-    else:
-        say(f"\n=== train: {nxt_base}.pt exists, skipping")
+    # 2 and 3 -- train and export, both inside the quarantine directory. The
+    #      generation does not exist as far as `newest_gen` is concerned until
+    #      it is trained, exported AND verified to be a real container; stop
+    #      anywhere in here and `discard_pending` removes it on the way out.
+    #      Warm-started: without --init each generation throws away the one
+    #      before it and the ladder restarts from noise every turn.
+    PENDING.mkdir(parents=True, exist_ok=True)
+    rc = r.run([torch_py, "train/train.py", "--replay", str(replay),
+                "--out", str(PENDING), "--gen", str(nxt), "--steps", str(args.steps),
+                "--init", str(CKPT / base)],
+               f"train {nxt_base} ({args.steps} steps, warm start from {base})")
     if r.stopping:
         report()
         return 130
+    if rc != 0:
+        return 1
 
-    # 3 -- export, then check the container rather than trusting the filename.
-    out = CKPT / f"{nxt_base}.safetensors"
-    if not is_real_safetensors(out):
-        rc = r.run([st_py, "train/export.py", "--ckpt", str(CKPT / nxt_base),
-                    "--out", str(out)], f"export {nxt_base}")
-        if rc != 0:
-            return 1
-        if not is_real_safetensors(out):
-            say(f"\n  {out} is not a safetensors container -- export fell back to "
-                f".tzw,\n  which src/net.rs cannot read. Install safetensors for "
-                f"{st_py} and retry.")
-            return 1
-    else:
-        say(f"\n=== export: {out.name} is a valid safetensors, skipping")
+    pending_out = PENDING / f"{nxt_base}.safetensors"
+    rc = r.run([st_py, "train/export.py", "--ckpt", str(PENDING / nxt_base),
+                "--out", str(pending_out)], f"export {nxt_base}")
+    if r.stopping:
+        report()
+        return 130
+    if rc != 0:
+        return 1
+    if not is_real_safetensors(pending_out):
+        say(f"\n  {pending_out.name} is not a safetensors container -- export fell "
+            f"back to\n  .tzw, which src/net.rs cannot read. Install safetensors "
+            f"for {st_py} and retry.")
+        return 1
+
+    # Only now does the generation exist.
+    publish_pending(nxt_base)
 
     # 4 -- the four races. Each is resumable and has exactly one writer.
     races = [
