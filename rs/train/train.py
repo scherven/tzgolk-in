@@ -256,6 +256,10 @@ def main():
                     help="blend root_value into the `rel` target: "
                          "(1-mix)*z_rel + mix*root_value")
     ap.add_argument("--init", default=None, help="warm-start from this checkpoint base")
+    ap.add_argument("--name", default=None,
+                    help="checkpoint basename [gen<gen>]; lets a caller name a "
+                         "main-line net gen m0001 while --gen still drives the LR "
+                         "schedule and seeds")
     ap.add_argument("--resume", action="store_true", help="continue this generation")
     ap.add_argument("--checkpoint-every", type=int, default=250)
     ap.add_argument("--log-every", type=int, default=50)
@@ -307,7 +311,7 @@ def main():
         lr=base_lr,
     )
 
-    base = os.path.join(args.out, f"gen{args.gen:04d}")
+    base = os.path.join(args.out, args.name or f"gen{args.gen:04d}")
     start = 0
     if args.resume:
         start, ok = load_into(base, net, opt)

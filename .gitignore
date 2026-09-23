@@ -3,6 +3,7 @@ src/tzgolkin
 train/.venv
 .venv
 rs/data
+rs/data.nosync
 *.pyc
 *.log
 *.jsonl

@@ -141,6 +141,36 @@ def is_real_safetensors(path: Path) -> bool:
         return False
 
 
+def parse_gen(name: str) -> tuple[str, int] | None:
+    """(architecture, number) from a generation id.
+
+    `gen0025` is the small ladder; `genm0001` is the main ladder, numbered from
+    one so the `m` makes the architecture obvious at a glance. Returns None for
+    anything that is not a generation id (p2000, ft-champ, ...).
+    """
+    m = re.fullmatch(r"gen(m?)(\d+)", name)
+    return ("main" if m.group(1) else "small", int(m.group(2))) if m else None
+
+
+def gen_id(size: str, num: int) -> str:
+    return f"gen{'m' if size == 'main' else ''}{num:04d}"
+
+
+def net_size(base: str) -> str | None:
+    """"small" or "main" from a checkpoint's recorded width, or None if it cannot
+    be read. Torch-free: reads only the safetensors metadata header, so ladder
+    stays a pure-stdlib script. Widths are `arch.py`'s: SMALL is 384, MAIN 512.
+    """
+    p = CKPT / f"{base}.safetensors"
+    try:
+        with p.open("rb") as f:
+            n = struct.unpack("<Q", f.read(8))[0]
+            meta = json.loads(f.read(n)).get("__metadata__", {})
+        return {384: "small", 512: "main"}.get(int(meta.get("width", 0)))
+    except (OSError, ValueError, json.JSONDecodeError, struct.error):
+        return None
+
+
 def find_python(module: str, why: str) -> str:
     """An interpreter that can import `module`.
 
@@ -216,18 +246,31 @@ def summarise(path: Path) -> Stat:
 # --------------------------------------------------------------- the ladder
 
 
-def newest_gen() -> tuple[int, str]:
-    """The highest gen number with a usable exported net."""
-    best = None
+def newest_gen(size: str) -> tuple[str, bool]:
+    """The net to build the next `size` generation on, and whether that is a
+    same-architecture warm start (True) or a cross-size seed (False).
+
+    Prefers the newest usable net of the requested architecture -- that is the
+    warm-start base. If there is none yet (the first generation of a new
+    architecture) it seeds from the newest net of any size and reports False, so
+    `main` trains from scratch off the strongest `small` net (arch.py).
+    """
+    same = None   # (num, id) of the requested size
+    seed = None   # (num, id) of any size
     for p in CKPT.glob("gen*.safetensors"):
-        m = re.fullmatch(r"gen(\d+)", p.stem)
-        if m and is_real_safetensors(p):
-            n = int(m.group(1))
-            if best is None or n > best:
-                best = n
-    if best is None:
-        sys.exit(f"no exported gen*.safetensors in {CKPT}; nothing to build on")
-    return best, f"gen{best:04d}"
+        pg = parse_gen(p.stem)
+        if pg is None or not is_real_safetensors(p):
+            continue
+        s, n = pg
+        if seed is None or n > seed[0]:
+            seed = (n, p.stem)
+        if s == size and (same is None or n > same[0]):
+            same = (n, p.stem)
+    if same is not None:
+        return same[1], True
+    if seed is not None:
+        return seed[1], False
+    sys.exit(f"no exported gen*.safetensors in {CKPT}; nothing to build on")
 
 
 def pin_arena() -> Path:
@@ -383,8 +426,19 @@ def main() -> int:
                     help="blocks for the 2,048-simulation races [100]")
     ap.add_argument("--blocks-deep", type=int, default=40,
                     help="blocks for the 8,192-simulation races [40]")
+    ap.add_argument("--races", default=None,
+                    help="comma list from prev,anchor,champ,greedy to run "
+                         "[small: all four; main: prev,anchor -- the 8,192-sim "
+                         "champ/greedy are ~4x pricier and best left for the "
+                         "final net]. prev is always kept (the stopping rule).")
     ap.add_argument("--concurrency", type=int, default=32)
     ap.add_argument("--selfplay-concurrency", type=int, default=24)
+    ap.add_argument("--size", choices=["small", "main"], default="small",
+                    help="network architecture to train [small]. Switching to "
+                         "main trains the first main generation from scratch -- "
+                         "arch.py: the swap to main is a retrain, not net "
+                         "surgery; the small ladder's payoff is the strong "
+                         "self-play data main then learns from.")
     ap.add_argument("--skip-selfplay", action="store_true",
                     help="train on whatever games are already there")
     ap.add_argument("--keep-partial", action="store_true",
@@ -403,13 +457,22 @@ def main() -> int:
         report()
         return 0
 
-    gen, base = newest_gen()
-    nxt, nxt_base = gen + 1, f"gen{gen + 1:04d}"
+    # Warm-start only across matching architectures. Building main off a small
+    # newest net is the size swap: train.py loads a checkpoint with a strict
+    # state_dict, so a small net cannot seed a main one -- and by design it
+    # should not (arch.py). The first main generation trains from scratch, and
+    # the main line is numbered from one (genm0001) so the `m` marks it.
+    base, warm_start = newest_gen(args.size)
+    base_num = parse_gen(base)[1]
+    nxt_num = base_num + 1 if warm_start else 1
+    nxt_base = gen_id(args.size, nxt_num)
     replay = REPO / "data" / f"replay-{base}"
 
     say()
     say(f"  newest net   : {base}")
     say(f"  building     : {nxt_base}")
+    say(f"  net size     : {args.size}" + ("" if warm_start else
+        f"   (from scratch -- seeded off {base}, size swap)"))
     say(f"  self-play    : {args.games} games with {base} -> {replay.name} "
         f"({games_in(replay)} already there)")
     say(f"  races        : vs {base} and {ANCHOR_NET} at {FAST_SIMS} "
@@ -437,7 +500,7 @@ def main() -> int:
                     "--agent", net_spec(base, FAST_SIMS),
                     "--games", str(args.games - done),
                     "--concurrency", str(args.selfplay_concurrency),
-                    "--out", str(replay), "--gen", str(gen),
+                    "--out", str(replay), "--gen", str(base_num),
                     "--seed", str(1_000_000 + done)],
                    f"self-play {args.games - done} games with {base}")
         if rc != 0 and not r.stopping:
@@ -456,10 +519,19 @@ def main() -> int:
     #      Warm-started: without --init each generation throws away the one
     #      before it and the ladder restarts from noise every turn.
     PENDING.mkdir(parents=True, exist_ok=True)
-    rc = r.run([torch_py, "train/train.py", "--replay", str(replay),
-                "--out", str(PENDING), "--gen", str(nxt), "--steps", str(args.steps),
-                "--init", str(CKPT / base)],
-               f"train {nxt_base} ({args.steps} steps, warm start from {base})")
+    # --gen (the integer) drives the LR schedule and seeds; --name writes the
+    # files under the generation id, so a main net is genm0001.pt/.safetensors.
+    train_cmd = [torch_py, "train/train.py", "--replay", str(replay),
+                 "--out", str(PENDING), "--gen", str(nxt_num), "--name", nxt_base,
+                 "--steps", str(args.steps), "--size", args.size]
+    if warm_start:
+        train_cmd += ["--init", str(CKPT / base)]
+        how = f"warm start from {base}"
+    else:
+        # The previous rung's contribution is the strong self-play it produced,
+        # which this run trains on -- not its weights (arch.py).
+        how = f"{args.size} from scratch, size swap off {base}"
+    rc = r.run(train_cmd, f"train {nxt_base} ({args.steps} steps, {how})")
     if r.stopping:
         report()
         return 130
@@ -483,7 +555,7 @@ def main() -> int:
     # Only now does the generation exist.
     publish_pending(nxt_base)
 
-    # 4 -- the four races. Each is resumable and has exactly one writer.
+    # 4 -- the races. Each is resumable and has exactly one writer.
     races = [
         ("prev",   net_spec(nxt_base, FAST_SIMS), net_spec(base, FAST_SIMS),
          args.blocks_fast, f"{nxt_base} vs {base} (did this turn help)"),
@@ -494,6 +566,18 @@ def main() -> int:
         ("greedy", net_spec(nxt_base, DEEP_SIMS), GREEDY,
          args.blocks_deep, f"{nxt_base} vs {GREEDY} (the ladder rung)"),
     ]
+    # Which races to run. `prev` is mandatory -- the stopping rule reads it. The
+    # 8,192-sim `champ`/`greedy` cost ~4x a 2,048-sim race each and are best run
+    # on the final net, so the main climb defaults to just prev + anchor; small
+    # keeps all four. --races overrides either way.
+    selected = ([t.strip() for t in args.races.split(",") if t.strip()]
+                if args.races else
+                ["prev", "anchor", "champ", "greedy"] if args.size == "small"
+                else ["prev", "anchor"])
+    if "prev" not in selected:
+        selected = ["prev"] + selected      # never drop the stopping-rule race
+    races = [rc for rc in races if rc[0] in selected]
+    say(f"\n  races to run : {', '.join(rc[0] for rc in races)}")
     for tag, cand, baseline, blocks, label in races:
         path = RACES / f"{nxt_base}-{tag}.jsonl"
         have = len(blocks_in(path))
@@ -510,7 +594,7 @@ def main() -> int:
 
     record(nxt_base, base)
     report()
-    say(f"\n  Run this again to build gen{nxt + 1:04d} from {nxt_base}.")
+    say(f"\n  Run this again to build {gen_id(args.size, nxt_num + 1)} from {nxt_base}.")
     return 0
 
 

@@ -362,6 +362,12 @@ fn main() {
     let done = AtomicU64::new(0);
     let records = AtomicU64::new(0);
     let aborted = AtomicU64::new(0);
+    // Set when a roll's rename fails: the output path has gone out from under
+    // us (a full disk, or -- the usual culprit -- data/ sitting in an
+    // iCloud/Dropbox-synced tree that evicted the growing part file). Writes to
+    // the still-open fd keep "succeeding" into an orphaned inode, so this is the
+    // only signal that the run is no longer landing on disk. Treat it as fatal.
+    let output_lost = AtomicBool::new(false);
     let score_sum = AtomicU64::new(0); // as (score + 1000) to stay unsigned
     let score_n = AtomicU64::new(0);
 
@@ -439,8 +445,8 @@ fn main() {
             let cfg = &cfg;
             let writer = &writer;
             let last_roll = &last_roll;
-            let (next, done, records, aborted, score_sum, score_n) =
-                (&next, &done, &records, &aborted, &score_sum, &score_n);
+            let (next, done, records, aborted, score_sum, score_n, output_lost) =
+                (&next, &done, &records, &aborted, &score_sum, &score_n, &output_lost);
             let h = std::thread::Builder::new()
                 .name(format!("game-{w}"))
                 .stack_size(4 << 20)
@@ -498,7 +504,21 @@ fn main() {
                                             write_manifest(&args.out, args, &spec.name(), &wr);
                                     }
                                     Ok(None) => {}
-                                    Err(e) => eprintln!("\nselfplay: roll failed: {e}"),
+                                    Err(e) => {
+                                        // The output path is gone. Writes to the
+                                        // open fd will keep "succeeding" into an
+                                        // orphaned inode, so continuing would burn
+                                        // hours producing nothing recoverable.
+                                        // Stop now; the workers break at the top of
+                                        // the next iteration.
+                                        eprintln!(
+                                            "\nselfplay: roll failed: {e}\n\
+                                             selfplay: the output path is no longer on disk -- stopping.\n\
+                                             selfplay: if data/ is in an iCloud/Dropbox-synced folder, move it out."
+                                        );
+                                        output_lost.store(true, Ordering::SeqCst);
+                                        interrupt::request_stop();
+                                    }
                                 }
                                 *lr = Instant::now();
                             }
@@ -549,7 +569,10 @@ fn main() {
     match w.roll() {
         Ok(Some(name)) => println!("  sealed {name}"),
         Ok(None) => {}
-        Err(e) => eprintln!("selfplay: final roll failed: {e}"),
+        Err(e) => {
+            eprintln!("selfplay: final roll failed: {e}");
+            output_lost.store(true, Ordering::SeqCst);
+        }
     }
     let _ = write_manifest(&args.out, &args, &agent_name, &w);
     let games_total = w.games_total;
@@ -596,6 +619,18 @@ fn main() {
     let ab = aborted.load(Ordering::Relaxed);
     if ab > 0 {
         println!("  !! {ab} games hit the 200-round guard and were discarded -- rules bug");
+    }
+    // A lost output path is checked first: it also trips the stop flag, but the
+    // counts above went into an orphaned inode, not onto disk, so the honest
+    // exit is a failure -- not the "everything above is on disk" of a clean
+    // interrupt. A non-zero exit also stops the ladder from training on a
+    // directory that is not there.
+    if output_lost.load(Ordering::Relaxed) {
+        eprintln!(
+            "  !! output was lost mid-run: nothing above is reliably on disk.\n  \
+             !! move data/ out of any iCloud/Dropbox-synced folder and re-run."
+        );
+        std::process::exit(1);
     }
     if interrupt::stopping() {
         println!("  interrupted; everything above is on disk");
