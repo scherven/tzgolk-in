@@ -110,6 +110,18 @@ pub struct Evaluation {
     pub value: [f32; N_PLAYERS],
 }
 
+/// What an evaluator expects of the *end* of the game from one position, per
+/// seat. For explaining a search to a reader, never for steering one: nothing
+/// in `mcts.rs` reads it.
+#[derive(Clone, Copy, Debug)]
+pub struct Outlook {
+    /// Predicted final score, in points, seat order.
+    pub score: [f32; N_PLAYERS],
+    /// `place[i][r]` = P(seat `i` finishes in place `r`); `place[i][0]` is
+    /// P(win). `None` from an evaluator that estimates points but not places.
+    pub place: Option<[[f32; N_PLAYERS]; N_PLAYERS]>,
+}
+
 /// One node awaiting evaluation.
 ///
 /// Carries the *edges themselves* rather than a count. That matters twice over:
@@ -187,6 +199,15 @@ pub trait Evaluator: Send + Sync {
     fn name(&self) -> String {
         "unnamed".into()
     }
+
+    /// The end of the game as this evaluator sees it from here — see
+    /// [`Outlook`]. An explanation hook: `None` by default, and the search
+    /// never calls it, so an evaluator that does not override it loses
+    /// nothing but a line in a viewer.
+    fn outlook(&self, state: &GameState, phase: Phase, turn: PlayerId) -> Option<Outlook> {
+        let _ = (state, phase, turn);
+        None
+    }
 }
 
 /// A stand-in built on `eval::heuristic`: uniform priors, heuristic values,
@@ -226,5 +247,14 @@ impl Evaluator for HeuristicEvaluator {
 
     fn name(&self) -> String {
         "heuristic".into()
+    }
+
+    /// `eval::heuristic` *is* an estimate of the final score, so the points are
+    /// the evaluator's whole opinion restated. It has no notion of places.
+    fn outlook(&self, state: &GameState, _phase: Phase, _turn: PlayerId) -> Option<Outlook> {
+        Some(Outlook {
+            score: std::array::from_fn(|i| crate::eval::heuristic(state, PlayerId(i as u8))),
+            place: None,
+        })
     }
 }

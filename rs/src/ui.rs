@@ -27,11 +27,11 @@ pub fn colour(c: Color) -> ratatui::style::Color {
     }
 }
 
-fn dim() -> Style {
+pub fn dim() -> Style {
     Style::default().fg(ratatui::style::Color::DarkGray)
 }
 
-fn label() -> Style {
+pub fn label() -> Style {
     Style::default().fg(ratatui::style::Color::Gray)
 }
 
@@ -554,7 +554,83 @@ pub fn fold_rows(moves: &[(Move, f32)], g: &GameState, p: PlayerId) -> Vec<Row> 
 
 // ---- top-level layout ---------------------------------------------------
 
+/// The two bottom rows of the screen, when a caller wants them for itself.
+///
+/// `bin/play` needs the preview pane for the move a human is assembling and the
+/// help line for a command prompt, and needs everything above them — the board,
+/// the players, the temples — drawn exactly as the viewer draws them. A trait
+/// rather than a second copy of [`draw`]: the layout constants above are tuned
+/// against real terminal sizes and the width sweep in `tests/zz_width.rs`
+/// checks them, so there must not be a second set of them to drift.
+pub trait BottomPane {
+    /// Whether to take the preview pane over at all. False hands it back, which
+    /// is what a caller does while a search is running and the pane's own
+    /// `Thinking` display is the thing worth showing.
+    fn takes_pane(&self, app: &App) -> bool {
+        let _ = app;
+        true
+    }
+
+    /// The move to mark on the board, instead of the shortlist's selection.
+    /// Marks are read against the position *before* the move, which during a
+    /// human turn is `app.game.state` — nothing is applied until the move is
+    /// submitted.
+    fn marked(&self, app: &App) -> Option<Move> {
+        let _ = app;
+        None
+    }
+
+    /// Whether the pane wants the whole body — everything between the header
+    /// and the prompt — rather than the bottom strip. For a reference a reader
+    /// stops to read, which is what the card list is: twelve cards with their
+    /// text do not fit in eleven rows, and a reference cut off at the sixth row
+    /// is not one. The header stays either way, so the day and whose turn it is
+    /// never go off screen.
+    fn covers(&self, app: &App) -> bool {
+        let _ = app;
+        false
+    }
+
+    fn pane(&self, f: &mut Frame, area: Rect, app: &App);
+
+    /// The last row. Always the caller's when it supplies one, including mid
+    /// search: it is where a prompt lives, and a prompt that vanishes for two
+    /// seconds every turn reads as a hang.
+    fn line(&self, f: &mut Frame, area: Rect, app: &App);
+}
+
+/// The right column — Temples, Research and Moves — when a caller has
+/// something else to put there. `bin/tui --explain` puts its account of one
+/// agent's reasoning there, beside the board it is reasoning about. A trait
+/// for the same reason [`BottomPane`] is one: the layout above stays the only
+/// copy of itself.
+pub trait SidePane {
+    fn side(&self, f: &mut Frame, area: Rect, app: &App);
+
+    /// The one-line legend above the bottom pane. That row defines the Moves
+    /// column's numbers, which a caller that replaced Moves no longer shows;
+    /// `false` keeps it anyway.
+    fn legend(&self, f: &mut Frame, area: Rect, app: &App) -> bool {
+        let _ = (f, area, app);
+        false
+    }
+}
+
 pub fn draw(f: &mut Frame, app: &App) {
+    draw_with(f, app, None)
+}
+
+pub fn draw_with(f: &mut Frame, app: &App, bottom: Option<&dyn BottomPane>) {
+    draw_panes(f, app, bottom, None)
+}
+
+/// [`draw_with`], with the right column optionally handed to a [`SidePane`].
+pub fn draw_panes(
+    f: &mut Frame,
+    app: &App,
+    bottom: Option<&dyn BottomPane>,
+    side: Option<&dyn SidePane>,
+) {
     // The bottom pane grows with the terminal. A turn is a chain of up to a
     // dozen sub-decisions and the pane that lists them was pinned at eight
     // rows, so on a tall terminal the extra height went to a Moves panel with
@@ -585,10 +661,30 @@ pub fn draw(f: &mut Frame, app: &App) {
         .get(app.selected)
         .and_then(|r| app.ranking.moves.get(r.pick))
         .map(|(m, _)| m);
-    let marks = Marks::of(&app.game.state, sel);
+    // A caller's move wins over the shortlist's: during a human turn the
+    // shortlist is a hint the player has not chosen, and the rings must show
+    // the move they are actually assembling.
+    let drafted = bottom.and_then(|b| b.marked(app));
+    let marks = Marks::of(&app.game.state, drafted.as_ref().or(sel));
     let focus = app.focus.or_else(|| marks.gear()).unwrap_or(Gear::Palenque);
 
     header(f, root[0], app, &marks);
+
+    // An overlay takes the three middle rows as one rect. Decided before the
+    // body is laid out rather than drawn over it afterwards, so nothing
+    // underneath is rendered and then hidden — a panel that is not on screen
+    // must not have been asked to fit.
+    if let Some(b) = bottom.filter(|b| b.covers(app)) {
+        let covered = Rect {
+            x: root[1].x,
+            y: root[1].y,
+            width: root[1].width,
+            height: root[1].height + root[2].height + root[3].height,
+        };
+        b.pane(f, covered, app);
+        b.line(f, root[4], app);
+        return;
+    }
 
     let body = Layout::horizontal([Constraint::Percentage(54), Constraint::Percentage(46)])
         .split(root[1]);
@@ -650,26 +746,38 @@ pub fn draw(f: &mut Frame, app: &App) {
     // which is the panel this viewer exists for.
     let rs = if rest >= 7 { 7 } else { 0 };
     let tp = if rest - rs >= 6 { (rest - rs).min(13) } else { 0 };
-    let right = Layout::vertical([
-        Constraint::Length(tp),
-        Constraint::Length(rs),
-        Constraint::Min(0),
-    ])
-    .split(body[1]);
-    if tp > 0 {
-        temples(f, right[0], app);
+    if let Some(s) = side {
+        s.side(f, body[1], app);
+    } else {
+        let right = Layout::vertical([
+            Constraint::Length(tp),
+            Constraint::Length(rs),
+            Constraint::Min(0),
+        ])
+        .split(body[1]);
+        if tp > 0 {
+            temples(f, right[0], app);
+        }
+        if rs > 0 {
+            research(f, right[1], app);
+        }
+        moves(f, right[2], app, &rows);
     }
-    if rs > 0 {
-        research(f, right[1], app);
-    }
-    moves(f, right[2], app, &rows);
 
-    units(f, root[2], app);
-    preview(f, root[3], app, &rows, &marks);
-    help(f, root[4], app);
+    if !side.is_some_and(|s| s.legend(f, root[2], app)) {
+        units(f, root[2], app);
+    }
+    match bottom.filter(|b| b.takes_pane(app)) {
+        Some(b) => b.pane(f, root[3], app),
+        None => preview(f, root[3], app, &rows, &marks),
+    }
+    match bottom {
+        Some(b) => b.line(f, root[4], app),
+        None => help(f, root[4], app),
+    }
 }
 
-fn boxed(title: &str) -> Block<'_> {
+pub fn boxed(title: &str) -> Block<'_> {
     Block::default()
         .borders(Borders::ALL)
         .border_style(dim())
@@ -2653,7 +2761,7 @@ pub fn short_agent(name: &str) -> String {
 /// the wrapper repeats the phase already in the left column, and the payload is
 /// then truncated before it reaches the part a reader wants. `Choice` and
 /// `Placement` both have a Display that says what the action *is*, so use it.
-fn step_label(s: &crate::phase::Step) -> String {
+pub fn step_label(s: &crate::phase::Step) -> String {
     use crate::phase::Step;
     match s {
         Step::Take(c) => c.to_string(),

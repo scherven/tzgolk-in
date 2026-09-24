@@ -17,6 +17,7 @@ pub mod data;
 pub mod effect;
 pub mod encode;
 pub mod eval;
+pub mod explain;
 pub mod ffi;
 pub mod game;
 pub mod ids;

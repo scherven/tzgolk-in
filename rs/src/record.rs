@@ -65,8 +65,8 @@ use rand::Rng;
 use crate::eval::{Ranking, ResearchTilt, TiltRow, TiltShape};
 use crate::ids::*;
 use crate::moves::{apply_move, sample_legal_move, Move};
-use crate::mcts::{EdgeOrder, Mcts, MctsConfig, Priors, RootPick, SearchResult};
-use crate::phase::{Evaluation, Evaluator, HeuristicEvaluator, Phase, Step};
+use crate::mcts::{EdgeOrder, Mcts, MctsConfig, Priors, RootPick, SearchResult, TurnRanking};
+use crate::phase::{Evaluation, Evaluator, HeuristicEvaluator, Outlook, Phase, Step};
 use crate::tree;
 use crate::state::{Deck, GameState, GearState, Player, TileStack, WorkerLoc, MAX_GEAR_SPACES, N_DISPLAY};
 use crate::RULES_VERSION;
@@ -1327,6 +1327,24 @@ impl Evaluator for NetBatch {
     fn name(&self) -> String {
         self.label.clone()
     }
+
+    /// The network's own `score` and `rank` heads, read from the mover's seat
+    /// and rotated into seat order.
+    ///
+    /// Deliberately **not** blended: this is "what the net expects", which is
+    /// the question a reader asks of it. And deliberately not the `decomp` head:
+    /// `train/features.py` builds targets for `rel`, `score` and `rank` only,
+    /// so `decomp` has never been supervised and would print noise as reasons.
+    fn outlook(&self, state: &GameState, phase: Phase, turn: PlayerId) -> Option<Outlook> {
+        let mover = phase.mover(turn);
+        let v = self.net.value_full(state, mover, phase);
+        let at = |seat: usize| crate::encode::seat_off(mover, PlayerId(seat as u8));
+        Some(Outlook {
+            // `score` is trained on `(final - 75) / 50`.
+            score: std::array::from_fn(|s| 75.0 + 50.0 * v.score[at(s)]),
+            place: Some(std::array::from_fn(|s| v.rank[at(s)])),
+        })
+    }
 }
 
 struct Slot {
@@ -1712,6 +1730,9 @@ impl Evaluator for SharedEval {
     fn name(&self) -> String {
         self.0.name()
     }
+    fn outlook(&self, state: &GameState, phase: Phase, turn: PlayerId) -> Option<Outlook> {
+        self.0.outlook(state, phase, turn)
+    }
 }
 
 // =======================================================================
@@ -1725,6 +1746,58 @@ pub struct TurnOutcome {
     /// policy to teach still moves.
     pub nodes: Vec<Node>,
 }
+
+/// Why an agent played what it played, read out of the search that chose it.
+/// See [`Agent::explain_play`].
+pub struct TurnExplanation {
+    /// Every distinct whole turn the tree completed, best first by share, with
+    /// two spellings of one turn merged. Only the leaders carry `leads_to`,
+    /// `outlook` and `next`.
+    pub lines: Vec<ExplainedLine>,
+    /// Simulations that completed a turn: the denominator of every `share`.
+    pub committed: u32,
+    /// Simulations the explained search ran.
+    pub sims: u32,
+    pub nodes: usize,
+    /// Whether every node on a searched path had all of its legal edges open.
+    pub all_edges_open: bool,
+    /// Sub-decisions that were forced before the first real one. Already
+    /// folded into every line's move.
+    pub forced: usize,
+}
+
+/// One whole turn the search weighed.
+pub struct ExplainedLine {
+    pub mv: Move,
+    /// Share of the turn-completing simulations, in percent.
+    pub share: f32,
+    pub visits: u32,
+    /// Backed-up value for the mover at the commit edge, on [`z_rel`]'s scale.
+    pub value: f32,
+    /// The position the turn commits into, as the search reached it.
+    pub leads_to: Option<GameState>,
+    /// The evaluator's end-of-game prediction from there.
+    pub outlook: Option<Outlook>,
+    /// The play the tree expects next, one entry per complete turn.
+    pub next: Vec<Reply>,
+}
+
+/// One turn on the expected continuation.
+pub struct Reply {
+    pub who: PlayerId,
+    /// `None` where the steps do not reassemble into a `Move` — a round-end
+    /// decision riding along with a turn, say. `steps` is the fallback.
+    pub mv: Option<Move>,
+    pub steps: Vec<Step>,
+    pub visits: u32,
+    /// Of the simulations that reached this turn, the share that played it.
+    pub share: f32,
+}
+
+/// Lines to read `leads_to`, `outlook` and the continuation for. Far more than
+/// a panel shows, so the move actually played has them even when a restated
+/// spelling or two sits above it.
+const EXPLAIN_DETAIL: usize = 12;
 
 /// A turn-level policy: everything the drivers need from a player.
 ///
@@ -1795,6 +1868,23 @@ pub trait Agent: Send + Sync {
     fn ranked_moves(&self, g: &GameState, p: PlayerId, keep: usize) -> Option<Ranking> {
         let _ = (g, p, keep);
         None
+    }
+
+    /// Play a turn exactly as `play_turn` would at temperature zero, and say
+    /// why.
+    ///
+    /// Unlike [`Agent::ranked_moves`] this is not a second opinion: a searching
+    /// agent reads the explanation out of the very tree that chose the move, so
+    /// the move and its reasons cannot be answers to different questions. The
+    /// default plays and explains nothing, which is right for an agent with no
+    /// search to read.
+    fn explain_play(
+        &self,
+        g: &GameState,
+        p: PlayerId,
+        rng: &mut StdRng,
+    ) -> (Option<TurnOutcome>, Option<TurnExplanation>) {
+        (self.play_turn(g, p, 0.0, rng), None)
     }
 
     fn name(&self) -> String;
@@ -2441,14 +2531,94 @@ fn search_node(
 /// one (six placements, or seven retrievals with their `Take`s).
 const MAX_SUB_DECISIONS: usize = 64;
 
-impl Agent for SearchAgent {
-    fn play_turn(
+/// Raw lines read from the explained tree, before restatements are merged.
+/// Lines are sorted by visits, so the tail past this is a scatter of single
+/// descents; merging it is quadratic and it can move no share a reader sees.
+const EXPLAIN_LINES: usize = 400;
+
+/// Assemble a [`TurnExplanation`] from the lines of the tree that chose the
+/// move. `forced` is the path already taken before that tree's root.
+fn explain_turn<E: Evaluator>(
+    g: &GameState,
+    p: PlayerId,
+    forced: &[Step],
+    t: TurnRanking,
+    ev: &E,
+) -> TurnExplanation {
+    let denom = t.committed.max(1) as f32;
+    let mut lines: Vec<ExplainedLine> = Vec::new();
+    for line in t.lines {
+        let mut steps = forced.to_vec();
+        steps.extend(line.steps);
+        let Some(mut mv) = tree::move_from_path(&steps) else {
+            continue;
+        };
+        tree::retag_workers(g, p, &mut mv);
+        let share = 100.0 * line.visits as f32 / denom;
+        // Two spellings of one turn — retrievals that commute — are one turn to
+        // a reader, and the search's share of it is the sum. Lines arrive
+        // most-visited first, so the spelling already here is the one whose
+        // detail should stand.
+        if let Some(l) = lines.iter_mut().find(|l| l.mv.same_effect(&mv)) {
+            l.share += share;
+            l.visits += line.visits;
+            continue;
+        }
+        let outlook = line
+            .leads_to
+            .and_then(|(s, phase, turn)| ev.outlook(&s, phase, turn));
+        let next = line
+            .cont
+            .into_iter()
+            .map(|c| Reply {
+                who: c.turn,
+                mv: tree::move_from_path(&c.steps).map(|mut m| {
+                    tree::retag_workers(&c.start, c.turn, &mut m);
+                    m
+                }),
+                steps: c.steps,
+                visits: c.visits,
+                share: c.share,
+            })
+            .collect();
+        lines.push(ExplainedLine {
+            mv,
+            share,
+            visits: line.visits,
+            value: line.value,
+            leads_to: line.leads_to.map(|(s, _, _)| s),
+            outlook,
+            next,
+        });
+    }
+    // Merging can reorder: a turn spelled twice may out-share one spelled once.
+    lines.sort_by(|a, b| b.share.total_cmp(&a.share));
+    TurnExplanation {
+        lines,
+        committed: t.committed,
+        sims: t.sims,
+        nodes: t.nodes,
+        all_edges_open: t.all_edges_open,
+        forced: forced.len(),
+    }
+}
+
+impl SearchAgent {
+    /// `play_turn`, optionally keeping the first searched sub-decision's tree
+    /// as an explanation.
+    ///
+    /// One loop for both, so asking for an explanation cannot change what is
+    /// played: the only addition is a read of the arena between two searches.
+    /// It has to be *that* read, taken there — the next `search_at` re-roots
+    /// on the step just chosen and throws away every sibling it would show.
+    fn run_turn(
         &self,
         g: &GameState,
         p: PlayerId,
         temp: f32,
         rng: &mut StdRng,
-    ) -> Option<TurnOutcome> {
+        explain: bool,
+    ) -> (Option<TurnOutcome>, Option<TurnExplanation>) {
         let full = self.full_share >= 1.0 || rng.gen_bool(self.full_share);
         let sims = if full { self.full_sims } else { self.fast_sims };
 
@@ -2462,11 +2632,18 @@ impl Agent for SearchAgent {
         let mut at = (Phase::Beg, p, 0u8);
         let mut path: Vec<Step> = Vec::new();
         let mut nodes: Vec<Node> = Vec::new();
+        // The first real search's lines, and how many forced steps preceded it.
+        let mut seen: Option<(TurnRanking, usize)> = None;
 
         for i in 0..MAX_SUB_DECISIONS {
             let (phase, turn, done) = at;
             let before = probe;
             let r = m.search_at(&probe, phase, turn, done, sims);
+            if explain && seen.is_none() && r.sims > 0 {
+                seen = m
+                    .turn_lines(p.idx(), EXPLAIN_LINES, EXPLAIN_DETAIL)
+                    .map(|t| (t, path.len()));
+            }
             // `sims == 0` is a forced node: one legal edge, collapsed without an
             // evaluation. There is no distribution to teach.
             if self.record && full && r.sims > 0 {
@@ -2487,13 +2664,37 @@ impl Agent for SearchAgent {
                 }
             }
         }
+        let why = seen.map(|(t, forced)| explain_turn(g, p, &path[..forced], t, m.evaluator()));
         drop(m);
 
-        let mut mv = tree::move_from_path(&path)?;
-        // A bare path does not know which physical worker went where; the
-        // engine's `Move` does.
-        tree::retag_workers(g, p, &mut mv);
-        Some(TurnOutcome { mv, nodes })
+        let played = tree::move_from_path(&path).map(|mut mv| {
+            // A bare path does not know which physical worker went where; the
+            // engine's `Move` does.
+            tree::retag_workers(g, p, &mut mv);
+            TurnOutcome { mv, nodes }
+        });
+        (played, why)
+    }
+}
+
+impl Agent for SearchAgent {
+    fn play_turn(
+        &self,
+        g: &GameState,
+        p: PlayerId,
+        temp: f32,
+        rng: &mut StdRng,
+    ) -> Option<TurnOutcome> {
+        self.run_turn(g, p, temp, rng, false).0
+    }
+
+    fn explain_play(
+        &self,
+        g: &GameState,
+        p: PlayerId,
+        rng: &mut StdRng,
+    ) -> (Option<TurnOutcome>, Option<TurnExplanation>) {
+        self.run_turn(g, p, 0.0, rng, true)
     }
 
     /// The search's own ranking of **whole turns**, best first by visit share.
@@ -2631,6 +2832,16 @@ impl Agent for TiltedAgent {
     fn play_turn(&self, g: &GameState, p: PlayerId, temp: f32, rng: &mut StdRng) -> Option<TurnOutcome> {
         let _tilt = crate::eval::tilt_seat(p, self.row);
         self.inner.play_turn(g, p, temp, rng)
+    }
+
+    fn explain_play(
+        &self,
+        g: &GameState,
+        p: PlayerId,
+        rng: &mut StdRng,
+    ) -> (Option<TurnOutcome>, Option<TurnExplanation>) {
+        let _tilt = crate::eval::tilt_seat(p, self.row);
+        self.inner.explain_play(g, p, rng)
     }
 
     fn extra_day(&self, g: &GameState, p: PlayerId, rng: &mut StdRng) -> (bool, Option<Node>) {
