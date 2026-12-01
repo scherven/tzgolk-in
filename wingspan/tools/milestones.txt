@@ -26,7 +26,7 @@
 [~] European (implemented and tested: RULES-EUROPEAN.md, 81 birds, fuzzed; awaiting independent review)
 [~] Oceania (implemented and tested: RULES-OCEANIA.md, 95 birds, fuzzed alone and with European; awaiting independent review)
 [~] Asia (birds/rules only, no Flock/Duet; implemented and tested: RULES-ASIA.md, 90 birds, fuzzed alone and with all sets; awaiting independent review)
-[ ] Americas
+[~] Americas (implemented and tested: RULES-AMERICAS.md, 111 birds, 40 hummingbirds with the garden/track, fuzzed alone and with all sets; awaiting independent review; track sides: only the 2 printed in the rulebook, M3)
 [ ] Promo packs
 ## Phase 3 - training integration
 [ ] Extract generic Game trait from tzolkin (separate step, user sign-off)
@@ -34,3 +34,4 @@
 [x] Wingspan encoder + records + selfplay + training ladder (wingspan/train, wingspan/tools; TRAINING.md)
 [x] Training pipeline covers European + Oceania (encoder v2: every frame/goal/zone, --sets, smoke-tested)
 [x] Training pipeline covers Asia (encoder v3: its frames, rolls, copied bonus cards, --sets asia, smoke-tested)
+[x] Training pipeline covers Americas (encoder v5: hummingbird frames/steps/cards, garden, track, --sets americas, self-play + training smoke-tested)
