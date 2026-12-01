@@ -249,6 +249,72 @@ fn every_set_encodes_every_decision_without_leaking() {
     assert!(kinds.len() >= 70, "only {} frame kinds met: {:?}", kinds.len(), kinds.keys());
 }
 
+/// A card given to a Yellow Warbler's owner (Americas, `GameState::gift`)
+/// is known to the owner and to its giver only: swapping it with a deck card
+/// leaves every other player's encoding unchanged (RULES-AMERICAS §AM-6.3).
+#[test]
+fn warbler_gifts_are_private() {
+    use wingspan::data::Set;
+    let mut seen_zone = 0;
+    for seed in 0..400u64 {
+        let mut rng = SmallRng::seed_from_u64(seed);
+        let mut s = engine::new_game(wingspan::agent::game_config(4, 1 | 1 << Set::Americas as u16));
+        loop {
+            let private = s.gift;
+            if let (Some(a), Some(b)) = (private.iter().next(), s.deck.iter().next()) {
+                let owner = s.gift_owner;
+                let giver = s.seats().find(|&q| s.players[q.idx()].seen.contains(a));
+                for o in s.seats().filter(|&o| o != owner && Some(o) != giver) {
+                    let mut t = s;
+                    t.gift.remove(a);
+                    t.gift.insert(b);
+                    t.deck.remove(b);
+                    t.deck.insert(a);
+                    for q in 0..MAX_PLAYERS {
+                        if t.players[q].seen.contains(a) {
+                            t.players[q].seen.remove(a);
+                            t.players[q].seen.insert(b);
+                        }
+                    }
+                    let (ea, eb) = (encode(&s, o), encode(&t, o));
+                    assert_eq!(&ea.dense[..], &eb.dense[..]);
+                    let (mut x, mut y) = (ea.cards.clone(), eb.cards.clone());
+                    x.sort();
+                    y.sort();
+                    assert_eq!(x, y);
+                }
+                let (mut x, mut y) = (encode(&s, owner).cards, {
+                    let mut t = s;
+                    t.gift.remove(a);
+                    t.gift.insert(b);
+                    t.deck.remove(b);
+                    t.deck.insert(a);
+                    encode(&t, owner).cards
+                });
+                x.sort();
+                y.sort();
+                assert_ne!(x, y, "the owner sees the difference");
+                seen_zone += 1;
+            }
+            match engine::node(&s) {
+                Node::Terminal => break,
+                Node::Chance => {
+                    let oc = engine::sample_chance(&s, &mut rng);
+                    engine::apply_chance(&mut s, oc);
+                }
+                Node::Decision(_) => {
+                    let ls = engine::legal_steps(&s);
+                    engine::apply_step(&mut s, ls[rng.gen_range(0..ls.len())]);
+                }
+            }
+        }
+        if seen_zone > 5 {
+            break;
+        }
+    }
+    assert!(seen_zone > 0, "no game gave a Yellow Warbler card");
+}
+
 /// A card held aside by the active player (European) is invisible to the
 /// others: swapping it with a deck card leaves their encoding unchanged.
 #[test]

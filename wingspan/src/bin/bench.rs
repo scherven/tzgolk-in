@@ -21,6 +21,7 @@ fn main() {
                     "european" => Set::European,
                     "oceania" => Set::Oceania,
                     "asia" => Set::Asia,
+                    "americas" => Set::Americas,
                     other => panic!("unknown or unimplemented set {other}"),
                 })
                 .collect()

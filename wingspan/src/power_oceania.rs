@@ -117,7 +117,9 @@ fn copy_targets(s: &GameState, p: Seat, h: Habitat, c: usize, left: bool, row: H
             continue;
         }
         let pw = power_of(card);
-        if depth >= 1 && matches!(pw, Power::Copy { .. }) {
+        // (Great Kiskadee's family does nothing when copied, RULES-AMERICAS §AM-6.6.)
+        let copy = matches!(pw, Power::Copy { .. } | Power::CopyAny { .. } | Power::TuckThen(TuckBenefit::CopyRight));
+        if (depth >= 1 && copy) || cube_only(pw) {
             continue;
         }
         if brown_power_usable(s, p, h, c, pw, depth + 1) {
@@ -128,7 +130,7 @@ fn copy_targets(s: &GameState, p: Seat, h: Habitat, c: usize, left: bool, row: H
 }
 
 /// Can `p` lay an egg on a bird meeting `cond`?
-fn lay_where_targets(s: &GameState, p: Seat, cond: EggCond) -> SmallVec<[(Habitat, usize); 15]> {
+pub(super) fn lay_where_targets(s: &GameState, p: Seat, cond: EggCond) -> SmallVec<[(Habitat, usize); 15]> {
     let pl = s.player(p);
     match cond {
         EggCond::Adjacent(slot) => {
@@ -149,6 +151,13 @@ fn lay_where_targets(s: &GameState, p: Seat, cond: EggCond) -> SmallVec<[(Habita
             .filter(|&(bh, bc, sl)| super::asia::over_ok(sl, nests, below, over) && slot_index(bh, bc) != exclude)
             .map(|(bh, bc, _)| (bh, bc))
             .collect(),
+        // ---- Americas (§AM-6.5, §AM-6.10) ----
+        EggCond::NoEggs => pl.birds().filter(|&(bh, bc, sl)| sl.eggs == 0 && room_at(pl, bh, bc) > 0).map(|(bh, bc, _)| (bh, bc)).collect(),
+        EggCond::RowOther(slot) => {
+            let (h, c) = slot_of(slot);
+            (0..pl.birds_in(h)).filter(|&b| b != c && room_at(pl, h, b) > 0).map(|b| (h, b)).collect()
+        }
+        EggCond::Any => pl.birds().filter(|&(bh, bc, _)| room_at(pl, bh, bc) > 0).map(|(bh, bc, _)| (bh, bc)).collect(),
     }
 }
 
@@ -291,7 +300,7 @@ pub(super) fn push_oceania_brown(s: &mut GameState, p: Seat, h: Habitat, c: usiz
         }
         Power::AllEggForWild { h: eh } => {
             let order: SmallVec<[Frame; 5]> =
-                s.seats_from(p).map(|q| Frame::Power(PFrame::EggForWildOpt { p: q, h: eh })).collect();
+                s.seats_from(p).map(|q| Frame::Power(PFrame::EggForWildOpt { p: q, h: eh, mask: ANY_FOOD })).collect();
             push_in_order(s, &order);
         }
         Power::LayAdjacent => push(s, PFrame::LayWhere { p, cond: EggCond::Adjacent(me) }),
@@ -340,7 +349,8 @@ pub(super) fn push_oceania_white(s: &mut GameState, p: Seat, h: Habitat, c: usiz
         Power::PlayDiscount(ph) => s.stack.push(Frame::PlayPick { p, src: PlaySrc::ExtraDisc(ph, 1) }),
         Power::BonusSwap4Keep2 => push(s, PFrame::BonusDiscard1 { p }),
         Power::BonusPerBirdKeep1 { h: bh } => {
-            let k = s.player(p).birds_in(bh);
+            // Hummingbirds are birds (RULES-AMERICAS §AM-2.7).
+            let k = s.player(p).count_in(bh);
             push(s, PFrame::BonusKeepN { p, left: 1, min: 0 });
             for _ in 0..k {
                 s.stack.push(Frame::DrawBonus { p, to_limbo: true });
@@ -719,7 +729,7 @@ pub(super) fn oceania_legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step
                 out.push(Step::Stop);
             }
         }
-        PFrame::EggForWildOpt { p, h } => {
+        PFrame::EggForWildOpt { p, h, .. } => {
             let pl = s.player(p);
             for c in 0..pl.birds_in(h) {
                 if pl.slot(h, c).eggs > 0 {
@@ -833,6 +843,9 @@ pub(super) fn oceania_apply(s: &mut GameState, pf: PFrame, step: Step) {
                 // clauses are independent, B:Galah 20240115). Taking a die
                 // affects others, so they may decline it (Q11).
                 let seed = 1 << Food::Seed as u8;
+                if s.cfg.americas() {
+                    s.actor = q; // they reset (reset pinks, RULES-AMERICAS §AM-6.10)
+                }
                 push_in_order(
                     s,
                     &[
@@ -1024,9 +1037,9 @@ pub(super) fn oceania_apply(s: &mut GameState, pf: PFrame, step: Step) {
             tuck_from_hand(s, p, slot, cd);
         }
         (PFrame::TuckSelfSeed { p, .. }, Step::Stop) => gain(s, p, Food::Seed, 1),
-        (PFrame::EggForWildOpt { p, h }, Step::Slot(_, c)) => {
+        (PFrame::EggForWildOpt { p, h, mask }, Step::Slot(_, c)) => {
             s.player_mut(p).slot_mut(h, c as usize).eggs -= 1;
-            push(s, PFrame::GainChoice { p, left: 1, mask: ANY_FOOD, min: 0 });
+            push(s, PFrame::GainChoice { p, left: 1, mask, min: 0 });
         }
         (PFrame::EggForWildOpt { .. }, Step::Stop) => {}
         (PFrame::LayWhere { p, .. }, Step::Slot(h, c)) => add_egg(s, p, h, c as usize, 1),

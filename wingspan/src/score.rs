@@ -1,7 +1,8 @@
 //! End-of-round goals (RULES-CORE §9) and final scoring (§8, §10).
 
 use crate::data::powers::Power;
-use crate::data::{self, bird, Beak, BonusCount, Goal, Nest, PowerColor, BONUS_CARDS, GREEN_POINTS};
+use crate::data::{self, bird, hum, Beak, BonusCount, Goal, Nest, PowerColor, BONUS_CARDS, GREEN_POINTS};
+use crate::hum::{icons_reached, token_value, track_points};
 use crate::ids::*;
 use crate::power;
 use crate::state::{GameState, GoalSide, MatSlot, Player, ROW_LEN};
@@ -36,10 +37,65 @@ fn count_birds(pl: &Player, f: impl Fn(&MatSlot) -> bool) -> u32 {
     pl.birds().filter(|(_, _, s)| f(s)).map(|(_, _, s)| weight(s.bird)).sum()
 }
 
-/// A player's count for a goal (RULES-CORE §9.1, RULES-EUROPEAN §EU-5).
+/// Hummingbirds on `pl`'s mat (Americas) that `f` admits: they count as
+/// birds for goals and bonus cards (RULES-AMERICAS §AM-2.7).
+fn hums_where(pl: &Player, f: impl Fn(&data::HumDef) -> bool) -> u32 {
+    pl.hum.iter().filter(|&&x| x != crate::state::NO_HUM && f(hum(x))).count() as u32
+}
+
+/// A player's count for a goal (RULES-CORE §9.1, RULES-EUROPEAN §EU-5,
+/// RULES-AMERICAS §AM-4): the green side's value, at least 0.
 pub fn goal_count(pl: &Player, g: Goal) -> u32 {
+    goal_value(pl, g).max(0) as u32
+}
+
+/// A player's value for a goal; may be negative (hummingbird points).
+pub fn goal_value(pl: &Player, g: Goal) -> i32 {
     match g {
-        Goal::BirdsIn(h) => (0..pl.birds_in(h)).map(|c| weight(pl.slot(h, c).bird)).sum(),
+        Goal::HumPoints => track_points(pl),
+        Goal::HumGroup(k) => pl.track[k as usize] as i32,
+        _ => goal_count_birds(pl, g) as i32,
+    }
+}
+
+/// Does `pl` take part in the green ranking of goal `g` (RULES-CORE §9.2:
+/// at least 1 of the item; hummingbird goals: moved up the track at least
+/// once, even with 0 or fewer points, AE p.8)?
+pub fn goal_eligible(pl: &Player, g: Goal) -> bool {
+    match g {
+        Goal::HumPoints => pl.track.iter().any(|&x| x > 0),
+        Goal::HumGroup(k) => pl.track[k as usize] > 0,
+        _ => goal_value(pl, g) >= 1,
+    }
+}
+
+/// Blue-side points for goal `g`: 1 per item, max 5 (RULES-CORE §9.3); egg
+/// limits count per 5; hummingbird goals count token points (AE p.8).
+pub fn goal_blue(pl: &Player, g: Goal) -> u32 {
+    let v = match g {
+        Goal::EggLimits => goal_value(pl, g) / 5,
+        Goal::HumGroup(k) => {
+            if pl.track[k as usize] > 0 {
+                token_value(pl.track[k as usize])
+            } else {
+                0
+            }
+        }
+        Goal::HumPoints => {
+            if pl.track.iter().any(|&x| x > 0) {
+                pl.track.iter().map(|&x| token_value(x)).max().unwrap()
+            } else {
+                0
+            }
+        }
+        _ => goal_value(pl, g),
+    };
+    v.clamp(0, 5) as u32
+}
+
+fn goal_count_birds(pl: &Player, g: Goal) -> u32 {
+    match g {
+        Goal::BirdsIn(h) => (0..pl.birds_in(h)).map(|c| weight(pl.slot(h, c).bird)).sum::<u32>() + pl.has_hum(h) as u32,
         Goal::EggsIn(h) => (0..pl.birds_in(h)).map(|c| pl.slot(h, c).eggs as u32).sum(),
         Goal::EggsInNest(n) => pl
             .birds()
@@ -52,25 +108,49 @@ pub fn goal_count(pl: &Player, g: Goal) -> u32 {
             .map(|&h| goal_count(pl, Goal::EggsIn(h)))
             .min()
             .unwrap(),
-        Goal::TotalBirds => count_birds(pl, |_| true),
+        Goal::TotalBirds => count_birds(pl, |_| true) + pl.hums() as u32,
         // ---- European (§EU-5.1) ----
         Goal::FoodInSupply => pl.total_food(),
         Goal::CardsInHand => pl.hand.len(),
         Goal::BirdsWorthOver4 => count_birds(pl, |s| bird(CardId(s.bird)).points > 4),
-        Goal::BirdsNoEggs => count_birds(pl, |s| s.eggs == 0),
+        // A hummingbird has no eggs ([DECISION] M6).
+        Goal::BirdsNoEggs => count_birds(pl, |s| s.eggs == 0) + pl.hums() as u32,
         Goal::BirdsInOneRow => HABITATS.iter().map(|&h| goal_count(pl, Goal::BirdsIn(h))).max().unwrap(),
-        Goal::FilledColumns => HABITATS.iter().map(|&h| pl.spaces_in(h) as u32).min().unwrap(),
+        // The 3 hummingbird spaces are a column of the mat ([DECISION] M6).
+        Goal::FilledColumns => HABITATS.iter().map(|&h| pl.spaces_in(h) as u32).min().unwrap() + (pl.hums() == 3) as u32,
         Goal::BrownPowers => count_birds(pl, |s| bird(CardId(s.bird)).color == PowerColor::Brown),
-        Goal::WhiteOrNoPower => count_birds(pl, |s| colour(s.bird) == PowerColor::White),
+        // Hummingbirds are white with no power (AE p.6).
+        Goal::WhiteOrNoPower => count_birds(pl, |s| colour(s.bird) == PowerColor::White) + pl.hums() as u32,
         Goal::BirdsWithTucked => count_birds(pl, |s| s.tucked > 0),
         Goal::FoodCostOfPlayed => pl.birds().map(|(_, _, s)| food_cost_count(&bird(CardId(s.bird)).cost)).sum(),
         // ---- Oceania (§OC-5) ----
         Goal::CubesOnPlayBird => pl.cubes_on[0] as u32,
-        Goal::BirdsWorthAtMost3 => count_birds(pl, |s| bird(CardId(s.bird)).points <= 3),
-        Goal::BeakLeft => count_birds(pl, |s| matches!(bird(CardId(s.bird)).beak, Beak::Left | Beak::LeftLeft | Beak::Both)),
-        Goal::BeakRight => count_birds(pl, |s| matches!(bird(CardId(s.bird)).beak, Beak::Right | Beak::Both)),
+        Goal::BirdsWorthAtMost3 => count_birds(pl, |s| bird(CardId(s.bird)).points <= 3) + pl.hums() as u32,
+        Goal::BeakLeft => {
+            count_birds(pl, |s| matches!(bird(CardId(s.bird)).beak, Beak::Left | Beak::LeftLeft | Beak::Both))
+                + hums_where(pl, |d| matches!(d.beak, Beak::Left | Beak::LeftLeft | Beak::Both))
+        }
+        Goal::BeakRight => {
+            count_birds(pl, |s| matches!(bird(CardId(s.bird)).beak, Beak::Right | Beak::Both))
+                + hums_where(pl, |d| matches!(d.beak, Beak::Right | Beak::Both))
+        }
         Goal::FoodInCost(mask) => pl.birds().map(|(_, _, s)| food_icons(&bird(CardId(s.bird)).cost, mask)).sum(),
         Goal::NoGoal => 0,
+        // ---- Americas (§AM-4) ----
+        Goal::EvenPoints => count_birds(pl, |s| bird(CardId(s.bird)).points % 2 == 0) + pl.hums() as u32,
+        Goal::OddPoints => count_birds(pl, |s| bird(CardId(s.bird)).points % 2 == 1),
+        Goal::DistinctPoints => {
+            let mut seen = 0u32;
+            for (_, _, s) in pl.birds() {
+                seen |= 1 << bird(CardId(s.bird)).points;
+            }
+            if pl.hums() > 0 {
+                seen |= 1; // a hummingbird may count as 0 (AE p.8)
+            }
+            seen.count_ones()
+        }
+        Goal::EggLimits => pl.birds().map(|(_, _, s)| bird(CardId(s.bird)).egg_limit as u32).sum(),
+        Goal::HumPoints | Goal::HumGroup(_) => goal_value(pl, g).max(0) as u32,
     }
 }
 
@@ -103,23 +183,24 @@ pub fn goal_points(s: &GameState, round: usize) -> [u8; MAX_PLAYERS] {
     if g == Goal::NoGoal {
         return [0; MAX_PLAYERS]; // nobody scores (§OC-5.1)
     }
-    let mut counts = [0u32; MAX_PLAYERS];
+    let mut counts = [0i32; MAX_PLAYERS];
     for p in 0..n {
-        counts[p] = goal_count(&s.players[p], g);
+        counts[p] = goal_value(&s.players[p], g);
     }
     let mut out = [0u8; MAX_PLAYERS];
     match s.cfg.goal_side {
         GoalSide::Blue => {
             for p in 0..n {
-                out[p] = counts[p].min(5) as u8;
+                out[p] = goal_blue(&s.players[p], g) as u8;
             }
         }
         GoalSide::Green => {
             let table = GREEN_POINTS[round];
             let place_pts = |place: usize| -> u32 { table.get(place).copied().unwrap_or(0) as u32 };
-            // Rank players with count >= 1; equal counts share places.
+            // Rank eligible players (count >= 1, or moved on the track);
+            // equal counts share places.
             let mut place = 0usize;
-            let mut remaining: Vec<usize> = (0..n).filter(|&p| counts[p] >= 1).collect();
+            let mut remaining: Vec<usize> = (0..n).filter(|&p| goal_eligible(&s.players[p], g)).collect();
             while !remaining.is_empty() {
                 let best = remaining.iter().map(|&p| counts[p]).max().unwrap();
                 let tied: Vec<usize> = remaining.iter().copied().filter(|&p| counts[p] == best).collect();
@@ -141,9 +222,12 @@ pub fn goal_points(s: &GameState, round: usize) -> [u8; MAX_PLAYERS] {
 pub fn bonus_count(pl: &Player, b: BonusId) -> u32 {
     let def = &BONUS_CARDS[b.0 as usize];
     match def.count {
-        BonusCount::Flag(f) => pl.birds().filter(|(_, _, s)| bird(CardId(s.bird)).has_bonus_flag(f)).count() as u32,
+        BonusCount::Flag(f) => {
+            pl.birds().filter(|(_, _, s)| bird(CardId(s.bird)).has_bonus_flag(f)).count() as u32
+                + hums_where(pl, |d| d.has_bonus_flag(f))
+        }
         BonusCount::EggsAtLeast(k) => pl.birds().filter(|(_, _, s)| s.eggs >= k).count() as u32,
-        BonusCount::FewestHabitat => HABITATS.iter().map(|&h| pl.birds_in(h) as u32).min().unwrap(),
+        BonusCount::FewestHabitat => HABITATS.iter().map(|&h| pl.count_in(h) as u32).min().unwrap(),
         BonusCount::InHand => pl.hand.len(),
         BonusCount::Tucked => pl.birds().filter(|(_, _, s)| s.tucked > 0).count() as u32,
         BonusCount::ColourColumns => (0..ROW_LEN)
@@ -160,12 +244,19 @@ pub fn bonus_count(pl: &Player, b: BonusId) -> u32 {
             .count() as u32,
         BonusCount::ColoursInOneRow => HABITATS
             .iter()
-            .map(|&h| (0..pl.birds_in(h)).fold(0u8, |m, c| m | colour_bit(pl.slot(h, c).bird)).count_ones())
+            .map(|&h| {
+                let hum_white = if pl.has_hum(h) { 1 << PowerColor::White as u8 } else { 0 };
+                (0..pl.birds_in(h)).fold(hum_white, |m, c| m | colour_bit(pl.slot(h, c).bird)).count_ones()
+            })
             .max()
             .unwrap(),
         // ---- Oceania (§OC-6) ----
         BonusCount::WingspanRun(h) => {
-            let ws: Vec<u16> = (0..pl.birds_in(h)).map(|c| bird(CardId(pl.slot(h, c).bird)).wingspan).collect();
+            // A hummingbird, left of the row, is smaller than any bird (AE
+            // p.6): 1 cm (0 is a star, wild).
+            let hm = pl.has_hum(h).then_some(1u16);
+            let ws: Vec<u16> =
+                hm.into_iter().chain((0..pl.birds_in(h)).map(|c| bird(CardId(pl.slot(h, c).bird)).wingspan)).collect();
             longest_monotone_run(&ws)
         }
         BonusCount::NestSets => {
@@ -226,7 +317,8 @@ pub fn bonus_count(pl: &Player, b: BonusId) -> u32 {
             (types.count_ones() + stars).min(5)
         }
         BonusCount::PointsRun(h) => {
-            let pts: Vec<u8> = (0..pl.birds_in(h)).map(|c| bird(CardId(pl.slot(h, c).bird)).points).collect();
+            let hm = pl.has_hum(h).then_some(0u8); // worth 0 points (AE p.6)
+            let pts: Vec<u8> = hm.into_iter().chain((0..pl.birds_in(h)).map(|c| bird(CardId(pl.slot(h, c).bird)).points)).collect();
             longest_strict_run(&pts)
         }
         BonusCount::CachedFood(mask) => pl
@@ -234,6 +326,14 @@ pub fn bonus_count(pl: &Player, b: BonusId) -> u32 {
             .map(|(_, _, s)| (0..N_FOOD).filter(|&i| mask >> i & 1 == 1).map(|i| s.cached[i] as u32).sum::<u32>())
             .sum(),
         BonusCount::FoodInSupply => pl.total_food(),
+        // ---- Americas (§AM-5) ----
+        BonusCount::TrackValue(g) => token_value(pl.track[g as usize]).max(0) as u32,
+        BonusCount::TrackSpread => {
+            let v: Vec<i32> = pl.track.iter().map(|&x| token_value(x)).collect();
+            (v.iter().max().unwrap() - v.iter().min().unwrap()) as u32
+        }
+        BonusCount::TrackIcons => icons_reached(pl),
+        BonusCount::TokensWorth(k) => pl.track.iter().filter(|&&x| token_value(x) >= k as i32).count() as u32,
     }
 }
 
@@ -331,11 +431,16 @@ pub struct Breakdown {
     pub tucked: u32,
     /// Spent-nectar majorities (Oceania, §OC-2.4).
     pub nectar: u32,
+    /// Hummingbird track (Americas, §AM-3.4): may be negative (START is -3).
+    pub hum: i32,
 }
 
 impl Breakdown {
+    /// The total; a negative total (only possible very early with the
+    /// hummingbird track) counts as 0.
     pub fn total(&self) -> u32 {
-        self.birds + self.bonus + self.goals + self.eggs + self.cached + self.tucked + self.nectar
+        let pos = self.birds + self.bonus + self.goals + self.eggs + self.cached + self.tucked + self.nectar;
+        (pos as i64 + self.hum as i64).max(0) as u32
     }
 }
 
@@ -356,6 +461,9 @@ pub fn breakdown(s: &GameState, p: Seat) -> Breakdown {
     b.goals = pl.goal_points.iter().map(|&g| g as u32).sum();
     if s.cfg.oceania() {
         b.nectar = nectar_points(s)[p.idx()];
+    }
+    if s.cfg.americas() {
+        b.hum = track_points(pl);
     }
     b
 }

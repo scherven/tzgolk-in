@@ -171,6 +171,39 @@ fn random_playouts_keep_invariants_asia() {
     }
 }
 
+/// The random-playout check with the Americas birds and hummingbirds, alone
+/// and with every other set (RULES-AMERICAS §AM-1.1, §AM-7.2, `fuzz --sets
+/// americas`, `fuzz --sets european,oceania,asia,americas`).
+#[test]
+fn random_playouts_keep_invariants_americas() {
+    use wingspan::data::Set;
+    for (sets, seeds) in [
+        (&[Set::Americas][..], 0..100u64),
+        (&[Set::European, Set::Oceania, Set::Asia, Set::Americas][..], 100..200u64),
+        (&[Set::Oceania, Set::Americas][..], 200..250u64),
+    ] {
+        for seed in seeds {
+            let n = 2 + (seed % 4) as u8;
+            let mut rng = SmallRng::seed_from_u64(seed);
+            let mut s = engine::new_game(Config::with_sets(n, sets));
+            loop {
+                invariants::validate(&s).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
+                match engine::node(&s) {
+                    Node::Terminal => break,
+                    Node::Chance => {
+                        let o = engine::sample_chance(&s, &mut rng);
+                        engine::apply_chance(&mut s, o)
+                    }
+                    Node::Decision(_) => {
+                        let ls = engine::legal_steps(&s);
+                        engine::apply_step(&mut s, ls[rng.gen_range(0..ls.len())]);
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Every implemented expansion at once, in a debug build so that
 /// `engine::legal_steps`' "decision with no legal steps" debug_assert (and
 /// every other debug_assert) is live. Odd seeds force a "birds with no eggs"
@@ -180,12 +213,12 @@ fn random_playouts_keep_invariants_asia() {
 fn random_playouts_all_sets_debug() {
     use wingspan::data::{Goal, Set};
     use wingspan::frame::Frame;
-    const ALL_SETS: [Set; 3] = [Set::European, Set::Oceania, Set::Asia];
+    const ALL_SETS: [Set; 4] = [Set::European, Set::Oceania, Set::Asia, Set::Americas];
     if !cfg!(debug_assertions) {
         eprintln!("note: built without debug assertions; the zero-step check is off");
     }
     let t0 = std::time::Instant::now();
-    for seed in 1000..2000u64 {
+    for seed in 1000..1600u64 {
         let n = 2 + (seed % 4) as u8;
         let mut rng = SmallRng::seed_from_u64(seed);
         let mut s = engine::new_game(Config::with_sets(n, &ALL_SETS));

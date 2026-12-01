@@ -38,6 +38,11 @@ pub fn hidden_birds(s: &GameState, o: Seat) -> CardSet {
     if s.drawn_owner != o {
         hidden = hidden.union(&s.drawn.minus(&s.held_public));
     }
+    // Cards given to a Yellow Warbler's owner: known to the owner and to
+    // their givers (RULES-AMERICAS §AM-6.3).
+    if s.gift_owner != o {
+        hidden = hidden.union(&s.gift.minus(&me.seen));
+    }
     hidden
 }
 
@@ -59,6 +64,7 @@ enum Pos {
     Limbo,
     Aside,
     Drawn,
+    Gift,
 }
 
 /// A state consistent with everything `o` can see, with all hidden cards
@@ -80,6 +86,8 @@ pub fn determinize<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameState {
             Pos::Aside
         } else if s.drawn.contains(c) {
             Pos::Drawn
+        } else if s.gift.contains(c) {
+            Pos::Gift
         } else {
             Pos::Hand(s.seats().find(|&q| s.player(q).hand.contains(c)).expect("hidden card has a place"))
         };
@@ -93,6 +101,7 @@ pub fn determinize<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameState {
     t.limbo = t.limbo.minus(&hidden);
     t.aside = t.aside.minus(&hidden);
     t.drawn = t.drawn.minus(&hidden);
+    t.gift = t.gift.minus(&hidden);
     for q in 0..MAX_PLAYERS {
         t.players[q].hand = t.players[q].hand.minus(&hidden);
         t.players[q].seen = t.players[q].seen.minus(&hidden);
@@ -104,6 +113,7 @@ pub fn determinize<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameState {
             Pos::Limbo => t.limbo.insert(new),
             Pos::Aside => t.aside.insert(new),
             Pos::Drawn => t.drawn.insert(new),
+            Pos::Gift => t.gift.insert(new),
             Pos::Hand(q) => t.players[q.idx()].hand.insert(new),
         }
         // Whoever privately knew the old card at this position knows the new
@@ -165,6 +175,7 @@ pub fn view(s: &GameState, o: Seat) -> GameState {
     v.limbo = v.limbo.minus(&hidden);
     v.aside = v.aside.minus(&hidden);
     v.drawn = v.drawn.minus(&hidden);
+    v.gift = v.gift.minus(&hidden);
     for q in 0..MAX_PLAYERS {
         v.players[q].hand = v.players[q].hand.minus(&hidden);
         v.players[q].seen = if q == o.idx() { v.players[q].seen } else { CardSet::EMPTY };

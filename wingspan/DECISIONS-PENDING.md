@@ -674,3 +674,265 @@ general.json; N:<bird> = the bird's appendix note.
 ### A28. Satyr Tragopan with no room (§AS-5.3)
 - Still offered: giving a card changes another player's hand, so it is not a
   dominated path (as O24).
+
+
+## Americas expansion (RULES-AMERICAS.md)
+
+Sources: AE = `WS_AE_Rulebook_r12.pdf`; INS = `WS_Amer_InsertPaper.pdf`;
+HB = `wingsearch/hummingbirds.json`; B:<bird> <id> = wingsearch master.json
+ruling; G<id> = wingsearch general.json. The Americas birds have no appendix
+notes; AE pp.9–10 are the only clarifications.
+
+### M1. What a standard game with Americas includes (§AM-1.2)
+- Included: the 111 birds, the hummingbird module (garden, overlays, tracks,
+  40 hummingbird cards), the 5 goal tiles, the 8 bonus cards, the new
+  round-end order (INS).
+- Left out: the Automa material (Charm Champion), the optional "shorter
+  game" variant (AE p.7, one cube fewer: optional, not a rule; trivial to add
+  as a `Config` option if wanted), Duet-map interplay (Duet not implemented).
+
+### M2. The seven "X" one-of costs (§AM-1.9)
+- Ferruginous Pygmy-Owl, Firewood-Gatherer, Grassland Sparrow, Inca Tern,
+  Red-Breasted Meadowlark, Red-Crested Cardinal, Rufous-Collared Sparrow mark
+  their cost with "X" instead of "/" in master.json.
+- Options: (a) "/" (pay one of the foods); (b) something else.
+- Chosen: (a). `Total food cost` is 1 for all seven, which only fits "/". The
+  printed cards are not available to confirm (the rulebook does not show
+  them). Please confirm from the cards.
+
+### M3. Hummingbird track sides (§AM-1.4)
+- The game has 5 double-sided tracks with different [hummingbird] icon
+  layouts; only 2 sides are printed in the rulebook (AE p.2 setup picture;
+  AE pp.4–5, the same side twice).
+- Options: (a) draw each player's side from the 2 known sides; (b) random
+  permutations of the 5 column patterns (0/4, 1/6, 2/8, 3/10, 3/10) seen on
+  both known sides; (c) one fixed side.
+- Chosen: (a): it never invents a layout; (b) would. Players may get the
+  same side (the real game gives 5 different ones). `data::TRACK_SIDES` is a
+  table: adding the other 8 sides from the physical tracks is a data change.
+  **Please read the 10 sides off the tracks.**
+
+### M4. Is the hummingbird action optional? (§AM-2.2)
+- AE p.4 describes it as part of the turn ("you will take a hummingbird
+  action"); it never says "may".
+- Options: (a) mandatory; (b) optional (Stop at the attract/return choice).
+- Chosen: (b). Q11: declining can affect others (attracting takes a
+  hummingbird another player may want; returning changes the garden) and
+  can matter to the player (Ecolodge Owner punishes uneven tokens; an empty
+  hummingbird space counts for Rufous-Naped Wren / Southern Lapwing; G20200404
+  lets a player take less of a benefit). Extra actions from [hummingbird]
+  spaces are optional too ("take another hummingbird action" is a benefit).
+
+### M5. "Hummingbirds are birds" in the other sets' powers (§AM-2.7)
+- AE p.6: a hummingbird counts as a bird in its habitat for anything that
+  counts birds; an empty hummingbird space is an empty space of the habitat.
+- Applied to: "fewest birds in [habitat]" (core), Ecologist, Plains-Wanderer
+  family, Brazilian Merganser family, Desert Finch, Stork-Billed Kingfisher,
+  Least Seedsnipe (birds); the Great Crested Grebe family (European "per
+  empty space in this row"), Rufous-Naped Wren, Southern Lapwing (empty
+  spaces). Hummingbirds take no egg, tuck or cache and have no nest, so no
+  adjacency, column or nest power can use one.
+
+### M6. Hummingbirds in the other sets' goals and bonus cards (§AM-4.2, §AM-5.1)
+- Birds with no eggs: counted (a bird with 0 eggs). Filled columns: the 3
+  hummingbird spaces form a column of the mat (AE p.2 picture), so they count
+  when all 3 hold a hummingbird. Birds worth ≤ 3, white or no power, even
+  points: counted (0 points, white). Beak goals: HB's beak column. Data
+  Analysts: the hummingbird is the first bird of its row, smaller than all
+  (1 cm, since 0 means a wild star wingspan). Rangers: the first bird, worth
+  0. Ethologist: a white bird in its row. Behaviorist: the hummingbird
+  column is all white, so never 3 colours. Bonus flags: HB's columns.
+- Options considered for filled columns: (a) count the hummingbird column;
+  (b) only the 5 printed columns. Chosen (a), the literal reading of "it
+  counts as a space in that habitat"; low impact either way.
+
+### M7. Hummingbird-goal eligibility and blue values (§AM-4.4)
+- AE p.8 says players with 0 or negative values may score the [group] goals
+  "as long as they've moved up the track at least once". Hummingbird Points
+  is described separately.
+- Chosen: the same rule for Hummingbird Points (any token moved), since its
+  value is negative for everyone at the start. A negative value ranks below
+  0. Blue sides: the token's / best token's point value, clamped to 0..5 (a
+  never-moved token counts 0).
+
+### M8. Canonical hummingbird choices (§AM-2.4)
+- Returning onto an empty garden space: all empty spaces are equivalent, so
+  only the first is offered.
+- When either column of a return (returned / covered group) is finished,
+  choosing the finished one lets the player move any other token — a superset
+  of the other choice — so the engine goes straight to "move any token".
+
+### M9. Group-restricted attracts (§AM-6.1)
+- Golden-Headed Manakin family: "attract or return 1 [group] hummingbird".
+- Options: (a) attract from the garden tops of those groups only; (b) also
+  allow a deck draw (whose group is unknown).
+- Chosen: (a): a blind draw cannot guarantee the group.
+
+### M10. Bat Falcon (§AM-6.1)
+- "Look at 2 hummingbirds from the deck. If either are a type of hummingbird
+  you have, tuck 1 behind this bird."
+- Chosen: "type" = group of a hummingbird on your mat; the 2 cards are
+  revealed to everyone (as hunted cards, Q8); the tuck is automatic (Q5), the
+  lowest id when both qualify (only which card goes to the hummingbird
+  discard differs). The tucked hummingbird is a tucked card (B:Bat Falcon
+  20260213a): 1 point, counts for "birds with tucked cards".
+
+### M11. "Another player resets the birdfeeder" (§AM-6.10)
+- Who resets: the player whose decision caused the reroll (a Reset step, a
+  die that emptied the feeder, a power that rerolls), tracked as
+  `GameState::actor`; for Galah, the chosen player who resets.
+- What it showed: the foods of every face right after the roll; a dual face
+  shows both of its foods.
+- When: the windows open when the resetting action or power finishes (like
+  tuck windows), with the foods seen right after each roll (AE p.10: later
+  gains do not matter).
+- Resets during round-end (teal) powers trigger nothing (§EU-2.1). The setup
+  roll is not a reset by a player.
+- The Caracara's success (it is a predator) does not open other players'
+  predator pinks: no pink power triggers another (as in core).
+
+### M12. Fire-Fronted Serin and hummingbirds (§AM-2.7)
+- "1 egg per bird to its left": the hummingbird space is left of column 0.
+  Chosen: it counts.
+
+### M13. Keel-Billed Toucan / White-Tipped Dove (§AM-6.4)
+- "Choose up to 3 birds with [food] in their food cost; cache 1 on each."
+  Self-only; cached food is 1 point anywhere. The engine caches on the first
+  3 qualifying birds, birds that may move away (Spotted Dove family) last (as
+  A10). No decision.
+
+### M14. Food type of a choice cache (§AM-6.4, §AM-6.10)
+- Ferruginous Pygmy-Owl ("cache 1 [invertebrate] or [rodent]") and
+  Yellow-Headed Caracara cache [rodent] when allowed: only Pellet Dissector
+  reads cached types and it counts [rodent].
+
+### M15. Rufous Hornero's placeholder eggs (§AM-6.8)
+- One stack per habitat on the first empty space; a second Hornero adds to it
+  (moving it to the current first empty space if a bird left the row). A
+  bird moving onto it, or a sideways bird covering it, pushes it to the next
+  empty space; with none left it is discarded (AE p.9 covers only the case
+  with a space left). A bird played there uses them toward its egg cost and
+  they are discarded (B:Rufous Hornero 20260211).
+
+### M16. Southern Screamer (§AM-6.3)
+- "Tuck 1 [card] from your hand behind this bird, or discard 1 tucked [card]
+  from behind this bird to draw 3 [card]."
+- Options: (a) tuck 1 (nothing else), or discard 1 tucked card to draw 3;
+  (b) either cost, then draw 3.
+- Chosen: (a): the comma splits the alternatives; (b) would make "tuck 1 to
+  draw 3" far stronger than every similar wetland bird (Scarlet Ibis: tuck 1
+  to draw 1). No ruling. The discarded tucked card leaves play (the engine
+  does not know which card is behind which bird; as O21/A5).
+
+### M17. Ferruginous Pygmy-Owl's tucked card is shown (§AM-6.4)
+- Its wingspan must be under 75 cm, so it is shown (as Plumbeous Redstart,
+  A21) and tucked face up for everyone's knowledge.
+
+### M18. Titicaca Grebe (§AM-6.2)
+- B:Titicaca Grebe 20260226: each player looks at the remaining cards in
+  turn. Chosen: offered yes/no (it gives others bonus cards, Q11); the drawn
+  cards are revealed to everyone before the first pick and the kept ones are
+  public (simpler than tracking who saw which remaining cards; the cards
+  pass through every player's hands anyway). With fewer cards drawn (bonus
+  deck and discard exhausted), the later players get none.
+
+### M19. Great Kiskadee family and the hummingbird action (§AM-6.6)
+- The cube moves to the new habitat; the row's hummingbird action is taken on
+  the new habitat's hummingbird space (the cube "reaches" it there).
+
+### M20. Canonical orders (§AM-6.5)
+- Firewood-Gatherer's egg moves in non-decreasing slot order (they commute).
+  Southern Lapwing's egg/card choices are free (a card drawn can inform the
+  next choice).
+
+### M21. Yellow Warbler (§AM-6.3)
+- Offered yes/no (Q11). Every other player, from the owner's left, draws 2
+  from the deck, keeps 1 and gives 1 (known to giver and receiver,
+  `GameState::gift`). The owner then draws 2 and keeps 2 of the received and
+  drawn cards (in ascending id; they commute); the rest are discarded face up.
+  With fewer cards (deck exhausted), as far as possible.
+
+### M22. Sunbittern (§AM-6.3)
+- Every player keeps 1 of their 4 (mandatory; "add 1 to their hands"); the
+  owner may tuck 1 of the rest; other players' discards are face up.
+
+### M23. "Gain [wild]" and nectar (§AM-6.4)
+- Great Curassow and Oilbird's food may be [nectar] (as every "[wild]" gain,
+  O3/M24); Little Tinamou and Red-Billed Scythebill exclude it as printed;
+  Red-Headed Barbet may take [nectar] if another player has some.
+
+### M24. Nectar without Oceania (§AM-1.6)
+- AE p.7: nectar is wild for bird costs and "any food" payments, never for a
+  named food; without Oceania it is not discarded at round end and spent
+  nectar is not placed on the mat (no nectar majority).
+
+### M25. The shorter-game variant
+- Not implemented (optional variant, AE p.7). See M1.
+
+### M26. Copies (§AM-6.7)
+- Blue-Black Grassquit: any other player's [grassland]. Nanday Parakeet: any
+  habitat of the right neighbour, after the tuck. Both are copy powers for
+  the loop guards (Q6, O17): repeaters never target them, and a copy made by
+  a copy power may not copy another copy power. Great Kiskadee's family is
+  never a repeat/copy/Toco Toucan target (it would do nothing).
+
+### M27. Toco Toucan (§AM-6.7)
+- "Activate any or all brown powers in this row, in any order": each bird's
+  power at most once, chosen one at a time, Stop any time.
+
+### M28. Common Pauraque (§AM-6.1)
+- WHEN PLAYED "all players may attract 1": offered yes/no (as A23), then the
+  owner chooses the first player; each may decline.
+
+### M29. Neotropic Cormorant / Magnificent Frigatebird (§AM-6.10)
+- "All players gain 1 [fish]" includes the active player; "you both draw"
+  gives the active player a card. Both are offered (they help the active
+  player too).
+
+### M30. Hooded Siskin / Blue-Headed Parrot (§AM-6.3)
+- The drawn card is revealed (its cost decides the outcome); [wild] icons do
+  not count as [seed] or [fruit].
+
+### M31. Scarlet Ibis (§AM-6.3)
+- The optional tray reset is offered only while a card can refill the tray.
+
+### M32. Wattled Jacana (§AM-6.3)
+- Refill: only the empty tray slots (B:Wattled Jacana 20260520); "if you do"
+  needs one. The trade takes a tray card first, then puts a hand card (not the
+  one just taken) face up into that slot.
+
+### M33. Limpkin (§AM-6.4)
+- A tray card discarded this way leaves an empty slot until the end of the
+  turn (as every tray draw).
+
+### M34. Great-Tailed Grackle (§AM-6.3)
+- One decision: the deck (1 card) or a first hand card (then up to 2 more, in
+  ascending id).
+
+### M35. Inca Tern (§AM-6.3)
+- At most as many discards as cards can be drawn (discarding for nothing is
+  dominated); discards in ascending id.
+
+### M36. A negative total score (§AM-3.4)
+- The track starts at -15; a total below 0 (only possible very early) is
+  reported as 0 (scores are unsigned elsewhere). Final scores are never near 0.
+
+### M37. Attracting from the deck (§AM-2.3)
+- A chance event over the hummingbird deck (no order, as the bird deck);
+  when it runs out its discards are reshuffled at once (AE p.5).
+
+### M38. Crested Oropendola (§AM-6.1)
+- Any token above START may move down; then 2 cards are tucked from the deck.
+
+### M39. Tropical Royal Flycatcher (§AM-6.4)
+- The given [invertebrate] is gained by the recipient (it opens nothing in
+  Americas; giving is not spending, G20210101).
+
+### M40. Muscovy Duck / Andean Cock-of-the-Rock (§AM-6.1)
+- Choosing the round-end power is its "yes"; the second action of "up to 2"
+  may be declined.
+
+### M41. "Play another bird in this column" (§AM-6.9)
+- Only into an empty space: the Common Buzzard family (on top of a bird) and
+  Southern Cassowary (in place of one) alternatives are not allowed. A
+  sideways bird may be placed there if 2 spaces are free.

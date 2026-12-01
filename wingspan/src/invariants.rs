@@ -27,6 +27,7 @@ pub fn validate(s: &GameState) -> Result<(), String> {
     place(s.tucked, "tucked", &mut seen)?;
     place(s.aside, "aside", &mut seen)?;
     place(s.drawn, "drawn", &mut seen)?;
+    place(s.gift, "gift", &mut seen)?;
     ensure!(s.held_public.minus(&s.aside.union(&s.drawn)).is_empty(), "held_public card not held");
     // Cards held aside exist only during the active player's turn (§EU-3.5);
     // drawn cards only while their keep/tuck choice is pending (§EU-7.8).
@@ -42,6 +43,11 @@ pub fn validate(s: &GameState) -> Result<(), String> {
                     | crate::power::PFrame::OwlMore { .. }
                     | crate::power::PFrame::DrawnDeal { .. }
                     | crate::power::PFrame::DrawnTuckN { .. }
+                    | crate::power::PFrame::DrawnTuckSome { .. }
+                    | crate::power::PFrame::DrawnKeepN { .. }
+                    | crate::power::PFrame::DrawnTuckOpt { .. }
+                    | crate::power::PFrame::WarblerKeep { .. }
+                    | crate::power::PFrame::WarblerFinal { .. }
             )
         )
     });
@@ -99,7 +105,9 @@ pub fn validate(s: &GameState) -> Result<(), String> {
         .sum::<u32>()
         + pending
         + s.tucked_lost as u32;
-    ensure!(tucked_on_mats == s.tucked.len(), "tucked count {tucked_on_mats} != pile {}", s.tucked.len());
+    // Hummingbirds tucked by Bat Falcon are tucked cards too (§AM-6.1).
+    let tucked_cards = s.tucked.len() + s.hum_tucked.count_ones();
+    ensure!(tucked_on_mats == tucked_cards, "tucked count {tucked_on_mats} != pile {tucked_cards}");
 
     ensure!(s.tucked_public.minus(&s.tucked).is_empty(), "public tucked card not tucked");
 
@@ -114,12 +122,86 @@ pub fn validate(s: &GameState) -> Result<(), String> {
     let in_hands = (0..n).fold(0u128, |m, p| m | s.players[p].bonus.0);
     ensure!(s.bonus_public.0 & !in_hands == 0, "public bonus card not in a hand");
 
-    // Nectar (RULES-OCEANIA §OC-2): only with Oceania.
+    // Nectar (RULES-OCEANIA §OC-2): only with Oceania or Americas; the
+    // spent-nectar spaces only with Oceania (AE p.7).
     for p in 0..n {
         let pl = &s.players[p];
+        if !s.cfg.nectar() {
+            ensure!(pl.food[Food::Nectar as usize] == 0, "p{p} nectar without Oceania or Americas");
+            ensure!(pl.birds().all(|(_, _, sl)| sl.cached[Food::Nectar as usize] == 0), "p{p} cached nectar without Oceania or Americas");
+        }
         if !s.cfg.oceania() {
-            ensure!(pl.food[Food::Nectar as usize] == 0 && pl.spent_nectar == [0; 3], "p{p} nectar without Oceania");
-            ensure!(pl.birds().all(|(_, _, sl)| sl.cached[Food::Nectar as usize] == 0), "p{p} cached nectar without Oceania");
+            ensure!(pl.spent_nectar == [0; 3], "p{p} spent nectar without Oceania");
+        }
+    }
+
+    // Hummingbirds (RULES-AMERICAS §AM-2): each in exactly one place.
+    {
+        let mut all = 0u64;
+        let mut add = |m: u64, what: &str| -> Result<(), String> {
+            if all & m != 0 {
+                return Err(format!("hummingbird in two places ({what}): {:#x}", all & m));
+            }
+            all |= m;
+            Ok(())
+        };
+        add(s.hum_deck, "deck")?;
+        add(s.hum_discard, "discard")?;
+        add(s.hum_limbo, "limbo")?;
+        add(s.hum_tucked, "tucked")?;
+        for k in 0..5 {
+            add(s.garden[k], "garden")?;
+            // Heights are distinct within a stack; birds out of the garden have none.
+            let mut hs = 0u64;
+            for i in 0..crate::data::N_HUM {
+                if s.garden[k] >> i & 1 == 1 {
+                    let h = s.hum_h[i];
+                    ensure!(h > 0 && h < 64 && hs >> h & 1 == 0, "garden {k}: bad height {h}");
+                    hs |= 1 << h;
+                }
+            }
+        }
+        for p in 0..n {
+            for h in 0..3 {
+                let x = s.players[p].hum[h];
+                if x != NO_HUM {
+                    add(1 << x, "mat")?;
+                }
+            }
+            ensure!(s.players[p].track.iter().all(|&t| t <= crate::data::TRACK_TOP), "p{p} track off the end");
+            ensure!((s.players[p].track_side as usize) < crate::data::TRACK_SIDES.len(), "p{p} track side");
+            if let Some((col, k)) = (0..3).find_map(|h| s.players[p].hornero_at(Habitat::from_index(h))) {
+                ensure!(col < ROW_LEN && k > 0, "p{p} Hornero eggs {col}/{k}");
+            }
+        }
+        for i in 0..crate::data::N_HUM {
+            if all >> i & 1 == 0 || (0..5).all(|k| s.garden[k] >> i & 1 == 0) {
+                ensure!(s.hum_h[i] == 0, "hummingbird {i} has a height outside the garden");
+            }
+        }
+        let expect = if s.cfg.americas() { crate::hum::all_hums() } else { 0 };
+        ensure!(all == expect, "hummingbirds lost or invented: {:#x} vs {:#x}", all, expect);
+        let looking = s.stack.iter().any(|f| {
+            matches!(
+                f,
+                crate::frame::Frame::Power(crate::power::PFrame::BatCheck { .. })
+                    | crate::frame::Frame::DrawHum { dest: crate::frame::HumDest::Look { .. } }
+            )
+        });
+        ensure!(s.hum_limbo == 0 || looking, "hummingbirds looked at with no Bat Falcon pending");
+        let gifting = s.stack.iter().any(|f| {
+            matches!(
+                f,
+                crate::frame::Frame::Power(
+                    crate::power::PFrame::WarblerKeep { .. }
+                        | crate::power::PFrame::WarblerCollect { .. }
+                        | crate::power::PFrame::WarblerFinal { .. }
+                )
+            )
+        });
+        ensure!(s.gift.is_empty() || gifting, "gift cards with no Yellow Warbler pending");
+        if !s.cfg.americas() {
+            ensure!(s.pending_reset == 0 && s.reset_foods == [0; MAX_PLAYERS], "reset windows without Americas");
         }
     }
     // Dice show only the faces of the dice in play.
@@ -162,7 +244,8 @@ pub fn validate(s: &GameState) -> Result<(), String> {
         && matches!(s.stack.iter().next(), Some(Frame::EndTurn));
     let outside_turn = s.round_end || s.over || boundary;
     if outside_turn {
-        ensure!(s.pending_tuck == 0 && s.pending_nectar == 0, "pending tuck/nectar windows outside a turn");
+        ensure!(s.pending_tuck == 0 && s.pending_nectar == 0 && s.pending_reset == 0, "pending tuck/nectar/reset windows outside a turn");
+        ensure!(!boundary || (0..n).all(|p| s.players[p].hum_returned == 0), "returned hummingbirds at a turn boundary");
         ensure!((0..n).all(|p| s.players[p].eot_pink == 0), "end-of-turn pinks left outside a turn");
         ensure!(s.turn_gained == 0, "turn_gained {:#b} outside a turn", s.turn_gained);
         ensure!(s.aside.is_empty() && s.aside_keeps == 0, "held-aside cards or keeps outside a turn");
@@ -190,7 +273,12 @@ pub fn validate(s: &GameState) -> Result<(), String> {
             | PFrame::OwlCheck { p, .. }
             | PFrame::OwlMore { p, .. }
             | PFrame::DrawnDeal { p, .. }
-            | PFrame::DrawnTuckN { p, .. },
+            | PFrame::DrawnTuckN { p, .. }
+            | PFrame::DrawnTuckSome { p, .. }
+            | PFrame::DrawnKeepN { p, .. }
+            | PFrame::DrawnTuckOpt { p, .. }
+            | PFrame::WarblerKeep { q: p, .. }
+            | PFrame::WarblerFinal { p, .. },
         ) = *f
         {
             ensure!(s.drawn_owner == p, "drawn_owner {:?} but {:?} is pending", s.drawn_owner, f);

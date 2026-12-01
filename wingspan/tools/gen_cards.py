@@ -76,6 +76,39 @@ def rust_str(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+# Hummingbird groups in the order of the track's columns (AE p.3, p.5).
+HUM_GROUPS = ["bees & mountaingems", "brilliants & coquettes", "emeralds", "mangoes",
+              "topazes, jacobins, & hermits"]
+HUM_BENEFITS = {"card": "Card", "nectar": "Nectar", "egg": "Egg", "row": "Row", "advance": "Advance"}
+
+
+def hummingbirds():
+    """The 40 Americas hummingbird cards (hummingbirds.json): not bird cards,
+    a table of their own (RULES-AMERICAS §AM-2)."""
+    hs = json.load(open(os.path.join(SRC, "hummingbirds.json"), encoding="utf-8"))
+    hs.sort(key=lambda h: h["Common name"])
+    assert len(hs) == 40
+    rows = []
+    for h in hs:
+        assert h["CardType"] == "Hummingbird" and h["Set"] == "americas"
+        # Fixed characteristics (AE p.6): 0 points, no nest, egg limit 0, all
+        # habitats, no food cost, white with no power.
+        assert h["Victory points"] == 0 and h["Nest type"] == "none" and h["Egg limit"] == 0
+        assert h["Total food cost"] == 0 and h["Color"] == "white" and h["Wingspan"] == 0
+        assert all(x(h[k]) for k in HABITATS)
+        bonus = sum(1 << i for i, c in enumerate(BONUS_COLS) if c in h and x(h[c]))
+        rows.append(
+            f"    HumDef {{ ws_id: {h['id']}, name: {rust_str(h['Common name'])}, "
+            f"group: {HUM_GROUPS.index(h['Group'])}, benefit: HumBenefit::{HUM_BENEFITS[h['Benefit']]}, "
+            f"beak: Beak::{BEAKS[h['Beak direction']]}, bonus_mask: {bonus} }},")
+    out = [f"pub const N_HUM: usize = {len(rows)};\n",
+           "/// The hummingbird cards (hummingbirds.json), by name.",
+           "pub static HUMMINGBIRDS: [HumDef; N_HUM] = ["]
+    out += rows
+    out.append("];")
+    return out
+
+
 def main():
     birds = json.load(open(os.path.join(SRC, "master.json"), encoding="utf-8"))
     cols = set(k for b in birds for k in b)
@@ -96,8 +129,8 @@ def main():
         food = [num(b[f]) for f in FOODS]
         wild = num(b["Wild (food)"])
         # Seven Americas birds mark their one-of cost with "X" instead of "/";
-        # Total food cost == 1 confirms the meaning. Re-verify against the
-        # Americas cards when that expansion is implemented (STATUS.md).
+        # Total food cost == 1 confirms the meaning (RULES-AMERICAS §AM-1.8,
+        # [DECISION] M2: read as "/", the printed cards are not available).
         assert b["/ (food cost)"] in (None, "/", "X")
         assert b["/ (food cost)"] != "X" or b["Set"] == "americas", name
         is_or = b["/ (food cost)"] in ("/", "X")
@@ -140,7 +173,8 @@ def main():
     out.append("];\n")
     out.append("pub static BIRDS: [BirdDef; N_BIRDS] = [")
     out += rows
-    out.append("];")
+    out.append("];\n")
+    out += hummingbirds()
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
         f.write("\n".join(out) + "\n")

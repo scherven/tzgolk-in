@@ -13,6 +13,7 @@ use crate::data::{
     OC_FOOD_BONUS, OC_MAT_GAIN, OC_RESET,
 };
 use crate::frame::*;
+use crate::hum;
 use crate::ids::*;
 use crate::pay;
 use crate::power;
@@ -61,6 +62,11 @@ pub fn new_game(cfg: Config) -> GameState {
         bonus_seen: BonusSet::EMPTY,
         setup_food: [0; N_FOOD],
         copied: [NO_COPY; 2],
+        hum: [NO_HUM; 3],
+        track: [0; 5],
+        track_side: 0,
+        hum_returned: 0,
+        hornero: [NO_HORNERO; 3],
     };
     let mut bonus_deck = BonusSet::EMPTY;
     for i in 0..N_BONUS {
@@ -105,6 +111,17 @@ pub fn new_game(cfg: Config) -> GameState {
         laid_turn: 0,
         fed_turn: 0,
         verditer: 0,
+        hum_deck: if cfg.americas() { hum::all_hums() } else { 0 },
+        hum_discard: 0,
+        hum_limbo: 0,
+        hum_tucked: 0,
+        garden: [0; 5],
+        hum_h: [0; data::N_HUM],
+        pending_reset: 0,
+        reset_foods: [0; MAX_PLAYERS],
+        actor: Seat(0),
+        gift: CardSet::EMPTY,
+        gift_owner: Seat(0),
         over: false,
     };
     for p in 0..cfg.n_players as usize {
@@ -125,6 +142,12 @@ pub fn new_game(cfg: Config) -> GameState {
     }
     for k in (0..3).rev() {
         s.stack.push(Frame::DrawDeck { dest: DrawDest::Tray(k) });
+    }
+    if cfg.americas() {
+        // The garden, each player's grassland hummingbird and track side
+        // (RULES-AMERICAS §AM-1.3), after the feeder and before the tray;
+        // dealt one at a time so the setup stack stays small.
+        s.stack.push(Frame::Hum(hum::HFrame::Setup { k: 0 }));
     }
     s.stack.push(Frame::RollFeeder);
     s.stack.push(Frame::PickFirst);
@@ -150,7 +173,9 @@ pub fn node(s: &GameState) -> Node {
             | Frame::DrawBonus { .. }
             | Frame::RollOutside { .. }
             | Frame::RollDice { .. }
-            | Frame::DrawDiscard { .. } => Node::Chance,
+            | Frame::DrawDiscard { .. }
+            | Frame::DrawHum { .. }
+            | Frame::PickTrack { .. } => Node::Chance,
             f => Node::Decision(decision_mover(s, &f).expect("settle left an automatic frame on top")),
         },
     }
@@ -180,6 +205,7 @@ fn decision_mover(s: &GameState, f: &Frame) -> Option<Seat> {
         | Frame::OfferBrown { p, .. } => p,
         Frame::ChooseAction | Frame::EndTurnDiscard { .. } | Frame::AsideKeep { .. } => s.active,
         Frame::Power(pf) => return power::mover(s, &pf),
+        Frame::Hum(hf) => return hf.mover(),
         _ => return None,
     })
 }
@@ -237,6 +263,27 @@ fn egg_cost(c: usize, src: PlaySrc) -> u8 {
     EGG_COST[c].saturating_sub(src.egg_discount())
 }
 
+/// The egg cost of a bird played into `h` of `pl` (its leftmost exposed
+/// space), less Rufous Hornero's placeholder eggs on that space
+/// (RULES-AMERICAS §AM-6.8).
+fn egg_cost_in(pl: &Player, h: Habitat, src: PlaySrc) -> u8 {
+    let c = pl.spaces_in(h);
+    let base = egg_cost(c, src);
+    match pl.hornero_at(h) {
+        Some((col, n)) if col == c => base.saturating_sub(n),
+        _ => base,
+    }
+}
+
+/// May a bird from `src` go into `h` of `p` (the habitat, and for "this
+/// column" plays the column, §AM-6.9)?
+pub fn src_ok(s: &GameState, p: Seat, src: PlaySrc, h: Habitat) -> bool {
+    match src {
+        PlaySrc::Column(col) => src.allows(h) && s.player(p).spaces_in(h) == col as usize,
+        _ => src.allows(h),
+    }
+}
+
 /// Can `p` pay `card`'s food cost now (RULES-CORE §4.3)?
 fn can_pay_food(s: &GameState, p: Seat, card: CardId, src: PlaySrc) -> bool {
     pay::can_pay(&food_cost_src(card, max_rodent_cards(s, p, card), src), &power::eff_food(s, p), s.cfg.food_mask())
@@ -260,7 +307,7 @@ pub fn can_play_into_src(s: &GameState, p: Seat, card: CardId, h: Habitat, src: 
         return false;
     }
     let c = pl.spaces_in(h);
-    c < ROW_LEN && pl.total_eggs() >= egg_cost(c, src) as u32 && can_pay_food(s, p, card, src)
+    c < ROW_LEN && src_ok(s, p, src, h) && pl.total_eggs() >= egg_cost_in(pl, h, src) as u32 && can_pay_food(s, p, card, src)
 }
 
 /// Can `card` replace one of `p`'s birds in `h`, paying its food cost but no
@@ -281,7 +328,9 @@ fn can_play_on_top(s: &GameState, p: Seat, card: CardId, h: Habitat) -> bool {
 }
 
 fn src_allows(src: PlaySrc, h: Habitat) -> bool {
-    src.allows(h)
+    // A "this column" play needs an empty space: not on top of a bird or in
+    // its place (§AM-6.9); `can_play_into_src` checks the column.
+    src.allows(h) && !matches!(src, PlaySrc::Column(_))
 }
 
 /// Can `p` play `card` from `src` at all? Same answer as trying
@@ -299,11 +348,11 @@ pub fn playable(s: &GameState, p: Seat, card: CardId, src: PlaySrc) -> bool {
     let pl = s.player(p);
     let mut eggs = None;
     let room = HABITATS.iter().any(|&h| {
-        if !src_allows(src, h) || !b.lives_in(h) {
+        if !src_ok(s, p, src, h) || !b.lives_in(h) {
             return false;
         }
         let c = pl.spaces_in(h);
-        c < ROW_LEN && *eggs.get_or_insert_with(|| pl.total_eggs()) >= egg_cost(c, src) as u32
+        c < ROW_LEN && *eggs.get_or_insert_with(|| pl.total_eggs()) >= egg_cost_in(pl, h, src) as u32
     });
     let replace = !room && src_allows(src, Habitat::Forest) && b.lives_in(Habitat::Forest) && pl.birds_in(Habitat::Forest) > 0
         && power::power_of(card) == Power::ReplaceForest;
@@ -431,7 +480,7 @@ fn legal_steps_unchecked(s: &GameState) -> Steps {
         }
         Frame::PlayHabitat { p, card, src } => {
             for h in HABITATS {
-                if src_allows(src, h) && can_play_into_src(s, p, CardId(card), h, src) {
+                if src_ok(s, p, src, h) && can_play_into_src(s, p, CardId(card), h, src) {
                     out.push(Step::Habitat(h));
                 }
             }
@@ -672,6 +721,7 @@ fn legal_steps_unchecked(s: &GameState) -> Steps {
             }
         }
         Frame::Power(pf) => power::legal(s, &pf, &mut out),
+        Frame::Hum(hf) => hum::legal(s, &hf, &mut out),
         _ => panic!("legal_steps on non-decision frame {f:?}"),
     }
     out
@@ -688,6 +738,12 @@ pub fn apply_step(s: &mut GameState, step: Step) {
 }
 
 fn apply_step_raw(s: &mut GameState, step: Step) {
+    if s.cfg.americas() {
+        // Who would reroll the feeder now (pinks on resets, §AM-6.10).
+        if let Some(Node::Decision(m)) = s.stack.top().map(|_| node(s)) {
+            s.actor = m;
+        }
+    }
     let f = s.stack.pop().expect("no frame");
     match (f, step) {
         (Frame::SetupDiscardBird { p, .. }, Step::Card(c)) => {
@@ -947,7 +1003,7 @@ fn apply_step_raw(s: &mut GameState, step: Step) {
             s.stack.push(Frame::DrawCards { p, left: 1, min_id: 0, eot: false, stop: false, to: DrawTo::Hand });
         }
         (Frame::CardBonus { .. }, Step::Stop) => {}
-        (Frame::OfferBrown { p, h, col }, Step::Yes) => power::push_brown(s, p, h, col as usize),
+        (Frame::OfferBrown { p, h, col }, Step::Yes) => power::push_brown_cube(s, p, h, col as usize),
         (Frame::PlayIgnore { p, card, h, .. }, Step::Yes) => begin_payment(s, p, CardId(card), h, PlaySrc::ExtraDisc(h, 1)),
         (Frame::PlayIgnore { p, card, h, food }, Step::No) => {
             begin_payment(s, p, CardId(card), h, PlaySrc::ExtraFood(h, food))
@@ -980,11 +1036,25 @@ fn apply_step_raw(s: &mut GameState, step: Step) {
             }
         }
         (Frame::Power(pf), st) => power::apply(s, pf, st),
+        (Frame::Hum(hf), st) => hum::apply(s, hf, st),
         (f, st) => panic!("step {st:?} does not apply to {f:?}"),
     }
 }
 
 fn start_action(s: &mut GameState, p: Seat, a: ActionKind) {
+    // The hummingbird action that ends a row action (RULES-AMERICAS §AM-2.2):
+    // after the row's brown powers, before the end of the turn.
+    if s.cfg.americas() {
+        let row = match a {
+            ActionKind::PlayBird => None,
+            ActionKind::GainFood => Some(Habitat::Forest),
+            ActionKind::LayEggs => Some(Habitat::Grassland),
+            ActionKind::DrawCards => Some(Habitat::Wetland),
+        };
+        if let Some(h) = row {
+            s.stack.push(Frame::Hum(hum::HFrame::RowAction { p, h }));
+        }
+    }
     if s.cfg.oceania() {
         return start_action_oceania(s, p, a);
     }
@@ -1082,8 +1152,7 @@ fn begin_payment(s: &mut GameState, p: Seat, card: CardId, h: Habitat, src: Play
         }
         return;
     }
-    let c = s.player(p).spaces_in(h);
-    let eggs = egg_cost(c, src);
+    let eggs = egg_cost_in(s.player(p), h, src);
     s.stack.push(Frame::PlaceBird { p, card: card.0, h, src, tuck: 0 });
     if max_rodent_cards(s, p, card) > 0 {
         s.stack.push(Frame::PlayCards { p, card: card.0, h, used: 0, min_id: 0, src });
@@ -1158,6 +1227,8 @@ pub fn chance_outcomes(s: &GameState) -> Vec<(Outcome, f64)> {
                 .collect()
         }
         Frame::RollDice { n, mask, use_, .. } => power::roll_distribution(s, n, mask, use_),
+        Frame::DrawHum { .. } => hum::draw_outcomes(s),
+        Frame::PickTrack { .. } => hum::track_outcomes(),
         Frame::RollOutside { food, .. } => {
             // Any of n dice showing the food: 1 - ((6-k)/6)^n, k faces (§5.13).
             let n = 5 - s.feeder_count();
@@ -1306,6 +1377,23 @@ fn apply_chance_raw(s: &mut GameState, o: Outcome) {
         (Frame::RollFeeder, Outcome::Dice(d)) => {
             assert_eq!(d.iter().sum::<u8>(), 5);
             s.feeder = d;
+            if s.cfg.americas() && !s.round_end {
+                // "Another player resets the birdfeeder" pinks: who rerolled,
+                // and the foods it showed right then (§AM-6.10).
+                let a = s.actor;
+                let mut shown = 0u8;
+                for face in FACES {
+                    if d[face as usize] > 0 {
+                        let (x, y) = face.foods();
+                        shown |= 1 << x as u8;
+                        if let Some(y) = y {
+                            shown |= 1 << y as u8;
+                        }
+                    }
+                }
+                s.pending_reset |= 1 << a.0;
+                s.reset_foods[a.idx()] |= shown;
+            }
         }
         (Frame::DrawDeck { dest }, Outcome::Card(c)) => {
             take_from_deck(s, c);
@@ -1367,6 +1455,28 @@ fn apply_chance_raw(s: &mut GameState, o: Outcome) {
                         s.discard.insert(c);
                     }
                 }
+                DrawDest::CostSort { p, slot, mask, tuck_match } => {
+                    // Revealed to everyone (as hunted cards, Q8; RULES-AMERICAS
+                    // §AM-6.3); [wild] does not count.
+                    let shown = (0..5u8).filter(|&f| mask >> f & 1 == 1 && bird(c).cost.food[f as usize] > 0).fold(0u8, |m, f| m | 1 << f);
+                    if (shown != 0) == tuck_match {
+                        let (h, col) = power::slot_of(slot);
+                        s.player_mut(p).slot_mut(h, col).tucked += 1;
+                        s.tucked.insert(c);
+                        s.tucked_public.insert(c);
+                        power::tucked_by(s, p);
+                    } else {
+                        s.discard.insert(c);
+                        // Hooded Siskin: 1 [seed]; Blue-Headed Parrot: 1 of the
+                        // foods shown, chosen when both show (B:Blue-Headed Parrot 20260305).
+                        let gain = if shown != 0 { shown } else { mask };
+                        if gain.count_ones() == 1 {
+                            power::gain(s, p, Food::from_index(gain.trailing_zeros() as usize), 1);
+                        } else {
+                            s.stack.push(Frame::Power(power::PFrame::GainChoice { p, left: 1, mask: gain, min: 0 }));
+                        }
+                    }
+                }
                 DrawDest::Penguin { p, slot } => {
                     // Discarded face up; 1 [fish] per [fish] icon ("/" costs: 1).
                     s.discard.insert(c);
@@ -1426,6 +1536,9 @@ fn apply_chance_raw(s: &mut GameState, o: Outcome) {
         (Frame::RollDice { p, slot, n, mask, use_, k, got }, Outcome::Count(x)) => {
             power::roll_result(s, p, slot, n, mask, use_, k, got, x)
         }
+        (Frame::DrawHum { dest }, Outcome::Hum(id)) => hum::apply_draw(s, dest, id),
+        (Frame::DrawHum { .. }, Outcome::Nothing) => {}
+        (Frame::PickTrack { p }, Outcome::Count(k)) => s.player_mut(p).track_side = k,
         (Frame::DrawDeck { .. } | Frame::DrawBonus { .. } | Frame::DrawDiscard { .. }, Outcome::Nothing) => {}
         (f, o) => panic!("outcome {o:?} does not apply to {f:?}"),
     }
@@ -1457,6 +1570,7 @@ pub fn settle(s: &mut GameState) {
                     Some(Frame::DrawDeck { .. }) => draw_pool(s).len() == 1,
                     Some(Frame::DrawBonus { .. }) => bonus_pool(s).len() == 1,
                     Some(Frame::DrawDiscard { .. }) => s.discard.len() == 1,
+                    Some(Frame::DrawHum { .. }) => hum::hum_pool(s).count_ones() == 1,
                     _ => false,
                 };
                 if !single {
@@ -1479,7 +1593,7 @@ fn settle_auto(s: &mut GameState) {
         // A power that tucked has finished: open the tuck pink windows
         // before anything else continues (§EU-3.4). These frames mark the
         // boundaries between powers.
-        if (s.pending_tuck | s.pending_nectar) != 0
+        if (s.pending_tuck | s.pending_nectar | s.pending_reset) != 0
             && matches!(
                 f,
                 Frame::ActivateRow { .. }
@@ -1491,8 +1605,10 @@ fn settle_auto(s: &mut GameState) {
         {
             if s.pending_tuck != 0 {
                 power::open_tuck_pinks(s);
-            } else {
+            } else if s.pending_nectar != 0 {
                 power::open_nectar_pinks(s);
+            } else {
+                power::open_reset_pinks(s);
             }
             continue;
         }
@@ -1532,6 +1648,13 @@ fn settle_auto(s: &mut GameState) {
                 s.laid_turn = 0;
                 s.fed_turn = 0;
                 s.verditer = 0;
+                if s.cfg.americas() {
+                    s.pending_reset = 0;
+                    s.reset_foods = [0; MAX_PLAYERS];
+                    for q in 0..MAX_PLAYERS {
+                        s.players[q].hum_returned = 0;
+                    }
+                }
                 s.stack.push(Frame::EndTurn);
                 s.stack.push(Frame::ChooseAction);
             }
@@ -1543,11 +1666,16 @@ fn settle_auto(s: &mut GameState) {
                 pl.hand_public.remove(c);
                 assert!(pl.spaces_in(h) < ROW_LEN);
                 let col = pl.birds_in(h);
+                // Rufous Hornero's placeholder eggs on this space are used
+                // (paid toward its egg cost) or discarded (§AM-6.8).
+                if pl.hornero_at(h).is_some_and(|(sp, _)| sp == pl.spaces_in(h)) {
+                    pl.hornero[h as usize] = NO_HORNERO;
+                }
                 *pl.slot_mut(h, col) = MatSlot { bird: card, tucked: tuck, ..MatSlot::EMPTY };
                 pl.row_len[h as usize] += 1;
                 // Pinks fire after the white power and anything it chains
                 // (RULES-CORE §4.3 step 6), so they go underneath.
-                s.stack.push(Frame::PinkAfterPlay { h });
+                s.stack.push(Frame::PinkAfterPlay { h, card });
                 if tuck > 0 {
                     // Paying with cards is tucking and a predator success (§EU-7.2).
                     power::predator_succeeded(s);
@@ -1569,7 +1697,7 @@ fn settle_auto(s: &mut GameState) {
                 pl.pink_spent &= !(1 << slot_index(h, c as usize));
                 s.tucked.insert(CardId(old.bird));
                 s.tucked_public.insert(CardId(old.bird));
-                s.stack.push(Frame::PinkAfterPlay { h });
+                s.stack.push(Frame::PinkAfterPlay { h, card });
                 power::predator_succeeded(s);
                 power::tucked_by(s, p);
                 power::push_when_played(s, p, h, c as usize);
@@ -1587,7 +1715,7 @@ fn settle_auto(s: &mut GameState) {
                 pl.pink_spent &= !(1 << slot_index(h, c as usize));
                 s.discard.insert(CardId(old.bird));
                 s.tucked_lost += old.tucked;
-                s.stack.push(Frame::PinkAfterPlay { h });
+                s.stack.push(Frame::PinkAfterPlay { h, card });
                 // "If you do": lay 4 eggs here and gain 2 [fruit]; the eggs
                 // may be declined one by one when an egg can hurt (E17).
                 power::gain(s, p, Food::Fruit, 2);
@@ -1609,9 +1737,9 @@ fn settle_auto(s: &mut GameState) {
                 s.stack.pop();
                 power::open_pink_after_action(s, action);
             }
-            Frame::PinkAfterPlay { h } => {
+            Frame::PinkAfterPlay { h, card } => {
                 s.stack.pop();
-                power::open_pink_after_play(s, h);
+                power::open_pink_after_play(s, h, CardId(card));
             }
             Frame::EndTurn => {
                 let p = s.active;
@@ -1653,6 +1781,11 @@ fn settle_auto(s: &mut GameState) {
                         return;
                     }
                 }
+                // And the hummingbird garden (RULES-AMERICAS §AM-2.4).
+                if let Some(k) = hum::garden_hole(s) {
+                    s.stack.push(Frame::DrawHum { dest: HumDest::Garden(k) });
+                    return;
+                }
                 s.stack.pop();
                 s.turns_this_round += 1;
                 if s.turns_this_round == s.n() * turns_in_round(s, s.round as usize) {
@@ -1673,6 +1806,11 @@ fn settle_auto(s: &mut GameState) {
                 s.verditer = 0;
                 s.pending_tuck = 0; // no turn: tucks trigger nothing (§EU-2.1)
                 s.pending_nectar = 0;
+                s.pending_reset = 0;
+                s.reset_foods = [0; MAX_PLAYERS];
+                for q in 0..MAX_PLAYERS {
+                    s.players[q].hum_returned = 0;
+                }
                 s.stack.push(Frame::RoundEndScore);
                 let order: SmallVec<[Seat; 5]> = s.seats_from(s.first).collect();
                 for &q in order.iter().rev() {
@@ -1710,6 +1848,10 @@ fn settle_auto(s: &mut GameState) {
                         s.tray[k] = NO_BIRD;
                     }
                 }
+                // The garden is discarded with the tray (Americas End of
+                // Round Reference step 5), and refilled for the next round.
+                hum::sweep_garden(s);
+                s.players.iter_mut().for_each(|pl| pl.hum_returned = 0);
                 let round_first = s.first;
                 s.first = s.first.next(s.n());
                 s.round += 1;
@@ -1735,6 +1877,11 @@ fn settle_auto(s: &mut GameState) {
                 for k in (0..3).rev() {
                     s.stack.push(Frame::DrawDeck { dest: DrawDest::Tray(k) });
                 }
+                if s.cfg.americas() {
+                    for k in (0..5).rev() {
+                        s.stack.push(Frame::DrawHum { dest: HumDest::Garden(k) });
+                    }
+                }
             }
             // A draw with nothing left to draw does nothing.
             Frame::DrawCards { .. } if legal_steps_unchecked(s).is_empty() => {
@@ -1749,6 +1896,14 @@ fn settle_auto(s: &mut GameState) {
             }
             Frame::DrawDiscard { .. } if s.discard.is_empty() => {
                 s.stack.pop();
+            }
+            Frame::DrawHum { .. } if hum::hum_pool(s) == 0 => {
+                s.stack.pop();
+            }
+            Frame::Hum(hf) => {
+                if !hum::settle(s, hf) {
+                    return;
+                }
             }
             Frame::Power(pf) => {
                 if !power::settle(s, pf) {

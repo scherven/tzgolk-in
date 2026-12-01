@@ -3,7 +3,7 @@
 
 mod cards;
 pub mod powers;
-pub use cards::{BIRDS, BONUS_FLAG_NAMES, N_BIRDS, N_CORE_BIRDS};
+pub use cards::{BIRDS, BONUS_FLAG_NAMES, HUMMINGBIRDS, N_BIRDS, N_CORE_BIRDS, N_HUM};
 
 use crate::ids::{CardId, Food, Habitat};
 
@@ -202,6 +202,17 @@ pub enum BonusCount {
     CachedFood(u8),
     /// Food tokens in your personal supply (Winter Feeder).
     FoodInSupply,
+    // ---- Americas (RULES-AMERICAS §AM-5) ----
+    /// Point value of your token in hummingbird group `g` (0 if negative):
+    /// Apiarist and the four group Specialists.
+    TrackValue(u8),
+    /// Highest minus lowest point value of your tokens (Ecolodge Owner).
+    TrackSpread,
+    /// [hummingbird] spaces of your track your tokens reached or passed
+    /// (Hummingbird Counter, B:Hummingbird Counter 20260812).
+    TrackIcons,
+    /// Tokens worth at least this many points (Hummingbird Gardener).
+    TokensWorth(u8),
 }
 
 /// How the count turns into points.
@@ -212,6 +223,9 @@ pub enum BonusVp {
     Tiered(u8, u8, u8, u8),
     /// Three tiers: (min, points) for each, ascending (Data Analysts).
     Tiered3(u8, u8, u8, u8, u8, u8),
+    /// Lower counts score more: count <= a gives va, <= b gives vb, else 0
+    /// (Ecolodge Owner, RULES-AMERICAS §AM-5).
+    AtMost(u8, u8, u8, u8),
 }
 
 impl BonusVp {
@@ -234,6 +248,15 @@ impl BonusVp {
                     vb as u32
                 } else if count >= a as u32 {
                     va as u32
+                } else {
+                    0
+                }
+            }
+            BonusVp::AtMost(a, va, b, vb) => {
+                if count <= a as u32 {
+                    va as u32
+                } else if count <= b as u32 {
+                    vb as u32
                 } else {
                     0
                 }
@@ -267,7 +290,9 @@ use BonusVp::*;
 /// Asia (RULES-ASIA §AS-4): bonus.json `Set == asia` without the Automa
 /// cards; the reprinted Photographer / Cartographer / Anatomist are not added
 /// (the core cards stay, [DECISION] A1).
-pub static BONUS_CARDS: [BonusDef; 47] = [
+/// Americas (RULES-AMERICAS §AM-5): bonus.json `Set == americas` without the
+/// Automa card; VP tiers from bonus.json (the printed cards on AE p.1 agree).
+pub static BONUS_CARDS: [BonusDef; 55] = [
     BonusDef { name: "Anatomist", set: Set::Core, count: Flag(F::Anatomist), vp: Tiered(2, 3, 4, 7), vp_provisional: true },
     BonusDef { name: "Backyard Birder", set: Set::Core, count: Flag(F::BackyardBirder), vp: Tiered(5, 3, 7, 6), vp_provisional: true },
     BonusDef { name: "Bird Counter", set: Set::Core, count: Flag(F::BirdCounter), vp: PerBird(2), vp_provisional: false },
@@ -318,9 +343,18 @@ pub static BONUS_CARDS: [BonusDef; 47] = [
     BonusDef { name: "Wetland Population Monitor", set: Set::Asia, count: NestTypesIn(Habitat::Wetland), vp: Tiered3(2, 3, 4, 5, 5, 8), vp_provisional: false },
     BonusDef { name: "Wetland Ranger", set: Set::Asia, count: PointsRun(Habitat::Wetland), vp: Tiered3(3, 3, 4, 5, 5, 8), vp_provisional: false },
     BonusDef { name: "Winter Feeder", set: Set::Asia, count: FoodInSupply, vp: Tiered(4, 4, 7, 7), vp_provisional: false },
+    // ---- Americas (§AM-5): bonus.json `Set == americas`, excluding the Automa card ----
+    BonusDef { name: "Apiarist", set: Set::Americas, count: TrackValue(0), vp: Tiered3(3, 3, 6, 4, 10, 6), vp_provisional: false },
+    BonusDef { name: "Brilliant Specialist", set: Set::Americas, count: TrackValue(1), vp: Tiered3(3, 3, 6, 4, 10, 6), vp_provisional: false },
+    BonusDef { name: "Ecolodge Owner", set: Set::Americas, count: TrackSpread, vp: AtMost(2, 6, 3, 3), vp_provisional: false },
+    BonusDef { name: "Emerald Specialist", set: Set::Americas, count: TrackValue(2), vp: Tiered3(3, 3, 6, 4, 10, 6), vp_provisional: false },
+    BonusDef { name: "Hummingbird Counter", set: Set::Americas, count: TrackIcons, vp: PerBird(1), vp_provisional: false },
+    BonusDef { name: "Hummingbird Gardener", set: Set::Americas, count: TokensWorth(4), vp: PerBird(2), vp_provisional: false },
+    BonusDef { name: "Mango Specialist", set: Set::Americas, count: TrackValue(3), vp: Tiered3(3, 3, 6, 4, 10, 6), vp_provisional: false },
+    BonusDef { name: "Topaz Specialist", set: Set::Americas, count: TrackValue(4), vp: Tiered3(3, 3, 6, 4, 10, 6), vp_provisional: false },
 ];
 
-pub const N_BONUS: usize = 47;
+pub const N_BONUS: usize = 55;
 /// The 26 core bonus cards are ids 0..26.
 pub const N_CORE_BONUS: usize = 26;
 
@@ -375,11 +409,26 @@ pub enum Goal {
     /// No goal this round: nobody scores, and every later round has one more
     /// turn (the cube is kept).
     NoGoal,
+    // ---- Americas (RULES-AMERICAS §AM-4) ----
+    /// Birds with even printed points (0, 2, 4, 6, 8); hummingbirds count (0).
+    EvenPoints,
+    /// Birds with odd printed points (1, 3, 5, 7, 9).
+    OddPoints,
+    /// Different printed point values among your birds (a hummingbird may
+    /// count as 0).
+    DistinctPoints,
+    /// Sum of the printed egg limits of your birds (blue side: / 5).
+    EggLimits,
+    /// Total point value of your hummingbird tokens (blue side: the best one).
+    HumPoints,
+    /// How far your token of hummingbird group `g` has advanced (blue side:
+    /// its point value).
+    HumGroup(u8),
 }
 
 /// Every goal tile as (set, side A, side B), paired as in goals.json.
 /// Core tiles are 0..8 forever.
-pub static GOAL_TILES: [(Set, Goal, Goal); 17] = [
+pub static GOAL_TILES: [(Set, Goal, Goal); 22] = [
     (Set::Core, Goal::BirdsIn(Habitat::Forest), Goal::EggsIn(Habitat::Forest)),
     (Set::Core, Goal::BirdsIn(Habitat::Grassland), Goal::EggsIn(Habitat::Grassland)),
     (Set::Core, Goal::BirdsIn(Habitat::Wetland), Goal::EggsIn(Habitat::Wetland)),
@@ -397,6 +446,12 @@ pub static GOAL_TILES: [(Set, Goal, Goal); 17] = [
     (Set::Oceania, Goal::BeakLeft, Goal::BeakRight),
     (Set::Oceania, Goal::FoodInCost(powers::FRUIT | powers::SEED), Goal::FoodInCost(powers::INV)),
     (Set::Oceania, Goal::FoodInCost(powers::RODENT | powers::FISH), Goal::NoGoal),
+    // Americas (goals.json `Set == americas`, paired by `Reverse`).
+    (Set::Americas, Goal::EvenPoints, Goal::OddPoints),
+    (Set::Americas, Goal::DistinctPoints, Goal::EggLimits),
+    (Set::Americas, Goal::HumPoints, Goal::HumGroup(3)),
+    (Set::Americas, Goal::HumGroup(0), Goal::HumGroup(2)),
+    (Set::Americas, Goal::HumGroup(1), Goal::HumGroup(4)),
 ];
 
 /// Green (majority) goal points by round: [1st, 2nd, 3rd] (RULES-CORE §9.2).
@@ -433,6 +488,73 @@ pub const OC_CARD_BONUS: [bool; 6] = [true, false, true, true, true, false];
 /// Forest / wetland: may discard 1 food to reset the birdfeeder / the tray
 /// before gaining (OE p.3 "New Player Mat Action: Reset").
 pub const OC_RESET: [bool; 6] = [false, true, false, true, false, false];
+
+// ---------------------------------------------------------------------------
+// Americas hummingbirds (RULES-AMERICAS §AM-2, §AM-3)
+// ---------------------------------------------------------------------------
+
+/// What a hummingbird gives when attracted (AE p.3).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum HumBenefit {
+    /// Draw 1 bird card (tray or deck).
+    Card,
+    /// Gain 1 [nectar] from the supply.
+    Nectar,
+    /// Lay 1 egg on any of your birds.
+    Egg,
+    /// By the row it is attracted to: forest 1 die, grassland 1 egg, wetland 1 card.
+    Row,
+    /// Advance any 1 of your tokens on the hummingbird track.
+    Advance,
+}
+
+/// One hummingbird card (not a bird card: its own id space, `HumId`).
+#[derive(Clone, Copy, Debug)]
+pub struct HumDef {
+    pub ws_id: u32,
+    pub name: &'static str,
+    /// Track column: 0 bees & mountaingems, 1 brilliants & coquettes,
+    /// 2 emeralds, 3 mangoes, 4 topazes, jacobins & hermits.
+    pub group: u8,
+    pub benefit: HumBenefit,
+    pub beak: Beak,
+    /// Bonus-card flags, as `BirdDef::bonus_mask` (hummingbirds.json columns).
+    pub bonus_mask: u32,
+}
+
+impl HumDef {
+    pub fn has_bonus_flag(&self, flag: BonusFlag) -> bool {
+        self.bonus_mask & (1 << flag as u32) != 0
+    }
+}
+
+pub fn hum(id: u8) -> &'static HumDef {
+    &HUMMINGBIRDS[id as usize]
+}
+
+pub const N_HUM_GROUPS: usize = 5;
+/// Spaces of a track column: START (0) then 8 more; the top is 8.
+pub const TRACK_TOP: u8 = 8;
+/// Point value of a token on each space (AE p.5: START -3, then 0, 1, 2, 3, 4,
+/// 6, 8, 10).
+pub const TRACK_VALUE: [i8; 9] = [-3, 0, 1, 2, 3, 4, 6, 8, 10];
+/// The [hummingbird] (extra action) spaces of a column, as bits by space.
+/// Every known track side gives each column one of these five patterns
+/// (spaces worth 0/4, 1/6, 2/8, 3/10 and 3/10), read from AE pp.2, 4, 5.
+pub const TRACK_PATTERNS: [u16; 5] = [1 << 1 | 1 << 5, 1 << 2 | 1 << 6, 1 << 3 | 1 << 7, 1 << 4 | 1 << 8, 1 << 4 | 1 << 8];
+/// The track sides known from the rulebook, as a pattern index per column
+/// ([DECISION] M3: the other sides are not printed anywhere available).
+pub const TRACK_SIDES: [[u8; 5]; 2] = [
+    // AE p.2 (setup C): bee 0/4, brilliant 3/10, emerald 2/8, mango 3/10, topaz 1/6.
+    [0, 3, 2, 4, 1],
+    // AE pp.4-5: bee 3/10, brilliant 1/6, emerald 0/4, mango 2/8, topaz 3/10.
+    [3, 1, 0, 2, 4],
+];
+
+/// Is space `pos` of column `g` on track side `side` a [hummingbird] space?
+pub fn track_icon(side: u8, g: u8, pos: u8) -> bool {
+    TRACK_PATTERNS[TRACK_SIDES[side as usize][g as usize] as usize] >> pos & 1 == 1
+}
 
 /// Look a bird up by its printed name (test and tooling convenience).
 pub fn bird_by_name(name: &str) -> Option<CardId> {

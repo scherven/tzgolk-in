@@ -35,6 +35,10 @@ pub enum PlaySrc {
     Ignore(Habitat, Food),
     /// The same, ignoring 1 [food] of the food cost (the egg cost is paid).
     ExtraFood(Habitat, Food),
+    /// "Play another bird in this column, leaving no empty spaces to its
+    /// left": into a habitat whose leftmost exposed space is this column
+    /// (Correndera Pipit family, RULES-AMERICAS §AM-6.9). Optional.
+    Column(u8),
 }
 
 impl PlaySrc {
@@ -55,7 +59,8 @@ impl PlaySrc {
     /// May the bird go into `h`?
     pub fn allows(self, h: Habitat) -> bool {
         match self {
-            PlaySrc::Action | PlaySrc::Any | PlaySrc::AnyDisc(_) => true,
+            // The column is checked against the mat (`engine::src_ok`).
+            PlaySrc::Action | PlaySrc::Any | PlaySrc::AnyDisc(_) | PlaySrc::Column(_) => true,
             PlaySrc::Extra(x)
             | PlaySrc::ExtraDisc(x, _)
             | PlaySrc::Paid(x, _)
@@ -135,6 +140,24 @@ pub enum DrawDest {
     /// Revealed; `p` keeps it if `test` passes, else it is discarded (Little
     /// Egret, Plumbeous Redstart, §AS-5.4).
     KeepIf { p: Seat, test: HuntTest },
+    /// Revealed; if its food cost shows a food of `mask` it is tucked behind
+    /// `slot` (`tuck_match`) or discarded for 1 of that food, else the other
+    /// way round (Hooded Siskin, Blue-Headed Parrot, RULES-AMERICAS §AM-6.3).
+    CostSort { p: Seat, slot: u8, mask: u8, tuck_match: bool },
+}
+
+/// Where a hummingbird drawn from the hummingbird deck goes (RULES-AMERICAS
+/// §AM-2). Hummingbird cards are always face up.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum HumDest {
+    /// Onto garden space k (setup, end-of-turn refill, round reset).
+    Garden(u8),
+    /// Onto `p`'s hummingbird space in `h` (setup: the grassland).
+    Mat { p: Seat, h: Habitat },
+    /// Attracted from the deck to `p`'s space in `h`: its benefit follows.
+    Attract { p: Seat, h: Habitat },
+    /// Looked at by `p`'s Bat Falcon (`GameState::hum_limbo`), revealed.
+    Look { p: Seat },
 }
 
 /// What a roll of "any" dice is for (RULES-ASIA §AS-3.1–3.2). The outcome is
@@ -261,8 +284,8 @@ pub enum Frame {
 
     /// Auto: open pink windows for opponents after `action` by the active player.
     PinkAfterAction { action: ActionKind },
-    /// Auto: open pink windows after the active player played a bird into `h`.
-    PinkAfterPlay { h: Habitat },
+    /// Auto: open pink windows after the active player played `card` into `h`.
+    PinkAfterPlay { h: Habitat, card: u16 },
 
     /// Decision (active): keep one card held aside; the rest are discarded
     /// (Great Crested Grebe family, §EU-3.5).
@@ -293,6 +316,14 @@ pub enum Frame {
     /// (Small Minivet, Trumpeter Finch, RULES-ASIA §AS-5.7).
     PlayIgnore { p: Seat, card: u16, h: Habitat, food: Food },
 
+    // ---- Americas (RULES-AMERICAS) ------------------------------------------
+    /// Chance: draw one hummingbird card to `dest` (face up).
+    DrawHum { dest: HumDest },
+    /// Chance: the side of `p`'s hummingbird track (setup, §AM-1.3).
+    PickTrack { p: Seat },
+    /// A hummingbird action's frame (decision or automatic): see `hum::HFrame`.
+    Hum(crate::hum::HFrame),
+
     /// A power's own frame (decision or automatic): see `power::PFrame`.
     Power(crate::power::PFrame),
 }
@@ -318,6 +349,10 @@ pub enum Step {
     No,
     /// Stop / skip / decline.
     Stop,
+    /// A space of the hummingbird garden (Americas, 0..5).
+    Garden(u8),
+    /// A hummingbird group / track column (Americas, 0..5).
+    Group(u8),
 }
 
 pub const N_CARD_IDS: usize = 768;
@@ -359,12 +394,14 @@ impl Step {
             Step::Yes => CTRL + 2,
             Step::No => CTRL + 3,
             Step::Stop => CTRL + 4,
+            Step::Garden(k) => CTRL + 5 + k as usize,
+            Step::Group(g) => CTRL + 10 + g as usize,
         }) as u16
     }
 }
 
 /// Size of the fixed action space.
-pub const N_STEP_IDS: usize = N_CARD_IDS + N_BONUS_IDS + 4 + 3 + 15 + N_FOOD + 11 + MAX_PLAYERS + 5;
+pub const N_STEP_IDS: usize = N_CARD_IDS + N_BONUS_IDS + 4 + 3 + 15 + N_FOOD + 11 + MAX_PLAYERS + 5 + 10;
 
 /// The result of a chance event.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -381,6 +418,8 @@ pub enum Outcome {
     Count(u8),
     /// The event cannot happen (e.g. no card left anywhere).
     Nothing,
+    /// A hummingbird card (Americas).
+    Hum(u8),
 }
 
 pub const STACK_CAP: usize = 48;
@@ -396,7 +435,7 @@ impl Stack {
         Stack { frames: [Frame::EndTurn; STACK_CAP], len: 0 }
     }
     pub fn push(&mut self, f: Frame) {
-        assert!((self.len as usize) < STACK_CAP, "frame stack overflow");
+        assert!((self.len as usize) < STACK_CAP, "frame stack overflow: {:?}", &self.frames[..]);
         self.frames[self.len as usize] = f;
         self.len += 1;
     }

@@ -180,6 +180,24 @@ Each one checks completability, so a canonical prefix can never strand the rest.
   bookkeeping), `Player::copied` (copied bonus cards), eggs up to 3 over the
   limit (Asian Koel), the `RollDice` chance frame and the `Owl` / `KeepIf`
   draw destinations (revealed cards).
+- Americas (RULES-AMERICAS.md): returning a hummingbird onto an empty
+  garden space offers only the first empty space; when a return's column is
+  finished the choice is the free "advance any token" (same outcomes);
+  Firewood-Gatherer's egg moves, Inca Tern's discards, Yellow Warbler's and
+  Sunbittern's keeps, White-Throated Magpie-Jay's birds and cards: slot /
+  id order; Bat Falcon's tuck, Keel-Billed Toucan's birds and the food a
+  "[invertebrate] or [rodent]" cache takes are not choices. Not ordered:
+  hummingbird actions (each can reveal a card or change the garden),
+  Southern Lapwing's eggs / cards, Toco Toucan's activations.
+- Americas state: hummingbird cards have their own ids (`data::HUMMINGBIRDS`)
+  and zones (`GameState::hum_deck` / `hum_discard` / `hum_limbo` /
+  `hum_tucked`, the 5 garden stacks with heights, `Player::hum`), the track
+  (`Player::track`, `track_side`), "no takebacks" (`hum_returned`), reset
+  pink windows (`pending_reset`, `reset_foods`, `actor`), Rufous Hornero's
+  placeholder eggs (`Player::hornero`), Yellow Warbler's given cards (`gift`,
+  a hidden zone known to owner and giver). Hummingbird frames are
+  `Frame::Hum(HFrame)` with steps `Step::Garden(k)` / `Step::Group(g)`;
+  chance frames `DrawHum` (always face up) and `PickTrack`.
 - European state: action cubes per row, sideways birds (`MatSlot::wide`; birds
   stay indexed by position, `Player::spaces_in` gives columns), held-aside and
   drawn-for-a-choice cards (`GameState::aside` / `drawn`, hidden zones handled

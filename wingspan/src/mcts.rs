@@ -287,6 +287,7 @@ fn outcome_key(o: Outcome) -> u64 {
         Outcome::Flag(b) => 6 << 40 | b as u64,
         Outcome::Nothing => 7 << 40,
         Outcome::Count(k) => 8 << 40 | k as u64,
+        Outcome::Hum(i) => 9 << 40 | i as u64,
     }
 }
 
@@ -308,7 +309,12 @@ fn observable(f: &Frame, me: Seat) -> bool {
             // Revealed: Eurasian Eagle-Owl's cards ([DECISION] A4) and the
             // cards other players must show for Little Egret (RULES-ASIA §AS-5.4).
             DrawDest::Owl { .. } | DrawDest::KeepIf { .. } => true,
+            // Revealed to sort it by its food cost (RULES-AMERICAS §AM-6.3).
+            DrawDest::CostSort { .. } => true,
         },
+        // Hummingbird cards are always face up, and track sides are public
+        // (RULES-AMERICAS §AM-2).
+        Frame::DrawHum { .. } | Frame::PickTrack { .. } => true,
         Frame::DrawBonus { p, .. } => p == me,
         // Dice, goals, the first player, and a card taken from the face-up
         // discard pile (Australian Ibis: public, §OC-8.1).
@@ -354,6 +360,7 @@ fn observable(f: &Frame, me: Seat) -> bool {
         | Frame::GameOver
         | Frame::PlaceReplace { .. }
         | Frame::PlayIgnore { .. }
+        | Frame::Hum(_)
         | Frame::Power(_) => true,
     }
 }
@@ -370,6 +377,9 @@ fn signature(s: &GameState) -> u64 {
         std::mem::discriminant(f).hash(&mut h);
         if let Frame::Power(pf) = f {
             std::mem::discriminant(pf).hash(&mut h);
+        }
+        if let Frame::Hum(hf) = f {
+            std::mem::discriminant(hf).hash(&mut h);
         }
     }
     h.finish()

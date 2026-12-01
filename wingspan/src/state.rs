@@ -54,13 +54,23 @@ impl Config {
     pub fn asia(&self) -> bool {
         self.has_set(Set::Asia)
     }
-    /// Game-end (yellow) powers exist in this game (Oceania, Asia).
-    pub fn game_end_powers(&self) -> bool {
-        self.oceania() || self.asia()
+    /// Americas: hummingbirds, the hummingbird garden and track, nectar
+    /// (RULES-AMERICAS §AM-1).
+    pub fn americas(&self) -> bool {
+        self.has_set(Set::Americas)
     }
-    /// Food types in play, as a mask (bit = `Food`): nectar only with Oceania.
+    /// Game-end (yellow) powers exist in this game (Oceania, Asia, Americas).
+    pub fn game_end_powers(&self) -> bool {
+        self.oceania() || self.asia() || self.americas()
+    }
+    /// Is nectar in play (Oceania, or Americas' hummingbirds, §AM-1.6)?
+    pub fn nectar(&self) -> bool {
+        self.oceania() || self.americas()
+    }
+    /// Food types in play, as a mask (bit = `Food`): nectar only with Oceania
+    /// or Americas.
     pub fn food_mask(&self) -> u8 {
-        if self.oceania() {
+        if self.nectar() {
             0b111111
         } else {
             0b11111
@@ -68,7 +78,7 @@ impl Config {
     }
     /// Food types in play.
     pub fn foods(&self) -> &'static [Food] {
-        if self.oceania() {
+        if self.nectar() {
             &ALL_FOODS
         } else {
             &CORE_FOODS
@@ -145,7 +155,26 @@ pub struct Player {
     /// Bonus cards of a neighbour this player copies at game end (Greater
     /// Adjutant, Indian Vulture, RULES-ASIA §AS-3.8); `NO_COPY` if none.
     pub copied: [u8; 2],
+    /// The hummingbird on each habitat's hummingbird space, `NO_HUM` if empty
+    /// (RULES-AMERICAS §AM-2).
+    pub hum: [u8; 3],
+    /// Hummingbird track: space of the token of each group (0 = START,
+    /// `data::TRACK_TOP` the last), §AM-3.
+    pub track: [u8; 5],
+    /// Which known track side this player has (`data::TRACK_SIDES`).
+    pub track_side: u8,
+    /// Hummingbirds this player returned this turn: they may not be attracted
+    /// again by this player this turn ("no takebacks", §AM-2.5).
+    pub hum_returned: u64,
+    /// Rufous Hornero's placeholder eggs: per habitat, the space they sit on
+    /// (bits 0..3, 7 = none) and how many (bits 3..8) (§AM-6.8).
+    pub hornero: [u8; 3],
 }
+
+/// `Player::hum` entry with no hummingbird.
+pub const NO_HUM: u8 = u8::MAX;
+/// `Player::hornero` entry with no placeholder egg.
+pub const NO_HORNERO: u8 = 7;
 
 /// `Player::copied` entry with no bonus card.
 pub const NO_COPY: u8 = u8::MAX;
@@ -186,6 +215,34 @@ impl Player {
     }
     pub fn total_birds(&self) -> usize {
         self.row_len.iter().map(|&n| n as usize).sum()
+    }
+    /// Is there a hummingbird on `h`'s hummingbird space (Americas)?
+    pub fn has_hum(&self, h: Habitat) -> bool {
+        self.hum[h as usize] != NO_HUM
+    }
+    /// Hummingbirds on this player's mat.
+    pub fn hums(&self) -> usize {
+        self.hum.iter().filter(|&&x| x != NO_HUM).count()
+    }
+    /// Birds in `h` for anything that counts birds: the mat's birds plus a
+    /// hummingbird on its hummingbird space ("Hummingbirds Are Birds",
+    /// RULES-AMERICAS §AM-2.7). Without Americas it is `birds_in`.
+    pub fn count_in(&self, h: Habitat) -> usize {
+        self.birds_in(h) + self.has_hum(h) as usize
+    }
+    /// Every bird for counting, hummingbirds included (§AM-2.7).
+    pub fn count_all(&self) -> usize {
+        self.total_birds() + self.hums()
+    }
+    /// Empty spaces in `h` for powers that count them: the 5 mat spaces not
+    /// covered, plus an empty hummingbird space with Americas (§AM-2.7).
+    pub fn empty_in(&self, h: Habitat, americas: bool) -> usize {
+        ROW_LEN - self.spaces_in(h) + (americas && !self.has_hum(h)) as usize
+    }
+    /// Rufous Hornero placeholder eggs on `h`: (space, count), §AM-6.8.
+    pub fn hornero_at(&self, h: Habitat) -> Option<(usize, u8)> {
+        let x = self.hornero[h as usize];
+        ((x & 7) != NO_HORNERO).then_some(((x & 7) as usize, x >> 3))
     }
     /// Occupied slots, row by row, left to right.
     pub fn birds(&self) -> impl Iterator<Item = (Habitat, usize, &MatSlot)> + '_ {
@@ -289,6 +346,31 @@ pub struct GameState {
     /// Verditer Flycatcher this turn: 0 unused, 1 used and waiting for the
     /// food it needs, 2 done (§AS-3.10).
     pub verditer: u8,
+
+    // ---- Americas (RULES-AMERICAS) ----
+    /// Hummingbird deck (no order, as the bird deck), discard pile, and the
+    /// hummingbirds being looked at (Bat Falcon) or tucked (as tucked cards).
+    pub hum_deck: u64,
+    pub hum_discard: u64,
+    pub hum_limbo: u64,
+    pub hum_tucked: u64,
+    /// The hummingbird garden: 5 face-up stacks (bit = hummingbird id); a
+    /// returned hummingbird covers the stack's top (§AM-2.4).
+    pub garden: [u64; 5],
+    /// Height of each hummingbird in its garden stack (the top is the highest).
+    pub hum_h: [u8; crate::data::N_HUM],
+    /// Players (bit = seat) who reset the birdfeeder since the last pink
+    /// window, and the foods each reset showed (Ruddy Ground Dove family,
+    /// §AM-6.10); opened like `pending_tuck`.
+    pub pending_reset: u8,
+    pub reset_foods: [u8; MAX_PLAYERS],
+    /// The seat whose decision is being applied: the player who rerolls the
+    /// feeder if it is rerolled now (§AM-6.10).
+    pub actor: Seat,
+    /// Cards given to `gift_owner` for a keep choice (Yellow Warbler,
+    /// §AM-6.3): known to the owner and to each giver (`Player::seen`).
+    pub gift: CardSet,
+    pub gift_owner: Seat,
 
     pub over: bool,
 }

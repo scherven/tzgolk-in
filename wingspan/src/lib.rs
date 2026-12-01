@@ -11,6 +11,7 @@ pub mod determinize;
 pub mod encode;
 pub mod engine;
 pub mod frame;
+pub mod hum;
 pub mod ids;
 pub mod invariants;
 pub mod mcts;

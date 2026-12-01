@@ -243,7 +243,7 @@ fn neighbors(s: &GameState, p: Seat) -> SmallVec<[Seat; 2]> {
 /// cached food is worth 1 point wherever it is, except [seed] on a
 /// spendable-cache bird (Coal Tit, §EU-3.2) and [fish] on Great Cormorant
 /// (it may move it back to the supply), which are worth more.
-fn special(sl: &MatSlot) -> Option<Food> {
+pub(super) fn special(sl: &MatSlot) -> Option<Food> {
     match power_of(CardId(sl.bird)) {
         Power::CacheSpendable => Some(Food::Seed),
         Power::MoveFishRoll => Some(Food::Fish),
@@ -253,7 +253,7 @@ fn special(sl: &MatSlot) -> Option<Food> {
 
 /// Does the bird keep its cached food for good? Blue Rock-Thrush and Spotted
 /// Dove may later move to a neighbour's mat, discarding it (§AS-3.6).
-fn keeps_cache(sl: &MatSlot) -> bool {
+pub(super) fn keeps_cache(sl: &MatSlot) -> bool {
     !matches!(power_of(CardId(sl.bird)), Power::MoveToNeighbor { .. })
 }
 
@@ -393,7 +393,8 @@ pub(super) fn asia_brown_usable(s: &GameState, p: Seat, h: Habitat, c: usize, pw
             q != p && c + 1 == pl.birds_in(h) && HABITATS.iter().any(|&o| s.player(q).spaces_in(o) < ROW_LEN)
         }
         Power::PushLuck { .. } | Power::RollAnyCache { .. } | Power::MoveFishRoll => true,
-        Power::RollPerBird { h: rh } => pl.birds_in(rh) > 0,
+        // Hummingbirds are birds (RULES-AMERICAS §AM-2.7).
+        Power::RollPerBird { h: rh } => pl.count_in(rh) > 0,
         Power::RollGainShown { h: rh } => birds_with_eggs_in(pl, rh) > 0,
         Power::DrawWingspanLuck => deck_nonempty(s),
         Power::DrawPerEggKeep1 { h: rh } => draw_per_egg(pl, h, c, rh) > 0 && any_card_to_draw(s),
@@ -448,7 +449,8 @@ pub(super) fn asia_teal_usable(s: &GameState, p: Seat, h: Habitat, c: usize, pw:
         Power::TealDrawTuck { .. } => deck_nonempty(s) || !pl.hand.is_empty(),
         Power::TealDrawPer3Eggs { h: rh } => (eggs_in_row(pl, rh) >= 3 && deck_nonempty(s)) || !pl.hand.is_empty(),
         Power::TealGainPer3Eggs { h: rh, .. } => eggs_in_row(pl, rh) >= 3,
-        Power::TealLayPerLeft => room && c > 0,
+        // A hummingbird is left of every bird in its row ([DECISION] M12).
+        Power::TealLayPerLeft => room && c + pl.has_hum(h) as usize > 0,
         Power::TealCacheEach { row } => {
             let slots = cache_each_slots(pl, h, c, row);
             slots != 0 && supply_any(s, p)
@@ -456,7 +458,7 @@ pub(super) fn asia_teal_usable(s: &GameState, p: Seat, h: Habitat, c: usize, pw:
         Power::TealDraw5 { .. } => deck_nonempty(s),
         Power::TealPredators => !bay_owl_targets(s, p, me, 0).is_empty(),
         Power::TealRodentRoll => true,
-        _ => false,
+        pw => super::americas::americas_teal_usable(s, p, h, c, pw),
     }
 }
 
@@ -476,7 +478,7 @@ pub fn asia_yellow_usable(s: &GameState, p: Seat, _h: Habitat, _c: usize, pw: Po
             let q = neighbor(s, p, left);
             q != p && !s.player(q).bonus.is_empty()
         }
-        _ => false,
+        pw => super::americas::americas_yellow_usable(s, p, _h, _c, pw),
     }
 }
 
@@ -511,7 +513,7 @@ pub(super) fn push_asia_brown(s: &mut GameState, p: Seat, h: Habitat, c: usize, 
             }
         }
         Power::RollPerBird { h: rh } => {
-            let n = s.player(p).birds_in(rh) as u8;
+            let n = s.player(p).count_in(rh) as u8;
             dice_pick(s, p, me, 1, n, 1 << Food::Fish as u8, RollUse::GainMayCache, false);
         }
         Power::RollGainShown { h: rh } => {
@@ -618,7 +620,7 @@ pub(super) fn push_asia_brown(s: &mut GameState, p: Seat, h: Habitat, c: usize, 
             push_in_order(s, &order);
         }
         Power::LayInColumn => push(s, PFrame::LayWhere { p, cond: EggCond::Column(me) }),
-        pw => panic!("push_brown on non-brown power {pw:?}"),
+        pw => super::americas::push_americas_brown(s, p, h, c, pw, _depth),
     }
 }
 
@@ -665,7 +667,7 @@ pub(super) fn push_asia_white(s: &mut GameState, p: Seat, h: Habitat, c: usize, 
         }
         Power::LayPerOtherIn { h: rh } => {
             let pl = s.player(p);
-            let n = pl.birds_in(rh) as u8 - (rh == h) as u8;
+            let n = pl.count_in(rh) as u8 - (rh == h) as u8;
             offer_lay(s, p, me, n, true);
         }
         Power::StealNeighbors { food } => {
@@ -700,7 +702,7 @@ pub(super) fn push_asia_white(s: &mut GameState, p: Seat, h: Habitat, c: usize, 
                 s.stack.push(Frame::DrawBonus { p, to_limbo: true });
             }
         }
-        pw => panic!("push_when_played on non-white power {pw:?}"),
+        pw => super::americas::push_americas_white(s, p, h, c, pw, copied),
     }
 }
 
@@ -752,7 +754,7 @@ pub(super) fn asia_white_yes(s: &mut GameState, p: Seat, _h: Habitat, _c: usize,
             }
             push_in_order(s, &order);
         }
-        pw => panic!("OfferWhite on {pw:?}"),
+        pw => super::americas::americas_white_yes(s, p, _h, _c, pw),
     }
 }
 
@@ -797,7 +799,10 @@ pub(super) fn push_asia_teal(s: &mut GameState, p: Seat, h: Habitat, c: usize, p
             let k = (eggs_in_row(s.player(p), rh) / 3).min(255) as u8;
             push(s, PFrame::CacheGain { p, slot: me, left: k, cache_left: 2, min: 0, mask });
         }
-        Power::TealLayPerLeft => offer_lay(s, p, me, c as u8, false),
+        Power::TealLayPerLeft => {
+            let n = c + s.player(p).has_hum(h) as usize;
+            offer_lay(s, p, me, n as u8, false)
+        }
         Power::TealGainIfAllActions { n } => push(s, PFrame::GainChoice { p, left: n, mask: ANY_FOOD, min: 0 }),
         Power::TealCacheEach { row } => {
             let slots = cache_each_slots(s.player(p), h, c, row);
@@ -814,7 +819,7 @@ pub(super) fn push_asia_teal(s: &mut GameState, p: Seat, h: Habitat, c: usize, p
         Power::TealRodentRoll => {
             s.stack.push(Frame::RollDice { p, slot: me, n: 5, mask: 1 << Food::Rodent as u8, use_: RollUse::Rodents, k: 0, got: 0 })
         }
-        pw => panic!("push_teal on {pw:?}"),
+        pw => super::americas::push_americas_teal(s, p, h, c, pw),
     }
 }
 
@@ -828,7 +833,7 @@ pub fn push_asia_yellow(s: &mut GameState, p: Seat, _h: Habitat, _c: usize, pw: 
             let k = (s.player(p).copied[0] != NO_COPY) as u8;
             push(s, PFrame::BonusCopy { p, q, k });
         }
-        pw => panic!("push_yellow on {pw:?}"),
+        pw => super::americas::push_americas_yellow(s, p, _h, _c, pw),
     }
 }
 
@@ -1145,7 +1150,7 @@ pub(super) fn asia_legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step; 3
                 }
             }
         }
-        _ => unreachable!("asia_legal on {pf:?}"),
+        _ => super::americas::americas_legal(s, pf, out),
     }
 }
 
@@ -1166,7 +1171,7 @@ fn owl_tuck(s: &mut GameState, p: Seat, slot: u8) {
     predator_succeeded_by(s, p);
 }
 
-fn discard_drawn(s: &mut GameState) {
+pub(super) fn discard_drawn(s: &mut GameState) {
     let rest = s.drawn;
     s.drawn = CardSet::EMPTY;
     s.held_public = s.held_public.minus(&rest);
@@ -1174,7 +1179,7 @@ fn discard_drawn(s: &mut GameState) {
 }
 
 /// Move card `cd` of `drawn` to `q`'s hand; `p` (the owner) knows it.
-fn drawn_to_hand(s: &mut GameState, p: Seat, q: Seat, cd: CardId) {
+pub(super) fn drawn_to_hand(s: &mut GameState, p: Seat, q: Seat, cd: CardId) {
     let public = s.held_public.contains(cd);
     s.drawn.remove(cd);
     s.held_public.remove(cd);
@@ -1186,7 +1191,7 @@ fn drawn_to_hand(s: &mut GameState, p: Seat, q: Seat, cd: CardId) {
     }
 }
 
-fn drawn_tuck(s: &mut GameState, p: Seat, slot: u8, cd: CardId) {
+pub(super) fn drawn_tuck(s: &mut GameState, p: Seat, slot: u8, cd: CardId) {
     let public = s.held_public.contains(cd);
     s.drawn.remove(cd);
     s.held_public.remove(cd);
@@ -1293,9 +1298,11 @@ pub(super) fn asia_apply(s: &mut GameState, pf: PFrame, step: Step) {
                 Step::Food(f) => {
                     // From the supply (B:Crested Ibis 20221210); spent nectar
                     // goes to the [wetland] space (appendix p.11).
+                    // (Only with Oceania's spent-nectar spaces, AE p.7.)
+                    let oceania = s.cfg.oceania();
                     let pl = s.player_mut(p);
                     pl.food[f as usize] -= 1;
-                    if f == Food::Nectar {
+                    if f == Food::Nectar && oceania {
                         pl.spent_nectar[Habitat::Wetland as usize] += 1;
                     }
                 }
@@ -1399,7 +1406,12 @@ pub(super) fn asia_apply(s: &mut GameState, pf: PFrame, step: Step) {
             pl.hand.remove(cd);
             pl.hand_public.remove(cd);
             s.discard.insert(cd);
-            offer_lay(s, p, slot, 1, false);
+            if slot == NOSLOT {
+                // On any bird (Red-Breasted Meadowlark, RULES-AMERICAS §AM-6.5).
+                push(s, PFrame::LayWhere { p, cond: EggCond::Any });
+            } else {
+                offer_lay(s, p, slot, 1, false);
+            }
         }
         (PFrame::GiveSeat { p, slot, lay }, Step::Seat(q)) => push(s, PFrame::GiveHandCard { p, q, slot, lay }),
         (PFrame::GiveHandCard { p, q, slot, lay }, Step::Card(cd)) => {
@@ -1521,9 +1533,10 @@ pub(super) fn asia_apply(s: &mut GameState, pf: PFrame, step: Step) {
             let col = ql.birds_in(o);
             *ql.slot_mut(o, col) = MatSlot { bird: moved.bird, ..MatSlot::EMPTY };
             ql.row_len[o as usize] += 1;
+            super::americas::hornero_moved_onto(ql, o, col);
             s.stack.push(draw_cards(p, 3));
         }
-        (pf, st) => panic!("step {st:?} does not apply to {pf:?}"),
+        (pf, st) => super::americas::americas_apply(s, pf, st),
     }
 }
 
@@ -1546,7 +1559,7 @@ pub(super) fn asia_settle(s: &mut GameState, pf: PFrame) -> Option<bool> {
             }
             true
         }
-        _ => return None,
+        _ => return super::americas::americas_settle(s, pf),
     })
 }
 
@@ -1559,6 +1572,6 @@ pub(super) fn asia_empty(s: &mut GameState, pf: PFrame) {
         // Great Hornbill with an empty hand (or no bird in the row): the
         // "and/or cache 1 [fruit]" part still follows (§AS-5.4).
         PFrame::HornbillTuck { p, h, food } => push(s, PFrame::CacheOpt { p, h, food }),
-        _ => {}
+        pf => super::americas::americas_empty(s, pf),
     }
 }
