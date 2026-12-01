@@ -15,6 +15,8 @@ train.py, e.g. from `git show HEAD:wingspan/train/train.py`, next to the old
 replay.py/model.py) the default flags must reproduce its loss.jsonl exactly;
 both runs start from torch.manual_seed(7), since train.py without
 --init-seed does not seed torch.
+--prefetch 1 must reproduce the serial run bit for bit; --device mps (when
+available) must run, save CPU tensors and land near the cpu run's val loss.
 
 Generate data with e.g.
     target/release/selfplay --agent mcts:8:rollout --games 40 --threads 2 --sets all --out DIR
@@ -276,6 +278,29 @@ def runs(a):
     run(base + ["--init-seed", 4], o1)
     run(base + ["--init-seed", 4], o2)
     ok(rows(o1 / "loss.jsonl") == rows(o2 / "loss.jsonl"), "--init-seed: two runs identical")
+    # --prefetch 1: the same batches in the same order -> the same run, bit for bit.
+    o3 = work / "prefetch"
+    shutil.rmtree(o3, ignore_errors=True)
+    run(base + ["--init-seed", 4, "--prefetch", 1], o3)
+    ok(rows(o1 / "loss.jsonl") == rows(o3 / "loss.jsonl"), "--prefetch 1: loss.jsonl identical to serial")
+    w1 = torch.load(o1 / "final.pt", weights_only=False)["model"]
+    w3 = torch.load(o3 / "final.pt", weights_only=False)["model"]
+    ok(all(torch.equal(w1[k], w3[k]) for k in w1), "--prefetch 1: final.pt identical to serial")
+    # --device mps: runs, files hold CPU tensors, losses close to the cpu run's.
+    if torch.backends.mps.is_available():
+        o4 = work / "mps"
+        shutil.rmtree(o4, ignore_errors=True)
+        rc = run(base + ["--init-seed", 4, "--device", "mps"], o4)
+        good = rc == 0 and (o4 / "final.pt").exists()
+        if good:
+            fin = torch.load(o4 / "final.pt", weights_only=False)
+            st = torch.load(o4 / "train_state.pt", weights_only=False)
+            good = all(v.device.type == "cpu" for v in fin["model"].values()) \
+                and all(v.device.type == "cpu" for v in st["model"].values()) \
+                and json.loads((o4 / "args.json").read_text())["args"]["device"] == "mps"
+            r1, r4 = rows(o1 / "loss.jsonl")[-1], rows(o4 / "loss.jsonl")[-1]
+            good = good and abs(r1["val_loss"] - r4["val_loss"]) < 0.05
+        ok(good, f"--device mps runs, saves CPU tensors, val loss near cpu's (see {o4}.log)")
 
 
 def main():
