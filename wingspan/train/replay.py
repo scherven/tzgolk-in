@@ -201,3 +201,80 @@ class Window:
             "n_in_game": r[:, 18:20].copy().view("<u2")[:, 0].astype(np.int64),
             "batch": b,
         }
+
+
+# ---------------------------------------------------------------- card overlap (IMPROVEMENT-PLAN.md "Leakage")
+
+# Card-table layout (src/encode.rs N_CARD_ROWS = sections x ids): bird
+# sections x N_CARD_IDS, then bonus sections x N_BONUS_IDS, then hummingbird
+# sections x N_HUM. A card *identity* ignores the section (a bird in hand and
+# the same bird on a mat are one card). If the schema's n_card_rows does not
+# match this layout, identities fall back to raw card rows (and say so).
+CARD_LAYOUT = ((29, 768), (14, 128), (20, 40))  # (sections, ids): bird, bonus, hummingbird
+
+
+def card_identity_map(n_card_rows: int) -> tuple[np.ndarray, str]:
+    """row -> card identity (int64), and which mapping was used."""
+    if sum(s * k for s, k in CARD_LAYOUT) != n_card_rows:
+        return np.arange(n_card_rows, dtype=np.int64), "row"
+    out = []
+    base = 0
+    for s, k in CARD_LAYOUT:
+        out.append(np.tile(np.arange(k, dtype=np.int64), s) + base)
+        base += k
+    return np.concatenate(out), "identity"
+
+
+def game_card_sets(win: Window, sel: np.ndarray, ident: np.ndarray, chunk: int = 8192) -> list[np.ndarray]:
+    """For each game win.games[sel]: the sorted distinct card identities over
+    every card row of every one of its records (padding excluded)."""
+    off = win.schema["off_cards"]
+    out: list[np.ndarray] = []
+    for gi in sel:
+        a, k = (int(x) for x in win.games[gi])
+        parts = [np.zeros(0, dtype=np.int64)]
+        for i in range(a, a + k, chunk):
+            r = win.rows(np.arange(i, min(i + chunk, a + k)))
+            c = r[:, off:off + 2 * win.cap].copy().view("<u2").reshape(-1)
+            c = c[c != win.pad]
+            parts.append(np.unique(ident[c.astype(np.int64)]))
+        out.append(np.unique(np.concatenate(parts)))
+    return out
+
+
+def low_overlap_games(train_dirs: list, test_dirs: list, quantile: float = 0.25, test_games: int = 0) -> dict:
+    """The low-overlap test subset (IMPROVEMENT-PLAN.md §2 "Leakage").
+
+    Training games: every complete game in `train_dirs` that is not held out
+    (uid % 20 != 0: the games train.py can train on). For each card identity
+    c, f(c) = the fraction of training games in whose records c appears at
+    least once (any section, any record). A test game's overlap score is the
+    mean of f(c) over the distinct card identities in its records. The subset
+    is the test games whose score is <= the `quantile` quantile of all test
+    games' scores (the lowest quartile at 0.25; ties at the cut included).
+    Deterministic: no RNG. Returns {"uids": [...], "cut": ..., "scores": {uid: score}, ...}."""
+    tr = Window([Path(d) for d in train_dirs], 1 << 62)
+    ident, how = card_identity_map(tr.n_card_rows)
+    n_ident = int(ident.max()) + 1
+    tsel = tr.pick_games(0, holdout=False)
+    cnt = np.zeros(n_ident, dtype=np.int64)
+    for s in game_card_sets(tr, tsel, ident):
+        cnt[s] += 1
+    frac = cnt / max(1, len(tsel))
+    te = Window([Path(d) for d in test_dirs], 1 << 62)
+    if te.n_card_rows != tr.n_card_rows:
+        raise SystemExit("low_overlap_games: test and training card tables differ")
+    esel = te.pick_games(test_games, holdout=None)
+    sets = game_card_sets(te, esel, ident)
+    scores = np.array([frac[s].mean() if len(s) else 0.0 for s in sets])
+    uids = te.game_uid[esel]
+    cut = float(np.quantile(scores, quantile)) if len(scores) else float("nan")
+    pick = scores <= cut
+    return {"definition": "test game score = mean over its distinct card identities of the fraction of training "
+                          "games (uid%20!=0) containing that identity; subset = games with score <= the quantile",
+            "quantile": quantile, "cut": cut, "identity": how, "train_games": int(len(tsel)),
+            "test_games": int(len(esel)), "subset_games": int(pick.sum()),
+            "score_mean": float(scores.mean()) if len(scores) else None,
+            "subset_score_mean": float(scores[pick].mean()) if pick.any() else None,
+            "uids": [int(u) for u in uids[pick]],
+            "scores": {str(int(u)): float(s) for u, s in zip(uids, scores)}}

@@ -23,6 +23,19 @@ value_ce, score_mse, plus two references for value CE: value_ce_uniform
 w[round] * public score + seat bias, fitted on --data training games, scored on
 the same test records; OUT/score_baseline.json).
 
+--extra-eval (off by default; outputs without it are unchanged) adds, per
+run, evaluation-only metrics from the final weights (WORK/test_extra.json):
+  value_ce_cards_x0_5 / policy_ce_cards_x0_5   the test split with the summed
+      card embedding scaled x0.5 (plan F1 attribution: does a net trained with
+      plain card dropout do better on test with the card signal halved?)
+  value_ce_low_overlap / policy_ce_low_overlap  the low-overlap test subset
+      (plan "Leakage"): a test game's card-overlap score is the mean, over the
+      distinct card identities in its records, of the fraction of TRAINING
+      games (--data, uid % 20 != 0) containing that card; the subset is the
+      games scoring <= the --overlap-quantile (0.25: lowest quartile) quantile.
+      OUT/overlap.json holds every score, the cut and the subset's uids.
+They are summarized and paired like the other metrics.
+
 --threshold METRIC:DELTA, pre-registered. DELTA < 0: lower is better and an arm
 is kept if every paired difference (arm - baseline) is < 0 and their mean is
 <= DELTA; DELTA > 0: higher is better, all > 0 and mean >= DELTA. Decisions:
@@ -58,6 +71,9 @@ TRAIN = ROOT / "train" / "train.py"
 EXPORT = ROOT / "train" / "export.py"
 PANEL = ROOT / "tools" / "panel.py"
 METRICS = ["value_ce", "policy_ce", "policy_acc", "score_mse", "loss", "value_ce_minus_score"]
+# --extra-eval: the same test split with every card embedding row x0.5 (F1 size
+# check), and the low-overlap test subset (plan "Leakage").
+EXTRA = ["value_ce_cards_x0_5", "policy_ce_cards_x0_5", "value_ce_low_overlap", "policy_ce_low_overlap"]
 # Two-sided 95% t quantiles by degrees of freedom.
 T95 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228}
 
@@ -193,18 +209,25 @@ def decide(diffs: list[float], delta: float) -> str:
     return "keep" if beats else "no-gain"
 
 
-def summarize(a, arms, results: dict, baseline: dict | None, panels: dict) -> dict:
+def metric_list(a) -> list[str]:
+    return METRICS + (EXTRA if getattr(a, "extra_eval", False) else [])
+
+
+def summarize(a, arms, results: dict, baseline: dict | None, panels: dict, overlap: dict | None = None) -> dict:
     metric, delta = parse_threshold(a.threshold)
     base = arms[0][0]
     out = {"name": a.name, "threshold": a.threshold, "baseline_arm": base, "seeds": a.seeds,
            "score_baseline": baseline, "arms": {}}
+    if overlap is not None:
+        out["extra_eval"] = True
+        out["low_overlap"] = {k: v for k, v in overlap.items() if k not in ("uids", "scores")}
     for name, extra in arms:
         r = {"args": extra, "per_seed": {}, "metrics": {}, "diff": {}}
         for s in a.seeds:
             t = results.get((name, s))
             if t:
                 r["per_seed"][s] = t
-        for m in METRICS:
+        for m in metric_list(a):
             vals = [r["per_seed"][s][m] for s in a.seeds if s in r["per_seed"] and m in r["per_seed"][s]]
             if vals:
                 r["metrics"][m] = stats(vals)
@@ -241,10 +264,15 @@ def markdown(s: dict) -> str:
     sb = s.get("score_baseline") or {}
     if "value_ce" in sb:
         lines += [f"References: score-only logistic value CE {sb['value_ce']:.4f} on {sb['records']} test records.", ""]
-    lines += ["| arm | " + " | ".join(METRICS) + " | decision |", "|---" * (len(METRICS) + 2) + "|"]
+    mets = METRICS + (EXTRA if s.get("extra_eval") else [])
+    lo = s.get("low_overlap")
+    if lo:
+        lines += [f"Low-overlap subset: {lo['subset_games']} of {lo['test_games']} test games (card-overlap score <= "
+                  f"{lo['cut']:.4f}, the {lo['quantile']:g} quantile; {lo['definition']}).", ""]
+    lines += ["| arm | " + " | ".join(mets) + " | decision |", "|---" * (len(mets) + 2) + "|"]
     for name, r in s["arms"].items():
         cells = []
-        for m in METRICS:
+        for m in mets:
             v = r["metrics"].get(m)
             c = f"{v['mean']:.4f}" if v else ""
             d = r["diff"].get(m)
@@ -266,6 +294,55 @@ def markdown(s: dict) -> str:
                 lines.append(f"- {name}: {p['utility_mean']:.4f} ± {p.get('utility_ci95') or float('nan'):.4f} "
                              f"(win share {p.get('win_share')})")
     return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------- extra evaluation
+
+def load_overlap(a, out: Path) -> dict:
+    """OUT/overlap.json: the low-overlap test subset (replay.low_overlap_games),
+    computed once from the training data's card rows."""
+    p = out / "overlap.json"
+    if p.exists():
+        ov = json.loads(p.read_text())
+        if ov.get("quantile") == a.overlap_quantile and ov.get("test_games_arg") == a.test_games:
+            return ov
+    from replay import low_overlap_games
+    print("ab: computing the low-overlap test subset", flush=True)
+    ov = low_overlap_games(a.data, a.test_dir, a.overlap_quantile, a.test_games)
+    ov["test_games_arg"] = a.test_games
+    write_json(p, ov)
+    print(f"ab: low-overlap subset {ov['subset_games']}/{ov['test_games']} test games (score <= {ov['cut']:.4f})",
+          flush=True)
+    return ov
+
+
+def extra_eval(a, w: Path, overlap: dict) -> dict:
+    """WORK/test_extra.json (cached): the run's final weights on the test split
+    with every card embedding row x0.5 (F1: does a net trained with plain
+    dropout do better with the card signal halved?) and on the low-overlap
+    subset. Evaluation only; the run itself is untouched."""
+    p = w / "test_extra.json"
+    key = {"cut": overlap["cut"], "subset_games": overlap["subset_games"], "test_games": a.test_games}
+    if p.exists():
+        d = json.loads(p.read_text())
+        if d.get("key") == key:
+            return d["metrics"]
+    import torch
+    from model import WingspanNet
+    from train import test_eval
+    torch.set_num_threads(a.threads)
+    fin = torch.load(w / "final.pt", weights_only=False)
+    model = WingspanNet(fin["schema"], **fin["arch"])
+    model.load_state_dict(fin["model"])
+    half = test_eval(model, a.test_dir, a.beta, a.temp, a.test_games, card_scale=0.5)
+    low = test_eval(model, a.test_dir, a.beta, a.temp, a.test_games, uids=overlap["uids"])
+    m = {"value_ce_cards_x0_5": half["value_ce"], "policy_ce_cards_x0_5": half["policy_ce"],
+         "value_ce_low_overlap": low["value_ce"], "policy_ce_low_overlap": low["policy_ce"],
+         "low_overlap_games": low["games"], "low_overlap_records": low["records"]}
+    write_json(p, {"metrics": m, "key": key, "cards_x0_5": half, "low_overlap": low})
+    print(f"ab: {w}: cards x0.5 value CE {m['value_ce_cards_x0_5']:.4f}; low-overlap value CE "
+          f"{m['value_ce_low_overlap']:.4f} ({low['games']} games)", flush=True)
+    return m
 
 
 # ---------------------------------------------------------------- main
@@ -293,12 +370,16 @@ def main() -> int:
     ap.add_argument("--no-log", action="store_true")
     ap.add_argument("--beta", type=float, default=0.3)
     ap.add_argument("--temp", type=float, default=8.0)
+    ap.add_argument("--extra-eval", action="store_true",
+                    help="also score every run with card embeddings x0.5 and on the low-overlap test subset "
+                         "(WORK/test_extra.json; OUT/overlap.json)")
+    ap.add_argument("--overlap-quantile", type=float, default=0.25)
     a = ap.parse_args()
     if a.explog:
         explog.LOG = Path(a.explog)
     metric, _ = parse_threshold(a.threshold)
-    if metric not in METRICS:
-        raise SystemExit(f"--threshold metric must be one of {METRICS}")
+    if metric not in metric_list(a):
+        raise SystemExit(f"--threshold metric must be one of {metric_list(a)}")
     arms = []
     for spec in a.arms:
         name, _, extra = spec.partition(":")
@@ -309,7 +390,7 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     cfg_path = out / "config.json"
     cfg = {k: v for k, v in vars(a).items() if k not in ("panel", "panel_blocks", "panel_seed", "no_log", "explog",
-                                                         "hypothesis", "threshold")}
+                                                         "hypothesis", "threshold", "extra_eval", "overlap_quantile")}
     if cfg_path.exists():
         old = json.loads(cfg_path.read_text())
         if old.get("config") != cfg:
@@ -336,6 +417,7 @@ def main() -> int:
                           flush=True)
 
         results: dict = {}
+        overlap = None
         for s in a.seeds:
             for name, extra in arms:
                 w = out / name / f"s{s}"
@@ -353,6 +435,10 @@ def main() -> int:
                 t = json.loads(tj.read_text())["test"]
                 if baseline and "value_ce" in baseline:
                     t["value_ce_minus_score"] = t["value_ce"] - baseline["value_ce"]
+                if a.extra_eval:
+                    if overlap is None:
+                        overlap = load_overlap(a, out)
+                    t.update(extra_eval(a, w, overlap))
                 results[(name, s)] = t
                 print(f"ab: {name} seed {s}: value CE {t['value_ce']:.4f} policy CE {t['policy_ce']:.4f} "
                       f"acc {t['policy_acc']:.3f}", flush=True)
@@ -375,11 +461,11 @@ def main() -> int:
                                   "--threads", a.threads, "--seed", a.panel_seed], w / "panel.log") != 0:
                         continue
                 panels[name] = json.loads(pj.read_text()).get("vs_random")
-    except Interrupted:
+    except (Interrupted, KeyboardInterrupt):
         print("ab: stopped; rerun the same command to continue", flush=True)
         return 130
 
-    summ = summarize(a, arms, results, baseline, panels)
+    summ = summarize(a, arms, results, baseline, panels, overlap if a.extra_eval else None)
     summ["provenance"] = explog.provenance()
     summ["when"] = time.strftime("%Y-%m-%d %H:%M:%S")
     write_json(out / "summary.json", summ)

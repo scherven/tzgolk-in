@@ -10,13 +10,49 @@ claude.ai "Wingspan Training" dashboard, which an hourly task refreshes.
 |---|---|---|---|---|
 | 1 | Frozen benchmark: 20k train + 2k test games of `mcts:200:rollout` | `tools/make_bench.sh d_roll_v1 'mcts:200:rollout' 20000 2000 0.25` | — | `data/bench/d_roll_v1/{train,test}`, `DONE` |
 | 2 | I4: playout calibration, time calibration, 3 arenas (greedy3 playouts vs random playouts) | `tools/queue_i4.sh` | 1 | `data/experiments/i4/`, `DONE` |
-| 3 | Tier 1 offline A/B, stacked: F1 dropout → V1c early stop → V1a value per game → I3 small net | `tools/queue_tier1.py` | 2 | `data/experiments/tier1/`, `state.json` (the kept stack), `DONE` |
+| 3 | Tier 1 offline A/B, stacked: F1 dropout → V1c early stop → V1a value per game → I3 small net; each keeper must pass a search check; then leave-one-out and the reference net | `tools/queue_tier1.py` | 2 | `data/experiments/tier1/`, `state.json` (the kept stack), `reference/ref.{pt,safetensors}`, `DONE` |
+| 4 | Tier 2 arenas vs the reference net: mix sweep, c sweep, qnorm/gumbel (2x2), f6, reuse, value side at mix 0.25, I3 at equal time | `tools/queue_tier2.py` | 3 | `data/experiments/tier2/`, `state.json`, `DONE` |
 
-Check: `tail data/experiments/i4.log data/experiments/tier1.log`, or
-`python3 tools/queue_tier1.py --status`.
+Check: `tail data/experiments/i4.log data/experiments/tier1.log data/experiments/tier2.log`, or
+`python3 tools/queue_tier1.py --status` / `python3 tools/queue_tier2.py --status`.
 
-To start 3 by hand if it is not running:
+To start 3 or 4 by hand if it is not running:
 `nohup python3 tools/queue_tier1.py > data/experiments/tier1.log 2>&1 &`
+`nohup python3 tools/queue_tier2.py > data/experiments/tier2.log 2>&1 &`
+
+**What queue 3 adds to each experiment** (from round 2; `queue_tier1.py --help`):
+- Every ab_train run has `--extra-eval`. It reports test CE with the card
+  embedding sum ×0.5 (`*_cards_x0_5`; F1: if the old-code net does better
+  with the cards halved, the dropout mismatch was costing it). It also
+  reports test CE on the low-overlap subset (`*_low_overlap`). A test game's
+  card-overlap score is the mean, over the distinct card identities in its
+  records, of the fraction of training games containing that card. The
+  subset is the lowest quartile of those scores (`tier1/NAME/overlap.json`).
+- **Search check before keeping.** The best "keep" arm's seed-1 net,
+  `mcts:200:KEEPER,mix=0.5`, plays the baseline arm's net
+  `mcts:200:BASE,mix=0.5` for 200 blocks, seed 47. The rule is
+  pre-registered: the keeper is kept only if the arena decision is not
+  "drop" and utility mean ≥ 0.25. Otherwise `state.json` records "offline-only
+  gain, not kept" and the stack is unchanged.
+- **After the four experiments:** a leave-one-out run (`tier1/LOO`: the full
+  stack vs the stack minus each kept change, paired seeds). Then the
+  reference net: the full stack's seed-1 `final.pt` → `tier1/reference/ref.pt`,
+  exported to `ref.safetensors` and parity-checked (`parity.ok`).
+- `--no-search-check --no-loo --no-reference --no-extra-eval` gives the old
+  queue.
+- If a `state.json` from the old queue already lists finished experiments,
+  they are not re-checked: the search check applies only to experiments that
+  have not run yet.
+
+**Queue 4** (`queue_tier2.py --help`). Every arm is one seat vs 3 ×
+`mcts:200:REF,mix=0.5`, through `arena_exp.py` (seed 43, confirmed with
+`--confirm-seed 1047`: a keep must also have utility > 0.25 on the fresh
+deals). `calib time` gives equal-time sims. An arm more than 10% off runs
+twice, `-eqsims` and `-eqtime`, and is decided on equal time. Search options
+the arena binary does not know yet (`qnorm`, `gumbel`, `f6`, `reuse` until
+the search work is merged) are skipped and logged, not failed. After a
+rebuild, rerun queue 4 to play them. Skipped arms are probed again, the ones
+now accepted are calibrated and played, and finished arms are left alone.
 
 ## After the queue (decisions for the user, then commands)
 
@@ -52,9 +88,9 @@ To start 3 by hand if it is not running:
 | Tool | Purpose |
 |---|---|
 | `tools/make_bench.sh` | frozen datasets with a manifest and a frozen binary |
-| `tools/arena_exp.py` | Tier-2 paired arenas, utility/win/centred with CIs, logged |
-| `tools/ab_train.py` | Tier-1 offline A/B with paired seeds, test-set metrics, logged |
-| `tools/queue_i4.sh`, `tools/queue_tier1.py` | the queued experiments above |
+| `tools/arena_exp.py` | Tier-2 paired arenas, utility/win/centred with CIs, logged; `--confirm-seed S` reruns keeps on fresh deals |
+| `tools/ab_train.py` | Tier-1 offline A/B with paired seeds, test-set metrics, logged; `--extra-eval` adds cards ×0.5 and low-overlap CE |
+| `tools/queue_i4.sh`, `tools/queue_tier1.py`, `tools/queue_tier2.py` | the queued experiments above |
 | `tools/panel.py` | per-generation panel (test losses, raw policy vs random, vs previous) |
 | `target/release/calib` | playout calibration and time calibration |
 | `target/release/heurdiag` | what a heuristic player chooses and why |

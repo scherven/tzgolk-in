@@ -155,6 +155,28 @@ instead of `data/runs` (tests; `progress.py` and `snapshot.py` honour it too).
 | `panel_cmd` | `""` | — | tests only: a script run instead of `tools/panel.py` |
 | `keep_replay` | `0` | F3 | `1`: `train_forever` never prunes replay dirs |
 
+**Self-play keys.** These change the `selfplay` commands. They are off by
+default and stay out of `config.json` and the ledger's `config` unless set,
+so a run that sets none of them has the old config, commands and ledger
+byte for byte. A flag is passed only when its key is set. When any is set,
+`work/genN/selfplay_cmd.json` and the ledger row (`selfplay`,
+`value_only_games`) record the resolved commands.
+
+| key | default | plan | effect |
+|---|---|---|---|
+| `value_only_games` | `0` | V1(b) | N > 0: after the main games, N more games by the same agent into `replay/gNNNNv` with `selfplay --full-prob 0 --fast-sims <value_only_sims> --value-only <value_only_k> --seed 500000+k`. Training reads each `gNNNNv` right after its `gNNNN`. Their records have zero visits, so `train.py` leaves them out of the policy loss and uses them for value/score only (no flag needed). |
+| `value_only_k` | `8` | V1(b) | `--value-only K`: value-only records written per game |
+| `value_only_sims` | `16` | V1(b) | `--fast-sims` for the value-only games |
+| `opponent` | `""` | Tier 3 | `--opponent SPEC --opponent-prob <opponent_prob>` on the main games. `rollout` = `mcts:SIMS:rollout`. `prev` = the accepted net before the current best (`mcts:SIMS:NET[,mix]`), or rollout if there is none. Anything else is passed as an agent spec. |
+| `opponent_prob` | `0.2` | Tier 3 | used only with `opponent` |
+| `full_by_kind` | `0` | I6 | `1`: `--full-by-kind` |
+| `full_prob_minor` | `""` | I6 | `--full-prob-minor P` |
+| `skip_confident` | `""` | I6 | `--skip-confident X` |
+| `policy_target` | `""` | I5 | `--policy-target visits\|improved` |
+
+Value-only dirs are named `g*`, like other replay dirs, so `train_forever`'s
+pruning counts them in the window.
+
 **SPRT gate (`gate=sprt`).** The gating arena against the best is played in
 chunks of `sprt_chunk` blocks into the same `arena-best.jsonl` (the arena
 resumes from it, so an interrupted gate replays nothing). After each chunk:

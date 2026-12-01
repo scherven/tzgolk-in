@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -116,6 +117,40 @@ def unit(data: Path):
         c = m(torch.from_numpy(np.ascontiguousarray(bb["dense"])), cards, card_weight=torch.ones(cards.shape))
     ok(all(torch.allclose(x, y, atol=1e-5) for x, y in zip(a, c)), "card_weight=1 equals the plain forward")
 
+    # V1(b): value-only records (zero visits) leave the policy loss, keep value/score.
+    m.eval()
+    with torch.no_grad():
+        bv = {k2: (v.copy() if isinstance(v, np.ndarray) else v) for k2, v in bb.items()}
+        zero = np.zeros(bv["batch"], dtype=bool)
+        zero[::3] = True
+        bv["pol_n"][zero] = 0
+        cnt: dict = {}
+        _, s_all = T.losses(m, bb, 0.3, 8.0)
+        _, s_v = T.losses(m, bv, 0.3, 8.0, counts=cnt)
+        sub = {k2: (v[~zero] if isinstance(v, np.ndarray) else int((~zero).sum())) for k2, v in bb.items()}
+        _, s_sub = T.losses(m, sub, 0.3, 8.0)
+    ok(cnt["policy_rows"] == int((~zero).sum()), "V1(b): policy rows counted")
+    ok(abs(s_v["policy"] - s_sub["policy"]) < 1e-5 and abs(s_v["policy_acc"] - s_sub["policy_acc"]) < 1e-6
+       and abs(s_v["policy_entropy"] - s_sub["policy_entropy"]) < 1e-5,
+       f"V1(b): policy stats = those of the policy records only ({s_v['policy']:.5f} vs {s_sub['policy']:.5f})")
+    ok(s_v["value"] == s_all["value"] and s_v["score_mse"] == s_all["score_mse"],
+       "V1(b): value/score losses still use every record")
+    # Evaluation-only card scale (ab_train's F1 size check).
+    ev1 = T.evaluate(m, win, np.arange(min(win.n, 300)), 0.3, 8.0)
+    ev1b = T.evaluate(m, win, np.arange(min(win.n, 300)), 0.3, 8.0, card_scale=1.0)
+    ev5 = T.evaluate(m, win, np.arange(min(win.n, 300)), 0.3, 8.0, card_scale=0.5)
+    ok(ev1 == ev1b and ev5["value"] != ev1["value"] and "policy_records" not in ev1,
+       "card_scale 1 is the plain evaluation; 0.5 changes it")
+    # Low-overlap subset: deterministic, about a quarter of the test games.
+    from replay import low_overlap_games, card_identity_map
+    _, how = card_identity_map(win.n_card_rows)
+    lo1 = low_overlap_games([data], [data])
+    lo2 = low_overlap_games([data], [data])
+    sc = sorted(lo1["scores"].values())
+    ok(lo1 == lo2 and lo1["identity"] == how == "identity" and 0 < lo1["subset_games"] <= len(sc)
+       and all(lo1["scores"][str(u)] <= lo1["cut"] for u in lo1["uids"]),
+       f"low-overlap subset: {lo1['subset_games']}/{lo1['test_games']} games, cut {lo1['cut']:.4f}")
+
     # Window by games.
     k = max(1, len(win.games) // 3)
     wg = Window([data], 1 << 62, max_games=k)
@@ -160,13 +195,23 @@ def runs(a):
     base = ["--replay", a.data, "--steps", 40, "--batch", 32, "--width", 32, "--blocks", 1, "--threads", 2,
             "--log-every", 10, "--ckpt-every", 20, "--card-drop", 0.5, "--seed", 3]
     if a.old:
-        for name, extra in [("default", []), ("default-nodrop", ["--card-drop", 0.0])]:
+        cmp = [("default", []), ("default-nodrop", ["--card-drop", 0.0])]
+        if a.test_dir:
+            cmp.append(("default-test", ["--test-dir", a.test_dir]))
+        for name, extra in cmp:
             for tag, py in [("old", Path(a.old)), ("new", HERE / "train.py")]:
                 shutil.rmtree(work / f"{name}-{tag}", ignore_errors=True)
                 rc = run(base + extra, work / f"{name}-{tag}", py, seeded=True)
                 ok(rc == 0, f"{name} {tag} runs")
             same = rows(work / f"{name}-old" / "loss.jsonl") == rows(work / f"{name}-new" / "loss.jsonl")
             ok(same, f"{name}: loss.jsonl identical to the old train.py")
+            if (work / f"{name}-old" / "test.json").exists():
+                t_old = json.loads((work / f"{name}-old" / "test.json").read_text())
+                t_new = json.loads((work / f"{name}-new" / "test.json").read_text())
+                ok(t_old == t_new, f"{name}: test.json identical to the old train.py")
+            w_old = torch.load(work / f"{name}-old" / "final.pt", weights_only=False)["model"]
+            w_new = torch.load(work / f"{name}-new" / "final.pt", weights_only=False)["model"]
+            ok(all(torch.equal(w_old[k], w_new[k]) for k in w_old), f"{name}: final.pt weights bit-identical")
     flags = {
         "drop-rescale": ["--drop-mode", "rescale"],
         "drop-random": ["--drop-mode", "random"],
@@ -201,6 +246,29 @@ def runs(a):
             info = json.loads((out / "args.json").read_text())
             good = good and info["args"]["steps"] == int(np.ceil(0.1 * info["derived"]["new_records"] / 32))
         ok(good, f"flag {name} runs (see {out}.log)")
+    # V1(b) end to end: a replay dir whose every other game is value-only (visits zeroed).
+    vo = work / "vo-replay"
+    shutil.rmtree(vo, ignore_errors=True)
+    vo.mkdir()
+    src = Path(a.data)
+    shutil.copy(src / "schema.json", vo / "schema.json")
+    sch = json.loads((src / "schema.json").read_text())
+    for p in sorted(src.glob("*.wsr")):
+        buf = np.fromfile(p, dtype=np.uint8).reshape(-1, sch["record_size"])
+        uid = buf[:, 8:16].copy().view("<u8")[:, 0]
+        z = (uid % np.uint64(2)) == 0
+        buf[np.ix_(z, np.arange(sch["off_pol_n"], sch["off_pol_n"] + 2 * sch["pol_cap"]))] = 0
+        buf.tofile(vo / p.name)
+    out = work / "flag-value-only-data"
+    shutil.rmtree(out, ignore_errors=True)
+    rc = run(["--replay", vo, *base[2:], "--test-dir", vo], out)
+    good = rc == 0 and (out / "final.pt").exists()
+    if good:
+        last = rows(out / "loss.jsonl")[-1]
+        t = json.loads((out / "test.json").read_text())["test"]
+        good = all(math.isfinite(last[k]) for k in ("train_policy", "val_policy", "train_value")) \
+            and 0 < t["policy_records"] < t["records"]
+    ok(good, f"V1(b): training on data with value-only records runs (see {out}.log)")
     # init-seed: the same seed reproduces a run exactly (train.py alone does not seed torch).
     o1, o2 = work / "seedA", work / "seedB"
     for o in (o1, o2):

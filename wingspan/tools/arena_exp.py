@@ -19,6 +19,14 @@ Each reported as the mean over blocks with a 95% interval (1.96 SD/sqrt(blocks))
 Decision: "keep" when the threshold's metric clears it with the whole interval,
 "drop" when the whole interval is on the wrong side, else "inconclusive".
 
+--confirm-seed S (plan §2: re-run on a fresh seed before a final claim):
+every arm decided "keep" is played again on deals seeded S into
+LABEL.confirmS.jsonl; the final decision is "keep" only if that run's
+utility mean is also > 0.25, else "not confirmed". Both runs get a row in the
+experiment log (ids NAME-LABEL and NAME-LABEL-confirmS); LABEL.summary.json
+carries decision_first_seed, confirm and the final decision. Without the
+flag nothing changes.
+
 Resumable: the arena appends games to its jsonl and skips games already there;
 Ctrl-C stops between or inside arms without losing finished games.
 """
@@ -105,6 +113,10 @@ def main() -> int:
     ap.add_argument("--tier", default="2")
     ap.add_argument("--wait-for", help="wait until this file exists before starting")
     ap.add_argument("--out", help="default data/experiments/arena/NAME")
+    ap.add_argument("--confirm-seed", type=int, default=None,
+                    help="rerun every arm decided keep on deals seeded S (LABEL.confirmS.jsonl); final keep "
+                         "only if that utility mean is also > 0.25, else 'not confirmed'")
+    ap.add_argument("--arena", default=None, help="arena binary (default target/release/arena)")
     a = ap.parse_args()
     signal.signal(signal.SIGINT, lambda *_: STOP.__setitem__("n", STOP["n"] + 1))
 
@@ -116,16 +128,17 @@ def main() -> int:
             if STOP["n"]:
                 return 130
             time.sleep(60)
-    arena = ROOT / "target" / "release" / "arena"
-    results = {}
-    for arm in a.arm:
-        label, spec = arm.split("=", 1)
-        f = out / f"{label}.jsonl"
-        cmd = [str(arena), "--candidate", spec, "--baseline", a.baseline, "--blocks", str(a.blocks), "--seed", str(a.seed),
+    arena = Path(a.arena) if a.arena else ROOT / "target" / "release" / "arena"
+    metric = a.threshold.replace(">", " ").replace("<", " ").split()[0]
+
+    def play(label: str, spec: str, seed: int, stem: str):
+        """One arena into OUT/STEM.jsonl; its summary, or an exit code."""
+        f = out / f"{stem}.jsonl"
+        cmd = [str(arena), "--candidate", spec, "--baseline", a.baseline, "--blocks", str(a.blocks), "--seed", str(seed),
                "--threads", str(a.threads), "--sets", a.sets, "--players", str(a.players), "--out", str(f)]
-        print(f"[{a.name}] {label}: {' '.join(cmd)}", flush=True)
+        print(f"[{a.name}] {stem}: {' '.join(cmd)}", flush=True)
         t0 = time.time()
-        p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=open(out / f"{label}.log", "a"),
+        p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=open(out / f"{stem}.log", "a"),
                              start_new_session=True)
         while p.poll() is None:
             if STOP["n"]:
@@ -135,25 +148,62 @@ def main() -> int:
                 return 130
             time.sleep(2)
         s = summarize(f)
-        s.update({"label": label, "candidate": spec, "baseline": a.baseline, "seed": a.seed, "seconds": round(time.time() - t0)})
+        s.update({"label": label, "candidate": spec, "baseline": a.baseline, "seed": seed, "seconds": round(time.time() - t0)})
         if s["blocks"] < a.blocks:
-            print(f"[{a.name}] {label}: only {s['blocks']}/{a.blocks} blocks complete (exit {p.returncode}); rerun to resume")
+            print(f"[{a.name}] {stem}: only {s['blocks']}/{a.blocks} blocks complete (exit {p.returncode}); rerun to resume")
             return 1
+        return s
+
+    def log_row(stem_id: str, spec: str, s: dict, decision: str, extra: dict, marker: Path):
+        if marker.exists():
+            return
+        row = {"id": stem_id, "tier": a.tier, "hypothesis": a.hypothesis, "flag": spec,
+               "baseline": a.baseline, "metric": metric, "result": s.get(metric), "ci": s.get(metric + "_ci95"),
+               "n": s["blocks"], "threshold": a.threshold, "decision": decision, **extra,
+               "summary": s, "when": time.strftime("%Y-%m-%d %H:%M:%S"), **explog.provenance()}
+        explog.append(row)
+        marker.write_text("ok\n")
+
+    def show(stem: str, s: dict, decision: str):
+        print(f"[{a.name}] {stem}: utility {s.get('utility')} ± {s.get('utility_ci95')}, win {s.get('win_share')} ± "
+              f"{s.get('win_share_ci95')}, centred {s.get('centred_score')} ± {s.get('centred_score_ci95')} -> {decision}",
+              flush=True)
+
+    results = {}
+    for arm in a.arm:
+        label, spec = arm.split("=", 1)
+        s = play(label, spec, a.seed, label)
+        if isinstance(s, int):
+            return s
         s["decision"] = decide(s, a.threshold)
+        if a.confirm_seed is None or s["decision"] != "keep":
+            results[label] = s
+            (out / f"{label}.summary.json").write_text(json.dumps(s, indent=1))
+            log_row(f"{a.name}-{label}", spec, s, s["decision"], {}, out / f"{label}.logged")
+            show(label, s, s["decision"])
+            continue
+        # --confirm-seed: a "keep" on the fixed deals is rerun on fresh deals; the
+        # final decision is "keep" only if the confirmation's utility mean is also
+        # > 0.25 (an equal player's), else "not confirmed". Both are logged.
+        log_row(f"{a.name}-{label}", spec, s, s["decision"],
+                {"note": f"first seed; confirmation on seed {a.confirm_seed} follows"}, out / f"{label}.logged")
+        show(label, s, s["decision"] + f" (confirming on seed {a.confirm_seed})")
+        stem = f"{label}.confirm{a.confirm_seed}"
+        c = play(label, spec, a.confirm_seed, stem)
+        if isinstance(c, int):
+            return c
+        c["decision_on_its_own"] = decide(c, a.threshold)
+        confirmed = c.get("utility") is not None and c["utility"] > 0.25
+        final = "keep" if confirmed else "not confirmed"
+        (out / f"{stem}.summary.json").write_text(json.dumps(c, indent=1))
+        log_row(f"{a.name}-{label}-confirm{a.confirm_seed}", spec, c, final,
+                {"rule": "keep iff the first seed keeps and the confirmation's utility mean > 0.25",
+                 "first_seed": a.seed, "first_decision": s["decision"], "first_utility": s.get("utility")},
+                out / f"{stem}.logged")
+        show(stem, c, final)
+        s.update({"decision_first_seed": s["decision"], "confirm": c, "decision": final})
         results[label] = s
         (out / f"{label}.summary.json").write_text(json.dumps(s, indent=1))
-        logged = out / f"{label}.logged"
-        if not logged.exists():
-            metric = a.threshold.replace(">", " ").replace("<", " ").split()[0]
-            row = {"id": f"{a.name}-{label}", "tier": a.tier, "hypothesis": a.hypothesis, "flag": spec,
-                   "baseline": a.baseline, "metric": metric, "result": s.get(metric), "ci": s.get(metric + "_ci95"),
-                   "n": s["blocks"], "threshold": a.threshold, "decision": s["decision"],
-                   "summary": s, "when": time.strftime("%Y-%m-%d %H:%M:%S"), **explog.provenance()}
-            explog.append(row)
-            logged.write_text("ok\n")
-        print(f"[{a.name}] {label}: utility {s.get('utility')} ± {s.get('utility_ci95')}, win {s.get('win_share')} ± "
-              f"{s.get('win_share_ci95')}, centred {s.get('centred_score')} ± {s.get('centred_score_ci95')} -> {s['decision']}",
-              flush=True)
     (out / "summary.json").write_text(json.dumps(results, indent=1))
     return 0
 
