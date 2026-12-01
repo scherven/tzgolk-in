@@ -4,14 +4,15 @@
 //! random                         uniform over legal steps
 //! policy:PATH.safetensors        the network's argmax prior, no search
 //! mcts:SIMS:rollout[,opts]       search, uniform priors, random-playout values
+//! mcts:SIMS:uniform[,opts]       search, uniform priors, no value (terminals only)
 //! mcts:SIMS:PATH.safetensors[,opts]   search with the network
-//!   opts: c=1.0  fpu=0.05
+//!   opts: c=1.0  fpu=0.05  mix=0.0 (net value blended with a playout)
 //! ```
 
 use crate::engine;
 use crate::frame::Step;
 use crate::ids::*;
-use crate::mcts::{NetEval, RolloutEval, Search, SearchConfig, SearchResult, Utility};
+use crate::mcts::{NetEval, RolloutEval, Search, SearchConfig, SearchResult, UniformEval, Utility};
 use crate::nn::{Net, Scratch};
 use crate::state::GameState;
 use rand::rngs::SmallRng;
@@ -23,6 +24,7 @@ pub enum Kind {
     Random,
     Policy(Arc<Net>),
     MctsRollout,
+    MctsUniform,
     MctsNet(Arc<Net>),
 }
 
@@ -32,11 +34,14 @@ pub struct AgentSpec {
     pub spec: String,
     pub kind: Kind,
     pub cfg: SearchConfig,
+    /// Weight of a random playout in the net's leaf value (`mix=`).
+    pub mix: f32,
 }
 
 impl AgentSpec {
     pub fn parse(spec: &str, util: Utility) -> Result<AgentSpec, String> {
         let mut cfg = SearchConfig { util, ..SearchConfig::default() };
+        let mut mix = 0.0;
         let (head, opts) = match spec.split_once(',') {
             Some((h, o)) => (h, o),
             None => (spec, ""),
@@ -47,6 +52,7 @@ impl AgentSpec {
             match k {
                 "c" => cfg.c_puct = x,
                 "fpu" => cfg.fpu = x,
+                "mix" => mix = x,
                 _ => return Err(format!("unknown option {k:?} in {spec:?}")),
             }
         }
@@ -60,13 +66,15 @@ impl AgentSpec {
             cfg.sims = sims.parse().map_err(|_| format!("bad sims in {spec:?}"))?;
             if ev == "rollout" {
                 Kind::MctsRollout
+            } else if ev == "uniform" {
+                Kind::MctsUniform
             } else {
                 Kind::MctsNet(load(ev)?)
             }
         } else {
             return Err(format!("unknown agent spec {spec:?}"));
         };
-        Ok(AgentSpec { spec: spec.to_string(), kind, cfg })
+        Ok(AgentSpec { spec: spec.to_string(), kind, cfg, mix })
     }
 
     pub fn player(&self, seed: u64) -> Player {
@@ -96,8 +104,12 @@ impl Player {
                 let mut ev = RolloutEval { rng: SmallRng::seed_from_u64(self.rng.gen()), util: cfg.util };
                 Some(Search::new(cfg, &mut ev, &mut rng).run(s))
             }
+            Kind::MctsUniform => Some(Search::new(cfg, &mut UniformEval, &mut rng).run(s)),
             Kind::MctsNet(net) => {
                 let mut ev = NetEval::new(net.clone());
+                ev.mix = self.spec.mix;
+                ev.util = cfg.util;
+                ev.rng = SmallRng::seed_from_u64(self.rng.gen());
                 Some(Search::new(cfg, &mut ev, &mut rng).run(s))
             }
         }
@@ -124,7 +136,7 @@ impl Player {
                 let i = (0..legal.len()).max_by(|&a, &b| e.priors[a].partial_cmp(&e.priors[b]).unwrap()).unwrap();
                 legal[i]
             }
-            Kind::MctsRollout | Kind::MctsNet(_) => {
+            Kind::MctsRollout | Kind::MctsUniform | Kind::MctsNet(_) => {
                 let sims = self.spec.cfg.sims;
                 self.search(s, sims, false).unwrap().best()
             }

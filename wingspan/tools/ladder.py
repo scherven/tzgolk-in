@@ -57,6 +57,7 @@ DEFAULTS = {
     "bootstrap_games": 4000, # gen-0 games (rollout MCTS)
     "beta": 0.3,             # utility = (1-beta)*win + beta*softmax(score/temp)
     "temp": 8.0,
+    "mix": 0.25,             # net agents: leaf value = (1-mix)*net + mix*random playout
     # Training.
     "width": 256,
     "blocks": 4,
@@ -222,10 +223,15 @@ def gid(g: int) -> str:
     return f"gen{g:04d}"
 
 
-def agent_spec(run: Run, who: str, sims: int) -> str:
+def net_spec(path: Path, c: dict) -> str:
+    spec = f"mcts:{c['sims']}:{path}"
+    return spec + (f",mix={c['mix']}" if c["mix"] > 0 else "")
+
+
+def agent_spec(run: Run, who: str, c: dict) -> str:
     if who == "rollout":
-        return f"mcts:{sims}:rollout"
-    return f"mcts:{sims}:{run.net(who)}"
+        return f"mcts:{c['sims']}:rollout"
+    return net_spec(run.net(who), c)
 
 
 def threads(c: dict) -> int:
@@ -267,7 +273,7 @@ def stage_selfplay(run: Run, c: dict, g: int, log: Path) -> None:
         say(f"[1/5] self-play  {rp.name}: {have}/{want} games, done")
         return
     say(f"[1/5] self-play  {rp.name}: {have}/{want} games by {best}")
-    cmd = [run.bin / "selfplay", "--out", rp, "--games", want, "--agent", agent_spec(run, best, c["sims"]),
+    cmd = [run.bin / "selfplay", "--out", rp, "--games", want, "--agent", agent_spec(run, best, c),
            "--threads", threads(c), "--players", c["players"], "--sets", c["sets"],
            "--temp-moves", c["temp_moves"], "--full-prob", c["full_prob"],
            "--beta", c["beta"], "--temp", c["temp"], "--seed", 1000 + k]
@@ -337,13 +343,13 @@ def fmt(s: dict) -> str:
 def stage_arena(run: Run, c: dict, g: int, net: Path, log: Path) -> tuple[dict, dict | None]:
     w = run.work(g)
     best = run.best()
-    cand = f"mcts:{c['sims']}:{net}"
+    cand = net_spec(net, c)
     say(f"[4/5] arena      {gid(g)} vs {best} ({c['arena_blocks']} blocks)")
-    gate = arena(run, c, cand, agent_spec(run, best, c["sims"]), c["arena_blocks"], w / "arena-best.jsonl", log, 77 + g)
+    gate = arena(run, c, cand, agent_spec(run, best, c), c["arena_blocks"], w / "arena-best.jsonl", log, 77 + g)
     say(f"      vs {best}: {fmt(gate)}")
     anchor = None
     if c["anchor_blocks"] > 0 and best != "rollout":
-        anchor = arena(run, c, cand, agent_spec(run, "rollout", c["sims"]), c["anchor_blocks"],
+        anchor = arena(run, c, cand, agent_spec(run, "rollout", c), c["anchor_blocks"],
                        w / "arena-anchor.jsonl", log, 5)
         say(f"      vs anchor rollout: {fmt(anchor)}")
     elif best == "rollout":

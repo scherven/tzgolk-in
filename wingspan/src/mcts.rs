@@ -123,15 +123,41 @@ impl<R: Rng> Evaluator for RolloutEval<R> {
     }
 }
 
-/// The network's priors and value head.
+/// Uniform priors and an uninformative value (an equal share per seat): the
+/// search sees only terminal nodes. A floor baseline for the arena.
+pub struct UniformEval;
+
+impl Evaluator for UniformEval {
+    fn evaluate(&mut self, s: &GameState, _mover: Seat, legal: &[Step], priors: &mut Vec<f32>) -> Values {
+        priors.clear();
+        priors.resize(legal.len(), 1.0 / legal.len() as f32);
+        let mut v = [0.0; MAX_PLAYERS];
+        for p in 0..s.n() as usize {
+            v[p] = 1.0 / s.n() as f32;
+        }
+        v
+    }
+    fn name(&self) -> String {
+        "uniform".into()
+    }
+}
+
+/// The network's priors and value head. With `mix > 0` the value is
+/// `(1 - mix) * net + mix * one random playout` (AlphaGo's lambda): early
+/// generations, whose value head has seen little data, keep the rollout's
+/// signal while their policy prior already sharpens the search.
 pub struct NetEval {
     pub net: Arc<Net>,
     pub scratch: Scratch,
+    pub mix: f32,
+    pub rng: rand::rngs::SmallRng,
+    pub util: Utility,
 }
 
 impl NetEval {
     pub fn new(net: Arc<Net>) -> NetEval {
-        NetEval { net, scratch: Scratch::default() }
+        use rand::SeedableRng;
+        NetEval { net, scratch: Scratch::default(), mix: 0.0, rng: rand::rngs::SmallRng::seed_from_u64(0), util: Utility::default() }
     }
 }
 
@@ -140,7 +166,17 @@ impl Evaluator for NetEval {
         let e = self.net.evaluate(s, mover, legal, &mut self.scratch);
         priors.clear();
         priors.extend_from_slice(&e.priors);
-        e.value
+        if self.mix <= 0.0 {
+            return e.value;
+        }
+        let mut t = *s;
+        random_playout(&mut t, &mut self.rng);
+        let r = self.util.terminal(&t);
+        let mut v = e.value;
+        for p in 0..MAX_PLAYERS {
+            v[p] = (1.0 - self.mix) * v[p] + self.mix * r[p];
+        }
+        v
     }
     fn name(&self) -> String {
         format!("net:{}", self.net.label)
