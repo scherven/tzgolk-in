@@ -119,6 +119,8 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--log-every", type=int, default=50)
     ap.add_argument("--ckpt-every", type=int, default=200)
+    ap.add_argument("--keep-best", type=int, default=1,
+                    help="1: final.pt holds the weights with the best held-out loss (early stopping)")
     a = ap.parse_args()
 
     torch.set_num_threads(a.threads)
@@ -176,6 +178,11 @@ def main():
         atomic_save({"model": model.state_dict(), "opt": opt.state_dict(), "step": step,
                      "rng": rng.bit_generator.state, "arch": model.arch(), "args": vars(a)}, state_path)
 
+    best_path = out / "best.pt"
+    best = {"loss": float("inf"), "step": 0}
+    if best_path.exists():
+        b0 = torch.load(best_path, weights_only=False)
+        best = {"loss": b0["val_loss"], "step": b0["step"]}
     log = open(out / "loss.jsonl", "a")
     t0 = time.time()
     run = {}
@@ -206,6 +213,12 @@ def main():
                 with torch.no_grad():
                     _, hs = losses(model, hold, a.beta, a.temp)
                 row.update({f"val_{kk}": round(v, 5) for kk, v in hs.items()})
+                # Early stopping: keep the weights with the best held-out loss.
+                if a.keep_best and hs["loss"] < best["loss"]:
+                    best["loss"] = hs["loss"]
+                    best["step"] = step
+                    atomic_save({"model": model.state_dict(), "step": step, "val_loss": hs["loss"]}, best_path)
+                row["best_step"] = best["step"]
                 log.write(json.dumps(row) + "\n")
                 log.flush()
                 print(f"  step {step:6d}  loss {row['train_loss']:.4f}  val {row['val_loss']:.4f}  "
@@ -218,9 +231,13 @@ def main():
         print("train: aborted (state from the last checkpoint is on disk)", flush=True)
         return 130
     save()
-    atomic_save({"model": model.state_dict(), "arch": model.arch(), "step": step,
+    weights, at = model.state_dict(), step
+    if a.keep_best and best_path.exists():
+        bst = torch.load(best_path, weights_only=False)
+        weights, at = bst["model"], bst["step"]
+    atomic_save({"model": weights, "arch": model.arch(), "step": at,
                  "args": vars(a), "schema": win.schema}, final)
-    print(f"train: done, {final}", flush=True)
+    print(f"train: done, {final} (weights from step {at})", flush=True)
     return 0
 
 
