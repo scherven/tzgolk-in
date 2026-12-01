@@ -45,6 +45,8 @@ pub fn new_game(cfg: Config) -> GameState {
         cubes: 0,
         goal_points: [0; 4],
         pink_spent: 0,
+        seen: CardSet::EMPTY,
+        bonus_seen: BonusSet::EMPTY,
     };
     let mut bonus_deck = BonusSet::EMPTY;
     for i in 0..N_BONUS {
@@ -415,6 +417,7 @@ pub fn apply_step(s: &mut GameState, step: Step) {
         (Frame::SetupDiscardBird { p, .. }, Step::Card(c)) => {
             let pl = s.player_mut(p);
             pl.hand.remove(c);
+            pl.seen.insert(c);
             s.limbo.insert(c); // revealed together at SetupDone (RULES-CORE §2.5)
             s.stack.push(Frame::SetupDiscardBird { p, min_id: c.0 + 1 });
         }
@@ -435,6 +438,7 @@ pub fn apply_step(s: &mut GameState, step: Step) {
             for b in s.player(p).bonus.iter().collect::<SmallVec<[BonusId; 4]>>() {
                 if b != keep {
                     s.player_mut(p).bonus.remove(b);
+                    s.player_mut(p).bonus_seen.insert(b);
                     s.bonus_limbo.insert(b);
                 }
             }
@@ -444,10 +448,14 @@ pub fn apply_step(s: &mut GameState, step: Step) {
             s.player_mut(p).cubes -= 1;
             start_action(s, p, ACTIONS[a as usize]);
         }
-        (Frame::PlayPick { p, src }, Step::Card(c)) => match src {
-            PlaySrc::Action => s.stack.push(Frame::PlayHabitat { p, card: c.0, src }),
-            PlaySrc::Extra(h) => begin_payment(s, p, c, h, src),
-        },
+        (Frame::PlayPick { p, src }, Step::Card(c)) => {
+            // Choosing a bird to play reveals it (it is on its way to the mat).
+            s.player_mut(p).hand_public.insert(c);
+            match src {
+                PlaySrc::Action => s.stack.push(Frame::PlayHabitat { p, card: c.0, src }),
+                PlaySrc::Extra(h) => begin_payment(s, p, c, h, src),
+            }
+        }
         (Frame::PlayPick { .. }, Step::Stop) => {}
         (Frame::PlayHabitat { p, card, src }, Step::Habitat(h)) => begin_payment(s, p, CardId(card), h, src),
         (Frame::PlayEggs { p, card, h, left, src, .. }, Step::Slot(eh, ec)) => {
@@ -775,6 +783,7 @@ pub fn apply_chance(s: &mut GameState, o: Outcome) {
             s.bonus_deck.remove(b);
             if to_limbo {
                 s.bonus_limbo.insert(b);
+                s.player_mut(p).bonus_seen.insert(b);
             } else {
                 s.player_mut(p).bonus.insert(b);
             }
@@ -809,6 +818,11 @@ pub fn settle(s: &mut GameState) {
                 s.limbo = CardSet::EMPTY;
                 s.bonus_discard.0 |= s.bonus_limbo.0;
                 s.bonus_limbo = BonusSet::EMPTY;
+                for p in 0..MAX_PLAYERS {
+                    // Everything held aside is public now.
+                    s.players[p].seen = s.players[p].seen.minus(&s.discard);
+                    s.players[p].bonus_seen = BonusSet::EMPTY;
+                }
                 start_round(s);
             }
             Frame::TurnStart => {

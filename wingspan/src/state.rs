@@ -71,6 +71,13 @@ pub struct Player {
     pub goal_points: [u8; 4],
     /// Pink powers used since this player's last turn, by mat slot `h*5 + c`.
     pub pink_spent: u16,
+    /// Cards out of every hand whose identity only this player knows: its own
+    /// setup discards before the reveal, private cards it tucked from hand
+    /// (DESIGN.md §3, determinization).
+    pub seen: CardSet,
+    /// Bonus cards held aside that only this player has seen (setup discard
+    /// before the reveal, draw-2-keep-1 in progress).
+    pub bonus_seen: BonusSet,
 }
 
 impl Player {

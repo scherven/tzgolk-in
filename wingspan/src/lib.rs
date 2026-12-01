@@ -6,6 +6,7 @@
 
 pub mod cardset;
 pub mod data;
+pub mod determinize;
 pub mod engine;
 pub mod frame;
 pub mod ids;

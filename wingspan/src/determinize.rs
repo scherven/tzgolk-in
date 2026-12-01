@@ -1,0 +1,159 @@
+//! Hidden information (DESIGN.md §3): what one seat can see, and resampling
+//! everything else consistently with it.
+//!
+//! The true state knows every card. For an observer `o`:
+//! - known to `o`: the tray, the discard pile, every bird on a mat, publicly
+//!   known hand cards, publicly known tucked cards, the Oystercatcher pool,
+//!   `o`'s own hand and bonus cards, and whatever `o` has privately seen
+//!   (`Player::seen` / `bonus_seen`);
+//! - hidden from `o`: the deck, other players' private hand cards, tucked
+//!   cards `o` never saw, others' setup discards before the reveal; the bonus
+//!   deck, others' bonus cards and others' held-aside bonus cards.
+//!
+//! `determinize` keeps every count (hand sizes, deck size, tucks per bird)
+//! and every card `o` can see, and deals the hidden cards uniformly at random
+//! back into the hidden positions.
+
+use crate::cardset::{BonusSet, CardSet};
+use crate::frame::Frame;
+use crate::ids::*;
+use crate::state::*;
+use rand::seq::SliceRandom;
+use rand::Rng;
+
+fn in_setup(s: &GameState) -> bool {
+    s.stack.iter().any(|f| matches!(f, Frame::SetupDone))
+}
+
+/// Bird cards whose location `o` does not know.
+pub fn hidden_birds(s: &GameState, o: Seat) -> CardSet {
+    let me = s.player(o);
+    let mut hidden = s.deck;
+    for q in s.seats().filter(|&q| q != o) {
+        let pl = s.player(q);
+        hidden = hidden.union(&pl.hand.minus(&pl.hand_public));
+    }
+    hidden = hidden.union(&s.tucked.minus(&s.tucked_public).minus(&me.seen));
+    if in_setup(s) {
+        hidden = hidden.union(&s.limbo.minus(&me.seen));
+    }
+    hidden
+}
+
+pub fn hidden_bonus(s: &GameState, o: Seat) -> BonusSet {
+    let mut hidden = s.bonus_deck.0;
+    for q in s.seats().filter(|&q| q != o) {
+        hidden |= s.player(q).bonus.0;
+    }
+    hidden |= s.bonus_limbo.0 & !s.player(o).bonus_seen.0;
+    BonusSet(hidden)
+}
+
+#[derive(Clone, Copy)]
+enum Pos {
+    Deck,
+    Hand(Seat),
+    Tucked,
+    Limbo,
+}
+
+/// A state consistent with everything `o` can see, with all hidden cards
+/// redealt at random.
+pub fn determinize<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameState {
+    let mut t = *s;
+
+    // ---- birds ---------------------------------------------------------
+    let hidden = hidden_birds(s, o);
+    let mut positions: Vec<(Pos, CardId)> = Vec::with_capacity(hidden.len() as usize);
+    for c in hidden.iter() {
+        let pos = if s.deck.contains(c) {
+            Pos::Deck
+        } else if s.tucked.contains(c) {
+            Pos::Tucked
+        } else if s.limbo.contains(c) {
+            Pos::Limbo
+        } else {
+            Pos::Hand(s.seats().find(|&q| s.player(q).hand.contains(c)).expect("hidden card has a place"))
+        };
+        positions.push((pos, c));
+    }
+    let mut cards: Vec<CardId> = positions.iter().map(|&(_, c)| c).collect();
+    cards.shuffle(rng);
+    // Clear the hidden cards out, then put the shuffled ones back position by position.
+    t.deck = t.deck.minus(&hidden);
+    t.tucked = t.tucked.minus(&hidden);
+    t.limbo = t.limbo.minus(&hidden);
+    for q in 0..MAX_PLAYERS {
+        t.players[q].hand = t.players[q].hand.minus(&hidden);
+        t.players[q].seen = t.players[q].seen.minus(&hidden);
+    }
+    for (&(pos, old), &new) in positions.iter().zip(cards.iter()) {
+        match pos {
+            Pos::Deck => t.deck.insert(new),
+            Pos::Tucked => t.tucked.insert(new),
+            Pos::Limbo => t.limbo.insert(new),
+            Pos::Hand(q) => t.players[q.idx()].hand.insert(new),
+        }
+        // Whoever privately knew the old card at this position knows the new one.
+        for q in 0..MAX_PLAYERS {
+            if s.players[q].seen.contains(old) {
+                t.players[q].seen.insert(new);
+            }
+        }
+    }
+
+    // ---- bonus cards ---------------------------------------------------
+    let hb = hidden_bonus(s, o);
+    let mut bpos: Vec<(u8 /* 0 deck, 1 limbo, 2+q hand */, BonusId)> = Vec::new();
+    for b in hb.iter() {
+        let pos = if s.bonus_deck.contains(b) {
+            0
+        } else if s.bonus_limbo.contains(b) {
+            1
+        } else {
+            2 + s.seats().find(|&q| s.player(q).bonus.contains(b)).expect("bonus has a place").0
+        };
+        bpos.push((pos, b));
+    }
+    let mut bcards: Vec<BonusId> = bpos.iter().map(|&(_, b)| b).collect();
+    bcards.shuffle(rng);
+    t.bonus_deck.0 &= !hb.0;
+    t.bonus_limbo.0 &= !hb.0;
+    for q in 0..MAX_PLAYERS {
+        t.players[q].bonus.0 &= !hb.0;
+        t.players[q].bonus_seen.0 &= !hb.0;
+    }
+    for (&(pos, old), &new) in bpos.iter().zip(bcards.iter()) {
+        match pos {
+            0 => t.bonus_deck.insert(new),
+            1 => t.bonus_limbo.insert(new),
+            k => t.players[(k - 2) as usize].bonus.insert(new),
+        }
+        for q in 0..MAX_PLAYERS {
+            if s.players[q].bonus_seen.contains(old) {
+                t.players[q].bonus_seen.insert(new);
+            }
+        }
+    }
+    t
+}
+
+/// The parts of the state `o` can see, for checking that determinization
+/// never changes them (and, later, for the network encoder).
+pub fn view(s: &GameState, o: Seat) -> GameState {
+    let mut v = *s;
+    let hidden = hidden_birds(s, o);
+    let hb = hidden_bonus(s, o);
+    v.deck = v.deck.minus(&hidden);
+    v.tucked = v.tucked.minus(&hidden);
+    v.limbo = v.limbo.minus(&hidden);
+    for q in 0..MAX_PLAYERS {
+        v.players[q].hand = v.players[q].hand.minus(&hidden);
+        v.players[q].seen = if q == o.idx() { v.players[q].seen } else { CardSet::EMPTY };
+        v.players[q].bonus.0 &= !hb.0;
+        v.players[q].bonus_seen = if q == o.idx() { v.players[q].bonus_seen } else { BonusSet::EMPTY };
+    }
+    v.bonus_deck.0 &= !hb.0;
+    v.bonus_limbo.0 &= !hb.0;
+    v
+}

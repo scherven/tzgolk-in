@@ -588,6 +588,8 @@ fn tuck_from_hand(s: &mut GameState, p: Seat, slot: u8, cd: CardId) {
     s.tucked.insert(cd);
     if was_public {
         s.tucked_public.insert(cd);
+    } else {
+        s.player_mut(p).seen.insert(cd); // only the tucker knows it
     }
 }
 
@@ -712,6 +714,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
             s.bonus_limbo.remove(b);
             s.bonus_discard.0 |= s.bonus_limbo.0;
             s.bonus_limbo = Default::default();
+            s.player_mut(p).bonus_seen = Default::default();
         }
         (PFrame::OfferPink { q, slot }, Step::Yes) => start_pink(s, q, slot),
         (PFrame::OfferPink { .. }, Step::No) => {}
