@@ -65,24 +65,18 @@ pub fn payments(cost: &Cost, supply: &Payment, food_types: u8) -> SmallVec<[Paym
 
 /// `payments` with `wild` more tokens that pay as any food but [nectar]
 /// (Rock Ptarmigan's cache, RULES-PROMOS §PR-2.6).
+///
+/// The payments are the minimal sums of one choice per unit (`minimal`),
+/// in ascending order.
 pub fn payments_w(cost: &Cost, supply: &Payment, food_types: u8, wild: u8) -> SmallVec<[Payment; 16]> {
     let us = units(cost, food_types);
     let mut out: SmallVec<[Payment; 16]> = SmallVec::new();
-    let mut cur = [0u8; N_FOOD];
-    if wild == 0 {
-        rec::<false>(&us, 0, supply, food_types, 0, &mut cur, &mut out, false);
-    } else {
-        rec::<true>(&us, 0, supply, food_types, wild, &mut cur, &mut out, false);
-    }
-    out.sort();
-    out.dedup();
-    // Keep only minimal payments.
-    let all = out.clone();
-    out.retain(|p| !all.iter().any(|q| q != p && le(q, p)));
+    out.extend(minimal(&us, supply, food_types, wild));
+    out.sort_unstable();
     out
 }
 
-/// Can `cost` be paid at all? Same search, stops at the first payment.
+/// Can `cost` be paid at all?
 pub fn can_pay(cost: &Cost, supply: &Payment, food_types: u8) -> bool {
     can_pay_w(cost, supply, food_types, 0)
 }
@@ -93,15 +87,152 @@ pub fn can_pay_w(cost: &Cost, supply: &Payment, food_types: u8, wild: u8) -> boo
         return true;
     }
     let us = units(cost, food_types);
-    let mut out: SmallVec<[Payment; 16]> = SmallVec::new();
     let mut cur = [0u8; N_FOOD];
     if wild == 0 {
-        rec::<false>(&us, 0, supply, food_types, 0, &mut cur, &mut out, true)
+        any::<false>(&us, supply, food_types, 0, &mut cur)
     } else {
-        rec::<true>(&us, 0, supply, food_types, wild, &mut cur, &mut out, true)
+        any::<true>(&us, supply, food_types, wild, &mut cur)
     }
 }
 
+/// Depth-first search for one payment of the units `us` (as `minimal`
+/// pays them), stopping at the first.
+fn any<const WILD: bool>(us: &[Unit], supply: &Payment, types: u8, wild: u8, cur: &mut Payment) -> bool {
+    let Some((u, rest)) = us.split_first() else {
+        return true;
+    };
+    let take = |cur: &mut Payment, f: usize| -> bool {
+        if cur[f] < supply[f] {
+            cur[f] += 1;
+            true
+        } else if WILD && f != 5 && excess(cur, supply) < wild as u32 {
+            cur[f] += 1;
+            true
+        } else {
+            false
+        }
+    };
+    let mask = match *u {
+        Unit::Food(f) => 1u8 << f,
+        Unit::Any(m) => m,
+    };
+    for f in 0..N_FOOD {
+        if mask >> f & 1 == 1 && take(cur, f) {
+            let done = any::<WILD>(rest, supply, types, wild, cur);
+            cur[f] -= 1;
+            if done {
+                return true;
+            }
+        }
+    }
+    if mask & types != types {
+        let pair = types & !NECTAR_BIT;
+        for f in 0..N_FOOD {
+            if pair >> f & 1 == 0 || !take(cur, f) {
+                continue;
+            }
+            for g in f..N_FOOD {
+                if pair >> g & 1 == 1 && take(cur, g) {
+                    let done = any::<WILD>(rest, supply, types, wild, cur);
+                    cur[g] -= 1;
+                    if done {
+                        cur[f] -= 1;
+                        return true;
+                    }
+                }
+            }
+            cur[f] -= 1;
+        }
+    }
+    false
+}
+
+/// Can `cur` be taken from `supply`: [nectar] only from the supply, any
+/// other food beyond the supply from the `wild` tokens.
+#[inline]
+fn fits(cur: &Payment, supply: &Payment, wild: u8) -> bool {
+    if cur[5] > supply[5] {
+        return false;
+    }
+    if wild == 0 {
+        le(cur, supply)
+    } else {
+        excess(cur, supply) <= wild as u32
+    }
+}
+
+type Antichain = SmallVec<[Payment; 32]>;
+
+/// Add `p` to the antichain `a` of payments unless one of them is <= `p`;
+/// drop those >= `p`.
+#[inline]
+fn add_minimal(a: &mut Antichain, p: Payment) {
+    if a.iter().any(|q| le(q, &p)) {
+        return;
+    }
+    a.retain(|q| !le(&p, q));
+    a.push(p);
+}
+
+/// The minimal elements (unordered) of the set of payments that pay unit
+/// `i` with one allowed token or (unless every token in play pays it) any
+/// two tokens but [nectar] (2-for-1), for every unit, and fit the supply.
+///
+/// Unit by unit, keeping only the minimal partial payments: fitting is
+/// monotone (a payment below a fitting one fits), so an extension of a
+/// dominated partial payment is dominated by the same extension of the
+/// dominating one, and dropping it loses no minimal payment.
+fn minimal(us: &[Unit], supply: &Payment, types: u8, wild: u8) -> Antichain {
+    let mut cur: Antichain = SmallVec::new();
+    cur.push([0u8; N_FOOD]);
+    let mut next: Antichain = SmallVec::new();
+    let pair = types & !NECTAR_BIT;
+    for u in us {
+        let mask = match *u {
+            Unit::Food(f) => 1u8 << f,
+            Unit::Any(m) => m,
+        };
+        let pairs = mask & types != types;
+        next.clear();
+        for c in &cur {
+            for f in 0..N_FOOD {
+                if mask >> f & 1 == 1 {
+                    let mut p = *c;
+                    p[f] += 1;
+                    if fits(&p, supply, wild) {
+                        add_minimal(&mut next, p);
+                    }
+                }
+            }
+            if pairs {
+                for f in 0..N_FOOD {
+                    if pair >> f & 1 == 0 {
+                        continue;
+                    }
+                    for g in f..N_FOOD {
+                        if pair >> g & 1 == 0 {
+                            continue;
+                        }
+                        let mut p = *c;
+                        p[f] += 1;
+                        p[g] += 1;
+                        if fits(&p, supply, wild) {
+                            add_minimal(&mut next, p);
+                        }
+                    }
+                }
+            }
+        }
+        std::mem::swap(&mut cur, &mut next);
+        if cur.is_empty() {
+            break;
+        }
+    }
+    cur
+}
+
+/// The original exhaustive search, kept to check `minimal` against.
+#[cfg(test)]
 fn rec<const WILD: bool>(
     us: &[Unit],
     i: usize,
@@ -109,12 +240,11 @@ fn rec<const WILD: bool>(
     types: u8,
     wild: u8,
     cur: &mut Payment,
-    out: &mut SmallVec<[Payment; 16]>,
-    first_only: bool,
-) -> bool {
+    out: &mut Vec<Payment>,
+) {
     if i == us.len() {
         out.push(*cur);
-        return true;
+        return;
     }
     let take = |cur: &mut Payment, f: usize| -> bool {
         if cur[f] < supply[f] {
@@ -127,23 +257,16 @@ fn rec<const WILD: bool>(
             false
         }
     };
-    // One allowed token.
     let mask = match us[i] {
         Unit::Food(f) => 1u8 << f,
         Unit::Any(m) => m,
     };
     for f in 0..N_FOOD {
         if mask >> f & 1 == 1 && take(cur, f) {
-            let done = rec::<WILD>(us, i + 1, supply, types, wild, cur, out, first_only);
+            rec::<WILD>(us, i + 1, supply, types, wild, cur, out);
             cur[f] -= 1;
-            if done && first_only {
-                return true;
-            }
         }
     }
-    // 2-for-1: any two tokens. Never useful for a unit any single in-play
-    // token could pay (a wild unit), so skip those. Nectar is never one of
-    // the two (RULES-OCEANIA §OC-2.1: "You may not trade away nectar").
     if mask & types != types {
         let pair = types & !NECTAR_BIT;
         for f in 0..N_FOOD {
@@ -158,18 +281,32 @@ fn rec<const WILD: bool>(
                     continue;
                 }
                 if take(cur, g) {
-                    let done = rec::<WILD>(us, i + 1, supply, types, wild, cur, out, first_only);
+                    rec::<WILD>(us, i + 1, supply, types, wild, cur, out);
                     cur[g] -= 1;
-                    if done && first_only {
-                        cur[f] -= 1;
-                        return true;
-                    }
                 }
                 cur[f] -= 1;
             }
         }
     }
-    false
+}
+
+/// `payments_w` as originally written: exhaustive search, sort, dedup,
+/// keep the minimal ones.
+#[cfg(test)]
+fn payments_w_ref(cost: &Cost, supply: &Payment, food_types: u8, wild: u8) -> Vec<Payment> {
+    let us = units(cost, food_types);
+    let mut out = Vec::new();
+    let mut cur = [0u8; N_FOOD];
+    if wild == 0 {
+        rec::<false>(&us, 0, supply, food_types, 0, &mut cur, &mut out);
+    } else {
+        rec::<true>(&us, 0, supply, food_types, wild, &mut cur, &mut out);
+    }
+    out.sort();
+    out.dedup();
+    let all = out.clone();
+    out.retain(|p| !all.iter().any(|q| q != p && le(q, p)));
+    out
 }
 
 #[cfg(test)]
@@ -241,5 +378,75 @@ mod tests {
         // A "/" cost accepts nectar too.
         let either = cost([1, 0, 0, 1, 0, 0], 0, true);
         assert!(payments(&either, &[0, 0, 0, 0, 0, 1], OC).contains(&[0, 0, 0, 0, 0, 1]));
+    }
+
+    /// `payments_w` / `can_pay_w` agree with the original exhaustive search
+    /// on every printed bird cost (and its rodent / ignored-food variants)
+    /// over small supplies, with and without nectar and Ptarmigan tokens.
+    #[test]
+    fn matches_exhaustive_search() {
+        check_against_search(3, 100_000);
+    }
+
+    /// The same with supplies up to 3 of each food (about 80 s).
+    #[test]
+    #[ignore]
+    fn matches_exhaustive_search_large() {
+        check_against_search(4, 1_000_000);
+    }
+
+    fn check_against_search(base: u32, min_cases: u64) {
+        use crate::data::BIRDS;
+        let mut costs: Vec<Cost> = Vec::new();
+        for b in BIRDS.iter() {
+            let c = b.cost;
+            for r in 0..=c.food[4] {
+                let mut v = c;
+                v.food[4] -= r;
+                costs.push(v);
+                for f in 0..N_FOOD {
+                    if v.food[f] > 0 {
+                        let mut w = v;
+                        if w.either {
+                            w.food = [0; N_FOOD];
+                        } else {
+                            w.food[f] -= 1;
+                        }
+                        costs.push(w);
+                    }
+                }
+            }
+        }
+        costs.push(cost([0; 6], 0, true));
+        costs.push(cost([0, 0, 0, 0, 0, 1], 0, true));
+        costs.push(cost([1, 1, 0, 0, 0, 1], 2, false));
+        costs.push(cost([0, 0, 0, 0, 0, 2], 1, false));
+        costs.push(cost([2, 0, 0, 0, 0, 0], 3, false));
+        costs.sort_by_key(|c| (c.food, c.wild, c.either));
+        costs.dedup_by_key(|c| (c.food, c.wild, c.either));
+        let mut n = 0u64;
+        for c in &costs {
+            for code in 0..base.pow(6) {
+                let mut sup = [0u8; N_FOOD];
+                let mut x = code;
+                for f in 0..N_FOOD {
+                    sup[f] = (x % base) as u8;
+                    x /= base;
+                }
+                for &types in &[CORE, OC] {
+                    if types == CORE && sup[5] > 0 && c.food[5] == 0 {
+                        continue;
+                    }
+                    for wild in 0..3u8 {
+                        let want = payments_w_ref(c, &sup, types, wild);
+                        let got = payments_w(c, &sup, types, wild);
+                        assert_eq!(got.as_slice(), want.as_slice(), "{c:?} {sup:?} {types:b} {wild}");
+                        assert_eq!(can_pay_w(c, &sup, types, wild), c.is_free() || !want.is_empty());
+                        n += 1;
+                    }
+                }
+            }
+        }
+        assert!(n > min_cases, "{n} cases");
     }
 }
