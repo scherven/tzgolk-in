@@ -321,6 +321,8 @@ fn can_pay_food(s: &GameState, p: Seat, card: CardId, src: PlaySrc) -> bool {
 pub(crate) struct PlayCtx {
     food: Option<([u8; N_FOOD], u8)>,
     eggs: Option<u32>,
+    /// `room` answers per habitat for one source.
+    room: Option<(PlaySrc, [Option<bool>; 3])>,
 }
 
 impl PlayCtx {
@@ -329,6 +331,24 @@ impl PlayCtx {
     }
     fn eggs(&mut self, pl: &Player) -> u32 {
         *self.eggs.get_or_insert_with(|| pl.total_eggs())
+    }
+    /// Is there an empty space in `h` that a bird from `src` may take,
+    /// with its egg cost paid? (The card-independent part of `playable`.)
+    fn room(&mut self, s: &GameState, p: Seat, src: PlaySrc, h: Habitat) -> bool {
+        if !matches!(self.room, Some((x, _)) if x == src) {
+            self.room = Some((src, [None; 3]));
+        }
+        if let Some((_, r)) = &self.room {
+            if let Some(v) = r[h as usize] {
+                return v;
+            }
+        }
+        let pl = s.player(p);
+        let v = src_ok(s, p, src, h) && pl.spaces_in(h) < ROW_LEN && self.eggs(pl) >= egg_cost_in(pl, h, src) as u32;
+        if let Some((_, r)) = &mut self.room {
+            r[h as usize] = Some(v);
+        }
+        v
     }
 }
 
@@ -415,13 +435,7 @@ pub(crate) fn playable_in(s: &GameState, p: Seat, card: CardId, src: PlaySrc, ct
         return true;
     }
     let pl = s.player(p);
-    let room = HABITATS.iter().any(|&h| {
-        if !src_ok(s, p, src, h) || !b.lives_in(h) {
-            return false;
-        }
-        let c = pl.spaces_in(h);
-        c < ROW_LEN && ctx.eggs(pl) >= egg_cost_in(pl, h, src) as u32
-    });
+    let room = HABITATS.iter().any(|&h| b.lives_in(h) && ctx.room(s, p, src, h));
     let replace = !room && src_allows(src, Habitat::Forest) && b.lives_in(Habitat::Forest) && pl.birds_in(Habitat::Forest) > 0
         && power::power_of(card) == Power::ReplaceForest;
     (room || replace) && can_pay_food_in(s, p, card, src, ctx)
@@ -1504,6 +1518,26 @@ pub fn sample_chance<R: Rng>(s: &GameState, rng: &mut R) -> Outcome {
             } else {
                 Outcome::Bonus(pool.nth(rng.gen_range(0..pool.len())))
             }
+        }
+        Frame::DrawHum { .. } => {
+            // `hum::draw_outcomes` walked as below, without the list.
+            let pool = hum::hum_pool(s);
+            let mut x: f64 = rng.gen();
+            if pool == 0 {
+                return Outcome::Nothing;
+            }
+            let p = 1.0 / pool.count_ones() as f64;
+            let mut last = 0;
+            for i in 0..data::N_HUM as u8 {
+                if pool >> i & 1 == 1 {
+                    if x < p {
+                        return Outcome::Hum(i);
+                    }
+                    x -= p;
+                    last = i;
+                }
+            }
+            Outcome::Hum(last)
         }
         _ => {
             let outs = chance_outcomes(s);
