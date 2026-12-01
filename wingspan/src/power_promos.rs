@@ -136,7 +136,9 @@ pub enum XFrame {
     /// Auto: the effect after a `PlayPlus` play of the bird at (h, col).
     PlusAfter { p: Seat, h: Habitat, col: u8, me: u8, then: PlusThen },
     /// Keep 1 bonus card (Bonus) or pay 2 food to keep both (Yes).
-    WhipKeep { p: Seat },
+    /// `h`: the row the Whip-Poor-Will was played in, where spent [nectar]
+    /// goes ([DECISION] O4, review W1).
+    WhipKeep { p: Seat, h: Habitat },
     /// The bonus card to keep; the other is shared (Lesser Prairie-Chicken).
     ChickenKeep { p: Seat },
     /// A hand card (id >= `min_id`) to discard, or Stop; draw n + 1 (Virginia Rail).
@@ -242,7 +244,7 @@ impl XFrame {
             | ResPay { p, .. }
             | BonusScoreKeep { p, .. }
             | BonusScorePick { p, .. }
-            | WhipKeep { p }
+            | WhipKeep { p, .. }
             | ChickenKeep { p }
             | RailDiscard { p, .. }
             | TuckBonus { p, .. }
@@ -383,6 +385,7 @@ fn limbo_discard_all(s: &mut GameState) {
 
 fn bonus_discard_hand(s: &mut GameState, p: Seat, b: BonusId) {
     s.player_mut(p).bonus.remove(b);
+    s.bonus_left_hand(b);
     s.bonus_public.remove(b);
     s.bonus_discard.insert(b);
 }
@@ -396,6 +399,7 @@ fn draw_bonus(s: &mut GameState, p: Seat, n: u32, limbo: bool) {
 /// Give bonus card `b` from `p`'s hand to `q`; `p` keeps knowing it (§PR-3.4).
 fn give_bonus(s: &mut GameState, p: Seat, q: Seat, b: BonusId) {
     s.player_mut(p).bonus.remove(b);
+    s.bonus_left_hand(b); // an earlier giver loses track (W3)
     s.player_mut(q).bonus.insert(b);
     s.player_mut(p).gave_bonus.insert(b);
 }
@@ -874,6 +878,29 @@ pub(super) fn push_promos_white(s: &mut GameState, p: Seat, h: Habitat, c: usize
         Power::BonusDraftN | Power::DiscardDraft | Power::ParadiseFlycatcher | Power::AllBonusPlus1 => {
             push(s, PFrame::OfferWhite { p, h, c: c as u8 })
         }
+        // Using them affects other players (Q11; [DECISION] P46, review D1):
+        // a feeder reset, deck tucks (the deck shrinks; behind a flocking
+        // bird they open Merlin), eggs for everyone, bonus cards given,
+        // passed or shared, the Siskin's offers to the others.
+        Power::Pyrrhuloxia
+        | Power::TuckDeckPer { .. }
+        | Power::AllLayEachNest { .. }
+        | Power::PrairieChicken
+        | Power::BonusKeepGive
+        | Power::BonusPass
+        | Power::Siskin
+            if copied =>
+        {
+            promos_white_yes(s, p, h, c, pw)
+        }
+        Power::TuckDeckPer { per } if per_count(s, p, h, c, per) == 0 => {}
+        Power::Pyrrhuloxia
+        | Power::TuckDeckPer { .. }
+        | Power::AllLayEachNest { .. }
+        | Power::PrairieChicken
+        | Power::BonusKeepGive
+        | Power::BonusPass
+        | Power::Siskin => push(s, PFrame::OfferWhite { p, h, c: c as u8 }),
         Power::RosyFinch => {
             px(s, XFrame::BonusScoreKeep { p, slot: me });
             draw_bonus(s, p, 2, true);
@@ -888,39 +915,12 @@ pub(super) fn push_promos_white(s: &mut GameState, p: Seat, h: Habitat, c: usize
         }
         Power::PlayFromTray => s.stack.push(Frame::PlayPick { p, src: PlaySrc::Tray }),
         Power::WhipPoorWill => {
-            px(s, XFrame::WhipKeep { p });
+            px(s, XFrame::WhipKeep { p, h });
             draw_bonus(s, p, 2, true);
-        }
-        Power::PrairieChicken => {
-            px(s, XFrame::ChickenKeep { p });
-            draw_bonus(s, p, 2, true);
-        }
-        Power::Pyrrhuloxia => {
-            px(s, XFrame::PostReset { p, slot: me, kind: ResetKind::Pyrrhuloxia });
-            s.stack.push(Frame::RollFeeder);
         }
         Power::VirginiaRail => px(s, XFrame::RailDiscard { p, min_id: 0, n: 0 }),
         Power::TuckForBonus => px(s, XFrame::TuckBonus { p, slot: me, left: 5, min_id: 0, n: 0 }),
         Power::BonusSwapPlus1 => px(s, XFrame::BonusSwap { p, min: 0, n: 0 }),
-        Power::AllLayEachNest { nest } => {
-            let order: SmallVec<[Seat; 5]> = s.seats_from(p).collect();
-            for &q in order.iter().rev() {
-                let slots = slots_where(s.player(q), |_, _, sl| bird(CardId(sl.bird)).nest.matches(nest));
-                lay_each(s, q, slots, true);
-            }
-        }
-        Power::TuckDeckPer { per } => {
-            let n = per_count(s, p, h, c, per);
-            tuck_deck(s, p, me, n);
-        }
-        Power::BonusKeepGive => {
-            px(s, XFrame::BonusGive { p, stage: 0 });
-            draw_bonus(s, p, 2, true);
-        }
-        Power::BonusPass => {
-            px(s, XFrame::BonusPassPick { owner: p, k: 0 });
-            draw_bonus(s, p, 2, false);
-        }
         Power::BonusGiveDraw2 => px(s, XFrame::PetrelGive { p, slot: me, stage: 0, b: 0 }),
         Power::BonusForFish => px(s, XFrame::BonusFish { p, slot: me, left: 3, min: 0, n: 0 }),
         Power::BonusCycle => {
@@ -940,7 +940,6 @@ pub(super) fn push_promos_white(s: &mut GameState, p: Seat, h: Habitat, c: usize
         }
         Power::TuckUpTo { max, then } => push(s, PFrame::TuckUpTo { p, slot: me, left: max, min_id: 0, n: 0, need: 0, then }),
         Power::AlpineSwift => {} // only when played with the action cube (engine)
-        Power::Siskin => siskin_next(s, p, me, 1, 0),
         Power::NeighborTypes { left } => {
             let q = neighbor(s, p, left);
             if q != p {
@@ -985,8 +984,37 @@ pub(super) fn push_promos_white(s: &mut GameState, p: Seat, h: Habitat, c: usize
 }
 
 /// An offered promo WHEN PLAYED power, accepted.
-pub(super) fn promos_white_yes(s: &mut GameState, p: Seat, _h: Habitat, _c: usize, pw: Power) {
+pub(super) fn promos_white_yes(s: &mut GameState, p: Seat, h: Habitat, c: usize, pw: Power) {
+    let me = slot_index(h, c);
     match pw {
+        Power::PrairieChicken => {
+            px(s, XFrame::ChickenKeep { p });
+            draw_bonus(s, p, 2, true);
+        }
+        Power::Pyrrhuloxia => {
+            px(s, XFrame::PostReset { p, slot: me, kind: ResetKind::Pyrrhuloxia });
+            s.stack.push(Frame::RollFeeder);
+        }
+        Power::AllLayEachNest { nest } => {
+            let order: SmallVec<[Seat; 5]> = s.seats_from(p).collect();
+            for &q in order.iter().rev() {
+                let slots = slots_where(s.player(q), |_, _, sl| bird(CardId(sl.bird)).nest.matches(nest));
+                lay_each(s, q, slots, true);
+            }
+        }
+        Power::TuckDeckPer { per } => {
+            let n = per_count(s, p, h, c, per);
+            tuck_deck(s, p, me, n);
+        }
+        Power::BonusKeepGive => {
+            px(s, XFrame::BonusGive { p, stage: 0 });
+            draw_bonus(s, p, 2, true);
+        }
+        Power::BonusPass => {
+            px(s, XFrame::BonusPassPick { owner: p, k: 0 });
+            draw_bonus(s, p, 2, false);
+        }
+        Power::Siskin => siskin_next(s, p, me, 1, 0),
         Power::BonusDraftN => {
             push(s, PFrame::BonusDraft { owner: p, k: 0 });
             draw_bonus(s, p, s.n() as u32, true);
@@ -1421,10 +1449,11 @@ pub fn promo_roll_distribution(s: &GameState, n: u8, mask: u8, use_: RollUse) ->
             (0..=m).map(|j| (Outcome::Count(j as u8), choose(j) * k.powi(j) * (1.0 - k).powi(m - j))).collect()
         }
         RollUse::CacheEach => {
+            let keep = shown_mask(s, mask);
             let mut acc: Vec<(u8, f64)> = Vec::new();
             for (o, pr) in crate::engine::dice_distribution_for(n, faces) {
                 let Outcome::Dice(d) = o else { unreachable!() };
-                let x = FACES.iter().filter(|f| d[**f as usize] > 0).fold(0u8, |m, &f| m | (face_foods(s, f) & mask));
+                let x = FACES.iter().filter(|f| d[**f as usize] > 0).fold(0u8, |m, &f| m | (face_foods(s, f) & keep));
                 match acc.iter_mut().find(|(m, _)| *m == x) {
                     Some(e) => e.1 += pr,
                     None => acc.push((x, pr)),
@@ -1450,13 +1479,25 @@ pub fn promo_roll_sample<R: rand::Rng>(s: &GameState, n: u8, mask: u8, use_: Rol
         }
         RollUse::Puffin => Outcome::Count((0..3 * n).filter(|_| faces[rng.gen_range(0..6)].gives(Food::Fish)).count() as u8),
         RollUse::CacheEach => {
+            let keep = shown_mask(s, mask);
             let mut x = 0u8;
             for _ in 0..n {
-                x |= face_foods(s, faces[rng.gen_range(0..6)]) & mask;
+                x |= face_foods(s, faces[rng.gen_range(0..6)]) & keep;
             }
             Outcome::Count(x)
         }
         _ => unreachable!(),
+    }
+}
+
+/// The foods a Western Screech-Owl roll reports: every food shown when
+/// Americas' reset pinks read them (the roll is a reset, [DECISION] P25,
+/// review D3), else only the cacheable ones.
+fn shown_mask(s: &GameState, mask: u8) -> u8 {
+    if s.cfg.reset_pinks() {
+        0xFF
+    } else {
+        mask
     }
 }
 
@@ -1490,6 +1531,7 @@ pub fn promo_roll_result(s: &mut GameState, p: Seat, slot: u8, mask: u8, use_: R
                 s.pending_reset |= 1 << a.0;
                 s.reset_foods[a.idx()] |= x;
             }
+            let x = x & mask; // the cacheable foods among those shown
             let mut any = false;
             for f in [Food::Invertebrate, Food::Rodent] {
                 if x >> f as u8 & 1 == 1 {
@@ -1773,7 +1815,7 @@ pub(super) fn promos_legal(s: &GameState, x: &XFrame, out: &mut SmallVec<[Step; 
                 out.push(Step::Bonus(b));
             }
         }
-        WhipKeep { p } => {
+        WhipKeep { p, .. } => {
             for b in s.bonus_limbo.iter() {
                 out.push(Step::Bonus(b));
             }
@@ -2108,7 +2150,7 @@ pub(super) fn promos_apply(s: &mut GameState, x: XFrame, step: Step) {
                     if kind == LookKind::Gyr || s.held_public.contains(cd) {
                         s.tucked_public.insert(cd);
                     } else {
-                        s.player_mut(p).seen.insert(cd);
+                        s.know_only(cd, 1 << p.0);
                     }
                     s.held_public.remove(cd);
                     tucked_by(s, p);
@@ -2285,15 +2327,15 @@ pub(super) fn promos_apply(s: &mut GameState, x: XFrame, step: Step) {
             let (h, c) = slot_of(slot);
             add_cache(s, p, h, c, Food::Seed, pts);
         }
-        (WhipKeep { p }, Step::Bonus(b)) => {
+        (WhipKeep { p, .. }, Step::Bonus(b)) => {
             limbo_keep(s, p, b);
             limbo_discard_all(s);
         }
-        (WhipKeep { p }, Step::Yes) => {
+        (WhipKeep { p, h }, Step::Yes) => {
             for b in s.bonus_limbo.iter().collect::<SmallVec<[BonusId; 2]>>() {
                 limbo_keep(s, p, b);
             }
-            px(s, PayOf { p, mask: ANY_FOOD, left: 2, min: 0, row: Habitat::Forest });
+            px(s, PayOf { p, mask: ANY_FOOD, left: 2, min: 0, row: h });
         }
         (ChickenKeep { p }, Step::Bonus(b)) => {
             limbo_keep(s, p, b);
@@ -2327,6 +2369,7 @@ pub(super) fn promos_apply(s: &mut GameState, x: XFrame, step: Step) {
                 s.bonus_limbo.remove(b);
                 s.player_mut(p).bonus_seen.remove(b);
                 s.player_mut(q).bonus.insert(b);
+                s.bonus_left_hand(b);
                 s.player_mut(p).gave_bonus.insert(b);
             }
         }
@@ -2396,10 +2439,12 @@ pub(super) fn promos_apply(s: &mut GameState, x: XFrame, step: Step) {
         (QuailPick { p, slot }, Step::Die(face, _)) => {
             let k = s.feeder[face as usize];
             s.feeder[face as usize] = 0;
+            offer_lay(s, p, slot, k, false);
+            // An emptied feeder refills at once ([DECISION] P29): before the
+            // egg choice (a decision never sees an empty feeder).
             if s.feeder_count() == 0 {
                 s.stack.push(Frame::RollFeeder);
             }
-            offer_lay(s, p, slot, k, false);
         }
         (EggMove { .. }, Step::Stop) => {}
         (JackdawCache { p, slot, left, n, .. }, Step::Food(f)) => {
@@ -2518,12 +2563,18 @@ fn drawn_to_hand(s: &mut GameState, p: Seat) {
 fn put_on_top(s: &mut GameState, p: Seat, cd: CardId, at: u8) {
     s.held_public.remove(cd);
     s.deck.insert(cd);
-    s.player_mut(p).seen.insert(cd);
+    // Placed by the putter's choice: only the putter knows it (W2).
+    s.know_only(cd, 1 << p.0);
     let at = (at as usize).min(s.deck_top.len() - 1);
     let mut v: SmallVec<[u16; 8]> = s.deck_top.iter().copied().filter(|&c| c != NO_BIRD).collect();
     v.insert(at.min(v.len()), cd.0);
     for (i, slot) in s.deck_top.iter_mut().enumerate() {
         *slot = v.get(i).copied().unwrap_or(NO_BIRD);
+    }
+    // A known card pushed below the tracked top cards is somewhere in the
+    // deck: nobody knows where any more (review W2).
+    for &c in v.iter().skip(s.deck_top.len()) {
+        s.forget(CardId(c), 0);
     }
 }
 

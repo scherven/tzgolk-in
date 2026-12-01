@@ -1090,6 +1090,7 @@ pub(super) fn oceania_apply(s: &mut GameState, pf: PFrame, step: Step) {
         }
         (PFrame::BonusDiscard1 { p }, Step::Bonus(b)) => {
             s.player_mut(p).bonus.remove(b);
+            s.bonus_left_hand(b);
             s.bonus_public.remove(b);
             s.bonus_discard.insert(b);
             push(s, PFrame::BonusKeepN { p, left: 2, min: 0 });
@@ -1109,6 +1110,7 @@ pub(super) fn oceania_apply(s: &mut GameState, pf: PFrame, step: Step) {
         }
         (PFrame::BonusDiscardN { p, left, .. }, Step::Bonus(b)) => {
             s.player_mut(p).bonus.remove(b);
+            s.bonus_left_hand(b);
             s.bonus_public.remove(b);
             s.bonus_discard.insert(b);
             if left > 1 && !s.player(p).bonus.is_empty() {

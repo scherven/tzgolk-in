@@ -85,6 +85,7 @@ fn all_lay_each_nest_dartford_warbler_meadow_pipit() {
         put(&mut s, q, home(no), no, 0);
         let others = s.players[r as usize].total_eggs();
         play(&mut s, p, name, Habitat::Grassland);
+        accept_white(&mut s); // everyone lays: offered ([DECISION] P46)
         assert_eq!(slot(&s, p, Habitat::Grassland, 0).eggs, 1, "{name}: itself");
         assert_eq!(slot(&s, p, Habitat::Forest, 0).eggs, 1, "{name}: own {mine}");
         assert_eq!(slot(&s, p, Habitat::Wetland, 0).eggs, 1, "{name}: own Canvasback (star nest)");
@@ -123,6 +124,7 @@ fn tuck_per_star_nest_manx_shearwater() {
     put(&mut s, p, Habitat::Wetland, "Canvasback", 1); // star nest; pays the egg
     put(&mut s, p, Habitat::Forest, "American Robin", 0); // bowl
     play(&mut s, p, "Manx Shearwater", Habitat::Wetland);
+    accept_white(&mut s); // deck tucks: offered ([DECISION] P46)
     chances(&mut s);
     assert_eq!(slot(&s, p, Habitat::Wetland, 1).tucked, 2);
 }
@@ -136,6 +138,7 @@ fn bonus_keep_give_western_capercaillie() {
     let q = seat_before(&s, p);
     let (bp, bq) = (bonus_len(&s, p), bonus_len(&s, q));
     play(&mut s, p, "Western Capercaillie", Habitat::Forest);
+    accept_white(&mut s); // a card is given: offered ([DECISION] P46)
     let a = bonus_this(&mut s, "Anatomist");
     let b = bonus_this(&mut s, "Food Web Expert");
     assert!(matches!(top_x(&s), Some(XFrame::BonusGive { stage: 0, .. })), "{:?}", top(&s));
@@ -574,6 +577,7 @@ fn bonus_pass_black_robin() {
     set_bonus(&mut s, r, &["Rodentologist"]);
     let mine = set_bonus(&mut s, p, &["Bird Counter"])[0];
     play(&mut s, p, "Black Robin", Habitat::Forest);
+    accept_white(&mut s); // every player passes: offered ([DECISION] P46)
     let a = bonus_this(&mut s, "Anatomist");
     let _b = bonus_this(&mut s, "Food Web Expert");
     // You pass first, then the player on your left, then the one on the right.
@@ -624,7 +628,8 @@ fn bonus_give_draw2_magenta_petrel() {
 fn bonus_for_fish_new_zealand_fairy_tern() {
     let mut s = promo(126);
     let p = s.active.0;
-    let bs = set_bonus(&mut s, p, &["Bird Counter", "Anatomist"]);
+    let mut bs = set_bonus(&mut s, p, &["Bird Counter", "Anatomist"]);
+    bs.sort(); // discards go in canonical (id) order
     play(&mut s, p, "New Zealand Fairy Tern", Habitat::Wetland);
     step(&mut s, Step::Bonus(bs[0]));
     step(&mut s, Step::Bonus(bs[1]));

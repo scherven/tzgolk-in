@@ -1055,6 +1055,16 @@ wingsearch master.json ruling.
 ### P14. Given bonus cards (§PR-3.4)
 - The giver knows the card while it stays in another player's hand
   (`Player::gave_bonus`); the third player does not.
+- **Fixed (review W3)**: the knowledge now ends when the card leaves the
+  receiver's hand (discarded, passed on, given again by Western
+  Capercaillie / Magenta Petrel / Black Robin): every giver's bit is cleared
+  (`GameState::bonus_left_hand`), and a new giver's is set. Before, a giver
+  kept "knowing" a card that had been discarded and redrawn by anyone.
+- **Fixed** (determinized fuzz): Magenta Petrel names the card to give in its
+  frame before choosing the recipient. The others' observation no longer
+  shows which card (it is private to the giver until given), and a
+  determinization for another seat moves the frame's card with the card it
+  redeals (before, the card could be given from where it no longer was).
 
 ### P15. Spending promo caches (§PR-2.6)
 - Supply first, then Coal Tit / Pine Grosbeak [seed] (with the E4 choice),
@@ -1099,6 +1109,11 @@ wingsearch master.json ruling.
 ### P25. Western Screech-Owl's first roll (§PR-2.5)
 - Rolling all dice in the feeder is a reset (B:Laughing Gull 20251202): it
   opens reset pinks with what it showed; the final reset does too.
+- **Fixed (review D3)**: "what it showed" is every food on the rolled dice
+  (the Americas reset pinks read them, e.g. "if [x] is shown"); before, only
+  the cacheable [inv]/[rodent] were recorded. The roll's outcome carries all
+  shown foods whenever reset pinks are in play (`shown_mask`); caching still
+  takes only [inv]/[rodent].
 
 ### P26. Rufous Hummingbird (§PR-6.5)
 - Drawn face up and drafted like Titicaca Grebe ([DECISION] M18); offered
@@ -1115,6 +1130,8 @@ wingsearch master.json ruling.
 ### P29. Mountain Quail (§PR-6.4)
 - The chosen face's dice leave the feeder (to the outside); an emptied feeder
   refills at once, as after taking the last die.
+- **Fixed** (determinized fuzz): "at once" now precedes the egg choice that
+  follows when an egg can hurt (the choice was offered with an empty feeder).
 
 ### P30. Common Wood Pigeon (§PR-6.3)
 - With all dice showing one face the feeder may be reset first (§6.3); after
@@ -1172,8 +1189,68 @@ this one").
 ### P44. Eastern Whip-Poor-Will
 - "Discard 2 [wild] to keep both" is a Yes beside the keeps, offered with 2
   food; the food may come from Ivory Gull (a power cost).
+- **Fixed (review W1)**: [nectar] spent on it goes to the spent-nectar space
+  of the row the bird was played in (O4: WHEN PLAYED powers use the played
+  row; `XFrame::WhipKeep::h`), not always the forest. (Today the bird lives
+  only in the forest, so no game changes; the frame now carries the row.)
 
 ### P45. Taiwan Blue-Magpie (§PR-6.3)
 - Exactly one of the 2 dice is cached: the first may be (Yes/No); if it is
   not, the second must be. The choice on the first die is made before the
   second is taken.
+
+### P46. WHEN PLAYED promo powers that affect other players are offered (review D1)
+- Q11: offer a decline wherever using a power can affect others; precedents
+  E18 (European Goldfinch's tucks shrink the deck), O28 (Masked Lapwing's
+  reset, Welcome Swallow's deck tucks: always offered), M18/P26 (drafts).
+- Now offered (`OfferWhite`; a Rose-Ringed Parakeet copy runs at once, its
+  pick having offered the decline):
+  - Manx Shearwater (the only white "tuck N from the deck" of the packs;
+    Sand Martin is teal, Common Murre / Pinktail yellow, unchanged): the deck
+    shrinks and tucks behind a flocking bird open Merlin. Not offered when
+    N is 0.
+  - Pyrrhuloxia: it resets the shared feeder.
+  - Dartford Warbler, Meadow Pipit: every player lays eggs (each player's
+    eggs are still declinable when they can hurt, E17).
+  - Lesser Prairie-Chicken: a bonus card every player scores.
+  - Western Capercaillie: a bonus card given to another player.
+  - Black Robin: every player passes a bonus card.
+  - Eurasian Siskin: every other player is offered a food-for-eggs trade,
+    and the owner's deck tuck shrinks the deck.
+- Options: (a) automatic, as before; (b) offered. Chosen (b), for
+  consistency with E18/O28 and Q11. Each "no" is never forced on others.
+
+### P47. Stale private knowledge of bird cards (review W2)
+- `Player::seen` records cards a player knows the place of. It was never
+  pruned after setup, so a card once known (a known top-of-deck card, a card
+  given or drawn for a choice) stayed "known" after it moved somewhere its
+  old knower cannot follow, and `determinize` / `view` kept it in place.
+- Fixed: a card that becomes public (discarded face up) leaves every
+  `seen` (`discard_push`), so a reshuffled card is hidden from everyone; a
+  card moved to a new hidden place by a private choice is known only to the
+  chooser (and receiver): tucks from hand (`tuck_from_hand`, [rodent] paid
+  with cards), Audouin's Gull / promo look-and-tuck, Asia's drawn cards kept,
+  tucked or given, a hand card given (Asia), Yellow Warbler's gift, cards put
+  back on top of the deck (`know_only`). A known top card pushed below the
+  6 tracked ones by a 7th put-back is forgotten by everyone (`put_on_top`).
+- Kept as before (the knowledge is real): a single drawn card kept or tucked
+  (the tuck count shows which), a single drawn card given (Oceania).
+
+### P48. Alpine Swift and "action types used this round" (review D2)
+- The Swift's cube moves from "play a bird" to its habitat (`cubes_on`).
+  Question: does Common Snipe (and the Yellowhammer family, Black-Naped
+  Oriole, Gray Wagtail) still count "play a bird" as used?
+- Options: (a) count where the cubes ended (as now); (b) track the action
+  types used separately from the cubes.
+- Chosen (a), no change: B:Lineated Woodpecker 20260510 rules that powers
+  checking which action types you used this round "look at where each action
+  cube ended up, as that is the game's way of remembering", and that a cube
+  moved with a bird changes the action it records. The Swift's printed power
+  places the cube in the habitat the same way.
+
+### P49. Great Eared Nightjar's beak (review D5; noted, not modelled)
+- The Asian Avians sheet shows its beak as "left and neither"; the engine
+  encodes Left only (from the card data). No bonus card or power in the
+  engine distinguishes "neither" from a direction for this bird today, so no
+  score changes. Revisit if a beak-direction card that counts "neither" is
+  added.

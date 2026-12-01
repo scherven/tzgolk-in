@@ -2289,7 +2289,7 @@ fn tuck_from_hand(s: &mut GameState, p: Seat, slot: u8, cd: CardId) {
     if was_public {
         s.tucked_public.insert(cd);
     } else {
-        s.player_mut(p).seen.insert(cd); // only the tucker knows it
+        s.know_only(cd, 1 << p.0); // only the tucker knows it (W2)
     }
     tucked_by(s, p);
 }
@@ -2629,7 +2629,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
                 if public.contains(cd) {
                     s.tucked_public.insert(cd);
                 } else {
-                    s.player_mut(p).seen.insert(cd);
+                    s.know_only(cd, 1 << p.0);
                 }
                 for k in rest.iter() {
                     s.player_mut(p).hand.insert(k);

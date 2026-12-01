@@ -132,10 +132,23 @@ fn main() {
     }
 }
 
+/// Determinized for a seat that is not the mover, the mover's pending
+/// decision can depend on cards that seat cannot see (Grey Teal keeps a
+/// drawn card living in a habitat; a game-end power needs a hand card), and
+/// in that world have no legal step: settle it as the engine does after any
+/// step (it pops). Search never needs this: it determinizes for the mover,
+/// whose legal steps depend only on what it sees (tests/determinize.rs).
+fn settle_foreign(t: &mut wingspan::state::GameState) {
+    if matches!(engine::node(t), Node::Decision(_)) && engine::legal_steps(t).is_empty() {
+        engine::settle(t);
+    }
+}
+
 /// Play a determinized state to the end at random, checking the invariants
 /// and that every decision has a legal step. Panics are caught and reported.
 fn det_playout(mut t: wingspan::state::GameState, rng: &mut SmallRng) -> Result<(), String> {
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<(), String> {
+        settle_foreign(&mut t);
         let mut k = 0u32;
         loop {
             invariants::validate(&t).map_err(|e| format!("playout step {k}: {e}\nstack: {:?}", t.stack))?;

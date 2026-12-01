@@ -395,6 +395,22 @@ fn western_screech_owl() {
     assert_eq!(s.feeder[Face::Fish as usize], 5);
 }
 
+/// Review D3, [DECISION] P25: the Screech-Owl's roll of the feeder's dice is
+/// a reset, and the reset pinks see every food it showed, not only the
+/// cacheable [inv]/[rodent].
+#[test]
+fn western_screech_owl_reset_shows_every_food() {
+    let (mut s, p, h) = at_offer("Western Screech-Owl", 116);
+    activate(&mut s, h);
+    let shown = bits(&[Food::Invertebrate, Food::Seed, Food::Fish]);
+    let outs = engine::chance_outcomes(&s);
+    assert!(outs.iter().any(|(o, _)| *o == Outcome::Count(shown)), "the outcomes carry every shown food");
+    force(&mut s, Outcome::Count(shown));
+    assert_eq!(cached(&s, p, h, 0, Food::Invertebrate), 1);
+    assert_eq!(cached(&s, p, h, 0, Food::Rodent), 0);
+    assert_eq!(s.reset_foods[p as usize] & shown, shown, "{:b}", s.reset_foods[p as usize]);
+}
+
 // ===========================================================================
 // promoUS: white
 // ===========================================================================
@@ -471,6 +487,30 @@ fn eastern_whip_poor_will() {
     assert!(s.bonus_limbo.is_empty());
 }
 
+/// Review W1, [DECISION] O4: [nectar] paid to keep both goes to the spent
+/// space of the row the Whip-Poor-Will was played in (the frame carries it;
+/// here rewritten to grassland, as a play into another row would give).
+#[test]
+fn eastern_whip_poor_will_nectar_row() {
+    let mut s = promo_sets(3, &[Set::PromoUs, Set::Oceania], 119);
+    let p = s.active.0;
+    s.players[p as usize].food = [0, 0, 0, 0, 0, 2];
+    play(&mut s, p, "Eastern Whip-Poor-Will", Habitat::Forest);
+    chances(&mut s);
+    assert!(is_x(&s, |x| matches!(x, XFrame::WhipKeep { h: Habitat::Forest, .. })), "{:?}", top(&s));
+    if let Some(Frame::Power(PFrame::Promo(XFrame::WhipKeep { h, .. }))) = s.stack.top_mut() {
+        *h = Habitat::Grassland;
+    }
+    let before = s.players[p as usize].spent_nectar;
+    step(&mut s, Step::Yes);
+    while let Some(&st) = steps(&s).iter().find(|st| matches!(st, Step::Food(Food::Nectar))) {
+        step(&mut s, st);
+    }
+    let after = s.players[p as usize].spent_nectar;
+    assert_eq!(after[Habitat::Grassland as usize], before[Habitat::Grassland as usize] + 2);
+    assert_eq!(after[Habitat::Forest as usize], before[Habitat::Forest as usize]);
+}
+
 /// §PR-3.1 Lesser Prairie-Chicken: keep 1 of 2 new bonus cards; the other
 /// is revealed and every player scores it at game end.
 #[test]
@@ -480,6 +520,7 @@ fn lesser_prairie_chicken() {
     let q = seat_after(&s, p);
     put(&mut s, q, Habitat::Wetland, "Mallard", 4);
     play(&mut s, p, "Lesser Prairie-Chicken", Habitat::Grassland);
+    accept_white(&mut s); // a shared card: offered ([DECISION] P46)
     bonus_this(&mut s, "Breeding Manager");
     bonus_this(&mut s, "Visionary Leader");
     let (bm, vl) = (bonus_id("Breeding Manager"), bonus_id("Visionary Leader"));
@@ -499,6 +540,11 @@ fn pyrrhuloxia() {
     let mut s = promo(122);
     let p = s.active.0;
     play(&mut s, p, "Pyrrhuloxia", Habitat::Grassland);
+    // The shared feeder is reset: offered ([DECISION] P46); declining does nothing.
+    let mut t = s;
+    step(&mut t, Step::No);
+    assert!(!matches!(top(&t), Frame::RollFeeder));
+    accept_white(&mut s);
     assert!(matches!(top(&s), Frame::RollFeeder), "{:?}", top(&s));
     let seed = food(&s, p)[Food::Seed as usize];
     force(&mut s, Outcome::Dice(dice(&[Face::Seed, Face::InvertebrateSeed, Face::Fish, Face::Fruit, Face::Rodent])));
@@ -570,6 +616,23 @@ fn mountain_quail() {
     assert_eq!(eggs(&s, 0, Habitat::Forest, 0), 3);
     assert_eq!(s.feeder_count(), 2);
     assert_eq!(s.feeder[Face::Seed as usize], 0);
+
+    // [DECISION] P29: an emptied feeder refills at once, before the egg
+    // choice that follows when an egg can hurt (European, "birds with no
+    // eggs" goal). Found by the determinized fuzz: the choice was offered
+    // with an empty feeder.
+    let mut s = promo_sets(3, &[Set::PromoUs, Set::European], 125);
+    s.goals = [wingspan::data::Goal::BirdsNoEggs; 4];
+    put(&mut s, 0, Habitat::Forest, "Mountain Quail", 0);
+    round_end(&mut s, 0);
+    teal_slot(&mut s, 0, Habitat::Forest, 0);
+    force(&mut s, Outcome::Dice(dice(&[Face::Seed; 5])));
+    step(&mut s, Step::Die(Face::Seed, Food::Seed));
+    assert!(matches!(top(&s), Frame::RollFeeder), "refill first: {:?}", top(&s));
+    force(&mut s, Outcome::Dice(dice(&[Face::Fish; 5])));
+    assert!(matches!(top(&s), Frame::Power(PFrame::LaySome { .. })), "{:?}", top(&s));
+    assert_eq!(s.feeder_count(), 5);
+    wingspan::invariants::validate(&s).unwrap();
 }
 
 /// American Cliff Swallow (game end): 1 egg on each bird in its row and
@@ -1297,6 +1360,7 @@ fn dovekie() {
     step(&mut s, Step::Card(card("Pyrrhuloxia")));
     pay_through(&mut s, Habitat::Grassland);
     assert_eq!(slot(&s, 0, Habitat::Grassland, 0).bird, card("Pyrrhuloxia").0);
+    accept_white(&mut s); // the reset is offered ([DECISION] P46)
     assert!(matches!(top(&s), Frame::RollFeeder), "{:?}", top(&s));
     let seed = food(&s, 0)[Food::Seed as usize];
     force(&mut s, Outcome::Dice(dice(&[Face::Seed, Face::Seed, Face::Fish, Face::Fish, Face::Fish])));

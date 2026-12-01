@@ -917,7 +917,7 @@ fn apply_step_raw(s: &mut GameState, step: Step) {
             if was_public {
                 s.tucked_public.insert(c);
             } else {
-                s.player_mut(p).seen.insert(c);
+                s.know_only(c, 1 << p.0);
             }
             let rodents = bird(CardId(card)).cost.food[Food::Rodent as usize];
             let more = s.player(p).hand.iter().any(|d| d.0 > c.0 && d.0 != card);

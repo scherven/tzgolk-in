@@ -340,9 +340,11 @@ def arena(run: Run, c: dict, cand: str, base: str, blocks: int, out: Path, log: 
 
 
 def fmt(s: dict) -> str:
-    return (f"win {s['win_share']:.3f}±{s['win_share_ci95']:.3f} (null {s['win_null']:.2f}), "
-            f"centred {s['centred_score']:+.2f}±{s['centred_score_ci95']:.2f}, "
-            f"score {s['candidate_mean_score']:.1f} vs table {s['table_mean_score']:.1f}")
+    # The arena writes NaN / infinity (too few complete blocks) as null.
+    g = {k: (float("nan") if v is None else v) for k, v in s.items()}
+    return (f"win {g['win_share']:.3f}±{g['win_share_ci95']:.3f} (null {g['win_null']:.2f}), "
+            f"centred {g['centred_score']:+.2f}±{g['centred_score_ci95']:.2f}, "
+            f"score {g['candidate_mean_score']:.1f} vs table {g['table_mean_score']:.1f}")
 
 
 def stage_arena(run: Run, c: dict, g: int, net: Path, log: Path) -> tuple[dict, dict | None]:

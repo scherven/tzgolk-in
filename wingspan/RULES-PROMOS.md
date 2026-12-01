@@ -280,10 +280,22 @@ Thrush, Tundra Swan, Long-Tailed Cuckoo (as Shiny Cowbird), Weka,
 Black-Necked Grebe ([DECISION] P37: 3 food = the printed icons, a "/" cost
 counts 1), Eurasian Wren, Merlin, Black-and-Yellow Broadbill, Indian Courser.
 
+PR-6.8 **Offered WHEN PLAYED powers** (Q11, [DECISION] P46): powers whose use
+affects other players may be declined: Manx Shearwater (deck tucks),
+Pyrrhuloxia (feeder reset), Dartford Warbler and Meadow Pipit (everyone lays),
+Lesser Prairie-Chicken, Western Capercaillie, Black Robin (bonus cards
+shared, given, passed), Eurasian Siskin (offers to the others, deck tuck), as
+well as the drafts (Rufous Hummingbird family) offered before.
+
 ## PR-8. Hidden information
 
 PR-8.1 New hidden or partly known zones, all handled by `determinize` and
 `view` and covered by the determinization and encoder tests: known deck-top
 cards (known to whoever put them back), given bonus cards (known to the
 giver), cards drawn for a keep/tuck/put-back choice (`drawn`, private), and
-revealed cards (public).
+revealed cards (public). Knowledge ends when the card moves out of sight
+([DECISION] P47, P14): a discarded card is no longer privately known (so a
+reshuffled one is hidden from everyone), a card moved by a private choice is
+known to the chooser (and receiver) only, a known top card pushed below the
+six tracked ones is forgotten, and a giver stops knowing a bonus card once
+it leaves the receiver's hand.

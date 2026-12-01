@@ -474,10 +474,42 @@ impl GameState {
         c > 0 && self.feeder.iter().any(|&k| k == c)
     }
     /// Discard a bird card face up; it is the new top of the pile (§PR-2.4).
+    /// Face up, nobody's private knowledge of it matters any more; dropping
+    /// it keeps a reshuffled card hidden from whoever once knew it (review W2).
     pub fn discard_push(&mut self, c: CardId) {
+        self.forget(c, 0);
         self.discard.insert(c);
         self.discard_top.copy_within(0..3, 1);
         self.discard_top[0] = c.0;
+    }
+    /// `c` moved to a new hidden place by a private choice (a tuck from hand,
+    /// a hand card given away, a card kept or tucked from a private draw):
+    /// only the players of `keep` (bit = seat) know it now, so it leaves
+    /// every other player's `seen` (review W2), and enters theirs.
+    pub fn know_only(&mut self, c: CardId, keep: u8) {
+        for q in 0..MAX_PLAYERS {
+            if keep >> q & 1 == 1 {
+                self.players[q].seen.insert(c);
+            } else {
+                self.players[q].seen.remove(c);
+            }
+        }
+    }
+    /// `c` is no longer privately known by anyone outside `keep` (bit =
+    /// seat); `keep`'s knowledge is unchanged.
+    pub fn forget(&mut self, c: CardId, keep: u8) {
+        for q in 0..MAX_PLAYERS {
+            if keep >> q & 1 == 0 {
+                self.players[q].seen.remove(c);
+            }
+        }
+    }
+    /// Bonus card `b` left a player's hand (discarded, passed on, given
+    /// again): whoever gave it no longer knows where it is (P14, review W3).
+    pub fn bonus_left_hand(&mut self, b: BonusId) {
+        for q in 0..MAX_PLAYERS {
+            self.players[q].gave_bonus.remove(b);
+        }
     }
     /// Discard several cards at once: the highest id ends on top
     /// (RULES-PROMOS [DECISION] P4).

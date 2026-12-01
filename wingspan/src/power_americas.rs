@@ -1132,7 +1132,7 @@ pub(super) fn americas_apply(s: &mut GameState, pf: PFrame, step: Step) {
                 s.held_public.remove(g);
                 s.gift.insert(g);
                 if !public {
-                    s.player_mut(q).seen.insert(g);
+                    s.know_only(g, 1 << q.0); // the giver's choice (W2)
                 }
             }
             warbler_next(s, owner, q);

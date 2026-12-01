@@ -241,3 +241,116 @@ fn pr_8_1_known_deck_top() {
     s.stack.push(Frame::DrawDeck { dest: DrawDest::Hand(Seat(1)) });
     assert_eq!(engine::chance_outcomes(&s), vec![(Outcome::Card(c), 1.0)]);
 }
+
+/// Review W2 (a): a known top card pushed below the 6 tracked ones by a
+/// 7th put-back is somewhere in the deck: nobody keeps knowing it.
+#[test]
+fn w2_known_top_card_pushed_off_is_forgotten() {
+    use wingspan::determinize::hidden_birds;
+    let (mut s, p, h) = at_offer("Greater Scaup", 206);
+    let known: Vec<CardId> = s.deck.iter().filter(|c| !["Mallard", "Killdeer", "Wood Duck"].contains(&bird(*c).name)).take(6).collect();
+    for (i, &c) in known.iter().enumerate() {
+        s.deck_top[i] = c.0;
+        s.players[p as usize].seen.insert(c);
+    }
+    activate(&mut s, h);
+    for name in ["Mallard", "Killdeer", "Wood Duck"] {
+        draw_this(&mut s, name);
+    }
+    step(&mut s, Step::No); // tuck
+    step(&mut s, Step::Card(card("Killdeer")));
+    step(&mut s, Step::Card(card("Wood Duck")));
+    step(&mut s, Step::Card(card("Mallard")));
+    assert_eq!(&s.deck_top[..2], &[card("Wood Duck").0, card("Mallard").0]);
+    for &c in &known[4..] {
+        assert!(!s.deck_top.contains(&c.0));
+        assert!(!s.players[p as usize].seen.contains(c), "dropped from the known top: forgotten");
+        assert!(hidden_birds(&s, Seat(p)).contains(c));
+    }
+    for &c in &known[..4] {
+        assert!(s.players[p as usize].seen.contains(c), "still a known top card");
+    }
+    wingspan::invariants::validate(&s).unwrap();
+}
+
+/// Review W2 (b): a card someone privately knew (here given to another
+/// player) that is discarded and reshuffled into the deck is hidden again;
+/// one the holder tucks from hand is known to the tucker only.
+#[test]
+fn w2_private_knowledge_ends_when_the_card_moves() {
+    use wingspan::determinize::hidden_birds;
+    let mut s = promo(11);
+    let (o, q) = (Seat(0), Seat(1));
+    let c = give(&mut s, 1, "Mallard");
+    s.players[0].seen.insert(c); // o gave it to q
+    assert!(!hidden_birds(&s, o).contains(c));
+    s.players[1].hand.remove(c);
+    s.discard_push(c);
+    assert!(!s.players[0].seen.contains(c));
+    // Reshuffled: the deck is the discard pile now.
+    let deck = s.deck;
+    s.deck = wingspan::cardset::CardSet::EMPTY;
+    s.discard = s.discard.union(&deck);
+    s.stack.push(Frame::DrawDeck { dest: DrawDest::Hand(q) });
+    let other = s.discard.iter().find(|&d| d != c).unwrap();
+    engine::apply_chance(&mut s, Outcome::Card(other));
+    assert!(s.deck.contains(c));
+    assert!(hidden_birds(&s, o).contains(c), "back in the deck: hidden from its old knower");
+
+    // Tucked from hand by its holder: only the tucker knows which card.
+    let mut s = promo(12);
+    let c = give(&mut s, 1, "Killdeer");
+    s.players[0].seen.insert(c);
+    put(&mut s, 1, Habitat::Wetland, "American Avocet", 0);
+    s.stack.push(Frame::Power(PFrame::TuckHand { p: q, slot: 10, then: None, depth: 0 }));
+    step(&mut s, Step::Card(c));
+    assert!(s.tucked.contains(c));
+    assert!(!s.players[0].seen.contains(c) && s.players[1].seen.contains(c));
+    assert!(hidden_birds(&s, o).contains(c));
+}
+
+/// Review W3, [DECISION] P14: a giver knows a given bonus card only while it
+/// stays in the receiver's hand; discarded (and later drawn by anyone), it is
+/// hidden again.
+#[test]
+fn w3_given_bonus_knowledge_ends_when_it_leaves_the_hand() {
+    use wingspan::determinize::hidden_bonus;
+    let mut s = promo(13);
+    let (o, q, r) = (Seat(0), Seat(1), Seat(2));
+    let b = s.players[1].bonus.iter().next().expect("q has a bonus card");
+    s.players[0].gave_bonus.insert(b);
+    assert!(!hidden_bonus(&s, o).contains(b), "the giver knows it");
+    assert!(hidden_bonus(&s, r).contains(b));
+    s.stack.push(Frame::Power(PFrame::BonusDiscardN { p: q, left: 1, min: 0 }));
+    step(&mut s, Step::Bonus(b));
+    assert!(s.bonus_discard.contains(b));
+    assert!(!s.players[0].gave_bonus.contains(b));
+    // Redrawn by another player: hidden from the old giver.
+    s.bonus_discard.remove(b);
+    s.players[2].bonus.insert(b);
+    assert!(hidden_bonus(&s, o).contains(b));
+}
+
+/// Magenta Petrel's card to give is named by its pending frame: a
+/// determinization for another seat moves that card, and the frame follows
+/// it (else the card would be given from where it no longer is). The others'
+/// observation does not show which card it is (P14).
+#[test]
+fn petrel_give_follows_determinization() {
+    use wingspan::determinize::determinize;
+    let mut s = promo(14);
+    let (p, o) = (Seat(1), Seat(0));
+    let b = s.players[1].bonus.iter().next().expect("a bonus card");
+    put(&mut s, 1, Habitat::Wetland, "Mallard", 0);
+    s.stack.push(Frame::Power(PFrame::Promo(XFrame::PetrelGive { p, slot: 10, stage: 1, b: b.0 })));
+    let mut r = rng();
+    for _ in 0..30 {
+        let mut t = determinize(&s, o, &mut r);
+        let Some(Frame::Power(PFrame::Promo(XFrame::PetrelGive { b: tb, .. }))) = t.stack.top().copied() else { panic!() };
+        assert!(t.players[1].bonus.contains(BonusId(tb)), "the named card is in the giver's hand");
+        assert!(wingspan::encode::encode(&t, o).dense == wingspan::encode::encode(&s, o).dense, "no leak of the card");
+        step(&mut t, Step::Seat(Seat(2)));
+        assert!(t.players[2].bonus.contains(BonusId(tb)));
+        wingspan::invariants::validate(&t).unwrap();
+    }
+}

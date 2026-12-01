@@ -103,6 +103,17 @@ start a new run instead.
   net is copied into `nets/`. A generation without a ledger line is redone
   from whatever stages are already on disk.
 - The supervisor retries a failed step with backoff (30 s doubling to 30 min).
+- **A game that panics** (an engine bug) does not take a stage down. Each
+  self-play game is a function of its own seed: the game is logged to
+  `replay/gNNNN/failed/SEED.txt` (seed, replay command, message, state),
+  skipped and replaced; self-play gives up (exit 1) only past max(20, 5%) of
+  the games. Reproduce one with `selfplay --replay SEEDHEX` plus the run's
+  `--agent/--players/--sets` flags. The arena logs a panicking game to
+  `OUT.failed.jsonl` and skips it; its block never completes, and the gate
+  tolerates up to 10% such blocks (`blocks_failed`).
+- `cargo run --release --bin fuzz -- --sets all --det 10` also determinizes
+  every 10th decision for every seat and plays each determinization to the
+  end, checking invariants and legal steps (what IS-MCTS does per simulation).
 
 ## 2. Search (`src/mcts.rs`)
 
@@ -273,6 +284,16 @@ promo packs, 4p, encoder v6): `mcts:30:rollout` self-play ~8,650 games/h on
 its records. Encoder v6 adds the promo power frames (`XFrame`, kinds from
 `PX0` = 200; `N_FRAME_KINDS` 320), the known deck-top and discard-top cards,
 shared and given bonus cards, cached goal tiles and the promo pink windows.
+
+All-set crash hunt and pipeline check (2026-12-01, `--sets all`, encoder
+v6): `mcts:30:rollout` self-play hit decisions with no legal step ("cannot
+sample empty range" in a rollout) in ~5% of games: Bonelli's Eagle family
+paying [rodent] with cards ignored Rock Ptarmigan's tokens, and a free
+(game-end, drawn) Southern Cassowary checked a normal play's food cost; a
+determinized fuzz then found Mountain Quail's refill ordered after its egg
+choice. Fixed; see the report in the commit log for game counts. Export and
+Rust/PyTorch parity with `rs/train/.venv` (2.3e-7 / 3.1e-7) and a two-
+generation `ladder.py` loop ran end to end with every set.
 
 Americas smoke run (2026-12-01, all five sets, 4p, encoder v5):
 `mcts:30:rollout` self-play ~14,000 games/h (606 decisions/game, 296

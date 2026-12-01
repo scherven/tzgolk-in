@@ -1199,8 +1199,9 @@ pub(super) fn drawn_to_hand(s: &mut GameState, p: Seat, q: Seat, cd: CardId) {
     s.player_mut(q).hand.insert(cd);
     if public {
         s.player_mut(q).hand_public.insert(cd);
-    } else if q != p {
-        s.player_mut(p).seen.insert(cd);
+    } else {
+        // Known to the chooser and the receiver only (W2).
+        s.know_only(cd, 1 << p.0 | 1 << q.0);
     }
 }
 
@@ -1214,7 +1215,7 @@ pub(super) fn drawn_tuck(s: &mut GameState, p: Seat, slot: u8, cd: CardId) {
     if public {
         s.tucked_public.insert(cd);
     } else {
-        s.player_mut(p).seen.insert(cd);
+        s.know_only(cd, 1 << p.0);
     }
     tucked_by(s, p);
 }
@@ -1355,6 +1356,7 @@ pub(super) fn asia_apply(s: &mut GameState, pf: PFrame, step: Step) {
             super::add_cache(s, p, h, c, f, pts);
             if swap {
                 s.player_mut(p).bonus.remove(b);
+                s.bonus_left_hand(b);
                 s.bonus_public.remove(b);
                 s.bonus_discard.insert(b);
                 s.stack.push(Frame::DrawBonus { p, to_limbo: false });
@@ -1439,7 +1441,7 @@ pub(super) fn asia_apply(s: &mut GameState, pf: PFrame, step: Step) {
             if public {
                 s.player_mut(q).hand_public.insert(cd);
             } else {
-                s.player_mut(p).seen.insert(cd);
+                s.know_only(cd, 1 << p.0 | 1 << q.0);
             }
             if lay {
                 offer_lay(s, p, slot, 2, false);

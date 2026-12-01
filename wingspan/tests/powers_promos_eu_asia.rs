@@ -621,6 +621,7 @@ fn siskin_gifts_eurasian_siskin() {
     set_food(&mut s, q2, Food::Seed, 1);
     put(&mut s, q1, Habitat::Wetland, "Mallard", 0);
     play(&mut s, p, "Eurasian Siskin", Habitat::Forest);
+    accept_white(&mut s); // offered: it involves the others ([DECISION] P46)
     let after_pay = fd(&s, p, Food::Fish);
     assert!(matches!(top_x(&s), Some(XFrame::SiskinGive { .. })), "{:?}", top(&s));
     step(&mut s, Step::Food(Food::Fish));

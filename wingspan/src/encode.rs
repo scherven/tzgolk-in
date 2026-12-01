@@ -2484,7 +2484,14 @@ fn encode_ctx(v: &GameState, me: Seat, o: &mut Obs) {
     let Some(f) = v.stack.top() else {
         return;
     };
-    let c = describe(f);
+    let mut c = describe(f);
+    // Magenta Petrel's card to give is private to the giver until given
+    // (P14): the others see that a card is being given, not which.
+    if let Frame::Power(PFrame::Promo(XFrame::PetrelGive { p, .. })) = f {
+        if *p != me {
+            c.n = 0;
+        }
+    }
     debug_assert!(c.kind < N_FRAME_KINDS);
     o.set(b + C_KIND + c.kind, 1);
     if let Some(q) = c.seat {
@@ -2846,7 +2853,7 @@ fn describe_promo(x: &XFrame, c: &mut Ctx) {
                 PlusThen::CacheSpent => 3,
             });
         }
-        XFrame::WhipKeep { p } => {
+        XFrame::WhipKeep { p, .. } => {
             c.kind = k(39);
             c.seat = Some(p);
         }

@@ -183,6 +183,15 @@ pub fn determinize<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameState {
             }
         }
     }
+    // A pending frame that names a hidden bonus card (Magenta Petrel's card
+    // to give, chosen before the recipient) follows that card's position.
+    for f in t.stack.iter_mut_from_top() {
+        if let crate::frame::Frame::Power(crate::power::PFrame::Promo(crate::power::XFrame::PetrelGive { stage: 1, b, .. })) = f {
+            if let Some(i) = bpos.iter().position(|&(_, old)| old.0 == *b) {
+                *b = bcards[i].0;
+            }
+        }
+    }
     t
 }
 
