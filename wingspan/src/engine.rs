@@ -311,15 +311,34 @@ pub fn src_ok(s: &GameState, p: Seat, src: PlaySrc, h: Habitat) -> bool {
 
 /// Can `p` pay `card`'s food cost now (RULES-CORE §4.3)?
 fn can_pay_food(s: &GameState, p: Seat, card: CardId, src: PlaySrc) -> bool {
+    can_pay_food_in(s, p, card, src, &mut PlayCtx::default())
+}
+
+/// What playability checks of one player's cards share, computed on first
+/// use (`eff_food`, `ptarmigan_wild` and `total_eggs` depend only on the
+/// state and the player).
+#[derive(Default)]
+pub(crate) struct PlayCtx {
+    food: Option<([u8; N_FOOD], u8)>,
+    eggs: Option<u32>,
+}
+
+impl PlayCtx {
+    fn food(&mut self, s: &GameState, p: Seat) -> ([u8; N_FOOD], u8) {
+        *self.food.get_or_insert_with(|| (power::eff_food(s, p), power::ptarmigan_wild(s, p)))
+    }
+    fn eggs(&mut self, pl: &Player) -> u32 {
+        *self.eggs.get_or_insert_with(|| pl.total_eggs())
+    }
+}
+
+/// `can_pay_food` sharing `ctx` across calls for the same `s` and `p`.
+fn can_pay_food_in(s: &GameState, p: Seat, card: CardId, src: PlaySrc, ctx: &mut PlayCtx) -> bool {
     if src.free() {
         return true;
     }
-    pay::can_pay_w(
-        &food_cost_src(card, max_rodent_cards(s, p, card), src),
-        &power::eff_food(s, p),
-        s.cfg.food_mask(),
-        power::ptarmigan_wild(s, p),
-    )
+    let (eff, wild) = ctx.food(s, p);
+    pay::can_pay_w(&food_cost_src(card, max_rodent_cards(s, p, card), src), &eff, s.cfg.food_mask(), wild)
 }
 
 /// Can `p` play `card` into `h` right now, paying its costs (RULES-CORE §4.3)?
@@ -382,26 +401,30 @@ fn src_allows(src: PlaySrc, h: Habitat) -> bool {
 /// `can_play_into` / `can_play_on_top` for every allowed habitat, but the
 /// habitat-independent checks (eggs, food) run once.
 pub fn playable(s: &GameState, p: Seat, card: CardId, src: PlaySrc) -> bool {
+    playable_in(s, p, card, src, &mut PlayCtx::default())
+}
+
+/// `playable` sharing `ctx` across calls for the same `s` and `p`.
+pub(crate) fn playable_in(s: &GameState, p: Seat, card: CardId, src: PlaySrc, ctx: &mut PlayCtx) -> bool {
     if let PlaySrc::Ignore(x, f) = src {
         // Either discount (§AS-5.7).
-        return playable(s, p, card, PlaySrc::ExtraDisc(x, 1)) || playable(s, p, card, PlaySrc::ExtraFood(x, f));
+        return playable_in(s, p, card, PlaySrc::ExtraDisc(x, 1), ctx) || playable_in(s, p, card, PlaySrc::ExtraFood(x, f), ctx);
     }
     let b = bird(card);
     if b.cost.alt && HABITATS.iter().any(|&h| src_allows(src, h) && can_play_on_top(s, p, card, h)) {
         return true;
     }
     let pl = s.player(p);
-    let mut eggs = None;
     let room = HABITATS.iter().any(|&h| {
         if !src_ok(s, p, src, h) || !b.lives_in(h) {
             return false;
         }
         let c = pl.spaces_in(h);
-        c < ROW_LEN && *eggs.get_or_insert_with(|| pl.total_eggs()) >= egg_cost_in(pl, h, src) as u32
+        c < ROW_LEN && ctx.eggs(pl) >= egg_cost_in(pl, h, src) as u32
     });
     let replace = !room && src_allows(src, Habitat::Forest) && b.lives_in(Habitat::Forest) && pl.birds_in(Habitat::Forest) > 0
         && power::power_of(card) == Power::ReplaceForest;
-    (room || replace) && can_pay_food(s, p, card, src)
+    (room || replace) && can_pay_food_in(s, p, card, src, ctx)
 }
 
 /// Eggs on `p`'s birds in slots with index >= `from`.
@@ -511,8 +534,9 @@ fn surely_not_forced(s: &GameState) -> bool {
             // (see `legal_steps_unchecked`): then 2 playable cards are needed.
             let need = if src.optional() && !matches!(src, PlaySrc::Paid(..)) { 1 } else { 2 };
             let mut n = 0;
+            let mut ctx = PlayCtx::default();
             for c in play_pick_pool(s, p, src).iter() {
-                if playable(s, p, c, src) {
+                if playable_in(s, p, c, src, &mut ctx) {
                     n += 1;
                     if n >= need {
                         return true;
@@ -559,8 +583,9 @@ fn legal_steps_unchecked(s: &GameState) -> Steps {
             // Playing a bird is chosen by naming the bird: the choice of
             // action and of card is one decision (it also keeps a determinized
             // opponent from having "chosen to play" with no playable bird).
+            let mut ctx = PlayCtx::default();
             for c in s.player(s.active).hand.iter() {
-                if playable(s, s.active, c, PlaySrc::Action) {
+                if playable_in(s, s.active, c, PlaySrc::Action, &mut ctx) {
                     out.push(Step::Card(c));
                 }
             }
@@ -569,8 +594,9 @@ fn legal_steps_unchecked(s: &GameState) -> Steps {
             out.push(Step::Action(ActionKind::DrawCards as u8));
         }
         Frame::PlayPick { p, src } => {
+            let mut ctx = PlayCtx::default();
             for c in play_pick_pool(s, p, src).iter() {
-                if playable(s, p, c, src) {
+                if playable_in(s, p, c, src, &mut ctx) {
                     out.push(Step::Card(c));
                 }
             }
