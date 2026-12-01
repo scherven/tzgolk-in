@@ -30,5 +30,5 @@
 [ ] Promo packs
 ## Phase 3 - training integration
 [ ] Extract generic Game trait from tzolkin (separate step, user sign-off)
-[ ] Observation encoder (what a seat sees) for the network
-[ ] Wingspan encoder + records + selfplay through the shared pipeline
+[x] Observation encoder (what a seat sees) for the network
+[x] Wingspan encoder + records + selfplay + training ladder (wingspan/train, wingspan/tools; TRAINING.md)

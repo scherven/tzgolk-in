@@ -53,8 +53,8 @@ DEFAULTS = {
     "sims": 200,             # full searches (recorded); fast ones use sims/4
     "full_prob": 0.5,        # playout-cap randomization
     "temp_moves": 40,        # decisions per game sampled by visit count
-    "games": 4000,           # self-play games per generation
-    "bootstrap_games": 4000, # gen-0 games (rollout MCTS)
+    "games": 3000,           # self-play games per generation
+    "bootstrap_games": 6000, # gen-0 games (rollout MCTS, ~30 min)
     "beta": 0.3,             # utility = (1-beta)*win + beta*softmax(score/temp)
     "temp": 8.0,
     "mix": 0.5,              # net agents: leaf value = (1-mix)*net + mix*random playout
@@ -67,7 +67,7 @@ DEFAULTS = {
     "wd": 1e-2,
     "card_drop": 0.5,        # training regularizer: hide this share of card rows
     "value_weight": 0.5,
-    "window": 1_500_000,     # newest records trained on
+    "window": 1_000_000,     # newest records trained on (~2.4 GB)
     "train_threads": 8,
     # Arena.
     "arena_blocks": 50,      # x players games vs the best agent

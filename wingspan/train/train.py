@@ -220,7 +220,10 @@ def main():
                     _, hs = losses(model, hold, a.beta, a.temp)
                 row.update({f"val_{kk}": round(v, 5) for kk, v in hs.items()})
                 # Early stopping: keep the weights with the best held-out loss.
-                if a.keep_best and hs["loss"] < best["loss"]:
+                # Only from 25% of the run on: with a warm start the held-out loss
+                # is often lowest after a few dozen steps, and stopping there
+                # would leave each generation barely trained on its new games.
+                if a.keep_best and step >= a.steps // 4 and hs["loss"] < best["loss"]:
                     best["loss"] = hs["loss"]
                     best["step"] = step
                     atomic_save({"model": model.state_dict(), "step": step, "val_loss": hs["loss"]}, best_path)

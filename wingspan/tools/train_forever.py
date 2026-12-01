@@ -194,7 +194,7 @@ def main() -> int:
     ap.add_argument("--max-hours", type=float, default=0)
     ap.add_argument("--patience", type=int, default=0)
     ap.add_argument("--keep-extra", type=int, default=1)
-    ap.add_argument("--min-free-gb", type=float, default=8)
+    ap.add_argument("--min-free-gb", type=float, default=4)
     ap.add_argument("--status", action="store_true")
     a = ap.parse_args()
     ladder.ensure_data_dir()
