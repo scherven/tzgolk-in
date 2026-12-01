@@ -182,3 +182,156 @@ Lazuli Bunting
 Pileated Woodpecker
 Western Meadowlark
 American Oystercatcher
+# European review (snapshot ffd5ce9): verified correct. Birds changed by the follow-up fixes in eb658ed are
+# left out until re-reviewed.
+Audouin's Gull
+Black Redstart
+Black Woodpecker
+Black-Headed Gull
+Black-Tailed Godwit
+Black-Throated Diver
+Bluethroat
+Bonelli's Eagle
+Bullfinch
+Carrion Crow
+Cetti's Warbler
+Common Blackbird
+Common Buzzard
+Common Chaffinch
+Common Chiffchaff
+Common Cuckoo
+Common Kingfisher
+Common Little Bittern
+Common Nightingale
+Common Starling
+Common Swift
+Corsican Nuthatch
+Eastern Imperial Eagle
+Eurasian Collared-Dove
+Eurasian Golden Oriole
+Eurasian Green Woodpecker
+Eurasian Hobby
+Eurasian Jay
+Eurasian Magpie
+Eurasian Nutcracker
+Eurasian Sparrowhawk
+Eurasian Tree Sparrow
+European Bee-Eater
+European Honey Buzzard
+European Robin
+European Roller
+Great Crested Grebe
+Great Tit
+Greater Flamingo
+Grey Heron
+Greylag Goose
+Griffon Vulture
+Hawfinch
+Hooded Crow
+House Sparrow
+Lesser Whitethroat
+Little Bustard
+Little Owl
+Long-Tailed Tit
+Moltoni's Warbler
+Montagu's Harrier
+Mute Swan
+Northern Gannet
+Northern Goshawk
+Parrot Crossbill
+Red Kite
+Red Knot
+Red-Backed Shrike
+Ruff
+Savi's Warbler
+Snow Bunting
+Squacco Heron
+White Stork
+White Wagtail
+White-Backed Woodpecker
+White-Throated Dipper
+Wilson's Storm Petrel
+Yellowhammer
+# Oceania review (snapshot e3f7b1a): verified correct. Birds changed by the follow-up fixes in eb658ed are
+# left out until re-reviewed.
+Abbott's Booby
+Australasian Pipit
+Australasian Shoveler
+Australian Ibis
+Australian Magpie
+Australian Owlet-Nightjar
+Australian Raven
+Australian Reed Warbler
+Australian Shelduck
+Australian Zebra Finch
+Black Noddy
+Black Swan
+Blyth's Hornbill
+Brown Falcon
+Budgerigar
+Cockatiel
+Count Raggi's Bird-of-Paradise
+Crested Pigeon
+Crimson Chat
+Eastern Rosella
+Eastern Whipbird
+Emu
+Golden-Headed Cisticola
+Gould's Finch
+Green Pygmy-Goose
+Grey Butcherbird
+Grey Shrikethrush
+Grey Teal
+Grey Warbler
+Grey-Headed Mannikin
+Horsfield's Bronze-Cuckoo
+Kea
+Kelp Gull
+Kererū
+Korimako
+Kākāpō
+Laughing Kookaburra
+Lesser Frigatebird
+Lewin's Honeyeater
+Little Penguin
+Little Pied Cormorant
+Major Mitchell's Cockatoo
+Malleefowl
+Maned Duck
+Many-Colored Fruit-Dove
+Mistletoebird
+Musk Duck
+New Holland Honeyeater
+North Island Brown Kiwi
+Orange-Footed Scrubfowl
+Pacific Black Duck
+Peaceful Dove
+Pesquet's Parrot
+Pink-Eared Duck
+Plains-Wanderer
+Pūkeko
+Rainbow Lorikeet
+Red-Backed Fairywren
+Red-Capped Robin
+Red-Necked Avocet
+Regent Bowerbird
+Royal Spoonbill
+Rufous Night-Heron
+Rufous Owl
+Rufous-Banded Honeyeater
+Sacred Kingfisher
+Silvereye
+South Island Robin
+Splendid Fairywren
+Spotless Crake
+Stubble Quail
+Sulphur-Crested Cockatoo
+Superb Lyrebird
+Tawny Frogmouth
+Tūī
+Wedge-Tailed Eagle
+White-Bellied Sea-Eagle
+White-Breasted Woodswallow
+White-Faced Heron
+Willie-Wagtail
+Wrybill
