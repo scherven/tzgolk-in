@@ -30,11 +30,12 @@ With expansion sets (`Config.sets` is a bitmask by `data::Set`; names: `core
 european oceania asia americas promo-us promo-ca promo-uk promo-nz
 promo-europe promo-asia`, joined with `+`, or `all` = every implemented set).
 A set is accepted only once the engine encodes its powers (`agent::
-set_implemented`; on 2026-12-01: core, european, oceania); `init` checks the
-value with the pinned `selfplay --check-sets` and refuses anything else:
+set_implemented`; on 2026-12-01: core, european, oceania, asia); `init`
+checks the value with the pinned `selfplay --check-sets` and refuses anything
+else:
 
 ```bash
-python3 tools/ladder.py init --run all4 --sets core+european+oceania
+python3 tools/ladder.py init --run all4 --sets core+european+oceania+asia
 nohup python3 tools/train_forever.py --run all4 > data/runs/all4.out 2>&1 &
 ```
 
@@ -52,8 +53,8 @@ win share ≥ 1/players + `gate_margin`, default 0) + 25-block rollout anchor.
 the self-play agent).
 
 **Before launching, check the disk (`df -h ~`).** On 2026-11-30 the volume
-had only 13-18 GB free (of 1.8 TB). A record is 3.3 KB (encoder v2; v1 was
-2.4 KB) and a game writes ~200-220 of them (~700 KB/game; core+european+
+had only 13-18 GB free (of 1.8 TB). A record is 3.3 KB (3,312 bytes with
+encoder v3; v1 was 2.4 KB) and a game writes ~200-220 of them (~700 KB/game; core+european+
 oceania measured 219 per bootstrap game), so a 3,000-game generation is
 ~2.1 GB, the 6,000 bootstrap games ~4.3 GB and the 1 M-record window
 ~3.3 GB. The supervisor
@@ -143,23 +144,26 @@ start a new run instead.
 
 ## 3. Network and records
 
-**Observation** (`src/encode.rs`, `ENCODER_VERSION` 2), always from the
+**Observation** (`src/encode.rs`, `ENCODER_VERSION` 3), always from the
 perspective of one seat, built only from `determinize::view` plus public
 counts; seats are rotated so relative seat 0 is the observer:
 
-- dense `u8` block (`D_DENSE` = 2184; the net multiplies by `encode::scales()`):
+- dense `u8` block (`D_DENSE` = 2216; the net multiplies by `encode::scales()`):
   round, turns, player count, first/active seat, the four goals (64-way
   kind + food mask of a food-in-cost goal), feeder dice (8 faces), pile sizes,
   the sets in play (`Config.sets` bits, Oceania flag), cards held aside /
   drawn for a choice (counts, owner, publicly known), food gained this turn,
   pending tuck/nectar pink windows, round-end / game-end phase, bonus limbo
-  and discard counts; per seat: food (6, nectar included), hand size, public
+  and discard counts, Asia's turn bookkeeping (slots with an egg laid this
+  turn, food types taken from the feeder this turn, Verditer Flycatcher
+  waiting / done); per seat: food (6, nectar included), hand size, public
   hand count, bonus count and publicly known bonus cards, cubes left and
   cubes per row (play/forest/grassland/wetland), birds and spaces per row,
   sideways birds, spent nectar per habitat and current nectar majority
   points, eggs/room/cache (and cache by food)/tucks, bird points, goal points
   and current goal counts, nest/colour/predator/flocking/bonus-flag counts,
-  end-of-turn pinks, public score; per mat slot: occupied, eggs, room,
+  end-of-turn pinks, public score, bonus cards copied from a neighbour (count,
+  points now); per mat slot: occupied, eggs, room,
   cached, tucked, sideways, first space covered; own bonus cards' current
   count and points, hand summaries (habitats, playable now, food and wild
   icons), own pending setup discards; the pending work: the top frame's kind
@@ -167,16 +171,18 @@ counts; seats are rotated so relative seat 0 is the observer:
   parameters in generic fields (subject seat, second seat, seat mask, left /
   min / done / k / min id, min slot, slot, second slot, slot mask, habitat(s),
   three foods, food / nest / bit masks, paid food, flags, two 16-way sub-mode
-  one-hots for the frame's sub-enums, play source with habitat and egg
-  discount, wingspan threshold), the mover, and a count of the kinds of the
-  frames below the top.
-- card rows (≤ 384 per observation) into a table of 21,632 learned
+  one-hots for the frame's sub-enums, play source (8 kinds) with habitat, egg
+  discount and ignored food, wingspan threshold), the mover, and a count of
+  the kinds of the frames below the top. Dice rolls for Asia powers
+  (`RollDice`) carry their purpose and what the push-your-luck run has kept.
+- card rows (≤ 384 per observation) into a table of 22,272 learned
   embeddings, summed (an EmbeddingBag): tray, own hand, opponents' publicly
   known hand cards (per relative seat), discard pile, visible limbo, the card
   named by the decision (or the bird at its slot), own privately known cards,
   each bird by (relative seat, habitat), held-aside and drawn cards this
   seat can see; bonus: own, held aside, the face-up bonus discard pile,
-  opponents' publicly known bonus cards (per relative seat).
+  opponents' publicly known bonus cards (per relative seat), bonus cards each
+  relative seat copies at game end (Greater Adjutant / Indian Vulture).
 - **New variants break the build.** `encode::describe` (every frame),
   `goal_kind`, the colour/nest maps and every frame sub-enum (`PlaySrc`,
   `DrawDest`, `PinkTrigger`, `GainMode`, ...) are exhaustive matches with no
@@ -195,11 +201,11 @@ counts; seats are rotated so relative seat 0 is the observer:
 ReLU → 4 pre-norm residual MLP blocks (width 256) → LayerNorm/ReLU → policy
 over all `N_STEP_IDS` = 945 step ids (Rust computes only the legal rows;
 `Step::Seat` ids are rotated), value (softmax over seats in the game), score
-(final score / 100, auxiliary). 6.9 M parameters (encoder v2; v1 6.1 M), ~90 µs per evaluation on one
+(final score / 100, auxiliary). 7.1 M parameters (encoder v3; v2 6.9 M, v1 6.1 M), ~90 µs per evaluation on one
 core. `train/parity.py` checks Rust against PyTorch on real records
 (max abs difference ~3e-7).
 
-**Records** (`src/record.rs`, 3,280 bytes with encoder v2, little-endian): magic, encoder
+**Records** (`src/record.rs`, 3,312 bytes with encoder v3, little-endian): magic, encoder
 version, game uid, ply / records-in-game, players, mover, the dense block and
 card rows, the policy target as up to 64 (relative step id, visit count)
 pairs covering every legal step, final win share and score per relative seat,
@@ -249,6 +255,11 @@ against.
 | self-play, `mcts:200:NET,mix=0.5` | ~5,500 games/h (each leaf also plays out) |
 | training, batch 512, 6.1 M params, 8 threads | ~50 steps/s |
 | arena, both sides searching, 200 sims | ~3,500 games/h |
+
+Asia smoke run (2026-12-01, core+european+oceania+asia, 4p, encoder v3):
+`mcts:50:rollout` self-play ~11,300 games/h (436 decisions/game, 228
+records/game); a 60-step training run, export and Rust/PyTorch parity
+(3.4e-7), then `mcts:30:NET,mix=0.5` self-play on core+asia, end to end.
 
 Expansion smoke run (2026-12-01, core+european+oceania, 4p, 100 sims,
 encoder v2): rollout self-play ~16,000 games/h (435 decisions/game, 219
@@ -326,19 +337,21 @@ keep `mix` 0.5 and gate against rollout MCTS.
   per-opponent trees (MO-ISMCTS) is the next step if opponent modelling
   matters.
 - **Expansions.** `--sets` reaches the engine through `Config.sets`
-  (European and Oceania are implemented; encoder v2 represents them). For
-  each new set (Asia, Americas, promo packs): place every new `Frame` /
+  (European, Oceania and Asia are implemented; encoder v3 represents them).
+  For each new set (Americas, promo packs): place every new `Frame` /
   `PFrame` variant, sub-enum variant, `Goal`, `DrawDest` and `Outcome` in
   `encode.rs` / `mcts.rs` (the build fails until then; kind ids must stay
   unique, the test checks), add dense features for any new public state
   field and card sections for any new zone (always through
   `determinize::view`; extend `tests/encode.rs`'s swap test if the zone is
   private), bump `ENCODER_VERSION`, and start a new run. Fixed sizes that
-  may need raising: `N_FRAME_KINDS` 192 (power frames from 64; 68 used, so
-  room for ~60 more), `N_GOAL_KINDS` 64 (36 used), `N_MODES` 16 per sub-enum,
+  may need raising: `N_FRAME_KINDS` 192 (top-level frames 0..64, 43 used;
+  power frames from 64, 100 used, so room for 28 more before the
+  `PF0 + 128` assert), `N_GOAL_KINDS` 64 (36 used), `N_MODES` 16 per sub-enum,
   `N_SET_BITS` 16 (11 sets), 768 card ids, 128 bonus ids, 6 foods, 8 die
-  faces. Asia's duet/2-player-only rules or a new player-count range would
-  need the seat blocks revisited (`MAX_PLAYERS` 5). A full discard pile with
+  faces (47 bonus cards used). Asia's Duet and Flock modes are not
+  implemented (RULES-ASIA §AS-1.2); a new player-count range (Flock's 6-7)
+  would need the seat blocks revisited (`MAX_PLAYERS` 5). A full discard pile with
   every set may exceed `CARD_CAP` (384), in which case the discard section
   is truncated (none in the v2 test games).
 - **Throughput.** Inference is unbatched per thread (one 6 M-param forward

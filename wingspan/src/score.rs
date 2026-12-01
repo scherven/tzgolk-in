@@ -208,7 +208,59 @@ pub fn bonus_count(pl: &Player, b: BonusId) -> u32 {
                 }
             })
             .sum(),
+        // ---- Asia (RULES-ASIA §AS-4) ----
+        BonusCount::FullNests => {
+            pl.birds().filter(|(_, _, s)| bird(CardId(s.bird)).egg_limit > 0 && s.eggs >= bird(CardId(s.bird)).egg_limit).count() as u32
+        }
+        BonusCount::NestTypesIn(h) => {
+            let mut types = 0u8;
+            let mut stars = 0u32;
+            for c in 0..pl.birds_in(h) {
+                match bird(CardId(pl.slot(h, c).bird)).nest {
+                    Nest::Wild => stars += 1,
+                    Nest::NoNest => {}
+                    n => types |= 1 << n as u8,
+                }
+            }
+            // Each star nest is any missing type or a fifth type.
+            (types.count_ones() + stars).min(5)
+        }
+        BonusCount::PointsRun(h) => {
+            let pts: Vec<u8> = (0..pl.birds_in(h)).map(|c| bird(CardId(pl.slot(h, c).bird)).points).collect();
+            longest_strict_run(&pts)
+        }
+        BonusCount::CachedFood(mask) => pl
+            .birds()
+            .map(|(_, _, s)| (0..N_FOOD).filter(|&i| mask >> i & 1 == 1).map(|i| s.cached[i] as u32).sum::<u32>())
+            .sum(),
+        BonusCount::FoodInSupply => pl.total_food(),
     }
+}
+
+/// The longest run of consecutive values that is strictly ascending or
+/// strictly descending (Rangers: equal points break a run, B:Forest Ranger
+/// 20230615, B:Grassland Ranger 20221106a).
+pub fn longest_strict_run(v: &[u8]) -> u32 {
+    if v.is_empty() {
+        return 0;
+    }
+    let (mut best, mut up, mut down) = (1u32, 1u32, 1u32);
+    for w in v.windows(2) {
+        up = if w[1] > w[0] { up + 1 } else { 1 };
+        down = if w[1] < w[0] { down + 1 } else { 1 };
+        best = best.max(up).max(down);
+    }
+    best
+}
+
+/// Points of the bonus cards `p` copies from a neighbour, scored on `p`'s own
+/// birds (Greater Adjutant, Indian Vulture, RULES-ASIA §AS-3.8).
+pub fn copied_bonus_points(pl: &Player) -> u32 {
+    pl.copied
+        .iter()
+        .filter(|&&b| b != crate::state::NO_COPY)
+        .map(|&b| BONUS_CARDS[b as usize].vp.score(bonus_count(pl, BonusId(b))))
+        .sum()
 }
 
 /// The longest run of consecutive wingspans that is non-decreasing or
@@ -290,6 +342,7 @@ pub fn breakdown(s: &GameState, p: Seat) -> Breakdown {
     for id in pl.bonus.iter() {
         b.bonus += BONUS_CARDS[id.0 as usize].vp.score(bonus_count(pl, id));
     }
+    b.bonus += copied_bonus_points(pl);
     b.goals = pl.goal_points.iter().map(|&g| g as u32).sum();
     if s.cfg.oceania() {
         b.nectar = nectar_points(s)[p.idx()];

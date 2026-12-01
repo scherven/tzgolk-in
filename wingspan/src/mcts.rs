@@ -305,6 +305,9 @@ fn observable(f: &Frame, me: Seat) -> bool {
             | DrawDest::Pool
             | DrawDest::HuntX { .. }
             | DrawDest::Penguin { .. } => true,
+            // Revealed: Eurasian Eagle-Owl's cards ([DECISION] A4) and the
+            // cards other players must show for Little Egret (RULES-ASIA §AS-5.4).
+            DrawDest::Owl { .. } | DrawDest::KeepIf { .. } => true,
         },
         Frame::DrawBonus { p, .. } => p == me,
         // Dice, goals, the first player, and a card taken from the face-up
@@ -313,6 +316,7 @@ fn observable(f: &Frame, me: Seat) -> bool {
         | Frame::PickFirst
         | Frame::RollFeeder
         | Frame::RollOutside { .. }
+        | Frame::RollDice { .. }
         | Frame::DrawDiscard { .. } => true,
         // Not chance frames (only reached if the caller misuses this).
         Frame::SetupDiscardBird { .. }
@@ -349,6 +353,7 @@ fn observable(f: &Frame, me: Seat) -> bool {
         | Frame::YellowPick { .. }
         | Frame::GameOver
         | Frame::PlaceReplace { .. }
+        | Frame::PlayIgnore { .. }
         | Frame::Power(_) => true,
     }
 }

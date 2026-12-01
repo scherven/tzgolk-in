@@ -20,6 +20,7 @@ fn main() {
                 .map(|x| match x {
                     "european" => Set::European,
                     "oceania" => Set::Oceania,
+                    "asia" => Set::Asia,
                     other => panic!("unknown or unimplemented set {other}"),
                 })
                 .collect()

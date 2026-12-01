@@ -167,6 +167,19 @@ Each one checks completability, so a canonical prefix can never strand the rest.
   `CORE_DIE` or `OCEANIA_DIE`), per-config mats (`data::OC_*`), the game-end
   phase (`YellowPick`, `GameState::game_end`), `pending_nectar`,
   `tucked_lost`, `bonus_public`. Frames never name a hidden card.
+- Asia (RULES-ASIA.md): feeder dice chosen for "roll any die" in
+  non-decreasing face order, then the rest from outside (Stop); tray
+  discards, tucks from hand or from drawn cards, kept/cached foods and
+  Crested Ibis payments (food type, egg slot, card id): ascending /
+  non-decreasing; Mandarin Duck's keep, tuck, give in that order; Common
+  Tailorbird groups that are dominated, Philippine Eagle's rerolls (always
+  reroll every non-[rodent] die) and the type of food a push-your-luck hit
+  caches are not choices. Not ordered: push-your-luck rolls and draws (each
+  reveals information).
+- Asia state: `GameState::laid_turn` / `fed_turn` / `verditer` (this-turn
+  bookkeeping), `Player::copied` (copied bonus cards), eggs up to 3 over the
+  limit (Asian Koel), the `RollDice` chance frame and the `Owl` / `KeepIf`
+  draw destinations (revealed cards).
 - European state: action cubes per row, sideways birds (`MatSlot::wide`; birds
   stay indexed by position, `Player::spaces_in` gives columns), held-aside and
   drawn-for-a-choice cards (`GameState::aside` / `drawn`, hidden zones handled

@@ -378,3 +378,205 @@ ruling; G<id> = wingsearch general.json; N:<bird> = the bird's appendix note.
 - To make these hold, round end now clears `turn_gained` (nothing reads it
   there), and EndTurn clears `aside_keeps` whose draws found no card.
 
+
+
+## Asia expansion, birds and rules only (RULES-ASIA.md)
+
+Sources: AR = `WS_Asia_Rulebook_r9.pdf`; AA = `WS_Asia_Appendix_r7.pdf`;
+B:<bird> <id> = wingsearch master.json ruling; G<id> = wingsearch
+general.json; N:<bird> = the bird's appendix note.
+
+### A1. What of the Asia box applies to a standard game (§AS-1.2, §AS-1.3)
+- AR p.2: "no new rules to learn in this expansion unless you're playing in
+  Duet or Flock mode", plus the new bird powers in AA.
+- Chosen: the 90 birds and the 11 new bonus cards join a standard game.
+  Left out: everything Duet (map, tokens, the 12 red-cornered goal tiles,
+  which are all of Asia's goals.json tiles, Duet round end), everything
+  Flock (6-7 players), the 2 Automa bonus cards. The box's mats, dice, tray
+  and goal mat are core copies.
+- The reprinted Photographer / Cartographer / Anatomist are not added: AR
+  p.15 says the originals can be discarded, so one copy of each stays (core
+  VP; RULES-CORE Q2 is still open: the Asia Anatomist prints 6 for 4+ birds).
+- The core Historian stays: AR p.16 only suggests leaving it out.
+- Options: (a) also add the reprints as extra cards (two Photographers in the
+  deck); (b) replace the core cards by the reprints when Asia is in play.
+
+### A2. White-Browed Tit-Warbler and Anatomist (§AS-1.7)
+- AA p.2: "The Azure Tit, Willow Tit, and White-Browed Tit-Warbler do not
+  qualify for the Anatomist card: in this case, 'tit' comes from an Old
+  English word". "brow" is on the same page's body-part list; wingsearch
+  marks the bird Anatomist.
+- Options: (a) not Anatomist (the sentence names the bird); (b) Anatomist
+  through "brow" (the sentence is only about "tit").
+- Chosen: (a), the explicit statement. **Please check.** Also corrected in
+  `tools/gen_cards.py`: Coppersmith Barbet is not Photographer (AA p.2,
+  wingsearch says it is) and Desert Wheatear is Anatomist (B:Desert Wheatear
+  20240909, wingsearch says it is not).
+
+### A3. Push-your-luck dice (§AS-3.2)
+- Brahminy Kite, Forest Owlet, Purple Heron, White-Throated Kingfisher.
+- Food returned on a miss: the card says "all food cached here this turn",
+  AA p.10 "cached by this bird during the current activation". Chosen: the
+  activation (AA's clarification); they differ only if the power runs twice
+  in a turn.
+- Which food is cached when several of the power's foods show: chosen
+  [rodent], then [fish] (Pellet Dissector counts them; nothing else reads
+  the type of food cached on these birds). No choice is offered.
+- Predator success: when the activation ends with its food kept (a stop or
+  the third success). A miss is not a success.
+
+### A4. Eurasian Eagle-Owl / Marsh-Harrier cards are revealed (§AS-3.3)
+- Options: (a) public, as hunted cards (Q8); (b) private to the owner until
+  discarded or tucked.
+- Chosen: (a). The decision to draw again depends on the total, which the
+  other players would check. A star wingspan counts as 0 ("any positive
+  length", the smallest; sums are whole centimetres).
+
+### A5. A bird moved to a neighbour's mat (§AS-3.6)
+- Spotted Dove, Blue Rock-Thrush. Its tucked cards are discarded
+  (B:Spotted Dove 20240111); the engine does not know which tucked cards are
+  behind which bird, so they leave play (`tucked_lost`), as in O21.
+
+### A6. Rose-Ringed Parakeet (§AS-3.9)
+- The decline is offered at the copy pick (Stop at the neighbour choice); a
+  copied power that is otherwise offered yes/no (Oystercatcher, Masked
+  Lapwing, Hoopoe, Red Wattlebird / Welcome Swallow's O28 offers) then runs
+  without a second offer.
+- Alternative-cost powers (Common Buzzard family, Bonelli's Eagle family,
+  Southern Cassowary) are not offered: they do nothing for a placed bird
+  (B:Bonelli's Eagle 20250514). **Not modelled**: AA p.12 lets the
+  Parakeet be paid with a copied alternative food cost; that needs the copy
+  chosen before paying.
+- A copied sideways power: offered only if the copied bird could be placed
+  in the Parakeet's habitat (AA p.12 excludes Grey Heron); the Parakeet may
+  then go sideways.
+- Loop guard: the Parakeet never copies another Parakeet (as O17).
+
+### A7. Common Myna and the copy-loop guard (§AS-5.7)
+- O17 extended: Myna may copy a copy power (Tūī, Lyrebird, another Myna)
+  but that copy may not copy a copy power; repeat powers never target the
+  Myna. B:Common Myna 20260628 (copying a Myna still copies from the left
+  player's grassland) holds: the copy is "as if printed on" our Myna.
+
+### A8. Greater Adjutant / Indian Vulture reveal (§AS-3.8)
+- N:Indian Vulture: the neighbour reveals their bonus cards "to you".
+- Chosen: revealed to everyone (`bonus_public`). It is the game end; only
+  other game-end powers can still use the information.
+
+### A9. Great Indian Bustard / Red-Crowned Crane (§AS-3.7)
+- The scored bonus card is shown (public). Crane's "[wild]" per point is
+  cached as [rodent]: only Pellet Dissector reads cached food by type and it
+  counts [rodent], so any other type is never better.
+
+### A10. Where cached food goes (§AS-5.2)
+- Large-Billed Crow ("on any bird"), House Crow ("each bird in this row"),
+  Sri Lanka Blue-Magpie ("each of your other birds"). Cached food scores 1
+  wherever it is, except [seed] on Coal Tit / Eurasian Nuthatch (spendable)
+  and [fish] on Great Cormorant (can be moved back to the supply).
+- Chosen: the player picks the foods (non-decreasing type; how many is free);
+  the engine places [seed] / [fish] on those birds when eligible, otherwise
+  on another bird (Large-Billed Crow: on itself). Brown Shrike / Great
+  Hornbill's food goes on the first bird of the habitat (no difference).
+
+### A11. Grandala's "laid an egg on this bird this turn" (§AS-3.10)
+- Tracked per mat slot for the active player's turn (`laid_turn`), any
+  source of egg; a copy (Common Myna) tests the copier (N:Grandala).
+
+### A12. Verditer Flycatcher (§AS-3.10)
+- N: the [invertebrate] may be gained from the feeder "before or after
+  activating"; once per turn.
+- Chosen: activated without one, it waits for the rest of the turn; the
+  first later [invertebrate] from the feeder gives the [fruit] at once. Only
+  one [fruit] per turn however often the power runs (repeat, copy). Counts:
+  the gain-food action, the bonus die, any power taking a die ("gain";
+  not Willow Tit's "cache ... from the birdfeeder").
+
+### A13. Crested Lark's [seed] (§AS-5.3)
+- N:Crested Lark: "The seed must come from your supply not from a bird's
+  cache." B:Coal Tit 20200116 / B:Eurasian Nuthatch 20201010b: seed cached on
+  those birds may be spent at any time, power costs included.
+- Chosen: the Coal Tit rulings (card rulings outrank the appendix note, and
+  the note is about ordinary caches). Zebra Dove's card says "from their
+  supply": supply only.
+
+### A14. Common Tailorbird's group (§AS-5.3)
+- The player picks a nest type, then a maximal contiguous group of that
+  type. Groups whose birds with room are a subset of another group's are
+  not offered: at the game end an egg is never worse (no goal is left), so
+  they are dominated.
+
+### A15. Going over the egg limit (§AS-3.5)
+- Asian Koel / Violet Cuckoo only. A bird with no nest never receives; a
+  nested bird with limit 0 may (B:Violet Cuckoo 20221230). Elsewhere the
+  over-full bird has no room. Invariants allow limit + 3 with Asia.
+
+### A16. Philippine Eagle's rerolls (§AS-5.5)
+- Chosen: no decision. Only "at least 3 [rodent]" matters, keeping a
+  [rodent] never hurts, and the bonus draw is never worse than none (a kept
+  bonus card scores 0 or more), so rerolling every non-[rodent] die until 3
+  show is never worse. The feeder is reset afterwards in every case.
+
+### A17. Mandarin Duck / Ruddy Shelduck (§AS-5.4)
+- Keep, then tuck, then give (they commute); all mandatory once used
+  (N:Mandarin Duck). The given card is known to giver and receiver (O12).
+
+### A18. Smew (§AS-5.4)
+- Tucked cards chosen in ascending id (they commute); with fewer than 2
+  cards drawn, all are tucked (the tuck is the power's cost).
+
+### A19. Crested Ibis / Spoon-Billed Sandpiper payments (§AS-5.6)
+- Other players from the owner's left; resources in a fixed order (food
+  type, then egg slot, then card id), a Stop before the first declines; food
+  from the supply only (B:Crested Ibis 20221210); [nectar] to the [wetland]
+  spent space (N:Crested Ibis). Not offered when no bonus card is left to
+  draw.
+
+### A20. Small Minivet / Trumpeter Finch (§AS-5.7)
+- Only the named food or 1 egg may be ignored (B:Small Minivet 20221226a
+  overrides AA's [wild]). The choice (`PlayIgnore`, Yes = egg, No = food) is
+  asked only when both are possible and change the cost. A "/" cost showing
+  the named food becomes free (the requirement is the one ignored).
+
+### A21. Little Egret / Plumbeous Redstart (§AS-5.4)
+- The other players' cards are shown (B:Plumbeous Redstart 20221207), so a
+  kept card is public in hand and a failed one goes to the discard pile.
+
+### A22. "Roll any die" (§AS-3.1)
+- Chosen: the player chooses feeder dice one at a time (faces
+  non-decreasing; they commute) and then "the rest from outside" (Stop),
+  legal only with enough dice outside. A feeder emptied by the choice is
+  refilled before the roll instead of after it (B:Forest Owlet 20221216
+  says after): the power's dice and the feeder's are independent, so the
+  outcome distribution and every later decision are the same, and the
+  engine never shows a decision with an empty feeder.
+- Choosing feeder dice affects the other players (the feeder), so the
+  choice is offered, not optimised away (Q11).
+
+### A23. Order of "all players" / "each player" powers (§AS-3.11)
+- Turn order from the owner (G20260605), owner included where the card says
+  all/each (AA p.10); "other players" from the owner's left. Each may
+  decline (Olive-Backed Sunbird, Sarus Crane, Zebra Dove, Brown Shrike,
+  Great Hornbill, Frogmouth / Auklet's card discard). Golden / Green
+  Pheasant, Rock Pigeon, Ibisbill, Indian Peafowl, Himalayan Monal give
+  self-only benefits: applied (eggs declinable only when an egg can hurt).
+
+### A24. Eurasian Hoopoe (§AS-5.1)
+- Offered yes/no (it takes food from the neighbours: Q11). Each robbed
+  neighbour then gains 1 [wild] of their choice (self-only, no Stop), left
+  neighbour first.
+
+### A25. Great Hornbill (§AS-5.4)
+- Each player chooses the [forest] bird to tuck under (it matters for
+  "birds with tucked cards"), then whether to cache the [fruit].
+
+### A26. Black Drongo / Red-Wattled Lapwing (§AS-5.3)
+- At least 1 tray card (the brown offer is the decline), ascending id; the
+  egg comes before the refill (they commute).
+
+### A27. Desert Wheatear / White-Browed Tit-Warbler with Oceania dice
+- A nectar face gives [nectar] or its other food (nectar is a food type,
+  as O3).
+
+### A28. Satyr Tragopan with no room (§AS-5.3)
+- Still offered: giving a card changes another player's hand, so it is not a
+  dominated path (as O24).

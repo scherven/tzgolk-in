@@ -38,6 +38,10 @@ pub fn validate(s: &GameState) -> Result<(), String> {
                     | crate::power::PFrame::DrawnChoose { .. }
                     | crate::power::PFrame::HandOrTuck { .. }
                     | crate::power::PFrame::GiveCard { .. }
+                    | crate::power::PFrame::OwlCheck { .. }
+                    | crate::power::PFrame::OwlMore { .. }
+                    | crate::power::PFrame::DrawnDeal { .. }
+                    | crate::power::PFrame::DrawnTuckN { .. }
             )
         )
     });
@@ -63,7 +67,10 @@ pub fn validate(s: &GameState) -> Result<(), String> {
                 if c < len {
                     ensure!(sl.bird != NO_BIRD, "p{p} gap in {h:?} at {c}");
                     let b = bird(CardId(sl.bird));
-                    ensure!(sl.eggs <= b.egg_limit, "p{p} {} over egg limit", b.name);
+                    // Asian Koel may go 3 over the limit, on a bird with a
+                    // nest (RULES-ASIA §AS-3.5).
+                    let over = if s.cfg.asia() && b.nest != crate::data::Nest::NoNest { 3 } else { 0 };
+                    ensure!(sl.eggs <= b.egg_limit + over, "p{p} {} over egg limit", b.name);
                     ensure!(!mat.contains(CardId(sl.bird)), "bird twice on mat");
                     mat.insert(CardId(sl.bird));
                 } else {
@@ -160,6 +167,13 @@ pub fn validate(s: &GameState) -> Result<(), String> {
         ensure!(s.turn_gained == 0, "turn_gained {:#b} outside a turn", s.turn_gained);
         ensure!(s.aside.is_empty() && s.aside_keeps == 0, "held-aside cards or keeps outside a turn");
         ensure!(s.eot_discards == 0, "end-of-turn discards outside a turn");
+        ensure!(s.laid_turn == 0 && s.fed_turn == 0 && s.verditer == 0, "Asia turn bookkeeping outside a turn");
+    }
+    // Copied bonus cards (RULES-ASIA §AS-3.8): only at the game end, valid ids.
+    for p in 0..n {
+        for &b in s.players[p].copied.iter() {
+            ensure!(b == NO_COPY || (s.game_end || s.over) && (b as usize) < N_BONUS, "p{p} copied bonus {b}");
+        }
     }
     if boundary {
         ensure!(s.drawn.is_empty() && s.held_public.is_empty(), "drawn cards at a turn boundary");
@@ -169,12 +183,19 @@ pub fn validate(s: &GameState) -> Result<(), String> {
     // `drawn` belongs to the player whose keep/tuck choice is pending.
     for f in s.stack.iter() {
         if let Frame::Power(
-            PFrame::DrawnPick { p, .. } | PFrame::DrawnChoose { p, .. } | PFrame::HandOrTuck { p, .. } | PFrame::GiveCard { p },
+            PFrame::DrawnPick { p, .. }
+            | PFrame::DrawnChoose { p, .. }
+            | PFrame::HandOrTuck { p, .. }
+            | PFrame::GiveCard { p }
+            | PFrame::OwlCheck { p, .. }
+            | PFrame::OwlMore { p, .. }
+            | PFrame::DrawnDeal { p, .. }
+            | PFrame::DrawnTuckN { p, .. },
         ) = *f
         {
             ensure!(s.drawn_owner == p, "drawn_owner {:?} but {:?} is pending", s.drawn_owner, f);
         }
-        if let Frame::DrawDeck { dest: crate::frame::DrawDest::Drawn(p) } = *f {
+        if let Frame::DrawDeck { dest: crate::frame::DrawDest::Drawn(p) | crate::frame::DrawDest::Owl { p, .. } } = *f {
             ensure!(s.drawn_owner == p, "drawn_owner {:?} but {:?} is pending", s.drawn_owner, f);
         }
     }

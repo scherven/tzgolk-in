@@ -46,6 +46,20 @@ BONUS_COLS = ["Anatomist", "Backyard Birder", "Bird Bander", "Bird Counter", "Bi
               "Wildlife Gardener"]
 
 
+# Bonus-flag corrections where a higher source overrides wingsearch's column
+# (RULES-ASIA §AS-1.7): (bird, column) -> qualifies?
+FLAG_OVERRIDES = {
+    # WS_Asia_Appendix p.2: "Coppersmith Barbet does not qualify for the
+    # Photographer card."
+    ("Coppersmith Barbet", "Photographer"): False,
+    # WS_Asia_Appendix p.2: Azure Tit, Willow Tit and White-Browed
+    # Tit-Warbler do not qualify for Anatomist ([DECISION] A2).
+    ("White-Browed Tit-Warbler", "Anatomist"): False,
+    # B:Desert Wheatear 20240909: counts for Anatomist ("ear").
+    ("Desert Wheatear", "Anatomist"): True,
+}
+
+
 def x(v):
     assert v in (None, "X"), v
     return v == "X"
@@ -101,7 +115,7 @@ def main():
         wingspan = 0 if ws == "*" else int(ws)
         assert wingspan > 0 or ws == "*", name
         cont = sum(1 << i for i, c in enumerate(CONTINENTS) if x(b[c]))
-        bonus = sum(1 << i for i, c in enumerate(BONUS_COLS) if x(b[c]))
+        bonus = sum(1 << i for i, c in enumerate(BONUS_COLS) if FLAG_OVERRIDES.get((name, c), x(b[c])))
         points = num(b["Victory points"])
         rows.append(
             f"    BirdDef {{ ws_id: {b['id']}, name: {rust_str(name)}, set: Set::{SET_VARIANT[b['Set']]}, "

@@ -50,6 +50,14 @@ impl Config {
     pub fn oceania(&self) -> bool {
         self.has_set(Set::Oceania)
     }
+    /// Asia birds in play (RULES-ASIA §AS-1).
+    pub fn asia(&self) -> bool {
+        self.has_set(Set::Asia)
+    }
+    /// Game-end (yellow) powers exist in this game (Oceania, Asia).
+    pub fn game_end_powers(&self) -> bool {
+        self.oceania() || self.asia()
+    }
     /// Food types in play, as a mask (bit = `Food`): nectar only with Oceania.
     pub fn food_mask(&self) -> u8 {
         if self.oceania() {
@@ -134,7 +142,13 @@ pub struct Player {
     /// Setup food discards chosen but not yet applied: setup choices are
     /// simultaneous, so nothing changes visibly until SetupDone (RULES-CORE §2.5).
     pub setup_food: [u8; N_FOOD],
+    /// Bonus cards of a neighbour this player copies at game end (Greater
+    /// Adjutant, Indian Vulture, RULES-ASIA §AS-3.8); `NO_COPY` if none.
+    pub copied: [u8; 2],
 }
+
+/// `Player::copied` entry with no bonus card.
+pub const NO_COPY: u8 = u8::MAX;
 
 impl Player {
     pub fn slot(&self, h: Habitat, c: usize) -> &MatSlot {
@@ -266,6 +280,15 @@ pub struct GameState {
     pub bonus_public: BonusSet,
     /// Game-end (yellow) powers are resolving (RULES-OCEANIA §OC-4).
     pub game_end: bool,
+    /// Mat slots of the active player's birds that received an egg this turn
+    /// (Grandala, RULES-ASIA §AS-3.10).
+    pub laid_turn: u16,
+    /// Food types the active player gained from the birdfeeder this turn
+    /// (Verditer Flycatcher, §AS-3.10).
+    pub fed_turn: u8,
+    /// Verditer Flycatcher this turn: 0 unused, 1 used and waiting for the
+    /// food it needs, 2 done (§AS-3.10).
+    pub verditer: u8,
 
     pub over: bool,
 }

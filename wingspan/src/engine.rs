@@ -60,6 +60,7 @@ pub fn new_game(cfg: Config) -> GameState {
         seen: CardSet::EMPTY,
         bonus_seen: BonusSet::EMPTY,
         setup_food: [0; N_FOOD],
+        copied: [NO_COPY; 2],
     };
     let mut bonus_deck = BonusSet::EMPTY;
     for i in 0..N_BONUS {
@@ -101,6 +102,9 @@ pub fn new_game(cfg: Config) -> GameState {
         tucked_lost: 0,
         bonus_public: BonusSet::EMPTY,
         game_end: false,
+        laid_turn: 0,
+        fed_turn: 0,
+        verditer: 0,
         over: false,
     };
     for p in 0..cfg.n_players as usize {
@@ -145,6 +149,7 @@ pub fn node(s: &GameState) -> Node {
             | Frame::DrawDeck { .. }
             | Frame::DrawBonus { .. }
             | Frame::RollOutside { .. }
+            | Frame::RollDice { .. }
             | Frame::DrawDiscard { .. } => Node::Chance,
             f => Node::Decision(decision_mover(s, &f).expect("settle left an automatic frame on top")),
         },
@@ -171,6 +176,7 @@ fn decision_mover(s: &GameState, f: &Frame) -> Option<Seat> {
         | Frame::MatReset { p, .. }
         | Frame::EggBonus2 { p, .. }
         | Frame::YellowPick { p, .. }
+        | Frame::PlayIgnore { p, .. }
         | Frame::OfferBrown { p, .. } => p,
         Frame::ChooseAction | Frame::EndTurnDiscard { .. } | Frame::AsideKeep { .. } => s.active,
         Frame::Power(pf) => return power::mover(s, &pf),
@@ -198,6 +204,23 @@ pub fn food_cost(card: CardId, rodent_cards: u8) -> data::Cost {
     cost
 }
 
+/// `food_cost` for a bird played from `src`: Small Minivet / Trumpeter
+/// Finch may ignore 1 of a named food (RULES-ASIA §AS-5.7, [DECISION] A20:
+/// a "/" cost showing that food is then free; [wild] is never ignored).
+pub fn food_cost_src(card: CardId, rodent_cards: u8, src: PlaySrc) -> data::Cost {
+    let mut cost = food_cost(card, rodent_cards);
+    if let Some(f) = src.food_ignored() {
+        if cost.food[f as usize] > 0 {
+            if cost.either {
+                cost.food = [0; N_FOOD];
+            } else {
+                cost.food[f as usize] -= 1;
+            }
+        }
+    }
+    cost
+}
+
 /// How many [rodent] of `card`'s cost `p` could pay with other hand cards.
 fn max_rodent_cards(s: &GameState, p: Seat, card: CardId) -> u8 {
     let b = bird(card);
@@ -215,8 +238,8 @@ fn egg_cost(c: usize, src: PlaySrc) -> u8 {
 }
 
 /// Can `p` pay `card`'s food cost now (RULES-CORE §4.3)?
-fn can_pay_food(s: &GameState, p: Seat, card: CardId) -> bool {
-    pay::can_pay(&food_cost(card, max_rodent_cards(s, p, card)), &power::eff_food(s, p), s.cfg.food_mask())
+fn can_pay_food(s: &GameState, p: Seat, card: CardId, src: PlaySrc) -> bool {
+    pay::can_pay(&food_cost_src(card, max_rodent_cards(s, p, card), src), &power::eff_food(s, p), s.cfg.food_mask())
 }
 
 /// Can `p` play `card` into `h` right now, paying its costs (RULES-CORE §4.3)?
@@ -226,13 +249,18 @@ pub fn can_play_into(s: &GameState, p: Seat, card: CardId, h: Habitat) -> bool {
 
 /// `can_play_into` with `src`'s egg-cost discount.
 pub fn can_play_into_src(s: &GameState, p: Seat, card: CardId, h: Habitat, src: PlaySrc) -> bool {
+    if let PlaySrc::Ignore(x, f) = src {
+        // Either discount (§AS-5.7).
+        return can_play_into_src(s, p, card, h, PlaySrc::ExtraDisc(x, 1))
+            || can_play_into_src(s, p, card, h, PlaySrc::ExtraFood(x, f));
+    }
     let pl = s.player(p);
     let b = bird(card);
     if !b.lives_in(h) {
         return false;
     }
     let c = pl.spaces_in(h);
-    c < ROW_LEN && pl.total_eggs() >= egg_cost(c, src) as u32 && can_pay_food(s, p, card)
+    c < ROW_LEN && pl.total_eggs() >= egg_cost(c, src) as u32 && can_pay_food(s, p, card, src)
 }
 
 /// Can `card` replace one of `p`'s birds in `h`, paying its food cost but no
@@ -242,7 +270,7 @@ fn can_replace(s: &GameState, p: Seat, card: CardId, h: Habitat) -> bool {
         && bird(card).lives_in(h)
         && s.player(p).birds_in(h) > 0
         && power::power_of(card) == Power::ReplaceForest
-        && can_pay_food(s, p, card)
+        && can_pay_food(s, p, card, PlaySrc::Action)
 }
 
 /// Can `card` be played on top of one of `p`'s birds in `h` (Common Buzzard
@@ -260,6 +288,10 @@ fn src_allows(src: PlaySrc, h: Habitat) -> bool {
 /// `can_play_into` / `can_play_on_top` for every allowed habitat, but the
 /// habitat-independent checks (eggs, food) run once.
 pub fn playable(s: &GameState, p: Seat, card: CardId, src: PlaySrc) -> bool {
+    if let PlaySrc::Ignore(x, f) = src {
+        // Either discount (§AS-5.7).
+        return playable(s, p, card, PlaySrc::ExtraDisc(x, 1)) || playable(s, p, card, PlaySrc::ExtraFood(x, f));
+    }
     let b = bird(card);
     if b.cost.alt && HABITATS.iter().any(|&h| src_allows(src, h) && can_play_on_top(s, p, card, h)) {
         return true;
@@ -275,7 +307,7 @@ pub fn playable(s: &GameState, p: Seat, card: CardId, src: PlaySrc) -> bool {
     });
     let replace = !room && src_allows(src, Habitat::Forest) && b.lives_in(Habitat::Forest) && pl.birds_in(Habitat::Forest) > 0
         && power::power_of(card) == Power::ReplaceForest;
-    (room || replace) && can_pay_food(s, p, card)
+    (room || replace) && can_pay_food(s, p, card, src)
 }
 
 /// Eggs on `p`'s birds in slots with index >= `from`.
@@ -418,7 +450,7 @@ fn legal_steps_unchecked(s: &GameState) -> Steps {
                 }
             }
         }
-        Frame::PlayCards { p, card, used, min_id, .. } => {
+        Frame::PlayCards { p, card, used, min_id, src, .. } => {
             let card = CardId(card);
             let rodents = bird(card).cost.food[Food::Rodent as usize];
             let eff = power::eff_food(s, p);
@@ -429,12 +461,12 @@ fn legal_steps_unchecked(s: &GameState) -> Steps {
                     // Paying with c must leave a completable payment: the most
                     // cards that could still follow, then the food.
                     let more = ((others.len() - i - 1) as u8).min(rodents - used - 1);
-                    if pay::can_pay(&food_cost(card, used + 1 + more), &eff, s.cfg.food_mask()) {
+                    if pay::can_pay(&food_cost_src(card, used + 1 + more, src), &eff, s.cfg.food_mask()) {
                         out.push(Step::Card(c));
                     }
                 }
             }
-            if pay::can_pay(&food_cost(card, used), &eff, s.cfg.food_mask()) {
+            if pay::can_pay(&food_cost_src(card, used, src), &eff, s.cfg.food_mask()) {
                 out.push(Step::Stop);
             }
         }
@@ -447,12 +479,12 @@ fn legal_steps_unchecked(s: &GameState) -> Steps {
                 }
             }
         }
-        Frame::PlayFood { p, card, paid, min, rodent_cards, .. } => {
+        Frame::PlayFood { p, card, paid, min, rodent_cards, src, .. } => {
             let mut orig = power::eff_food(s, p);
             for i in 0..N_FOOD {
                 orig[i] += paid[i];
             }
-            let pays = pay::payments(&food_cost(CardId(card), rodent_cards), &orig, s.cfg.food_mask());
+            let pays = pay::payments(&food_cost_src(CardId(card), rodent_cards, src), &orig, s.cfg.food_mask());
             for fi in min as usize..N_FOOD {
                 let mut next = paid;
                 next[fi] += 1;
@@ -604,7 +636,7 @@ fn legal_steps_unchecked(s: &GameState) -> Steps {
                 out.push(Step::Stop);
             }
         }
-        Frame::OfferBrown { .. } => {
+        Frame::OfferBrown { .. } | Frame::PlayIgnore { .. } => {
             out.push(Step::Yes);
             out.push(Step::No);
         }
@@ -702,7 +734,11 @@ fn apply_step_raw(s: &mut GameState, step: Step) {
             // Choosing a bird to play reveals it (it is on its way to the mat).
             s.player_mut(p).hand_public.insert(c);
             match src {
-                PlaySrc::Extra(h) | PlaySrc::ExtraDisc(h, _) | PlaySrc::Paid(h, _)
+                PlaySrc::Extra(h)
+                | PlaySrc::ExtraDisc(h, _)
+                | PlaySrc::Paid(h, _)
+                | PlaySrc::Ignore(h, _)
+                | PlaySrc::ExtraFood(h, _)
                     if !can_play_on_top(s, p, c, h) && !can_replace(s, p, c, h) =>
                 {
                     begin_payment(s, p, c, h, src)
@@ -762,7 +798,7 @@ fn apply_step_raw(s: &mut GameState, step: Step) {
             for i in 0..N_FOOD {
                 orig[i] += paid[i];
             }
-            let pays = pay::payments(&food_cost(CardId(card), rodent_cards), &orig, s.cfg.food_mask());
+            let pays = pay::payments(&food_cost_src(CardId(card), rodent_cards, src), &orig, s.cfg.food_mask());
             if !pays.contains(&paid) {
                 s.stack.push(Frame::PlayFood { p, card, h, paid, min: fi as u8, src, rodent_cards });
             }
@@ -770,6 +806,7 @@ fn apply_step_raw(s: &mut GameState, step: Step) {
         (Frame::TakeDice { p, left, action, stop }, Step::Die(face, fd)) => {
             s.feeder[face as usize] -= 1;
             power::gain(s, p, fd, 1);
+            power::fed(s, p, fd);
             if action && fd == Food::Rodent {
                 s.action_rodent = true;
             }
@@ -797,7 +834,7 @@ fn apply_step_raw(s: &mut GameState, step: Step) {
         }
         (Frame::FoodBonus { .. }, Step::Stop) => {}
         (Frame::LayEggs { p, left, stop, .. }, Step::Slot(h, c)) => {
-            s.player_mut(p).slot_mut(h, c as usize).eggs += 1;
+            power::add_egg(s, p, h, c as usize, 1);
             let here = slot_index(h, c as usize);
             if left > 1 {
                 s.stack.push(Frame::LayEggs { p, left: left - 1, min_slot: here, stop });
@@ -911,6 +948,10 @@ fn apply_step_raw(s: &mut GameState, step: Step) {
         }
         (Frame::CardBonus { .. }, Step::Stop) => {}
         (Frame::OfferBrown { p, h, col }, Step::Yes) => power::push_brown(s, p, h, col as usize),
+        (Frame::PlayIgnore { p, card, h, .. }, Step::Yes) => begin_payment(s, p, CardId(card), h, PlaySrc::ExtraDisc(h, 1)),
+        (Frame::PlayIgnore { p, card, h, food }, Step::No) => {
+            begin_payment(s, p, CardId(card), h, PlaySrc::ExtraFood(h, food))
+        }
         (Frame::OfferBrown { .. }, Step::No) => {}
         (Frame::AsideKeep { .. }, Step::Card(c)) => {
             let p = s.active;
@@ -1027,12 +1068,26 @@ fn start_action_oceania(s: &mut GameState, p: Seat, a: ActionKind) {
 /// After choosing the bird and habitat: eggs, then cards for [rodent]
 /// (§EU-7.2), then food, then placement.
 fn begin_payment(s: &mut GameState, p: Seat, card: CardId, h: Habitat, src: PlaySrc) {
+    if let PlaySrc::Ignore(x, f) = src {
+        // Which part of the cost to ignore (§AS-5.7): ask only when both
+        // are possible and both change something.
+        let c = s.player(p).spaces_in(h);
+        let egg = EGG_COST[c] > 0 && can_play_into_src(s, p, card, h, PlaySrc::ExtraDisc(x, 1));
+        let fd = bird(card).cost.food[f as usize] > 0 && can_play_into_src(s, p, card, h, PlaySrc::ExtraFood(x, f));
+        match (egg, fd) {
+            (true, true) => s.stack.push(Frame::PlayIgnore { p, card: card.0, h, food: f }),
+            (true, false) => begin_payment(s, p, card, h, PlaySrc::ExtraDisc(x, 1)),
+            (false, true) => begin_payment(s, p, card, h, PlaySrc::ExtraFood(x, f)),
+            (false, false) => begin_payment(s, p, card, h, PlaySrc::Extra(x)),
+        }
+        return;
+    }
     let c = s.player(p).spaces_in(h);
     let eggs = egg_cost(c, src);
     s.stack.push(Frame::PlaceBird { p, card: card.0, h, src, tuck: 0 });
     if max_rodent_cards(s, p, card) > 0 {
         s.stack.push(Frame::PlayCards { p, card: card.0, h, used: 0, min_id: 0, src });
-    } else if !bird(card).cost.is_free() {
+    } else if !food_cost_src(card, 0, src).is_free() {
         s.stack.push(Frame::PlayFood { p, card: card.0, h, paid: [0; N_FOOD], min: 0, src, rodent_cards: 0 });
     }
     if eggs > 0 {
@@ -1046,7 +1101,7 @@ fn finish_card_payment(s: &mut GameState, p: Seat, card: CardId, h: Habitat, use
     if let Some(Frame::PlaceBird { tuck, .. }) = s.stack.top_mut() {
         *tuck = used;
     }
-    if !food_cost(card, used).is_free() {
+    if !food_cost_src(card, used, src).is_free() {
         s.stack.push(Frame::PlayFood { p, card: card.0, h, paid: [0; N_FOOD], min: 0, src, rodent_cards: used });
     }
 }
@@ -1102,6 +1157,7 @@ pub fn chance_outcomes(s: &GameState) -> Vec<(Outcome, f64)> {
                 .map(|k| (Outcome::Count(k as u8), choose(k) * (k6 / 6.0).powi(k) * ((6.0 - k6) / 6.0).powi(n - k)))
                 .collect()
         }
+        Frame::RollDice { n, mask, use_, .. } => power::roll_distribution(s, n, mask, use_),
         Frame::RollOutside { food, .. } => {
             // Any of n dice showing the food: 1 - ((6-k)/6)^n, k faces (§5.13).
             let n = 5 - s.feeder_count();
@@ -1165,6 +1221,7 @@ pub fn sample_chance<R: Rng>(s: &GameState, rng: &mut R) -> Outcome {
             let hit = (0..n).any(|_| rng.gen_range(0..6) < k);
             Outcome::Flag(hit)
         }
+        Frame::RollDice { n, mask, use_, .. } => power::roll_sample(s, n, mask, use_, rng),
         Frame::RollFeeder => {
             let faces = s.cfg.die_faces();
             let mut counts = [0u8; N_FACES];
@@ -1279,14 +1336,7 @@ fn apply_chance_raw(s: &mut GameState, o: Outcome) {
                 DrawDest::Pool => s.limbo.insert(c),
                 DrawDest::HuntX { p, slot, test, cache } => {
                     // Revealed to all (Q8); star wingspans are wild (§OC-1.6).
-                    let b = bird(c);
-                    let pass = match test {
-                        HuntTest::Below(x) => b.wingspan == 0 || b.wingspan < x,
-                        HuntTest::Over(x) => b.wingspan == 0 || b.wingspan > x,
-                        HuntTest::LivesIn(h) => b.lives_in(h),
-                        HuntTest::CostHas(mask) => (0..N_FOOD).any(|i| mask >> i & 1 == 1 && b.cost.food[i] > 0),
-                    };
-                    if pass {
+                    if power::hunt_pass(c, test) {
                         let (h, col) = power::slot_of(slot);
                         let sl = s.player_mut(p).slot_mut(h, col);
                         sl.tucked += 1;
@@ -1297,6 +1347,22 @@ fn apply_chance_raw(s: &mut GameState, o: Outcome) {
                         s.tucked_public.insert(c);
                         power::predator_succeeded_by(s, p);
                         power::tucked_by(s, p);
+                    } else {
+                        s.discard.insert(c);
+                    }
+                }
+                DrawDest::Owl { p, .. } => {
+                    // Revealed (§AS-3.3, [DECISION] A4) and held for the check.
+                    s.drawn.insert(c);
+                    s.held_public.insert(c);
+                    debug_assert_eq!(s.drawn_owner, p);
+                }
+                DrawDest::KeepIf { p, test } => {
+                    // Revealed to prove the condition (B:Plumbeous Redstart 20221207).
+                    if power::hunt_pass(c, test) {
+                        let pl = s.player_mut(p);
+                        pl.hand.insert(c);
+                        pl.hand_public.insert(c);
                     } else {
                         s.discard.insert(c);
                     }
@@ -1356,6 +1422,9 @@ fn apply_chance_raw(s: &mut GameState, o: Outcome) {
                 }
                 power::predator_succeeded(s);
             }
+        }
+        (Frame::RollDice { p, slot, n, mask, use_, k, got }, Outcome::Count(x)) => {
+            power::roll_result(s, p, slot, n, mask, use_, k, got, x)
         }
         (Frame::DrawDeck { .. } | Frame::DrawBonus { .. } | Frame::DrawDiscard { .. }, Outcome::Nothing) => {}
         (f, o) => panic!("outcome {o:?} does not apply to {f:?}"),
@@ -1460,6 +1529,9 @@ fn settle_auto(s: &mut GameState) {
                 s.action_rodent = false;
                 s.turn_gained = 0;
                 s.aside_keeps = 0;
+                s.laid_turn = 0;
+                s.fed_turn = 0;
+                s.verditer = 0;
                 s.stack.push(Frame::EndTurn);
                 s.stack.push(Frame::ChooseAction);
             }
@@ -1596,6 +1668,9 @@ fn settle_auto(s: &mut GameState) {
                 s.stack.pop();
                 s.round_end = true;
                 s.turn_gained = 0; // no turn is in progress
+                s.laid_turn = 0;
+                s.fed_turn = 0;
+                s.verditer = 0;
                 s.pending_tuck = 0; // no turn: tucks trigger nothing (§EU-2.1)
                 s.pending_nectar = 0;
                 s.stack.push(Frame::RoundEndScore);
@@ -1639,7 +1714,7 @@ fn settle_auto(s: &mut GameState) {
                 s.first = s.first.next(s.n());
                 s.round += 1;
                 if s.round == 4 {
-                    if s.cfg.oceania() {
+                    if s.cfg.game_end_powers() {
                         // Game-end (yellow) powers, clockwise from the player
                         // who went first in round 4 (§OC-4; B:Kākāpō 20250912).
                         s.round_end = true;

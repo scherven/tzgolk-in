@@ -28,6 +28,12 @@ pub enum PlaySrc {
     /// when no bird can be played: stopping after paying is dominated by not
     /// paying (DESIGN §3.1).
     Paid(Habitat, u8),
+    /// "Play another bird in [habitat]; you may ignore 1 [food] or 1 egg in
+    /// its cost" before the choice of which (Small Minivet, Trumpeter Finch,
+    /// RULES-ASIA §AS-5.7). Optional.
+    Ignore(Habitat, Food),
+    /// The same, ignoring 1 [food] of the food cost (the egg cost is paid).
+    ExtraFood(Habitat, Food),
 }
 
 impl PlaySrc {
@@ -38,11 +44,22 @@ impl PlaySrc {
             _ => 0,
         }
     }
+    /// The food ignored in the food cost, if any.
+    pub fn food_ignored(self) -> Option<Food> {
+        match self {
+            PlaySrc::ExtraFood(_, f) => Some(f),
+            _ => None,
+        }
+    }
     /// May the bird go into `h`?
     pub fn allows(self, h: Habitat) -> bool {
         match self {
             PlaySrc::Action | PlaySrc::Any | PlaySrc::AnyDisc(_) => true,
-            PlaySrc::Extra(x) | PlaySrc::ExtraDisc(x, _) | PlaySrc::Paid(x, _) => x == h,
+            PlaySrc::Extra(x)
+            | PlaySrc::ExtraDisc(x, _)
+            | PlaySrc::Paid(x, _)
+            | PlaySrc::Ignore(x, _)
+            | PlaySrc::ExtraFood(x, _) => x == h,
         }
     }
     /// Is playing optional (a power's "play another bird")?
@@ -111,6 +128,31 @@ pub enum DrawDest {
     /// Little Penguin: discarded face up; cache 1 [fish] on `slot` per [fish]
     /// in its cost (§OC-7.5).
     Penguin { p: Seat, slot: u8 },
+    /// Eurasian Eagle-Owl family: revealed, held in `GameState::drawn` for
+    /// `p` until tucked behind `slot` or discarded (RULES-ASIA §AS-3.3).
+    Owl { p: Seat, slot: u8 },
+    /// Revealed; `p` keeps it if `test` passes, else it is discarded (Little
+    /// Egret, Plumbeous Redstart, §AS-5.4).
+    KeepIf { p: Seat, test: HuntTest },
+}
+
+/// What a roll of "any" dice is for (RULES-ASIA §AS-3.1–3.2). The outcome is
+/// `Outcome::Count`: the mask of the foods of `mask` shown (bit = `Food`),
+/// or, for `Rodents`, how many dice show [rodent].
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum RollUse {
+    /// Push your luck: a hit caches 1 food on `slot`; `k` rolls done and the
+    /// foods cached so far in `got` (3 bits each); a miss returns them.
+    PushLuck,
+    /// Cache 1 of the single food in `mask` on `slot` if it shows.
+    Cache1,
+    /// Gain 1 of the single food in `mask` if it shows; it may be cached on
+    /// `slot` (Stork-Billed Kingfisher).
+    GainMayCache,
+    /// Gain 1 food of a type shown (Desert Wheatear family, Olive-Backed Sunbird).
+    GainShown,
+    /// Philippine Eagle: `got` [rodent] kept, `k` rolls done; 3+ wins.
+    Rodents,
 }
 
 /// Which basic action a pink window follows (RULES-CORE §5.6).
@@ -144,6 +186,9 @@ pub enum Frame {
     /// Chance: draw a card from the (public) discard pile, held for `p`'s
     /// choice (Australian Ibis, RULES-OCEANIA §OC-7.4).
     DrawDiscard { p: Seat },
+    /// Chance: roll `n` dice outside the birdfeeder for `p`'s power at
+    /// `slot` (RULES-ASIA §AS-3.1).
+    RollDice { p: Seat, slot: u8, n: u8, mask: u8, use_: RollUse, k: u8, got: u16 },
     /// Decision (p): discard a dealt bird (ids ascending, >= `min_id`), or Stop.
     SetupDiscardBird { p: Seat, min_id: u16 },
     /// Decision (p): discard `left` food tokens, types non-decreasing from `min`.
@@ -242,6 +287,10 @@ pub enum Frame {
     /// Auto: put `card` in place of the bird at (h, c), which is discarded
     /// with its eggs, food and tucked cards (Southern Cassowary, §OC-7.9).
     PlaceReplace { p: Seat, card: u16, h: Habitat, c: u8, src: PlaySrc },
+
+    /// Decision (p): ignore 1 egg (Yes) or 1 `food` (No) of `card`'s cost
+    /// (Small Minivet, Trumpeter Finch, RULES-ASIA §AS-5.7).
+    PlayIgnore { p: Seat, card: u16, h: Habitat, food: Food },
 
     /// A power's own frame (decision or automatic): see `power::PFrame`.
     Power(crate::power::PFrame),

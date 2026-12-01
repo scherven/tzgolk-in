@@ -107,12 +107,12 @@ fn discard_each_cap(s: &GameState, p: Seat, h: Habitat, c: usize, max: u8, per: 
 /// Brown birds in the `left`/right neighbour's forest whose power the bird at
 /// (p, h, c) can copy now. A copy made by a copy power may not copy another
 /// copy power ([DECISION] O17 loop guard).
-fn copy_targets(s: &GameState, p: Seat, h: Habitat, c: usize, left: bool, depth: u8) -> SmallVec<[u8; 5]> {
+fn copy_targets(s: &GameState, p: Seat, h: Habitat, c: usize, left: bool, row: Habitat, depth: u8) -> SmallVec<[u8; 5]> {
     let q = neighbor(s, p, left);
     let pl = s.player(q);
     let mut out = SmallVec::new();
-    for t in 0..pl.birds_in(Habitat::Forest) {
-        let card = CardId(pl.slot(Habitat::Forest, t).bird);
+    for t in 0..pl.birds_in(row) {
+        let card = CardId(pl.slot(row, t).bird);
         if bird(card).color != PowerColor::Brown {
             continue;
         }
@@ -138,6 +138,15 @@ fn lay_where_targets(s: &GameState, p: Seat, cond: EggCond) -> SmallVec<[(Habita
         EggCond::Below(below) => pl
             .birds()
             .filter(|&(bh, bc, sl)| small(sl.bird, below) && room_at(pl, bh, bc) > 0)
+            .map(|(bh, bc, _)| (bh, bc))
+            .collect(),
+        EggCond::Column(slot) => {
+            let (h, c) = slot_of(slot);
+            super::asia::column_others(pl, h, c).into_iter().filter(|&(bh, bc)| room_at(pl, bh, bc) > 0).collect()
+        }
+        EggCond::Over { nests, below, over, exclude } => pl
+            .birds()
+            .filter(|&(bh, bc, sl)| super::asia::over_ok(sl, nests, below, over) && slot_index(bh, bc) != exclude)
             .map(|(bh, bc, _)| (bh, bc))
             .collect(),
     }
@@ -174,7 +183,7 @@ pub(super) fn oceania_brown_usable(s: &GameState, p: Seat, h: Habitat, c: usize,
             s.seats().any(|q| (0..s.player(q).birds_in(eh)).any(|b| s.player(q).slot(eh, b).eggs > 0))
         }
         Power::LayAdjacent => !lay_where_targets(s, p, EggCond::Adjacent(slot_index(h, c))).is_empty(),
-        Power::Copy { left } => !copy_targets(s, p, h, c, left, depth).is_empty(),
+        Power::Copy { left, row } => !copy_targets(s, p, h, c, left, row, depth).is_empty(),
         Power::GiveNectar => pl.food[Food::Nectar as usize] > 0,
         _ => false,
     }
@@ -286,15 +295,15 @@ pub(super) fn push_oceania_brown(s: &mut GameState, p: Seat, h: Habitat, c: usiz
             push_in_order(s, &order);
         }
         Power::LayAdjacent => push(s, PFrame::LayWhere { p, cond: EggCond::Adjacent(me) }),
-        Power::Copy { left } => push(s, PFrame::CopyPick { p, h, c: c as u8, left, depth }),
+        Power::Copy { left, row } => push(s, PFrame::CopyPick { p, h, c: c as u8, left, row, depth }),
         Power::GiveNectar => push(s, PFrame::GiveNectarTo { p, slot: me }),
-        pw => panic!("push_brown on non-brown power {pw:?}"),
+        pw => push_asia_brown(s, p, h, c, pw, depth),
     }
 }
 
 const RODENT_BIT: u8 = 1 << Food::Rodent as u8;
 
-pub(super) fn push_oceania_white(s: &mut GameState, p: Seat, h: Habitat, c: usize, pw: Power) {
+pub(super) fn push_oceania_white(s: &mut GameState, p: Seat, h: Habitat, c: usize, pw: Power, copied: bool) {
     let me = slot_index(h, c);
     match pw {
         // White: no offer, so declining is a Stop before the first discard.
@@ -305,7 +314,7 @@ pub(super) fn push_oceania_white(s: &mut GameState, p: Seat, h: Habitat, c: usiz
         // [DECISION] O28 (Q11): offered where using it can affect others.
         Power::NectarPerSmallForest { below } => {
             if nectar_per_small(s, p, below) > 0 {
-                if other_drongo(s, p) {
+                if other_drongo(s, p) && !copied {
                     push(s, PFrame::OfferWhite { p, h, c: c as u8 });
                 } else {
                     oceania_white_yes(s, p, h, c, pw);
@@ -313,10 +322,11 @@ pub(super) fn push_oceania_white(s: &mut GameState, p: Seat, h: Habitat, c: usiz
             }
         }
         // Rerolling the shared feeder affects everyone.
+        Power::ResetGainEachType if copied => oceania_white_yes(s, p, h, c, pw),
         Power::ResetGainEachType => push(s, PFrame::OfferWhite { p, h, c: c as u8 }),
         Power::TuckDeckEachInRow { h: rh } => {
             if deck_nonempty(s) && s.player(p).birds_in(rh.unwrap_or(h)) > 0 {
-                if other_tuck_pink(s, p) {
+                if other_tuck_pink(s, p) && !copied {
                     push(s, PFrame::OfferWhite { p, h, c: c as u8 });
                 } else {
                     oceania_white_yes(s, p, h, c, pw);
@@ -347,7 +357,7 @@ pub(super) fn push_oceania_white(s: &mut GameState, p: Seat, h: Habitat, c: usiz
             }
         }
         Power::BonusFromDiscard => push(s, PFrame::BonusFromDiscard { p }),
-        pw => panic!("push_when_played on non-white power {pw:?}"),
+        pw => push_asia_white(s, p, h, c, pw, copied),
     }
 }
 
@@ -370,7 +380,7 @@ pub(super) fn oceania_white_yes(s: &mut GameState, p: Seat, h: Habitat, _c: usiz
             s.stack.push(Frame::RollFeeder);
         }
         Power::TuckDeckEachInRow { h: rh } => tuck_deck_each(s, p, rh.unwrap_or(h)),
-        pw => panic!("OfferWhite on {pw:?}"),
+        pw => asia_white_yes(s, p, h, _c, pw),
     }
 }
 
@@ -423,9 +433,9 @@ pub fn yellow_usable(s: &GameState, p: Seat, h: Habitat, c: usize) -> bool {
         }
         Power::EggsThenPlay => eggs_in(pl, Habitat::Forest) >= 2 && forest_eggs_options(s, p, 2, 0).len() > 0,
         Power::BonusDraw4Keep1 => bonus_pool_len(s) > 0,
-        _ => {
+        pw => {
             let _ = me;
-            false
+            super::asia::asia_yellow_usable(s, p, h, c, pw)
         }
     }
 }
@@ -473,7 +483,7 @@ pub fn push_yellow(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
                 s.stack.push(Frame::DrawBonus { p, to_limbo: true });
             }
         }
-        pw => panic!("push_yellow on {pw:?}"),
+        pw => super::asia::push_asia_yellow(s, p, h, c, pw),
     }
 }
 
@@ -516,6 +526,7 @@ fn gain_all_x(s: &mut GameState, p: Seat, slot: u8, food: Food, mode: AllMode, p
     }
     if k > 0 {
         gain(s, p, food, k);
+        fed(s, p, food);
         if pred {
             predator_succeeded_by(s, p);
         }
@@ -675,6 +686,7 @@ pub(super) fn oceania_legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step
                     TrayKind::Smallest => w == 0 || Some(w) == min_ws,
                     TrayKind::Below(below) => small(cd.0, below),
                     TrayKind::Any => true,
+                    TrayKind::CostHas(mask) => (0..N_FOOD).any(|i| mask >> i & 1 == 1 && bird(cd).cost.food[i] > 0),
                 };
                 if ok {
                     out.push(Step::Card(cd));
@@ -713,9 +725,9 @@ pub(super) fn oceania_legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step
                 out.push(Step::Slot(h, c as u8));
             }
         }
-        PFrame::CopyPick { p, h, c, left, depth } => {
-            for t in copy_targets(s, p, h, c as usize, left, depth) {
-                out.push(Step::Slot(Habitat::Forest, t));
+        PFrame::CopyPick { p, h, c, left, row, depth } => {
+            for t in copy_targets(s, p, h, c as usize, left, row, depth) {
+                out.push(Step::Slot(row, t));
             }
         }
         PFrame::GiveFood { p, food, .. } => {
@@ -772,7 +784,7 @@ pub(super) fn oceania_legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step
             out.push(Step::Stop);
         }
         PFrame::GainAllX { .. } | PFrame::PredCheck { .. } => {}
-        _ => unreachable!("oceania_legal on {pf:?}"),
+        _ => super::asia::asia_legal(s, pf, out),
     }
 }
 
@@ -878,6 +890,7 @@ pub(super) fn oceania_apply(s: &mut GameState, pf: PFrame, step: Step) {
                 if inplay >> f as u8 & 1 == 1 && got >> f as u8 & 1 == 0 {
                     got |= 1 << f as u8;
                     gain(s, p, f, 1);
+                    fed(s, p, f);
                 }
             }
             if s.feeder_count() == 0 {
@@ -1003,10 +1016,10 @@ pub(super) fn oceania_apply(s: &mut GameState, pf: PFrame, step: Step) {
             push(s, PFrame::GainChoice { p, left: 1, mask: ANY_FOOD, min: 0 });
         }
         (PFrame::EggForWildOpt { .. }, Step::Stop) => {}
-        (PFrame::LayWhere { p, .. }, Step::Slot(h, c)) => s.player_mut(p).slot_mut(h, c as usize).eggs += 1,
-        (PFrame::CopyPick { p, h, c, left, depth }, Step::Slot(_, t)) => {
+        (PFrame::LayWhere { p, .. }, Step::Slot(h, c)) => add_egg(s, p, h, c as usize, 1),
+        (PFrame::CopyPick { p, h, c, left, row, depth }, Step::Slot(_, t)) => {
             let q = neighbor(s, p, left);
-            let pw = power_of(CardId(s.player(q).slot(Habitat::Forest, t as usize).bird));
+            let pw = power_of(CardId(s.player(q).slot(row, t as usize).bird));
             push_brown_power(s, p, h, c as usize, pw, depth + 1);
         }
         (PFrame::GiveFood { p, slot, food }, Step::Seat(q)) => {
@@ -1076,7 +1089,7 @@ pub(super) fn oceania_apply(s: &mut GameState, pf: PFrame, step: Step) {
             }
         }
         (PFrame::CacheFromSupply { .. }, Step::Stop) => {}
-        (pf, st) => panic!("step {st:?} does not apply to {pf:?}"),
+        (pf, st) => super::asia::asia_apply(s, pf, st),
     }
 }
 
@@ -1109,7 +1122,7 @@ pub(super) fn oceania_settle(s: &mut GameState, pf: PFrame) -> Option<bool> {
             gain_all_x(s, p, NOSLOT, food, AllMode::Share, false);
             true
         }
-        _ => return None,
+        pf => return super::asia::asia_settle(s, pf),
     })
 }
 
@@ -1126,6 +1139,6 @@ pub(super) fn oceania_empty(s: &mut GameState, pf: PFrame) {
             s.discard = s.discard.union(&rest);
         }
         PFrame::BonusKeepN { p, .. } => bonus_limbo_discard(s, p),
-        _ => {}
+        pf => super::asia::asia_empty(s, pf),
     }
 }

@@ -187,6 +187,21 @@ pub enum BonusCount {
     /// Points directly: 1 per column with 2 matching nests, 3 per column
     /// with 3 (Site Selection Expert, §OC-6.3).
     MatchingNestColumns,
+    // ---- Asia (RULES-ASIA §AS-4) ----
+    /// Birds holding at least as many eggs as their egg limit, limit > 0
+    /// (Avian Theriogenologist).
+    FullNests,
+    /// Different nest types among the birds in `h`; each star nest is any
+    /// type or a fifth type (Population Monitors).
+    NestTypesIn(Habitat),
+    /// Longest run of consecutive birds in `h` with strictly ascending or
+    /// descending printed points (Rangers).
+    PointsRun(Habitat),
+    /// Food tokens of the types in the mask cached on your birds (Pellet
+    /// Dissector: [fish] and [rodent]).
+    CachedFood(u8),
+    /// Food tokens in your personal supply (Winter Feeder).
+    FoodInSupply,
 }
 
 /// How the count turns into points.
@@ -249,7 +264,10 @@ use BonusVp::*;
 /// the two Automa-only cards; VP checked against the rulebook's card images.
 /// Oceania (RULES-OCEANIA §OC-6): bonus.json `Set == oceania`; VP checked
 /// against the rulebook's card images (OE p.4).
-pub static BONUS_CARDS: [BonusDef; 36] = [
+/// Asia (RULES-ASIA §AS-4): bonus.json `Set == asia` without the Automa
+/// cards; the reprinted Photographer / Cartographer / Anatomist are not added
+/// (the core cards stay, [DECISION] A1).
+pub static BONUS_CARDS: [BonusDef; 47] = [
     BonusDef { name: "Anatomist", set: Set::Core, count: Flag(F::Anatomist), vp: Tiered(2, 3, 4, 7), vp_provisional: true },
     BonusDef { name: "Backyard Birder", set: Set::Core, count: Flag(F::BackyardBirder), vp: Tiered(5, 3, 7, 6), vp_provisional: true },
     BonusDef { name: "Bird Counter", set: Set::Core, count: Flag(F::BirdCounter), vp: PerBird(2), vp_provisional: false },
@@ -288,9 +306,21 @@ pub static BONUS_CARDS: [BonusDef; 36] = [
     BonusDef { name: "Wetland Data Analyst", set: Set::Oceania, count: WingspanRun(Habitat::Wetland), vp: Tiered3(3, 3, 4, 5, 5, 8), vp_provisional: false },
     BonusDef { name: "Mechanical Engineer", set: Set::Oceania, count: NestSets, vp: Tiered(1, 3, 2, 8), vp_provisional: false },
     BonusDef { name: "Site Selection Expert", set: Set::Oceania, count: MatchingNestColumns, vp: PerBird(1), vp_provisional: false },
+    // ---- Asia (§AS-4): bonus.json `Set == asia`, excluding the two Automa cards ----
+    BonusDef { name: "Avian Theriogenologist", set: Set::Asia, count: FullNests, vp: Tiered(5, 4, 7, 7), vp_provisional: false },
+    BonusDef { name: "Endangered Species Protector", set: Set::Asia, count: Flag(F::EndangeredSpeciesProtector), vp: PerBird(3), vp_provisional: false },
+    BonusDef { name: "Forest Population Monitor", set: Set::Asia, count: NestTypesIn(Habitat::Forest), vp: Tiered3(2, 3, 4, 5, 5, 8), vp_provisional: false },
+    BonusDef { name: "Forest Ranger", set: Set::Asia, count: PointsRun(Habitat::Forest), vp: Tiered3(3, 3, 4, 5, 5, 8), vp_provisional: false },
+    BonusDef { name: "Grassland Population Monitor", set: Set::Asia, count: NestTypesIn(Habitat::Grassland), vp: Tiered3(2, 3, 4, 5, 5, 8), vp_provisional: false },
+    BonusDef { name: "Grassland Ranger", set: Set::Asia, count: PointsRun(Habitat::Grassland), vp: Tiered3(3, 3, 4, 5, 5, 8), vp_provisional: false },
+    BonusDef { name: "Pellet Dissector", set: Set::Asia, count: CachedFood(powers::FISH | powers::RODENT), vp: Tiered(2, 3, 4, 6), vp_provisional: false },
+    BonusDef { name: "Small Clutch Specialist", set: Set::Asia, count: Flag(F::SmallClutchSpecialist), vp: Tiered(5, 3, 8, 7), vp_provisional: false },
+    BonusDef { name: "Wetland Population Monitor", set: Set::Asia, count: NestTypesIn(Habitat::Wetland), vp: Tiered3(2, 3, 4, 5, 5, 8), vp_provisional: false },
+    BonusDef { name: "Wetland Ranger", set: Set::Asia, count: PointsRun(Habitat::Wetland), vp: Tiered3(3, 3, 4, 5, 5, 8), vp_provisional: false },
+    BonusDef { name: "Winter Feeder", set: Set::Asia, count: FoodInSupply, vp: Tiered(4, 4, 7, 7), vp_provisional: false },
 ];
 
-pub const N_BONUS: usize = 36;
+pub const N_BONUS: usize = 47;
 /// The 26 core bonus cards are ids 0..26.
 pub const N_CORE_BONUS: usize = 26;
 

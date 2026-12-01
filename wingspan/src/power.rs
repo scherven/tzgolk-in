@@ -17,7 +17,7 @@
 
 use crate::cardset::CardSet;
 use crate::data::powers::{
-    core_power, european_power, nest_bit, oceania_power, BonusThen, NeighborThen, OtherKind, PerDiscard, PlayPayment,
+    asia_power, core_power, european_power, nest_bit, oceania_power, BonusThen, NeighborThen, OtherKind, PerDiscard, PlayPayment,
     Power, Side, TuckBenefit, ANY_FOOD,
 };
 use crate::data::{bird, Goal, Nest, PowerColor, Set, N_BIRDS};
@@ -34,6 +34,11 @@ mod oceania;
 pub use oceania::{adjacent, neighbor, push_yellow, yellow_usable};
 use oceania::*;
 
+#[path = "power_asia.rs"]
+mod asia;
+pub use asia::{hunt_pass, over_ok, roll_distribution, roll_result, roll_sample, white_targets};
+use asia::*;
+
 /// Per-card power table, built once from `data::powers`.
 pub fn power_of(c: CardId) -> Power {
     static TABLE: OnceLock<Vec<Power>> = OnceLock::new();
@@ -47,6 +52,7 @@ pub fn power_of(c: CardId) -> Power {
                         .unwrap_or_else(|| panic!("european bird {} has no encoding", b.name)),
                     Set::Oceania => oceania_power(b.name)
                         .unwrap_or_else(|| panic!("oceania bird {} has no encoding", b.name)),
+                    Set::Asia => asia_power(b.name).unwrap_or_else(|| panic!("asia bird {} has no encoding", b.name)),
                     _ => Power::None, // later expansions: not yet encoded
                 }
             })
@@ -66,6 +72,8 @@ pub fn slot_of(i: u8) -> (Habitat, usize) {
 pub enum EggThen {
     Wild(u8),
     Draw2,
+    /// Gain 1 of this food from the supply (Graceful Prinia, RULES-ASIA §AS-5.1).
+    Gain(Food),
 }
 
 /// What happens to a die gained by `PFrame::FeederGain`.
@@ -116,6 +124,8 @@ pub enum TrayKind {
     Below(u16),
     /// Any card.
     Any,
+    /// A bird whose food cost shows a food in the mask (Green Bee-Eater, §AS-5.4).
+    CostHas(u8),
 }
 
 /// Where a `LayWhere` egg may go.
@@ -125,6 +135,12 @@ pub enum EggCond {
     Adjacent(u8),
     /// A bird with wingspan below this (star counts).
     Below(u16),
+    /// Another bird in the column of `slot` (Common Iora, RULES-ASIA §AS-5.3).
+    Column(u8),
+    /// Another bird than `exclude` with a nest (in `nests`, 0: any) and
+    /// wingspan below `below` (0: any), up to `over` over its egg limit
+    /// (Asian Koel, Violet Cuckoo, §AS-3.5).
+    Over { nests: u8, below: u16, over: u8, exclude: u8 },
 }
 
 /// When a `LayNest` egg may be declined.
@@ -295,7 +311,7 @@ pub enum PFrame {
     /// Decision: a bird in the `left`/right neighbour's forest whose brown
     /// power to copy, as if printed on the bird at (h, c) (`depth`: copies
     /// deep, loop guard).
-    CopyPick { p: Seat, h: Habitat, c: u8, left: bool, depth: u8 },
+    CopyPick { p: Seat, h: Habitat, c: u8, left: bool, row: Habitat, depth: u8 },
     /// Decision: give `food` (just gained) to another player, or Stop to keep
     /// it; giving lays up to 3 eggs on `slot` (Black-Shouldered Kite).
     GiveFood { p: Seat, slot: u8, food: Food },
@@ -332,6 +348,89 @@ pub enum PFrame {
     /// (No) or from a spendable cache (Yes: the supply token comes back and
     /// a cached [seed] goes instead). Only asked when the choice can matter.
     SeedSource { p: Seat },
+
+    // ---- Asia (RULES-ASIA §AS-3, §AS-5) --------------------------------------
+    /// Decision: choose the `k` dice to roll for "roll any die" (§AS-3.1): a
+    /// feeder die (faces non-decreasing from `min`; `picked` so far), or Stop
+    /// (the rest come from outside the feeder); No declines (`decline`, before
+    /// the first pick). Then `n` dice are rolled for `use_` / `mask`.
+    DicePick { p: Seat, slot: u8, k: u8, picked: u8, min: u8, n: u8, mask: u8, use_: RollUse, decline: bool },
+    /// Decision: roll again (Yes) or stop and keep the `k` foods in `got` (No)
+    /// (push your luck, §AS-3.2).
+    LuckMore { p: Seat, slot: u8, n: u8, mask: u8, k: u8, got: u16 },
+    /// Auto: check the cards drawn by Eurasian Eagle-Owl's power (§AS-3.3).
+    OwlCheck { p: Seat, slot: u8 },
+    /// Decision: draw another card (Yes) or stop and tuck them (No).
+    OwlMore { p: Seat, slot: u8 },
+    /// Decision: deal the cards of `drawn` (Mandarin Duck family): stage 0
+    /// keep one, 1 tuck one behind `slot`, 2 choose a player, 3 give them one
+    /// (`to`); the rest are discarded.
+    DrawnDeal { p: Seat, slot: u8, stage: u8, give: bool, to: Seat },
+    /// Decision: tuck a card of `drawn` (id >= `min_id`) behind `slot`, `left`
+    /// more; the rest go to the hand (Smew).
+    DrawnTuckN { p: Seat, slot: u8, left: u8, min_id: u16 },
+    /// Decision: discard a resource for a bonus draw (Crested Ibis family):
+    /// key < 6 food, < 21 an egg on slot key-6, else card key-21; keys
+    /// non-decreasing from `min_key`; Stop before the first declines.
+    ResourcePay { p: Seat, left: u8, min_key: u16 },
+    /// Decision: the neighbour whose WHEN PLAYED power the bird at (h, c)
+    /// copies, or Stop (Rose-Ringed Parakeet, §AS-3.9).
+    CopyWhiteSeat { p: Seat, h: Habitat, c: u8 },
+    /// Decision: the bird of `q` whose WHEN PLAYED power to copy.
+    CopyWhitePick { p: Seat, h: Habitat, c: u8, q: Seat },
+    /// Decision: the bonus card of `q` that `p` copies (`k`: which copy, §AS-3.8).
+    BonusCopy { p: Seat, q: Seat, k: u8 },
+    /// Decision: the bonus card to score now (§AS-3.7).
+    ScoreBonus { p: Seat, slot: u8, swap: bool },
+    /// Decision: the nest type (Action(t)) of Common Tailorbird's group.
+    TailorNest { p: Seat },
+    /// Decision: the group of nest type `nest` (named by its first slot).
+    TailorGroup { p: Seat, nest: u8 },
+    /// Decision: discard a tray card (id >= `min_id`), or Stop once `n >= 1`;
+    /// then refill the tray and lay 1 egg on `slot` if `hit` (Black Drongo).
+    TrayDiscard { p: Seat, slot: u8, predator: bool, min_id: u16, n: u8, hit: bool },
+    /// Decision: cache a food from the supply here, or tuck a hand card here (Rook).
+    RookPick { p: Seat, slot: u8 },
+    /// Decision: gain 1 [seed] (Food) or tuck 1 from the deck (Deck) (Munia).
+    MuniaPick { p: Seat, slot: u8 },
+    /// Decision: the food to cache from the supply (Large-Billed Crow).
+    CrowCache { p: Seat, slot: u8 },
+    /// Decision: tuck a hand card behind `slot`, or Stop.
+    MayTuck { p: Seat, slot: u8 },
+    /// Decision: the hand card to discard for an egg on `slot` (Little Ringed Plover).
+    CardForLay { p: Seat, slot: u8 },
+    /// Decision: the player to give a hand card to (Satyr Tragopan, Red Avadavat).
+    GiveSeat { p: Seat, slot: u8, lay: bool },
+    /// Decision: the hand card given to `q`; then 2 eggs on `slot` or 2 cards.
+    GiveHandCard { p: Seat, q: Seat, slot: u8, lay: bool },
+    /// Decision: discard 1 egg to draw 1 from the deck, or Stop (Sarus Crane).
+    EggForCard { p: Seat },
+    /// Decision: discard 1 `food` from the supply to lay 1 egg, or Stop (Zebra Dove).
+    DiscardForEgg { p: Seat, food: Food },
+    /// Decision: cache 1 `food` from the supply on a bird in `h` (Yes) or not.
+    CacheOpt { p: Seat, h: Habitat, food: Food },
+    /// Decision: a bird in `h` to tuck a hand card under, or Stop; then
+    /// `CacheOpt` (Great Hornbill).
+    HornbillTuck { p: Seat, h: Habitat, food: Food },
+    /// Decision: discard a hand card to gain 1 `food`, or Stop (Sri Lanka Frogmouth).
+    CardForFood { p: Seat, food: Food },
+    /// Decision: gain a food in `mask` (>= `min`) and cache it on `slot`
+    /// (`cache_left` more), or Stop; then gain the rest of `left` (Eurasian Treecreeper).
+    CacheGain { p: Seat, slot: u8, left: u8, cache_left: u8, min: u8, mask: u8 },
+    /// Decision: cache a food (>= `min`) from the supply on one more of the
+    /// birds in `slots`, or Stop once `n >= 1` (House Crow).
+    CacheSpread { p: Seat, slots: u16, min: u8, n: u8 },
+    /// Decision: the next predator whose brown power to activate, or Stop
+    /// (Oriental Bay-Owl; `done` by slot).
+    BayOwlPick { p: Seat, slot: u8, done: u16 },
+    /// Decision: move 1 cached [fish] from `slot` to the supply (Yes) or not.
+    MoveFish { p: Seat, slot: u8 },
+    /// Decision: tuck a hand card (id >= `min_id`) behind `slot`, `left` more,
+    /// or Stop once `n >= need`; then `then` if `n >= 1`.
+    TuckUpTo { p: Seat, slot: u8, left: u8, min_id: u16, n: u8, need: u8, then: Option<TuckBenefit> },
+    /// Decision: the habitat of the `left`/right neighbour's mat the bird at
+    /// (h, c) moves to (Spotted Dove, Blue Rock-Thrush, §AS-3.6).
+    NeighborHabitat { p: Seat, h: Habitat, c: u8, left: bool },
 }
 
 impl PFrame {
@@ -399,13 +498,46 @@ impl PFrame {
             | PFrame::CacheFromSupply { p, .. }
             | PFrame::LaySome { p, .. }
             | PFrame::LayPick { p, .. }
-            | PFrame::SeedSource { p } => p,
+            | PFrame::SeedSource { p }
+            | PFrame::DicePick { p, .. }
+            | PFrame::LuckMore { p, .. }
+            | PFrame::OwlMore { p, .. }
+            | PFrame::DrawnDeal { p, .. }
+            | PFrame::DrawnTuckN { p, .. }
+            | PFrame::ResourcePay { p, .. }
+            | PFrame::CopyWhiteSeat { p, .. }
+            | PFrame::CopyWhitePick { p, .. }
+            | PFrame::BonusCopy { p, .. }
+            | PFrame::ScoreBonus { p, .. }
+            | PFrame::TailorNest { p }
+            | PFrame::TailorGroup { p, .. }
+            | PFrame::TrayDiscard { p, .. }
+            | PFrame::RookPick { p, .. }
+            | PFrame::MuniaPick { p, .. }
+            | PFrame::CrowCache { p, .. }
+            | PFrame::MayTuck { p, .. }
+            | PFrame::CardForLay { p, .. }
+            | PFrame::GiveSeat { p, .. }
+            | PFrame::GiveHandCard { p, .. }
+            | PFrame::EggForCard { p }
+            | PFrame::DiscardForEgg { p, .. }
+            | PFrame::CacheOpt { p, .. }
+            | PFrame::HornbillTuck { p, .. }
+            | PFrame::CardForFood { p, .. }
+            | PFrame::CacheGain { p, .. }
+            | PFrame::CacheSpread { p, .. }
+            | PFrame::BayOwlPick { p, .. }
+            | PFrame::MoveFish { p, .. }
+            | PFrame::TuckUpTo { p, .. }
+            | PFrame::NeighborHabitat { p, .. } => p,
             // The picker depends on the player count: use `power::mover`.
             PFrame::PoolPick { .. } => return None,
             PFrame::OfferPink { q, .. } => q,
-            PFrame::GainAllTake { .. } | PFrame::PinkAuto { .. } | PFrame::GainAllX { .. } | PFrame::PredCheck { .. } => {
-                return None
-            }
+            PFrame::GainAllTake { .. }
+            | PFrame::PinkAuto { .. }
+            | PFrame::GainAllX { .. }
+            | PFrame::PredCheck { .. }
+            | PFrame::OwlCheck { .. } => return None,
         })
     }
 }
@@ -532,6 +664,33 @@ pub fn egg_can_hurt(s: &GameState, p: Seat) -> bool {
 pub fn gain(s: &mut GameState, p: Seat, f: Food, n: u8) {
     s.player_mut(p).food[f as usize] += n;
     note_gained(s, p, f);
+}
+
+/// `p` gained food `f` from the birdfeeder (Verditer Flycatcher, RULES-ASIA
+/// §AS-3.10): recorded for the active player's turn; a Verditer Flycatcher
+/// used earlier this turn and still waiting gains its [fruit] now.
+pub fn fed(s: &mut GameState, p: Seat, f: Food) {
+    if s.round_end || p != s.active {
+        return;
+    }
+    s.fed_turn |= 1 << f as u8;
+    if s.verditer == 1 && f == Food::Invertebrate {
+        s.verditer = 2;
+        gain(s, p, Food::Fruit, 1);
+    }
+}
+
+/// Lay `n` eggs on the bird at (h, c) of `p` (no limit check here: callers
+/// check room, §AS-3.5 may go over). Eggs on the active player's birds are
+/// recorded for "laid an egg on this bird this turn" (Grandala, §AS-3.10).
+pub fn add_egg(s: &mut GameState, p: Seat, h: Habitat, c: usize, n: u8) {
+    if n == 0 {
+        return;
+    }
+    s.player_mut(p).slot_mut(h, c).eggs += n;
+    if p == s.active && !s.round_end {
+        s.laid_turn |= 1 << slot_index(h, c);
+    }
 }
 
 fn note_gained(s: &mut GameState, p: Seat, f: Food) {
@@ -668,7 +827,7 @@ pub fn brown_power_usable(s: &GameState, p: Seat, h: Habitat, c: usize, pw: Powe
         Power::TuckPerCubes { h: ch } => !pl.hand.is_empty() && max_other_cubes(s, p, ch) > 0,
         Power::DeckDraw2Tuck1 => deck_nonempty(s),
         Power::PayThenPlay { pay, h: ph } => !pay_options(s, p, pay, ph).is_empty(),
-        _ => oceania_brown_usable(s, p, h, c, pw, depth),
+        _ => oceania_brown_usable(s, p, h, c, pw, depth) || asia_brown_usable(s, p, h, c, pw, depth),
     }
 }
 
@@ -769,7 +928,7 @@ pub fn teal_usable(s: &GameState, p: Seat, h: Habitat, c: usize) -> bool {
             pl.cubes_on.iter().all(|&k| k > 0)
                 && pl.hand.iter().any(|cd| crate::engine::playable(s, p, cd, PlaySrc::Any))
         }
-        _ => false,
+        pw => asia_teal_usable(s, p, h, c, pw),
     }
 }
 
@@ -800,9 +959,9 @@ fn lay_this(s: &mut GameState, p: Seat, slot: u8) {
 
 fn lay_up_to(s: &mut GameState, p: Seat, slot: u8, n: u8) {
     let (h, c) = slot_of(slot);
-    let sl = s.player_mut(p).slot_mut(h, c);
+    let sl = s.player(p).slot(h, c);
     let room = bird(CardId(sl.bird)).egg_limit.saturating_sub(sl.eggs);
-    sl.eggs += n.min(room);
+    add_egg(s, p, h, c, n.min(room));
 }
 
 /// A power lays up to `n` eggs on `slot` of `p`: at once, or, when an egg
@@ -1030,11 +1189,23 @@ pub fn push_when_played(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
     if bird(card).color != PowerColor::White {
         return;
     }
+    push_white_power(s, p, h, c, power_of(card), false);
+}
+
+/// Push WHEN PLAYED power `pw` as if printed on the bird at (p, h, c).
+/// `copied`: a copy (Rose-Ringed Parakeet, RULES-ASIA §AS-3.9), whose pick
+/// already offered the decline, so powers that are otherwise offered
+/// (`OfferWhite`) run at once.
+pub fn push_white_power(s: &mut GameState, p: Seat, h: Habitat, c: usize, pw: Power, copied: bool) {
     let me = slot_index(h, c);
-    match power_of(card) {
+    match pw {
         Power::GainAllFeeder { food } => push(s, PFrame::GainAll { p, food }),
         Power::GainSupply { food, n } => gain(s, p, food, n),
         Power::Draw { n } => s.stack.push(draw_cards(p, n)),
+        Power::DraftPlayersPlusOne if copied => {
+            let n = s.n() + 1;
+            push(s, PFrame::PoolDraw { p, left: n, min_id: 0 });
+        }
         Power::DraftPlayersPlusOne => push(s, PFrame::OfferWhite { p, h, c: c as u8 }),
         Power::DrawTray => {
             for k in 0..3 {
@@ -1085,7 +1256,7 @@ pub fn push_when_played(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
             s.stack.push(next);
             s.stack.push(Frame::DrawBonus { p, to_limbo: false });
         }
-        pw => push_oceania_white(s, p, h, c, pw),
+        pw => push_oceania_white(s, p, h, c, pw, copied),
     }
 }
 
@@ -1131,7 +1302,7 @@ pub fn push_teal(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
         }
         Power::TealDiscardTuck { mask } => push(s, PFrame::DiscardTuck { p, slot: me, mask, left: 5, min: 0, n: 0 }),
         Power::TealPlayIfAllActions => s.stack.push(Frame::PlayPick { p, src: PlaySrc::Any }),
-        pw => panic!("push_teal on {pw:?}"),
+        pw => push_asia_teal(s, p, h, c, pw),
     }
 }
 
@@ -1179,6 +1350,10 @@ fn pink_matches(s: &GameState, q: Seat, slot: u8, t: PinkTrigger) -> Option<bool
         }
         (Power::PinkLayThis, PinkTrigger::LayAction) => (room_at(pl, h, c) > 0).then_some(!egg_can_hurt(s, q)),
         (Power::PinkFoodActionEotPred { .. }, PinkTrigger::FoodAction) => Some(false),
+        // ---- Asia ----
+        (Power::PinkLayOver { nests, below, over }, PinkTrigger::LayAction) => {
+            asia_pink_lay_ok(s, q, nests, below, over, slot).then_some(false)
+        }
         _ => None,
     }
 }
@@ -1309,6 +1484,10 @@ fn start_pink(s: &mut GameState, q: Seat, slot: u8) {
         Power::PinkLaySmall { below } => push(s, PFrame::LayWhere { p: q, cond: EggCond::Below(below) }),
         Power::PinkLayThis => lay_this(s, q, slot),
         Power::PinkFoodActionEotPred { .. } => s.player_mut(q).eot_pink |= 1 << slot,
+        // ---- Asia ----
+        Power::PinkLayOver { nests, below, over } => {
+            push(s, PFrame::LayWhere { p: q, cond: EggCond::Over { nests, below, over, exclude: slot } })
+        }
         pw => panic!("start_pink on {pw:?}"),
     }
 }
@@ -1661,6 +1840,9 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
     match (pf, step) {
         (PFrame::FeederGain { p, slot, mode, pred, .. }, Step::Die(face, fd)) => {
             s.feeder[face as usize] -= 1;
+            if mode != GainMode::CacheNoGain {
+                fed(s, p, fd);
+            }
             if pred {
                 // A predator's gain is its success (RULES-OCEANIA §OC-7.5); the
                 // pink windows resolve once the rest of the power is done.
@@ -1714,24 +1896,25 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
             match then {
                 EggThen::Wild(n) => push(s, PFrame::GainChoice { p, left: n, mask: ANY_FOOD, min: 0 }),
                 EggThen::Draw2 => s.stack.push(draw_cards(p, 2)),
+                EggThen::Gain(f) => gain(s, p, f, 1),
             }
         }
         (PFrame::LayNest { p, nests, second, .. }, Step::Slot(h, c)) => {
-            s.player_mut(p).slot_mut(h, c as usize).eggs += 1;
+            add_egg(s, p, h, c as usize, 1);
             if second {
                 push(s, PFrame::LayNest { p, nests, exclude: slot_index(h, c as usize), second: false, decline: Decline::IfHurt });
             }
         }
         (PFrame::LayNest { .. }, Step::Stop) => {}
         (PFrame::LaySome { p, slot, left, n, zero_ok }, Step::Slot(h, c)) => {
-            s.player_mut(p).slot_mut(h, c as usize).eggs += 1;
+            add_egg(s, p, h, c as usize, 1);
             if left > 1 {
                 push(s, PFrame::LaySome { p, slot, left: left - 1, n: n + 1, zero_ok });
             }
         }
         (PFrame::LaySome { .. }, Step::Stop) => {}
         (PFrame::LayPick { p, slots, n, zero_ok }, Step::Slot(h, c)) => {
-            s.player_mut(p).slot_mut(h, c as usize).eggs += 1;
+            add_egg(s, p, h, c as usize, 1);
             let i = slot_index(h, c as usize);
             let rest = slots & !((2u16 << i) - 1);
             if rest != 0 {
@@ -1766,6 +1949,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
                         gain(s, q, f, 1);
                     }
                 }
+                Some(TuckBenefit::Feeder(mask)) => push(s, fg(p, mask, false)),
                 Some(TuckBenefit::Lay2ThisOthersLay1) => {
                     // Each other player may lay 1 egg, in turn order (G20260605),
                     // after the owner's eggs.
@@ -1983,7 +2167,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
         },
         (PFrame::TealHabitat { p }, Step::Habitat(h)) => push(s, PFrame::LayEach { p, h, min_c: 0, n: 0 }),
         (PFrame::LayEach { p, h, n, .. }, Step::Slot(_, c)) => {
-            s.player_mut(p).slot_mut(h, c as usize).eggs += 1;
+            add_egg(s, p, h, c as usize, 1);
             push(s, PFrame::LayEach { p, h, min_c: c + 1, n: n + 1 });
         }
         (PFrame::LayEach { .. }, Step::Stop) => {}
@@ -2041,6 +2225,7 @@ fn gain_all(s: &mut GameState, p: Seat, food: Food) {
     s.player_mut(p).food[food as usize] += gained;
     if gained > 0 {
         note_gained(s, p, food);
+        fed(s, p, food);
     }
     if s.feeder_count() == 0 {
         s.stack.push(Frame::RollFeeder); // refill, but the power is over (Q7)

@@ -41,6 +41,9 @@ pub enum TuckBenefit {
     /// Lay up to 2 eggs on this bird; every other player may lay 1 egg
     /// (Noisy Miner, §OC-7.4).
     Lay2ThisOthersLay1,
+    /// Gain 1 die from the birdfeeder whose food is in the mask
+    /// (White-Crested Laughingthrush, RULES-ASIA §AS-5.1).
+    Feeder(u8),
 }
 
 /// Which neighbour a "the player to your left/right" power looks at
@@ -366,8 +369,9 @@ pub enum Power {
     LayPer2Eggs { h: Habitat },
     /// Lay 1 egg on each bird with wingspan over (`over`) / under `cm`.
     LayEachWingspan { over: bool, cm: u16 },
-    /// Copy a brown power in the forest of the `left` / right neighbour.
-    Copy { left: bool },
+    /// Copy a brown power in the `row` of the `left` / right neighbour
+    /// (Superb Lyrebird, Tūī: forest; Common Myna: grassland).
+    Copy { left: bool, row: Habitat },
     /// Give 1 [nectar] to another player; then lay 2 eggs here or gain 2 dice.
     GiveNectar,
     /// WHEN PLAYED alternative: replace a bird in your [forest], paying no
@@ -408,6 +412,157 @@ pub enum Power {
     /// Another player takes the gain-food action: at the end of their turn
     /// gain 1 die in `mask`; a predator power (Sacred Kingfisher).
     PinkFoodActionEotPred { mask: u8 },
+
+    // ---- Asia (RULES-ASIA §AS-5) ---------------------------------------------
+    /// Gain 1 food of one type in `mask` from the supply (Azure Tit).
+    GainSupplyOf { mask: u8 },
+    /// Tuck up to `max` cards from hand here; if at least 1, `then`.
+    TuckUpTo { max: u8, then: Option<TuckBenefit> },
+    /// Discard any number of tray cards, then refill the tray; if one of
+    /// them is a [grassland] bird (`predator`: a predator), lay 1 egg here.
+    TrayDiscardLay { predator: bool },
+    /// If no bird is to the right of this one, move it (only the card) to the
+    /// `left` / right neighbour's mat; if you do, draw 3 cards.
+    MoveToNeighbor { left: bool },
+    /// Choose any `dice` dice; roll them up to 3 times; each roll showing a
+    /// food in `mask` caches 1 here, a miss returns them (§AS-3.2).
+    PushLuck { dice: u8, mask: u8 },
+    /// Roll any `dice` dice; if one shows `food`, cache 1 `food` here.
+    /// `all_card`: then every player may discard 1 card to gain 1 `food`.
+    RollAnyCache { dice: u8, food: Food, all_card: bool },
+    /// You may move 1 [fish] from this bird to your supply; then roll any 2
+    /// dice; if one shows [fish], cache 1 [fish] here (Great Cormorant).
+    MoveFishRoll,
+    /// Choose any 1 die; roll it once per bird in `h`; if it shows [fish],
+    /// gain 1 [fish], which you may cache here (Stork-Billed Kingfisher).
+    RollPerBird { h: Habitat },
+    /// Roll any 1 die per bird in `h` with an egg; gain 1 food of a type
+    /// rolled (Desert Wheatear, White-Browed Tit-Warbler).
+    RollGainShown { h: Habitat },
+    /// Each player may roll any 1 die and gain that food (Olive-Backed Sunbird).
+    AllRollGain,
+    /// Up to 3 times draw from the deck; tuck them if their wingspans total
+    /// less than 110 cm, else discard them (Eurasian Eagle-Owl family, §AS-3.3).
+    DrawWingspanLuck,
+    /// Draw 1 card per bird with an egg in `h` (None: this column); keep 1.
+    DrawPerEggKeep1 { h: Option<Habitat> },
+    /// Cache 1 food in `mask` from the birdfeeder here ("cache ... from the
+    /// birdfeeder": not gained; Willow Tit).
+    CacheFromFeeder { mask: u8 },
+    /// Discard 1 `food`; if you do, lay 1 egg on this bird (Crested Lark).
+    DiscardForLay1 { food: Food },
+    /// Discard 1 card from hand; if you do, lay 1 egg here (Little Ringed Plover).
+    CardForLay,
+    /// Discard 1 egg from any of your birds; if you do, gain 1 `food`.
+    EggForFood { food: Food },
+    /// If you laid an egg on this bird this turn, tuck 1 from the deck (Grandala).
+    TuckIfLaidHere,
+    /// All players may tuck a card from hand under a bird in their `h` and/or
+    /// cache 1 `food` from their supply on a bird in their `h` (Great Hornbill).
+    AllTuckCache { h: Habitat, food: Food },
+    /// All players may cache 1 `food` from their supply on a bird in their `h`.
+    AllCacheFromSupply { h: Habitat, food: Food },
+    /// Tuck a tray card whose cost shows a food in `mask` (Green Bee-Eater).
+    TrayTuckCost { mask: u8 },
+    /// All players lay `all` eggs; you lay `extra` more (any birds).
+    AllLayN { all: u8, extra: u8 },
+    /// All players gain 1 `food` from the supply; you lay 1 egg (Himalayan Monal).
+    AllGainLay { food: Food },
+    /// Cache 1 food from your supply on any bird; if you do, you may tuck 1
+    /// card from hand here (Large-Billed Crow).
+    CacheThenMayTuck,
+    /// Draw 1 from the deck; every other player draws 1 from the deck and
+    /// keeps it if it passes `test` (Little Egret, Plumbeous Redstart).
+    DrawOthersKeepIf { test: crate::frame::HuntTest },
+    /// Give 1 card from hand to another player; if you do, lay 2 eggs here
+    /// (`lay`) or draw 2 cards (Satyr Tragopan, Red Avadavat).
+    GiveCardThen { lay: bool },
+    /// If your birds hold fewer than `n` eggs, lay 1 egg here (Red Junglefowl).
+    LayIfFewEggs { n: u8 },
+    /// If you have a `food` in your supply, lay 1 egg here (Red-Vented Bulbul).
+    LayIfHas { food: Food },
+    /// Cache 1 food from your supply here or tuck 1 card from hand here; if
+    /// you do either, tuck 1 from the deck (Rook).
+    CacheOrTuckThenTuck,
+    /// Each player may discard 1 egg to draw 1 card from the deck (Sarus Crane).
+    AllEggForCard,
+    /// Gain 1 [seed] from the supply or tuck 1 card from the deck (Scaly-Breasted Munia).
+    SeedOrDeckTuck,
+    /// If you gained a `had` from the birdfeeder this turn (before or later),
+    /// gain 1 `get` from the supply, once per turn (Verditer Flycatcher).
+    GainIfFeederGained { had: Food, get: Food },
+    /// Take the card in tray slot `k` (Yellow Bittern: the middle slot).
+    DrawTraySlot { k: u8 },
+    /// All players may discard 1 `food` from their supply to lay 1 egg (Zebra Dove).
+    AllDiscardForLay { food: Food },
+    /// Lay 1 egg on another bird in this column (Common Iora).
+    LayInColumn,
+    /// Another player takes the lay-eggs action: lay 1 egg on another bird
+    /// with a nest in `nests` (0: any nest) and wingspan below `below` (0: no
+    /// limit), up to `over` over its egg limit (Asian Koel, Violet Cuckoo).
+    PinkLayOver { nests: u8, below: u16, over: u8 },
+    /// ROUND END: 1 egg here per other bird in this column with an egg.
+    TealLayPerColumnEggs,
+    /// ROUND END: 1 egg on each bird immediately left and right of this one.
+    TealLayNeighbors,
+    /// ROUND END: if you used all 4 actions: gain 1 [wild], lay 1 egg, draw 1
+    /// from the deck (Black-Naped Oriole).
+    TealAllActionsBundle,
+    /// ROUND END: draw `draw` from the deck, then tuck up to `tuck` from hand
+    /// here (`must`: exactly `tuck`, as far as possible; Brambling, Twite).
+    TealDrawTuck { draw: u8, tuck: u8, must: bool },
+    /// ROUND END: per 3 eggs in `h` draw 1 from the deck; tuck up to 2 (Common Teal).
+    TealDrawPer3Eggs { h: Habitat },
+    /// ROUND END: per 3 eggs in `h` gain 1 food in `mask`; cache up to 2 of them here.
+    TealGainPer3Eggs { h: Habitat, mask: u8 },
+    /// ROUND END: 1 egg here per bird to its left in this row (Fire-Fronted Serin).
+    TealLayPerLeft,
+    /// ROUND END: if you used all 4 actions, gain `n` [wild] (Gray Wagtail).
+    TealGainIfAllActions { n: u8 },
+    /// ROUND END: cache 1 food from your supply on each bird in this row
+    /// (`row`) or on each of your other birds (House Crow, Sri Lanka Blue-Magpie).
+    TealCacheEach { row: bool },
+    /// ROUND END: draw 5 from the deck; keep 1, tuck 1, `give` 1 to another
+    /// player, discard the rest (Mandarin Duck, Ruddy Shelduck).
+    TealDraw5 { give: bool },
+    /// ROUND END: activate the brown powers of your other predators (Oriental Bay-Owl).
+    TealPredators,
+    /// ROUND END: roll 5 dice, reroll up to twice; 3+ [rodent]: draw 2 bonus
+    /// cards, keep 1; reset the feeder (Philippine Eagle).
+    TealRodentRoll,
+    /// WHEN PLAYED: lay `n` eggs on each other bird in this column (Asian Emerald Dove).
+    LayColumnEach { n: u8 },
+    /// WHEN PLAYED: draw 2 bonus cards, keep 1; other players may discard 2
+    /// resources to do the same (Crested Ibis, Spoon-Billed Sandpiper).
+    BonusDraw2OthersPay,
+    /// WHEN PLAYED: 1 egg here per other bird in `h` (Desert Finch).
+    LayPerOtherIn { h: Habitat },
+    /// WHEN PLAYED: steal 1 `food` from each neighbour; each may gain 1 [wild]
+    /// (Eurasian Hoopoe).
+    StealNeighbors { food: Food },
+    /// WHEN PLAYED: score 1 of your bonus cards now, caching 1 food here per
+    /// point; `swap`: then discard it and draw 1 (Red-Crowned Crane), else
+    /// keep it (Great Indian Bustard, [seed]).
+    ScoreBonusNow { swap: bool },
+    /// WHEN PLAYED: all players draw 1 from the deck and gain 1 `food`; you
+    /// draw 1 more from the deck (Ibisbill).
+    AllDrawGainPlus { food: Food },
+    /// WHEN PLAYED: all players draw 2 from the deck; you draw 1 more (Indian Peafowl).
+    AllDraw2Plus1,
+    /// WHEN PLAYED: copy a WHEN PLAYED power of a neighbour's bird (Rose-Ringed Parakeet).
+    CopyWhite,
+    /// WHEN PLAYED: play another bird in `h`, ignoring 1 egg or 1 `food` of
+    /// its cost (Small Minivet, Trumpeter Finch).
+    PlayIgnore { h: Habitat, food: Food },
+    /// WHEN PLAYED: draw 4; tuck 2 here, keep 2 (Smew).
+    Draw4Tuck2,
+    /// WHEN PLAYED: draw `n` bonus cards, keep 1 (White-Headed Duck).
+    BonusDrawNKeep1 { n: u8 },
+    /// GAME END: lay 1 egg on each bird of a contiguous same-nest group (Common Tailorbird).
+    LayNestGroup,
+    /// GAME END: copy a bonus card of the `left` / right neighbour (Greater
+    /// Adjutant, Indian Vulture).
+    CopyBonus { left: bool },
 }
 
 use Food::*;
@@ -709,8 +864,8 @@ pub fn oceania_power(name: &str) -> Option<Power> {
         "Kākāpō" => BonusDraw4Keep1,
 
         // ---- other (§OC-7.7–7.10) --------------------------------------
-        "Superb Lyrebird" => Copy { left: false },
-        "Tūī" => Copy { left: true },
+        "Superb Lyrebird" => Copy { left: false, row: Forest },
+        "Tūī" => Copy { left: true, row: Forest },
         "Red-Winged Parrot" => GiveNectar,
         "Southern Cassowary" => ReplaceForest,
         "Australian Reed Warbler" => PlayDiscount(Wetland),
@@ -723,6 +878,116 @@ pub fn oceania_power(name: &str) -> Option<Power> {
         "Crested Pigeon" => CacheFromSupply { mask: SEED, max: 8 },
         "Australian Magpie" => MagpieRowColumn,
         "South Island Robin" => NeighborHas { side: Side::Right, food: Invertebrate, then: NeighborThen::Cache },
+
+        _ => return Option::None,
+    })
+}
+
+/// The encoding for an Asia bird, by printed name (RULES-ASIA §AS-5). No card
+/// text is reproduced; each arm names the birds it covers.
+pub fn asia_power(name: &str) -> Option<Power> {
+    Some(match name {
+        // ---- food (§AS-5.1) --------------------------------------------
+        "Azure Tit" => GainSupplyOf { mask: INV | SEED | FRUIT },
+        "Common Green Magpie" => GainFeeder { mask: INV | RODENT, may_cache: true },
+        "Coppersmith Barbet" => GainFeeder { mask: INV | FRUIT, may_cache: false },
+        "Great Spotted Woodpecker" => GainFeeder { mask: INV | SEED, may_cache: false },
+        "Desert Wheatear" => RollGainShown { h: Grassland },
+        "White-Browed Tit-Warbler" => RollGainShown { h: Forest },
+        "Olive-Backed Sunbird" => AllRollGain,
+        "Graceful Prinia" => EggForFood { food: Invertebrate },
+        "Scaly-Breasted Munia" => SeedOrDeckTuck,
+        "Verditer Flycatcher" => GainIfFeederGained { had: Invertebrate, get: Fruit },
+        "White-Crested Laughingthrush" => TuckThen(TuckBenefit::Feeder(INV | SEED | FRUIT)),
+        "Himalayan Monal" => AllGainLay { food: Seed },
+        "Eurasian Hoopoe" => StealNeighbors { food: Invertebrate },
+        "Eurasian Treecreeper" => TealGainPer3Eggs { h: Forest, mask: INV | SEED },
+        "Oriental Magpie-Robin" => TealGainPer3Eggs { h: Grassland, mask: INV | SEED },
+        "Gray Wagtail" => TealGainIfAllActions { n: 2 },
+
+        // ---- caching (§AS-5.2) -----------------------------------------
+        "Willow Tit" => CacheFromFeeder { mask: INV | SEED | FRUIT },
+        "Brown Shrike" => AllCacheFromSupply { h: Grassland, food: Invertebrate },
+        "Large-Billed Crow" => CacheThenMayTuck,
+        "Rook" => CacheOrTuckThenTuck,
+        "House Crow" => TealCacheEach { row: true },
+        "Sri Lanka Blue-Magpie" => TealCacheEach { row: false },
+
+        // ---- eggs (§AS-5.3) --------------------------------------------
+        "Common Tailorbird" => LayNestGroup,
+        "Violet Cuckoo" => PinkLayOver { nests: 0, below: 30, over: 2 },
+        "Asian Koel" => PinkLayOver { nests: nest_bit(Nest::Platform), below: 0, over: 3 },
+        "Bearded Reedling" => TealLayPerColumnEggs,
+        "Black Stork" => TealLayNeighbors,
+        "Fire-Fronted Serin" => TealLayPerLeft,
+        "Green Pheasant" => AllLayN { all: 1, extra: 0 },
+        "Rock Pigeon" => AllLayN { all: 1, extra: 1 },
+        "Golden Pheasant" => AllLayN { all: 2, extra: 2 },
+        "Zebra Dove" => AllDiscardForLay { food: Seed },
+        "Red Junglefowl" => LayIfFewEggs { n: 6 },
+        "Crested Lark" => DiscardForLay1 { food: Seed },
+        "Little Ringed Plover" => CardForLay,
+        "Black Drongo" => TrayDiscardLay { predator: false },
+        "Red-Wattled Lapwing" => TrayDiscardLay { predator: true },
+        "Satyr Tragopan" => GiveCardThen { lay: true },
+        "Red-Vented Bulbul" => LayIfHas { food: Fruit },
+        "Common Iora" => LayInColumn,
+        "Desert Finch" => LayPerOtherIn { h: Grassland },
+        "Asian Emerald Dove" => LayColumnEach { n: 2 },
+
+        // ---- cards and flocking (§AS-5.4) ------------------------------
+        "Brambling" => TealDrawTuck { draw: 2, tuck: 2, must: false },
+        "Twite" => TealDrawTuck { draw: 2, tuck: 2, must: true },
+        "Mandarin Duck" => TealDraw5 { give: true },
+        "Ruddy Shelduck" => TealDraw5 { give: false },
+        "Common Teal" => TealDrawPer3Eggs { h: Wetland },
+        "Common Sandpiper" => DrawPerEggKeep1 { h: Some(Wetland) },
+        "Little Grebe" => DrawPerEggKeep1 { h: Option::None },
+        "Little Egret" => DrawOthersKeepIf { test: HuntTest::LivesIn(Wetland) },
+        "Plumbeous Redstart" => DrawOthersKeepIf { test: HuntTest::CostHas(INV | SEED) },
+        "Yellow Bittern" => DrawTraySlot { k: 1 },
+        "Sarus Crane" => AllEggForCard,
+        "Red Avadavat" => GiveCardThen { lay: false },
+        "Green Bee-Eater" => TrayTuckCost { mask: INV },
+        "Grandala" => TuckIfLaidHere,
+        "Eurasian Coot" => TuckUpTo { max: 3, then: Option::None },
+        "Baya Weaver" => TuckUpTo { max: 3, then: Some(TuckBenefit::LayThis) },
+        "Rosy Starling" => TuckUpTo { max: 3, then: Some(TuckBenefit::Gain(INV)) },
+        "Ibisbill" => AllDrawGainPlus { food: Invertebrate },
+        "Indian Peafowl" => AllDraw2Plus1,
+        "Smew" => Draw4Tuck2,
+        "Great Hornbill" => AllTuckCache { h: Forest, food: Fruit },
+        "Blue Rock-Thrush" => MoveToNeighbor { left: true },
+        "Spotted Dove" => MoveToNeighbor { left: false },
+
+        // ---- hunting and fishing (§AS-5.5) -----------------------------
+        "Oriental Bay-Owl" => TealPredators,
+        "Philippine Eagle" => TealRodentRoll,
+        "Stork-Billed Kingfisher" => RollPerBird { h: Wetland },
+        "White-Throated Kingfisher" => PushLuck { dice: 1, mask: INV | FISH | RODENT },
+        "Purple Heron" => PushLuck { dice: 2, mask: INV | FISH },
+        "Forest Owlet" => PushLuck { dice: 2, mask: INV | RODENT },
+        "Brahminy Kite" => PushLuck { dice: 3, mask: FISH | RODENT },
+        "Sri Lanka Frogmouth" => RollAnyCache { dice: 1, food: Invertebrate, all_card: true },
+        "Rhinoceros Auklet" => RollAnyCache { dice: 2, food: Fish, all_card: true },
+        "Eurasian Kestrel" => RollAnyCache { dice: 3, food: Rodent, all_card: false },
+        "Eurasian Marsh-Harrier" | "Eurasian Eagle-Owl" => DrawWingspanLuck,
+        "Great Cormorant" => MoveFishRoll,
+
+        // ---- bonus cards (§AS-5.6) -------------------------------------
+        "Indian Vulture" => CopyBonus { left: false },
+        "Greater Adjutant" => CopyBonus { left: true },
+        "White-Headed Duck" => BonusDrawNKeep1 { n: 3 },
+        "Spoon-Billed Sandpiper" | "Crested Ibis" => BonusDraw2OthersPay,
+        "Red-Crowned Crane" => ScoreBonusNow { swap: true },
+        "Great Indian Bustard" => ScoreBonusNow { swap: false },
+
+        // ---- other (§AS-5.7) -------------------------------------------
+        "Rose-Ringed Parakeet" => CopyWhite,
+        "Black-Naped Oriole" => TealAllActionsBundle,
+        "Common Myna" => Copy { left: true, row: Grassland },
+        "Small Minivet" => PlayIgnore { h: Forest, food: Invertebrate },
+        "Trumpeter Finch" => PlayIgnore { h: Grassland, food: Seed },
 
         _ => return Option::None,
     })
