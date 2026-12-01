@@ -84,8 +84,19 @@ pub fn group(id: u8) -> u8 {
 
 /// The top hummingbird of garden space `k`, if any.
 pub fn garden_top(s: &GameState, k: usize) -> Option<u8> {
-    let st = s.garden[k];
-    (0..N_HUM as u8).filter(|&i| st >> i & 1 == 1).max_by_key(|&i| s.hum_h[i as usize])
+    // Set bits in ascending order, keeping the last maximum (as
+    // `max_by_key` over `0..N_HUM` would).
+    let mut st = s.garden[k] & ((1u128 << N_HUM) - 1) as u64;
+    let mut best: Option<(u8, u8)> = None;
+    while st != 0 {
+        let i = st.trailing_zeros() as u8;
+        st &= st - 1;
+        let h = s.hum_h[i as usize];
+        if best.map_or(true, |(_, bh)| h >= bh) {
+            best = Some((i, h));
+        }
+    }
+    best.map(|(i, _)| i)
 }
 
 /// The hummingbird pile to draw from: the deck, or the discards reshuffled
