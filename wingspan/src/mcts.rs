@@ -122,6 +122,8 @@ pub enum Playout {
     Random,
     /// `greedy_step` with this exploration rate.
     Greedy(f32),
+    /// `greedy2_step` (food-aware) with this exploration rate.
+    Greedy2(f32),
 }
 
 /// The I4 heuristic, exactly as IMPROVEMENT-PLAN.md states it. With
@@ -179,11 +181,120 @@ pub fn greedy_step<R: Rng>(s: &GameState, legal: &[Step], eps: f32, rng: &mut R)
     }
 }
 
+/// Uniform among the legal steps with the highest `score`.
+fn argmax_by<R: Rng>(legal: &[Step], rng: &mut R, mut score: impl FnMut(Step) -> i32) -> Step {
+    let mut best: SmallVec<[Step; 16]> = SmallVec::new();
+    let mut top = i32::MIN;
+    for &st in legal {
+        let v = score(st);
+        if v > top {
+            top = v;
+            best.clear();
+        }
+        if v == top {
+            best.push(st);
+        }
+    }
+    best[rng.gen_range(0..best.len())]
+}
+
+/// The food the mover still lacks for its target bird: the highest-point
+/// bird in hand that it cannot play now (or, if it can play every bird, the
+/// highest-point one). `either` costs ("/") count each of their foods as
+/// needed; wild icons are returned separately.
+fn food_need(s: &GameState, p: Seat) -> ([u8; N_FOOD], u8) {
+    let pl = s.player(p);
+    let mut target: Option<(u8, bool, CardId)> = None;
+    for c in pl.hand.iter() {
+        let b = &crate::data::BIRDS[c.0 as usize];
+        let missing = (0..N_FOOD).any(|f| b.cost.food[f] > pl.food[f]) || b.cost.wild > 0;
+        let key = (missing, b.points);
+        if target.map_or(true, |(pts, m, _)| key > (m, pts)) {
+            target = Some((b.points, missing, c));
+        }
+    }
+    let mut need = [0u8; N_FOOD];
+    let Some((_, _, c)) = target else {
+        return (need, 0);
+    };
+    let cost = &crate::data::BIRDS[c.0 as usize].cost;
+    for f in 0..N_FOOD {
+        need[f] = if cost.either { (cost.food[f] > 0 && pl.food[f] == 0) as u8 } else { cost.food[f].saturating_sub(pl.food[f]) };
+    }
+    (need, cost.wild)
+}
+
+/// The food-aware heuristic (`greedy2`, IMPROVEMENT-PLAN.md I4, second
+/// version). With probability `eps` a uniform step. Otherwise:
+/// - choosing the action: as `greedy_step` (best playable bird, else gain
+///   food with birds in hand, else lay eggs from round 3, else draw);
+/// - choosing which bird to play: the most points;
+/// - taking food (birdfeeder dice): a food the target bird still needs, else
+///   any food over resetting or stopping (the target is the highest-point bird
+///   in hand that cannot be played yet);
+/// - paying food for a bird: the food held in the largest surplus over what
+///   the next target needs;
+/// - choosing a habitat to play into: the row with the fewest birds;
+/// - drawing: the face-up bird with the most points if it has 4 or more,
+///   else the deck; laying eggs: any slot, never stopping early;
+/// - every other decision: uniform.
+/// Ties are broken uniformly.
+pub fn greedy2_step<R: Rng>(s: &GameState, legal: &[Step], eps: f32, rng: &mut R) -> Step {
+    if legal.len() == 1 || rng.gen::<f32>() < eps {
+        return legal[rng.gen_range(0..legal.len())];
+    }
+    let pts = |c: CardId| crate::data::BIRDS[c.0 as usize].points as i32;
+    let mover = match engine::node(s) {
+        Node::Decision(m) => m,
+        _ => s.active,
+    };
+    match s.stack.top() {
+        Some(Frame::ChooseAction) | Some(Frame::PlayPick { .. }) => greedy_step(s, legal, 0.0, rng),
+        Some(Frame::TakeDice { .. }) => {
+            let (need, wild) = food_need(s, mover);
+            argmax_by(legal, rng, |st| match st {
+                Step::Die(_, f) => 1 + (need[f as usize] > 0) as i32 * 2 + (wild > 0) as i32,
+                _ => 0,
+            })
+        }
+        Some(Frame::PlayFood { p, .. }) => {
+            let pl = s.player(*p);
+            let (need, _) = food_need(s, *p);
+            argmax_by(legal, rng, |st| match st {
+                Step::Food(f) => pl.food[f as usize] as i32 - need[f as usize] as i32,
+                _ => i32::MIN + 1,
+            })
+        }
+        Some(Frame::PlayHabitat { p, .. }) => {
+            let pl = s.player(*p);
+            argmax_by(legal, rng, |st| match st {
+                Step::Habitat(h) => -(pl.birds_in(h) as i32),
+                _ => -100,
+            })
+        }
+        Some(Frame::DrawCards { .. }) => {
+            let best_tray = legal.iter().filter_map(|st| if let Step::Card(c) = st { Some(pts(*c)) } else { None }).max();
+            let take_tray = best_tray.map_or(false, |b| b >= 4) || !legal.contains(&Step::Deck);
+            argmax_by(legal, rng, |st| match st {
+                Step::Card(c) if take_tray => 100 + pts(c),
+                Step::Deck => 50,
+                Step::Stop => 0,
+                _ => 10,
+            })
+        }
+        Some(Frame::LayEggs { .. }) | Some(Frame::EggBonus { .. }) => {
+            argmax_by(legal, rng, |st| if st == Step::Stop { 0 } else { 1 })
+        }
+        _ => legal[rng.gen_range(0..legal.len())],
+    }
+}
+
 /// Play to the end with `policy` at every decision.
 pub fn playout<R: Rng>(s: &mut GameState, rng: &mut R, policy: Playout) {
-    let eps = match policy {
+    let (eps, v2) = match policy {
         Playout::Random => return random_playout(s, rng),
-        Playout::Greedy(e) => e,
+        Playout::Greedy(e) => (e, false),
+        Playout::Greedy2(e) => (e, true),
     };
     loop {
         match engine::node(s) {
@@ -195,7 +306,7 @@ pub fn playout<R: Rng>(s: &mut GameState, rng: &mut R, policy: Playout) {
             Node::Decision(_) => {
                 let ls = engine::legal_steps(s);
                 assert!(!ls.is_empty(), "no legal step at a decision: stack {:?}", s.stack);
-                let st = greedy_step(s, &ls, eps, rng);
+                let st = if v2 { greedy2_step(s, &ls, eps, rng) } else { greedy_step(s, &ls, eps, rng) };
                 engine::apply_step(s, st);
             }
         }

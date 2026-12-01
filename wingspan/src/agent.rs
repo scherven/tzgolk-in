@@ -3,12 +3,14 @@
 //! ```text
 //! random                         uniform over legal steps
 //! greedy[:EPS]                   the I4 heuristic (`mcts::greedy_step`), EPS default 0
+//! greedy2[:EPS]                  the food-aware heuristic (`mcts::greedy2_step`)
 //! policy:PATH.safetensors        the network's argmax prior, no search
 //! mcts:SIMS:rollout[,opts]       search, uniform priors, random-playout values
 //! mcts:SIMS:uniform[,opts]       search, uniform priors, no value (terminals only)
 //! mcts:SIMS:PATH.safetensors[,opts]   search with the network
 //!   opts: c=1.0  fpu=0.05  mix=0.0 (net value blended with a playout)
 //!         greedy=EPS  playouts use the I4 heuristic instead of uniform steps
+//!         greedy2=EPS playouts use the food-aware heuristic
 //! ```
 
 use crate::engine;
@@ -26,6 +28,8 @@ pub enum Kind {
     Random,
     /// The I4 heuristic with this exploration rate.
     Greedy(f32),
+    /// The food-aware heuristic with this exploration rate.
+    Greedy2(f32),
     Policy(Arc<Net>),
     MctsRollout,
     MctsUniform,
@@ -61,12 +65,19 @@ impl AgentSpec {
                 "fpu" => cfg.fpu = x,
                 "mix" => mix = x,
                 "greedy" => playout = Playout::Greedy(x),
+                "greedy2" => playout = Playout::Greedy2(x),
                 _ => return Err(format!("unknown option {k:?} in {spec:?}")),
             }
         }
         let load = |p: &str| -> Result<Arc<Net>, String> { Net::load(p).map(Arc::new).map_err(|e| format!("{p}: {e}")) };
         let kind = if head == "random" {
             Kind::Random
+        } else if head == "greedy2" || head.starts_with("greedy2:") {
+            let eps = match head.strip_prefix("greedy2:") {
+                Some(e) => e.parse().map_err(|_| format!("bad greedy2 epsilon in {spec:?}"))?,
+                None => 0.0,
+            };
+            Kind::Greedy2(eps)
         } else if head == "greedy" || head.starts_with("greedy:") {
             let eps = match head.strip_prefix("greedy:") {
                 Some(e) => e.parse().map_err(|_| format!("bad greedy epsilon in {spec:?}"))?,
@@ -113,7 +124,7 @@ impl Player {
         let seed = self.rng.gen();
         let mut rng = SmallRng::seed_from_u64(seed);
         match &self.spec.kind {
-            Kind::Random | Kind::Greedy(_) | Kind::Policy(_) => None,
+            Kind::Random | Kind::Greedy(_) | Kind::Greedy2(_) | Kind::Policy(_) => None,
             Kind::MctsRollout => {
                 let mut ev =
                     RolloutEval { rng: SmallRng::seed_from_u64(self.rng.gen()), util: cfg.util, policy: self.spec.playout };
@@ -148,6 +159,7 @@ impl Player {
         match &self.spec.kind {
             Kind::Random => legal[self.rng.gen_range(0..legal.len())],
             Kind::Greedy(eps) => crate::mcts::greedy_step(s, &legal, *eps, &mut self.rng),
+            Kind::Greedy2(eps) => crate::mcts::greedy2_step(s, &legal, *eps, &mut self.rng),
             Kind::Policy(net) => {
                 let e = net.evaluate(s, mover, &legal, &mut self.scratch);
                 let i = (0..legal.len()).max_by(|&a, &b| e.priors[a].partial_cmp(&e.priors[b]).unwrap()).unwrap();

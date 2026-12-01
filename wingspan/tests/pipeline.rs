@@ -140,13 +140,13 @@ fn greedy_heuristic_plays_whole_games() {
         let n = 2 + (seed % 4) as u8;
         let cfg = wingspan::agent::game_config(n, sets);
         let mut rng = SmallRng::seed_from_u64(seed);
-        let spec = AgentSpec::parse(if seed % 2 == 0 { "greedy" } else { "greedy:0.25" }, Utility::default()).unwrap();
+        let spec = AgentSpec::parse(["greedy", "greedy:0.25", "greedy2", "greedy2:0.25"][seed as usize % 4], Utility::default()).unwrap();
         let mut players: Vec<_> = (0..n).map(|q| spec.player(seed * 10 + q as u64)).collect();
         let s = play_game(&mut players, cfg, &mut rng);
         assert_eq!(engine::node(&s), Node::Terminal);
         // Greedy playouts from a mid-game position reach the end.
         let mut t = midgame_cfg(cfg, seed, 30 + 7 * seed as usize);
-        playout(&mut t, &mut rng, Playout::Greedy(0.25));
+        playout(&mut t, &mut rng, if seed % 2 == 0 { Playout::Greedy(0.25) } else { Playout::Greedy2(0.1) });
         assert_eq!(engine::node(&t), Node::Terminal);
         // ε = 0 at ChooseAction picks a bird with the most points.
         let m = midgame_cfg(cfg, seed, 40 + 11 * seed as usize);
