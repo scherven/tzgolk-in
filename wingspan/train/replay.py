@@ -19,9 +19,21 @@ def load_schema(d: Path) -> dict:
     return json.loads((Path(d) / "schema.json").read_text())
 
 
-def complete_records(path: Path, rs: int) -> int:
+def splitmix64(x: np.ndarray) -> np.ndarray:
+    """Vectorized splitmix64 finalizer over uint64 (wrapping arithmetic): a
+    deterministic hash used to pick games and positions without an RNG."""
+    x = np.asarray(x, dtype=np.uint64)
+    with np.errstate(over="ignore"):
+        z = x + np.uint64(0x9E3779B97F4A7C15)
+        z = (z ^ (z >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
+        z = (z ^ (z >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
+        return z ^ (z >> np.uint64(31))
+
+
+def complete_records(path: Path, rs: int, games: list | None = None) -> int:
     """Records in `path` that belong to complete games (mirrors record::repair,
-    read-only: self-play may be appending to the file right now)."""
+    read-only: self-play may be appending to the file right now). If `games`
+    is a list, (first record, records in game, uid) is appended per game."""
     n = path.stat().st_size // rs
     if n == 0:
         return 0
@@ -38,16 +50,32 @@ def complete_records(path: Path, rs: int) -> int:
         t = mm[i + k - 1]
         if bytes(t[8:16]) != bytes(h[8:16]):
             break
+        if games is not None:
+            games.append((i, k, int(h[8:16].view("<u8")[0])))
         i += k
         good = i
     del mm
     return good
 
 
-class Window:
-    """The newest `max_records` records across `dirs` (newest dir first)."""
+def count_records(d: Path) -> int:
+    """Complete records in every shard of one replay dir."""
+    s = load_schema(d)
+    return sum(complete_records(p, s["record_size"]) for p in Path(d).glob("*.wsr"))
 
-    def __init__(self, dirs: list[Path], max_records: int, holdout_mod: int = 20):
+
+class Window:
+    """The newest `max_records` records across `dirs` (newest dir first).
+
+    max_games > 0 (train.py --window-games) caps by games instead: the newest
+    `max_games` complete games, cutting the oldest shard taken at a game
+    boundary. With max_games == 0 the selection is exactly the record cap
+    (whole shards, newest first, until the cap is reached).
+
+    `self.games` is an int64 array [n_games, 2] of (first global row, records
+    in game) over the window, `self.game_uid` the games' uids."""
+
+    def __init__(self, dirs: list[Path], max_records: int, holdout_mod: int = 20, max_games: int = 0):
         dirs = [Path(d) for d in dirs]
         self.schema = load_schema(dirs[0])
         for d in dirs[1:]:
@@ -62,18 +90,31 @@ class Window:
         self.n_card_rows = enc["n_card_rows"]
         self.pol_cap = s["pol_cap"]
         self.maps: list[np.memmap] = []
+        games: list[tuple[int, int, int]] = []
         total = 0
+        n_games = 0
         for d in dirs:
             shards = sorted(d.glob("*.wsr"), key=lambda p: p.stat().st_mtime, reverse=True)
             for p in shards:
-                if total >= max_records:
+                if max_games > 0:
+                    if n_games >= max_games:
+                        break
+                elif total >= max_records:
                     break
-                n = complete_records(p, self.rs)
+                g: list = []
+                n = complete_records(p, self.rs, g)
                 if n == 0:
                     continue
-                mm = np.memmap(p, dtype=np.uint8, mode="r", shape=(n, self.rs))
+                start = 0
+                if max_games > 0 and n_games + len(g) > max_games:
+                    # Keep only the newest games of this shard (appended last).
+                    g = g[len(g) - (max_games - n_games):]
+                    start = g[0][0]
+                mm = np.memmap(p, dtype=np.uint8, mode="r", offset=start * self.rs, shape=(n - start, self.rs))
                 self.maps.append(mm)
-                total += n
+                games.extend((total + i - start, k, uid) for i, k, uid in g)
+                total += n - start
+                n_games += len(g)
         if not self.maps:
             raise SystemExit(f"no records in {', '.join(map(str, dirs))}")
         self.sizes = np.array([m.shape[0] for m in self.maps], dtype=np.int64)
@@ -81,6 +122,27 @@ class Window:
         self.n = int(self.offsets[-1])
         # Hold out whole games (by uid) for validation.
         self.holdout_mod = holdout_mod
+        self.games = np.array([(a, k) for a, k, _ in games], dtype=np.int64).reshape(-1, 2)
+        self.game_uid = np.array([u for _, _, u in games], dtype=np.uint64)
+
+    def game_rows(self, sel: np.ndarray) -> np.ndarray:
+        """Global row indices of every record of the games self.games[sel]."""
+        g = self.games[sel]
+        if len(g) == 0:
+            return np.zeros(0, dtype=np.int64)
+        return np.concatenate([np.arange(a, a + k) for a, k in g])
+
+    def pick_games(self, n: int, holdout: bool | None = True) -> np.ndarray:
+        """Indices into self.games of `n` games chosen deterministically (by a
+        hash of the uid), among held-out games (holdout=True), training games
+        (False) or all (None)."""
+        uid = self.game_uid
+        ok = np.ones(len(uid), dtype=bool)
+        if holdout is not None:
+            ok = ((uid % np.uint64(self.holdout_mod)) == 0) == holdout
+        cand = np.nonzero(ok)[0]
+        order = np.argsort(splitmix64(uid[cand]), kind="stable")
+        return np.sort(cand[order[:n]] if n > 0 else cand)
 
     def rows(self, idx: np.ndarray) -> np.ndarray:
         idx = np.sort(idx)
@@ -99,6 +161,10 @@ class Window:
 
     def sample(self, rng: np.random.Generator, batch: int, holdout: bool = False) -> dict:
         """A batch of training (or held-out) records, parsed."""
+        return self.parse(self.sample_rows(rng, batch, holdout))
+
+    def sample_rows(self, rng: np.random.Generator, batch: int, holdout: bool = False) -> np.ndarray:
+        """Raw rows of a batch of training (or held-out) records."""
         got = []
         need = batch
         tries = 0
@@ -109,7 +175,7 @@ class Window:
             got.append(r[:need])
             need -= len(got[-1])
             tries += 1
-        return self.parse(np.concatenate(got)[:batch])
+        return np.concatenate(got)[:batch]
 
     def parse(self, r: np.ndarray) -> dict:
         s = self.schema
@@ -130,5 +196,8 @@ class Window:
             "win": r[:, 32:52].copy().view("<f4"),
             "score": r[:, 52:72].copy().view("<f4"),
             "root_value": r[:, 28:32].copy().view("<f4")[:, 0],
+            "uid": r[:, 8:16].copy().view("<u8")[:, 0],
+            "ply": r[:, 16:18].copy().view("<u2")[:, 0].astype(np.int64),
+            "n_in_game": r[:, 18:20].copy().view("<u2")[:, 0].astype(np.int64),
             "batch": b,
         }

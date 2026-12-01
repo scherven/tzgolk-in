@@ -54,11 +54,16 @@ class WingspanNet(nn.Module):
         self.score1 = nn.Linear(width, head)
         self.score2 = nn.Linear(head, self.max_players)
 
-    def forward(self, dense_u8: torch.Tensor, cards: torch.Tensor):
+    def forward(self, dense_u8: torch.Tensor, cards: torch.Tensor, card_weight: torch.Tensor | None = None):
         """dense_u8: [B, D] uint8 (or float); cards: [B, CAP] int64 with padding
-        already mapped to n_card_rows."""
+        already mapped to n_card_rows. card_weight ([B, CAP] float) is a
+        training-only per-row multiplier (card-dropout rescaling, train.py
+        --drop-mode); None, as at inference and in nn.rs, is the plain sum."""
         x = dense_u8.float() * self.scale
-        h = self.stem_dense(x) + self.stem_cards(cards)
+        if card_weight is None:
+            h = self.stem_dense(x) + self.stem_cards(cards)
+        else:
+            h = self.stem_dense(x) + self.stem_cards(cards, per_sample_weights=card_weight)
         h = F.relu(h)
         for b in self.blocks:
             h = b(h)
