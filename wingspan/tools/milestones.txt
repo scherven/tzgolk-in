@@ -25,7 +25,7 @@
 ## Phase 2 - expansions (each: rules doc, review, implement, tests, review)
 [~] European (implemented and tested: RULES-EUROPEAN.md, 81 birds, fuzzed; awaiting independent review)
 [~] Oceania (implemented and tested: RULES-OCEANIA.md, 95 birds, fuzzed alone and with European; awaiting independent review)
-[ ] Asia (birds/rules only, no Flock/Duet)
+[~] Asia (birds/rules only, no Flock/Duet; implemented and tested: RULES-ASIA.md, 90 birds, fuzzed alone and with all sets; awaiting independent review)
 [ ] Americas
 [ ] Promo packs
 ## Phase 3 - training integration
@@ -33,3 +33,4 @@
 [x] Observation encoder (what a seat sees) for the network
 [x] Wingspan encoder + records + selfplay + training ladder (wingspan/train, wingspan/tools; TRAINING.md)
 [x] Training pipeline covers European + Oceania (encoder v2: every frame/goal/zone, --sets, smoke-tested)
+[x] Training pipeline covers Asia (encoder v3: its frames, rolls, copied bonus cards, --sets asia, smoke-tested)

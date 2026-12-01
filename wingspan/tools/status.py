@@ -65,6 +65,8 @@ EXPANSIONS = [
     ("European", "RULES-EUROPEAN.md", "EU", "european_power", "tests/powers_european.rs", 81, "fuzz-last-european.txt"),
     ("Oceania", "RULES-OCEANIA.md", "OC", "oceania_power", "tests/powers_oceania.rs", 95,
      ["fuzz-last-oceania.txt", "fuzz-last-european-oceania.txt"]),
+    ("Asia", "RULES-ASIA.md", "AS", "asia_power", "tests/powers_asia.rs", 90,
+     ["fuzz-last-asia.txt", "fuzz-last-european-oceania-asia.txt"]),
 ]
 reviewed_all = {l.split("#")[0].strip() for l in read("tools/reviewed-powers.txt").splitlines()}
 exp_sections = []
