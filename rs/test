@@ -1,0 +1,336 @@
+Last login: Mon Sep  7 12:21:07 on ttys002
+Agent pid 16388
+-bash: thefuck: command not found
+
+The default interactive shell is now zsh.
+To update your account to use zsh, please run `chsh -s /bin/zsh`.
+For more details, please visit https://support.apple.com/kb/HT208050.
+ʃəɹvɛnæk [tzgolk-in] @main * ➜ cd rs
+ʃəɹvɛnæk [rs] @main * ➜ ./target/release/tui 7 --agent mcts:32768:heuristic:deeper
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ʃəɹvɛnæk [rs] @main * ➜ ./target/release/tui 7 --agent mcts:32768:heuristic:deeper
+ʃəɹvɛnæk [rs] @main * ➜ ./target/release/tui  --agent mcts:32768:heuristic:deeper
+ʃəɹvɛnæk [rs] @main * ➜ ./target/release/tui  --agent mcts:32768:heuristic:deeper
+ʃəɹvɛnæk [rs] @main * ➜ ./target/release/tui  --agent mcts:32768:heuristic:deeper --help
+tui -- watch a game
+
+USAGE
+  cargo run --release --bin tui -- [SEED] [--agent SPEC] [--view VIEW]
+
+OPTIONS
+  --agent SPEC   who plays when you press `n` or turn on autoplay, and whose
+                 ranking the `agent` view shows. Without it the rollout policy
+                 plays and the move list is scored by the built-in evaluator.
+  --view VIEW    which move list to open on: sampled | full | agent.
+                 Defaults to `agent` with --agent, `full` without.
+
+AGENT SPECS  (the same ones arena and selfplay take)
+  random                              the rollout policy
+  heuristic[:K]                       one ply, over K sampled turns
+  heuristic:full                      one ply, over EVERY legal move
+  minimax[:DEPTH[:MS[:WIDTH]]]        paranoid alpha-beta; exhaustive first ply
+  greedy:K:EVAL / greedy:full:EVAL    one ply over any evaluator
+  mcts:SIMS[:EVAL][:FLAGS]            tree search; FLAGS is a comma-separated
+                                      key=value list over MctsConfig, e.g.
+                                      mcts:2048:pri=1ply,ptemp=4
+  PATH.safetensors                    shorthand for mcts on a trained net
+
+VIEWS  (cycle with `t`)
+  sampled   ten draws from the rollout policy -- instant, and biased
+  full      the ten best of EVERY legal move, by eval::margin
+  agent     the agent's own ranking. For minimax and the one-ply agents that
+            is every legal move, scored -- backed-up search values in the first
+            case, the evaluator's in the second. For mcts it is the whole turns
+            the tree actually walked, scored by visit share in percent, and the
+            status line says so: a tree holds only the paths its simulations
+            took, so that shortlist is not drawn from the whole move space and
+            the panel does not claim it is.
+
+KEYS
+  j/k    move the selection        n    let the current player act
+  enter  play the highlighted move r    recompute the list
+  t      next view                 a    autoplay          q  quit
+
+WHILE IT IS THINKING
+  Every search runs on a worker thread, so the screen keeps redrawing and the
+  Thinking pane says which search of the two a turn costs is running, what the
+  first one returned, and how long it is taking against the last one. The keys
+  that would change the position are refused until it lands; j/k and q are not.
+
+Scores are `margin` -- this player's estimated final score less the best
+opponent's, so positive means ahead -- except in the `agent` view under an mcts
+agent, where the column is a visit share in percent. The status line always
+names the scale in use.
+ʃəɹvɛnæk [rs] @main * ➜ ./target/release/tui  --agent mcts:32768:heuristic:deeper --help
+ʃəɹvɛnæk [rs] @main * ➜ ./target/release/tui -- 9  --agent mcts:32768:heuristic:deeper 
+ʃəɹvɛnæk [rs] @main * ➜ cargo run --release --bin tui -- 7 --agent 'mcts:8192:heuristic:deeper' --seat 0 'mcts:8192:heuristic:deeper,tilt=agri' --seat 1 'mcts:8192:heuristic:deeper,tilt=agri'
+warning: function `space_value` is never used
+    --> src/eval.rs:1100:4
+     |
+1100 | fn space_value(g: &GameState, p: PlayerId, gear: Gear, pos: u8) -> f32 {
+     |    ^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `tzolkin` (lib) generated 1 warning
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.16s
+     Running `target/release/tui 7 --agent 'mcts:8192:heuristic:deeper' --seat 0 'mcts:8192:heuristic:deeper,tilt=agri' --seat 1 'mcts:8192:heuristic:deeper,tilt=agri'`
+
+┌  ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│Tzolk'in   day 27/27   age 3   turn R   first R   fp space ·   pot 0 corn   skull bank 3   agent mcts8192/heuristic:pt=1:pmin=2:cp=0.02:tilt=agri:tiltk=12                                                                                                                               │
+│-------R-----P------R-----#                                                                                                                                                                                                                                                              │
+└─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ Board — Palenque (g) ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐┌ Temples ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│[Pale…ue]  Yaxchilan    Tikal      Uxmal    Chichen Itza                                                                                               ││      Brown     Yellow      Green                                                                                               │
+│                                             5 6x  7 8x                                                                                                ││ 8              13                                                                                                              │
+│ G  4  5    3  4  5    G  4  5    3  4  5    4  ↻     9                                                                                                ││ 7              12 R       10                                                                                                   │
+│ 2  ↻ 6*    2  ↻ 6*    G  ↻ 6*    2  ↻ 6*   3x       10*                                                                                               ││ 6    8          9 B        9 Y                                                                                                 │
+│ 1 →0 7*    1 →0 7*    1 →0 7*    1 →0 7*   2x 1x →0                                                                                                   ││ 5    7       G  6       C  7                                                                                                   │
+│rides  G3·   (space→last, d = rides off)                                                                                                               ││ 4 S  6 G        4       W  5                                                                                                   │
+│+on -off  →0 entry  n* free  Palenque 2-5 0w0c 3w3c 2w4c 2w4c                                                                                          ││ 3    4 R     G  2          3 GB                                                                                                │
+│ 0 enter           1 +3 corn         2 —               3 +corn / +blk    4 +corn / +blk    5 +corn / +blk    6 any of 0-5      7 any of 0-5            ││ 2 S  2          1       W  1                                                                                                   │
+│                                                                                                                                                       ││ 1    0          0 GY       0 R                                                                                                 │
+│                                                                                                                                                       ││ 0   -1 BY      -2         -3                                                                                                   │
+│                                                                                                                                                       ││                                                                                                                                │
+│                                                                                                                                                       │└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘┌ Research ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+┌ Players ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐│                 0     1     2     3                                                                                            │
+│   corn   W  S  G  sk   pts   wk  free  disc  bld mon  tiles                                                                                           ││Agriculture    RBY·  G···  ····  ····                                                                                           │
+│>Ra   0   1  2  0   2     67  4+0    3     0     6   0  1c 2w                                                                                          ││Extraction     RGY·  B···  ····  ····                                                                                           │
+│ Ga   2   2  2  2   0     31  0+3    3     0     4   0  1c 1w                                                                                          ││Architecture   B···  Y···  G···  R···                                                                                           │
+│ Bb   0   0  0  0   3     28  3+0    0     0     4   0  2c 0w                                                                                          ││Theology       RB··  GY··  ····  ····                                                                                           │
+│ Yb   5   0  0  0   0     43  3+0    5     0     6   0  1c 2w                                                                                          │└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+│ a RG tilt=agri:tiltk=12   b BY none                                                                                                                   │┌ Moves — agent's own ranking ───────────────────────────────────────────────────────────────────────────────────────────────────┐
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘│                                                                                                                                │
+┌ Cards ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐│                                                                                                                                │
+│buildings [     ] [25 WSSG] [19 SSG ] [21 WSG ] [     ] [     ]                                                                                        ││                                                                                                                                │
+│          age1 deck 3   age2 deck 0                                                                                                                    ││                                                                                                                                │
+│monuments [11 WSGGG ] [10 WWSSGG] [ 6 WWWGGG]                                                                                                          ││                                                                                                                                │
+│          [12 WWSGGG] [ 7 WSGGGG] [ 9 WSSSGG]                                                                                                          ││                                                                                                                                │
+│                                                                                                                                                       ││                                                                                                                                │
+│                                                                                                                                                       ││                                                                                                                                │
+│                                                                                                                                                       ││                                                                                                                                │
+│                                                                                                                                                       ││                                                                                                                                │
+│                                                                                                                                                       ││                                                                                                                                │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ agent = this agent's own scale, which it does not name · 1-ply = eval::margin of the successor                                                                              
+┌ Why — what the highlighted move changes ──────────────────────────────────────────────────────────────────────────────────────────────────────────────┐┌ Search — the turn just played, step by step ───────────────────────────────────────────────────────────────────────────────────┐
+│no candidate selected                                                                                                                                  ││B played retrieve w12[-1W, +2 corn] w14[-1 corn, +3 corn] + w13 to hand                                                         │
+│                                                                                                                                                       ││6 choice points · position ~-13 pts vs field                                                                                    │
+│                                                                                                                                                       ││Beg       96% /3    ###########  no beg                                           · not beg G (3%)                              │
+│                                                                                                                                                       ││Pick…ker  34% /3    ####         w12                                              · not w13 (34%)                               │
+│                                                                                                                                                       ││Take      99% /5    ###########  -1W, +2 corn                                     · not skip (1%)                               │
+│                                                                                                                                                       ││Pick…ker  50% /3    ######       w14                                              · not w13 (50%)                               │
+│                                                                                                                                                       ││Take      99% /2    ###########  -1 corn, +3 corn                                 · not skip (1%)                               │
+│                                                                                                                                                       ││Pick…ker 100% /2    ###########  w13                                              · not stop (0%)                               │
+│                                                                                                                                                       ││                                                                                                                                │
+│                                                                                                                                                       ││                                                                                                                                │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ j/k move · g gear · enter play · n next turn · r redraw · t sampled · a autoplay [off] · q quit    game over                                                                                                                                                                              
+
+Last login: Mon Sep  7 12:21:07 on ttys002
+Agent pid 16388
+-bash: thefuck: command not found
+
+The default interactive shell is now zsh.
+To update your account to use zsh, please run `chsh -s /bin/zsh`.
+For more details, please visit https://support.apple.com/kb/HT208050.
+ʃəɹvɛnæk [tzgolk-in] @main * ➜ cd rs
+ʃəɹvɛnæk [rs] @main * ➜ ./target/release/tui 7 --agent mcts:32768:heuristic:deeper
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ʃəɹvɛnæk [rs] @main * ➜ ./target/release/tui 7 --agent mcts:32768:heuristic:deeper
+ʃəɹvɛnæk [rs] @main * ➜ ./target/release/tui  --agent mcts:32768:heuristic:deeper
+ʃəɹvɛnæk [rs] @main * ➜ ./target/release/tui  --agent mcts:32768:heuristic:deeper
+ʃəɹvɛnæk [rs] @main * ➜ ./target/release/tui  --agent mcts:32768:heuristic:deeper --help
+tui -- watch a game
+
+USAGE
+  cargo run --release --bin tui -- [SEED] [--agent SPEC] [--view VIEW]
+
+OPTIONS
+  --agent SPEC   who plays when you press `n` or turn on autoplay, and whose
+                 ranking the `agent` view shows. Without it the rollout policy
+                 plays and the move list is scored by the built-in evaluator.
+  --view VIEW    which move list to open on: sampled | full | agent.
+                 Defaults to `agent` with --agent, `full` without.
+
+AGENT SPECS  (the same ones arena and selfplay take)
+  random                              the rollout policy
+  heuristic[:K]                       one ply, over K sampled turns
+  heuristic:full                      one ply, over EVERY legal move
+  minimax[:DEPTH[:MS[:WIDTH]]]        paranoid alpha-beta; exhaustive first ply
+  greedy:K:EVAL / greedy:full:EVAL    one ply over any evaluator
+  mcts:SIMS[:EVAL][:FLAGS]            tree search; FLAGS is a comma-separated
+                                      key=value list over MctsConfig, e.g.
+                                      mcts:2048:pri=1ply,ptemp=4
+  PATH.safetensors                    shorthand for mcts on a trained net
+
+VIEWS  (cycle with `t`)
+  sampled   ten draws from the rollout policy -- instant, and biased
+  full      the ten best of EVERY legal move, by eval::margin
+  agent     the agent's own ranking. For minimax and the one-ply agents that
+            is every legal move, scored -- backed-up search values in the first
+            case, the evaluator's in the second. For mcts it is the whole turns
+            the tree actually walked, scored by visit share in percent, and the
+            status line says so: a tree holds only the paths its simulations
+            took, so that shortlist is not drawn from the whole move space and
+            the panel does not claim it is.
+
+KEYS
+  j/k    move the selection        n    let the current player act
+  enter  play the highlighted move r    recompute the list
+  t      next view                 a    autoplay          q  quit
+
+WHILE IT IS THINKING
+  Every search runs on a worker thread, so the screen keeps redrawing and the
+  Thinking pane says which search of the two a turn costs is running, what the
+  first one returned, and how long it is taking against the last one. The keys
+  that would change the position are refused until it lands; j/k and q are not.
+
+Scores are `margin` -- this player's estimated final score less the best
+opponent's, so positive means ahead -- except in the `agent` view under an mcts
+agent, where the column is a visit share in percent. The status line always
+names the scale in use.
+ʃəɹvɛnæk [rs] @main * ➜ ./target/release/tui  --agent mcts:32768:heuristic:deeper --help
+ʃəɹvɛnæk [rs] @main * ➜ ./target/release/tui -- 9  --agent mcts:32768:heuristic:deeper 
+ʃəɹvɛnæk [rs] @main * ➜ cargo run --release --bin tui -- 7 --agent 'mcts:8192:heuristic:deeper' --seat 0 'mcts:8192:heuristic:deeper,tilt=agri' --seat 1 'mcts:8192:heuristic:deeper,tilt=agri'
+warning: function `space_value` is never used
+    --> src/eval.rs:1100:4
+     |
+1100 | fn space_value(g: &GameState, p: PlayerId, gear: Gear, pos: u8) -> f32 {
+     |    ^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `tzolkin` (lib) generated 1 warning
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.16s
+     Running `target/release/tui 7 --agent 'mcts:8192:heuristic:deeper' --seat 0 'mcts:8192:heuristic:deeper,tilt=agri' --seat 1 'mcts:8192:heuristic:deeper,tilt=agri'`
+ʃəɹvɛnæk [rs] @main !?* ➜ t test
+cargo run --release --bin tui -- 7 --agent 'mcts:8192:heuristic:deeper' --seat 0 'mcts:8192:heuristic:deeper,tilt=agri' --seat 1 'mcts:8192:heuristic:deeper,tilt=agri'
+warning: function `space_value` is never used
+    --> src/eval.rs:1100:4
+     |
+1100 | fn space_value(g: &GameState, p: PlayerId, gear: Gear, pos: u8) -> f32 {
+     |    ^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `tzolkin` (lib) generated 1 warning
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.16s
+     Running `target/release/tui 7 --agent 'mcts:8192:heuristic:deeper' --seat 0 'mcts:8192:heuristic:deeper,tilt=agri' --seat 1 'mcts:8192:heuristic:deeper,tilt=agri'`
+ʃəɹvɛnæk [rs] @main !?* ➜ cargo run --release --bin tui -- 8  --agent 'mcts:8192:heuristic:deeper' --seat 0 'mcts:8192:heuristic:deeper,tilt=agri' --seat 1 'mcts:8192:heuristic:deeper,tilt=agri'
+warning: function `space_value` is never used
+    --> src/eval.rs:1100:4
+     |
+1100 | fn space_value(g: &GameState, p: PlayerId, gear: Gear, pos: u8) -> f32 {
+     |    ^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `tzolkin` (lib) generated 1 warning
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.17s
+     Running `target/release/tui 8 --agent 'mcts:8192:heuristic:deeper' --seat 0 'mcts:8192:heuristic:deeper,tilt=agri' --seat 1 'mcts:8192:heuristic:deeper,tilt=agri'`
+
+┌  ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│Tzolk'in   day 27/27   age 3   turn Y   first Y   fp space ·   pot 0 corn   skull bank 3   agent mcts8192/heuristic:pt=1:pmin=2:cp=0.02                                                                                                                                                  │
+│-------R-----P------R-----#                                                                                                                                                                                                                                                              │
+└─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ Board — Palenque (g) ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐┌ Temples ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│[Pale…ue]  Yaxchilan    Tikal      Uxmal    Chichen Itza                                                                                               ││      Brown     Yellow      Green                                                                                               │
+│                                            5x 6x 7x  8                                                                                                ││ 8              13                                                                                                              │
+│ 3  4  5    3  4  5    3  4  5    3  4  5    4  ↻     9                                                                                                ││ 7              12 Y       10 G                                                                                                 │
+│ Y  ↻ 6*    2  ↻ 6*    2  ↻ 6*    R  ↻ 6*   3x       10*                                                                                               ││ 6    8 R        9          9 BY                                                                                                │
+│ 1 →0 7*    1 →0 7*    1 →0 7*    1 →0 7*   2x 1x →0                                                                                                   ││ 5    7       G  6       C  7                                                                                                   │
+│rides  Y2·   (space→last, d = rides off)                                                                                                               ││ 4 S  6 GB       4       W  5                                                                                                   │
+│+on -off  →0 entry  n* free  Palenque 2-5 0w0c 3w4c 2w2c 3w3c                                                                                          ││ 3    4       G  2          3 R                                                                                                 │
+│ 0 enter           1 +3 corn         2 —               3 +corn / +blk    4 +corn / +blk    5 +corn / +blk    6 any of 0-5      7 any of 0-5            ││ 2 S  2          1 R     W  1                                                                                                   │
+│                                                                                                                                                       ││ 1    0          0 GB       0                                                                                                   │
+│                                                                                                                                                       ││ 0   -1 Y       -2         -3                                                                                                   │
+│                                                                                                                                                       ││                                                                                                                                │
+│                                                                                                                                                       │└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘┌ Research ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+┌ Players ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐│                 0     1     2     3                                                                                            │
+│   corn   W  S  G  sk   pts   wk  free  disc  bld mon  tiles                                                                                           ││Agriculture    GY··  B···  R···  ····                                                                                           │
+│ Ra   0   0  0  0   2     49  2+1    0     0     5   0  5c 1w                                                                                          ││Extraction     RGBY  ····  ····  ····                                                                                           │
+│ Ga   1   1  1  0   0     54  4+0    3     0     4   0  1c 0w                                                                                          ││Architecture   B···  GY··  R···  ····                                                                                           │
+│ Bb   3   0  1  1   1     38  3+0    3     0     4   0  1c 0w                                                                                          ││Theology       RBY·  G···  ····  ····                                                                                           │
+│>Yb   3   1  0  0   1     58  2+1    3     0     3   0  0c 1w                                                                                          │└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+│ a RG tilt=agri:tiltk=12   b BY none                                                                                                                   │┌ Moves — agent's own ranking ───────────────────────────────────────────────────────────────────────────────────────────────────┐
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘│                                                                                                                                │
+┌ Cards ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐│                                                                                                                                │
+│buildings [18 SGG ] [26 WWSS] [20 WWW ] [     ] [19 SSG ] [     ]                                                                                      ││                                                                                                                                │
+│          age1 deck 6   age2 deck 0                                                                                                                    ││                                                                                                                                │
+│monuments [ 2 WWSSSG] [ 6 WWWGGG] [ 7 WSGGGG]                                                                                                          ││                                                                                                                                │
+│          [ 1 SSSGGG] [ 3 SSSSGGG] [10 WWSSGG]                                                                                                         ││                                                                                                                                │
+│                                                                                                                                                       ││                                                                                                                                │
+│                                                                                                                                                       ││                                                                                                                                │
+│                                                                                                                                                       ││                                                                                                                                │
+│                                                                                                                                                       ││                                                                                                                                │
+│                                                                                                                                                       ││                                                                                                                                │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ agent = this agent's own scale, which it does not name · 1-ply = eval::margin of the successor                                                                              
+┌ Why — what the highlighted move changes ──────────────────────────────────────────────────────────────────────────────────────────────────────────────┐┌ Search — the turn just played, step by step ───────────────────────────────────────────────────────────────────────────────────┐
+│no candidate selected                                                                                                                                  ││G played retrieve w7 to hand                                                                                                    │
+│                                                                                                                                                       ││2 choice points · position ~+4 pts vs field                                                                                     │
+│                                                                                                                                                       ││Mode      97% /2    ###########  retrieve                                         · not place (3%)                              │
+│                                                                                                                                                       ││Take      90% /7    ##########   skip                                             · not -1 corn, R+1, -1W (2%)                  │
+│                                                                                                                                                       ││                                                                                                                                │
+│                                                                                                                                                       ││                                                                                                                                │
+│                                                                                                                                                       ││                                                                                                                                │
+│                                                                                                                                                       ││                                                                                                                                │
+│                                                                                                                                                       ││                                                                                                                                │
+│                                                                                                                                                       ││                                                                                                                                │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ j/k move · g gear · enter play · n next turn · r redraw · t sampled · a autoplay [off] · q quit    game over                                                                                                                                                                              

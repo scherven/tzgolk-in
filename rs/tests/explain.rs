@@ -61,6 +61,46 @@ fn explaining_a_turn_does_not_change_it() {
     }
 }
 
+/// Picking workers up in two orders that reach one position is one node of
+/// the tree, so the whole-turn list holds it once, spelled by whichever path
+/// the walk met first. The agent, committing a decision at a time, may play
+/// the other spelling — and `same_effect` rightly keeps retrieval orders apart,
+/// because in general they do not commute. So the played move went unmarked:
+/// in `bin/lab` no line said "played", and the account of why it beat the
+/// alternatives had no played line to start from. Seen on seed 7, day 2, with
+/// genm0004: played `w0 then w3`, listed as `w3 then w0` at 99.7%.
+#[test]
+fn the_played_move_is_always_one_of_its_own_lines() {
+    let agent = parse_analysis_agent("mcts:256:heuristic").unwrap();
+    let mut checked = 0;
+    for seed in 1..=6 {
+        let mut game = Game::new(seed);
+        for turn in 0..60 {
+            if game.state.over {
+                break;
+            }
+            let p = game.state.current;
+            let state = game.state;
+            let mut rng = rand::rngs::StdRng::seed_from_u64(seed * 1000 + turn);
+            let (out, why) = agent.explain_play(&state, p, &mut rng);
+            if let (Some(o), Some(why)) = (&out, &why) {
+                assert!(
+                    why.lines.iter().any(|l| l.mv.same_effect(&o.mv)),
+                    "seed {seed} turn {turn}: played {} is not among its lines: {:?}",
+                    o.mv,
+                    why.lines.iter().take(4).map(|l| l.mv.to_string()).collect::<Vec<_>>()
+                );
+                checked += 1;
+            }
+            if let Some(o) = out {
+                game.play(p, &o.mv);
+            }
+            advance(&mut game);
+        }
+    }
+    assert!(checked >= 100, "only {checked} searched turns");
+}
+
 #[test]
 fn shares_are_a_distribution_over_whole_turns() {
     let agent = parse_analysis_agent("mcts:256:heuristic").unwrap();

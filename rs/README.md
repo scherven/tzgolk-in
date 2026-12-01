@@ -5,6 +5,7 @@ spec until this reaches parity.
 
 ```bash
 cargo test                                    # 44 rules, regression and UI tests
+cargo run --release --bin play                # play a game against the agents
 cargo run --release --bin tui                 # watch a game  (>=120 cols)
 cargo run --release --bin tui -- 42           # ...from a given seed
 cargo run --release --bin fuzz -- --games 10000
@@ -32,8 +33,102 @@ value only appears when you retrieve it, so a one-ply evaluation of "put a worke
 on gear X" is close to blind. That is a fair illustration of why this needs a
 learned value function rather than a hand-written one.
 
-There is no human input yet; it is a viewer. Adding play is a keystroke handler,
-since the move list and `apply_move` are already there.
+`bin/tui` is a viewer. To sit down at the table, see below.
+
+## Playing a game
+
+    cargo run --release --bin play                       # you are Red, seat 0
+    cargo run --release --bin play -- 42 --seat 2        # a given seed, a given seat
+    cargo run --release --bin play -- --agent heuristic:32       # weaker opponents
+    cargo run --release --bin play -- --vs 1 random --advisor mcts:2048:heuristic:deeper
+
+You take one seat and agents take the other three; the engine is four-seat
+throughout (`N_PLAYERS`, and every trained net's value heads), so three at the
+table is not a flag. With no `--agent` it plays the strongest thing on disk —
+the trained net at `data/net/ckpt/p2000.safetensors` — and says on the opening
+line which agent it actually found.
+
+The screen is the viewer's, with the bottom two rows given over to the move you
+are assembling and a prompt. **A turn is either placements or retrievals, never
+both.**
+
+    place tikal yaxchilan     onto the lowest free space of each, in order
+    place tikal:1 t:2         the same, with the space spelled out and checked
+    p y t u c                 gears take any prefix; `place first` claims the marker
+
+    take tikal                lift a worker; every option it has is listed
+    3                         ...and take option 3 of them
+    take tikal:5/3            both at once; `take u:2/0 t:4/7` chains a retrieval
+
+    beg green                 before anything else: a step down, corn set to 3
+    undo · clear · go         back out one step, all of them, or play it
+    tab · board tikal         step the Board panel through the wheels, or pin one
+    cards · cards m7          what the face-up cards do, or one you name
+    hint · play 2             rank the position, then take a row of that list
+    find <text> · more        narrow or scroll a long option list
+
+Typed rather than clicked because the move space is not a list you can point at:
+a wide position runs to six figures of legal moves, so what the console does is
+walk the *generator* one decision at a time, holding the same probe state that
+`place_rec` and `retrieve_rec` carry down their recursions. Nothing here
+restates a rule — what may be placed comes from `lowest_free`, what a retrieved
+worker may do comes from `choices_for_worker`, and the finished move goes to
+`check_move` before it is played. `tests/play.rs` plays whole games by typing
+and checks every move against the engine.
+
+The one place that needed a decision of its own is the option list. A worker on
+a free-choice space can have **over a thousand** options — Uxmal's mirror sells
+any action on any gear — and paging through eighty screens of them is not
+playing a game. So the list is sorted best-first by one-ply `eval::margin`, with
+that number printed beside every row and named in the pane, and `skip` pinned at
+0. Scoring 1,385 options costs 0.5 ms, which is why it can be done on every
+pickup.
+
+### Reading the board
+
+The Board panel names every space of **one** gear: what it pays *this* player,
+what it costs, and whether it is usable right now. `tab` steps it through the
+five wheels and back to following the move you are assembling; Shift-Tab steps
+back, `board tikal` pins one and `board off` unpins it. (`bin/tui` cycles the
+same focus on `g`; in `play` every letter is something you are typing, so it is
+a key that is not a letter.)
+
+Those labels are derived from `spaces::choices_at` — the generator the rules
+actually run — so they move with the board and with the player: Palenque's
+jungle reads `+5 corn / +2W` for a beginner and more once agriculture and
+extraction pay out. That last part was missing until recently. A jungle space
+has five spellings (wood off the top; corn from underneath, at the cost of a
+temple step, once per temple), which is too many for `summarise`'s earlier arms,
+so the label fell through to the one that drops amounts by design and read
+`+corn / +blk`. It now tries the exact amounts first — but **only when the shape
+list is complete**, because `shapes` stops at a cap and every one of Uxmal 2's
+first twelve spellings begins `+1W`; reading that as "this space pays a wood"
+would summarise the cap instead of the space. `tests/play.rs` holds both ends of
+that down, and the change was checked by diffing all forty labels across sixty
+positions: only Palenque 3-5 moved.
+
+### What the cards do
+
+`cards` lists the twelve face-up buildings and monuments with their price,
+colour and effect; `cards b14` / `cards m7` looks one up from the whole deck,
+and `cards mine` shows what you have built. Colour is printed as a *word* as
+well as a colour, because it is scoring information — monuments 2, 4 and 5 pay
+four points per card of a named colour.
+
+A building's text is **derived**: `ui::building_text` reads the same `Payoff`
+value that `options::expand_payoff` turns into the choices you are offered, so
+it cannot describe a card the game will not play. There is no table of card text
+anywhere in the crate. That is also why a building needs no help in the option
+list — its payoff is chained into the very choice that buys it.
+
+A monument is different. Its scoring is a `fn(&GameState, PlayerId) -> i32` and
+it hands you nothing when you take it, so the game never shows you what one is
+for. `MonumentDef::what` is prose beside that closure — a second statement of a
+rule, and the kind of thing that rots — so `tests/cards.rs` probes it: every
+rate quoted in a description is a rate a test moves the state by and checks
+(four workers is 6 and five is 12; a green building moves monument 2 by exactly
+four; the card counts itself). Monument options in the pickup list carry that
+text with them.
 
 ## Design
 

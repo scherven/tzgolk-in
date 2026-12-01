@@ -34,6 +34,7 @@ pub mod research;
 pub mod search;
 pub mod spaces;
 pub mod state;
+pub mod play;
 pub mod ui;
 
 pub use effect::{Choice, Effect};

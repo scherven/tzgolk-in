@@ -1,0 +1,1269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tzolk'in Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --ground:#E8EBE5; --panel:#F6F7F3; --panel-2:#EEF0EA; --ink:#1B2220; --muted:#5F6A65; --faint:#8C958F;
+  --rule:#D2D7CF; --accent:#17798C; --accent-soft:#D3E7EA;
+  --gear:#D9D3C4; --gear-2:#CBC3B0; --gear-edge:#6E6552; --gear-hub:#EDE8DC; --board:#F1EFE7;
+  --R:#C0432D; --G:#3B8A4C; --B:#3561B5; --Y:#C99612;
+  --wood:#8A5A33; --stone:#8B9195; --gold:#C79F1E; --skull:#F2EFE6; --corn:#9DAA2F;
+  --t-brown:#8B5E3C; --t-yellow:#C99A1C; --t-green:#4C8756;
+  --good:#2E7D4F; --bad:#B4432F;
+  --shadow:0 1px 0 rgba(27,34,32,.04), 0 8px 24px -12px rgba(27,34,32,.18);
+  --display:"Marcellus", "Trajan Pro", Georgia, serif;
+  --sans:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --ground:#111514; --panel:#181D1C; --panel-2:#1E2422; --ink:#E2E6E0; --muted:#98A29D; --faint:#6D7772;
+    --rule:#2A3230; --accent:#4BB3C5; --accent-soft:#16363C;
+    --gear:#2F3431; --gear-2:#3A3F3A; --gear-edge:#8C846F; --gear-hub:#242927; --board:#161A19;
+    --R:#E0644C; --G:#5DB06D; --B:#6B93E3; --Y:#E6B53A;
+    --wood:#B07A4E; --stone:#A3A9AD; --gold:#E0BC45; --skull:#E9E5DA; --corn:#BAC654;
+    --t-brown:#B98059; --t-yellow:#E0B540; --t-green:#6FAD78;
+    --good:#58B67E; --bad:#E0735E;
+    --shadow:0 1px 0 rgba(0,0,0,.2), 0 10px 30px -14px rgba(0,0,0,.6);
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --ground:#111514; --panel:#181D1C; --panel-2:#1E2422; --ink:#E2E6E0; --muted:#98A29D; --faint:#6D7772;
+  --rule:#2A3230; --accent:#4BB3C5; --accent-soft:#16363C;
+  --gear:#2F3431; --gear-2:#3A3F3A; --gear-edge:#8C846F; --gear-hub:#242927; --board:#161A19;
+  --R:#E0644C; --G:#5DB06D; --B:#6B93E3; --Y:#E6B53A;
+  --wood:#B07A4E; --stone:#A3A9AD; --gold:#E0BC45; --skull:#E9E5DA; --corn:#BAC654;
+  --t-brown:#B98059; --t-yellow:#E0B540; --t-green:#6FAD78;
+  --good:#58B67E; --bad:#E0735E;
+  --shadow:0 1px 0 rgba(0,0,0,.2), 0 10px 30px -14px rgba(0,0,0,.6);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--ground);color:var(--ink);font:14px/1.45 var(--sans);padding-inline:16px;padding-block:0 16px}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.cap{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:500}
+
+/* ---------- top bar ---------- */
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding-block:14px 12px;border-bottom:1px solid var(--rule);margin-bottom:14px}
+.brand{display:flex;align-items:baseline;gap:10px;margin-right:auto}
+.brand h1{font:400 24px/1 var(--display);letter-spacing:.02em;margin:0}
+.brand .sub{font-size:12px;color:var(--muted)}
+.mock{font-size:11px;padding:2px 8px;border-radius:999px;border:1px dashed var(--faint);color:var(--muted);white-space:nowrap}
+.seats{display:flex;flex-wrap:wrap;gap:6px}
+.seat{position:relative;display:flex;align-items:center;gap:8px;padding:5px 10px 5px 8px;border:1px solid var(--rule);background:var(--panel);border-radius:8px;min-width:0}
+.seat.to-move{border-color:var(--ink)}
+.seat .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.seat .who{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+.seat .who b{font-weight:600;font-size:13px}
+.seat .who span{font-size:11px;color:var(--muted);white-space:nowrap}
+.seat .pts{font-family:var(--mono);font-size:13px;margin-left:4px}
+.seat .turn{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);font-weight:600}
+.transport{display:flex;align-items:center;gap:4px}
+.tbtn{width:34px;height:32px;border:1px solid var(--rule);background:var(--panel);border-radius:8px;display:grid;place-items:center}
+.tbtn:hover{border-color:var(--muted)}
+.tbtn svg{width:14px;height:14px;fill:currentColor}
+.tbtn.on{background:var(--ink);color:var(--ground);border-color:var(--ink)}
+.speed{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-left:6px}
+.speed input{width:70px;accent-color:var(--accent)}
+
+.pop{position:absolute;top:calc(100% + 6px);left:0;z-index:20;width:250px;background:var(--panel);border:1px solid var(--rule);border-radius:10px;box-shadow:var(--shadow);padding:12px;display:grid;gap:10px}
+.pop label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.pop select{padding:6px 8px;border:1px solid var(--rule);border-radius:6px;background:var(--panel-2)}
+.pop input[type=range]{accent-color:var(--accent)}
+.pop .hint{font-size:12px;color:var(--muted)}
+
+/* ---------- layout ---------- */
+.app{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(340px,1fr);gap:14px;align-items:start}
+@media (max-width:1020px){.app{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:12px}
+.card-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:10px 14px 0}
+.card-h h2{font:400 17px/1.2 var(--display);margin:0;letter-spacing:.02em}
+
+.boardwrap{position:relative;padding:4px 8px 8px}
+#board{width:100%;height:auto;display:block}
+.board-tools{position:absolute;right:12px;bottom:10px;display:flex;gap:6px}
+.chip-btn{font-size:12px;padding:5px 10px;border-radius:999px;border:1px solid var(--rule);background:var(--panel-2)}
+.chip-btn:hover{border-color:var(--muted)}
+
+.under{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:14px}
+.pad{padding:10px 14px 14px}
+
+/* temples */
+.temples{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-items:end}
+.temple{display:flex;flex-direction:column-reverse;gap:2px}
+.step{display:flex;align-items:center;gap:6px;height:20px;padding-inline:6px;border-radius:4px;background:var(--panel-2);font-size:11px}
+.step .v{font-family:var(--mono);color:var(--muted);width:22px}
+.step .tok{display:flex;gap:2px}
+.tok i{width:9px;height:9px;border-radius:50%;display:block;box-shadow:0 0 0 1.5px var(--panel)}
+.temple .name{font-size:11px;text-align:center;margin-top:6px;font-weight:500}
+.temple[data-t="0"] .step{border-left:3px solid var(--t-brown)}
+.temple[data-t="1"] .step{border-left:3px solid var(--t-yellow)}
+.temple[data-t="2"] .step{border-left:3px solid var(--t-green)}
+
+/* research */
+.research{display:grid;grid-template-columns:auto repeat(4,1fr);gap:4px 4px;align-items:center;font-size:12px}
+.research .lvl{height:22px;border-radius:4px;background:var(--panel-2);display:flex;align-items:center;justify-content:center;gap:2px}
+.research .hd{font-size:10px;color:var(--faint);text-align:center;font-family:var(--mono)}
+
+/* players */
+table.players{width:100%;border-collapse:collapse;font-size:13px}
+.players th{font-weight:500;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:right;padding:4px 6px;border-bottom:1px solid var(--rule)}
+.players th:first-child,.players td:first-child{text-align:left}
+.players td{padding:6px;text-align:right;border-bottom:1px solid var(--rule);font-family:var(--mono);font-variant-numeric:tabular-nums}
+.players tr:last-child td{border-bottom:0}
+.players td.name{font-family:var(--sans);font-weight:500;white-space:nowrap}
+.players td.name i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px}
+.pips{display:inline-flex;gap:2px;vertical-align:middle}
+.pips i{width:7px;height:7px;border-radius:50%;display:block}
+.pips i.p{background:var(--ink)} .pips i.a{border:1.5px solid var(--ink)} .pips i.l{border:1px dashed var(--faint)}
+.win{display:inline-block;width:46px;height:6px;border-radius:3px;background:var(--panel-2);vertical-align:middle;margin-right:6px;overflow:hidden}
+.win b{display:block;height:100%}
+
+/* offer */
+.offer{display:grid;gap:6px}
+.cardrow{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:5px 8px;border-radius:6px;background:var(--panel-2)}
+.cardrow .cost{display:inline-flex;gap:2px;flex:none;width:64px}
+.cost i{width:9px;height:9px;border-radius:2px;display:block}
+.cost i.W{background:var(--wood)} .cost i.S{background:var(--stone)} .cost i.G{background:var(--gold)} .cost i.C{background:var(--skull);border:1px solid var(--muted)}
+.cardrow .band{width:3px;align-self:stretch;border-radius:2px;flex:none}
+
+/* ---------- think panel ---------- */
+.side{position:sticky;top:12px;display:flex;flex-direction:column;max-height:calc(100vh - 24px)}
+@media (max-width:1020px){.side{position:static;max-height:none}}
+.tabs{display:flex;gap:2px;padding:6px 6px 0;border-bottom:1px solid var(--rule)}
+.tab{border:0;background:none;padding:8px 12px;border-radius:8px 8px 0 0;color:var(--muted);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+.scroll{overflow:auto;padding:12px 14px 16px}
+.thinkhead{display:grid;gap:6px;margin-bottom:12px}
+.thinkhead .line1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.thinkhead h3{margin:0;font:400 19px/1.2 var(--display)}
+.thinkhead .meta{font-size:12px;color:var(--muted)}
+.simbar{height:3px;border-radius:2px;background:var(--panel-2);overflow:hidden}
+.simbar b{display:block;height:100%;background:var(--accent);width:0}
+
+.cands{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.cands .hdr{display:grid;grid-template-columns:18px minmax(0,1fr) 92px 44px 40px 34px;gap:8px;padding:0 8px 4px;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+.cands .hdr span{text-align:right;cursor:help}
+.cands .hdr span:nth-child(2){text-align:left}
+.cand{display:grid;grid-template-columns:18px minmax(0,1fr) 92px 44px 40px 34px;gap:8px;align-items:center;padding:7px 8px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.cand:hover{background:var(--panel-2)}
+.cand.sel{background:var(--panel-2);border-color:var(--rule)}
+.cand .rk{font-family:var(--mono);font-size:11px;color:var(--faint)}
+.cand .ttl{font-size:13px;line-height:1.3;min-width:0}
+.cand .ttl .tag{display:inline-block;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:1px 6px;border-radius:999px;margin-right:6px;vertical-align:1px}
+.tag.played{background:var(--ink);color:var(--ground)}
+.cand .share{display:flex;align-items:center;gap:6px}
+.cand .share .bar{flex:1;height:6px;border-radius:3px;background:var(--rule);overflow:hidden}
+.cand .share .bar b{display:block;height:100%;background:var(--R);width:0;transition:width .12s linear}
+.cand .share .pc{font-family:var(--mono);font-size:11.5px;width:40px;text-align:right}
+.cand .c{font-family:var(--mono);font-size:11.5px;text-align:right;color:var(--muted)}
+
+.detail{margin-top:14px;border-top:1px solid var(--rule);padding-top:12px;display:grid;gap:14px}
+.detail h4{margin:0 0 6px;font:400 15px/1.2 var(--display);letter-spacing:.02em}
+.detail .raw{font-family:var(--mono);font-size:11px;color:var(--faint);word-break:break-word}
+.did{margin:0;padding:0;list-style:none;display:grid;gap:3px;font-size:12.5px}
+.did li{display:flex;gap:8px}
+.did li::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--faint);margin-top:7px;flex:none}
+.why .vs{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-bottom:6px;flex-wrap:wrap}
+.why select{padding:3px 6px;border:1px solid var(--rule);border-radius:6px;background:var(--panel-2);font-size:12px;max-width:100%}
+.diverge{display:grid;grid-template-columns:78px 1fr 1fr 46px;gap:4px 0;align-items:center;font-size:12px}
+.diverge .lab{color:var(--ink);cursor:help;text-decoration:underline dotted var(--faint);text-underline-offset:3px}
+.diverge .neg{display:flex;justify-content:flex-end;border-right:1px solid var(--muted);height:14px}
+.diverge .pos{display:flex;height:14px}
+.diverge .neg b,.diverge .pos b{display:block;height:100%}
+.diverge .neg b{background:var(--bad);border-radius:3px 0 0 3px;opacity:.85}
+.diverge .pos b{background:var(--good);border-radius:0 3px 3px 0;opacity:.85}
+.diverge .val{font-family:var(--mono);font-size:11.5px;text-align:right}
+.bottomline{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;margin-top:8px;color:var(--muted)}
+.bottomline b{color:var(--ink);font-family:var(--mono);font-weight:500}
+.expects{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.expects li{display:grid;grid-template-columns:14px minmax(0,1fr) 40px;gap:8px;align-items:start;padding:6px 0;position:relative;font-size:12.5px}
+.expects li::before{content:"";position:absolute;left:6px;top:20px;bottom:-6px;width:1.5px;background:var(--rule)}
+.expects li:last-child::before{display:none}
+.expects i{width:12px;height:12px;border-radius:50%;margin-top:3px;display:block;position:relative;z-index:1}
+.expects .p{font-family:var(--mono);font-size:11.5px;text-align:right;color:var(--muted)}
+.decided{display:grid;gap:8px}
+.dec{display:grid;grid-template-columns:1fr;gap:3px;padding:8px 10px;border-radius:8px;background:var(--panel-2)}
+.dec .q{font-size:11px;color:var(--muted);letter-spacing:.04em}
+.dec .row{display:grid;grid-template-columns:minmax(0,1fr) 60px 40px;gap:8px;align-items:center;font-size:12.5px}
+.dec .row .bar{height:5px;border-radius:3px;background:var(--rule);overflow:hidden}
+.dec .row .bar b{display:block;height:100%}
+.dec .row .pc{font-family:var(--mono);font-size:11.5px;text-align:right}
+.dec .row.alt{color:var(--muted)}
+.callout{font-size:12.5px;padding:10px 12px;border-radius:8px;border:1px solid var(--rule);background:var(--panel);line-height:1.5}
+.callout b{font-weight:600}
+
+.human{display:grid;gap:10px;padding:14px;border:1px dashed var(--faint);border-radius:10px;font-size:13px}
+.human button{justify-self:start}
+
+/* arena */
+.arena-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.arena-form label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.arena-form select,.arena-form input{padding:6px 8px;border:1px solid var(--rule);border-radius:6px;background:var(--panel-2)}
+.runbtn{padding:7px 14px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:var(--ground);font-weight:500}
+.bigstat{display:flex;align-items:baseline;gap:10px;margin:10px 0 2px}
+.bigstat .n{font:400 34px/1 var(--display)}
+#arenaChart{width:100%;height:auto;display:block}
+
+/* timeline */
+.timeline{margin-top:14px;padding:10px 14px 12px}
+.tl{display:flex;align-items:flex-end;gap:2px;overflow-x:auto;padding-bottom:4px}
+.tl .day{display:flex;flex-direction:column;align-items:center;gap:3px;flex:none}
+.tl .ticks{display:flex;gap:2px;align-items:flex-end}
+.tl .tk{width:7px;height:18px;border-radius:2px;opacity:.75;cursor:default}
+.tl .tk:hover{opacity:1;transform:scaleY(1.2)}
+.tl .tk.now{height:26px;opacity:1;outline:2px solid var(--ink);outline-offset:1px}
+.tl .dl{font-family:var(--mono);font-size:9.5px;color:var(--faint)}
+.tl .food{color:var(--accent);font-weight:600}
+
+/* tooltip, toast */
+#tip{position:fixed;z-index:50;max-width:290px;pointer-events:none;background:var(--ink);color:var(--ground);font-size:12px;line-height:1.45;padding:8px 10px;border-radius:8px;box-shadow:var(--shadow);opacity:0;transition:opacity .08s}
+#tip.on{opacity:1}
+#tip b{font-weight:600}
+#tip .t{font-family:var(--display);font-size:14px;display:block;margin-bottom:2px}
+#tip .k{opacity:.7}
+#toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;background:var(--panel);color:var(--ink);border:1px solid var(--rule);box-shadow:var(--shadow);padding:9px 14px;border-radius:10px;font-size:13px;max-width:min(560px,calc(100vw - 32px))}
+
+/* board svg bits */
+.slotnum{font:500 9px var(--mono);fill:var(--muted)}
+.slotnum.live{fill:var(--ink)}
+.gname{font:400 10.5px var(--display);letter-spacing:.06em;fill:var(--gear-edge);text-transform:uppercase}
+.dayn{font:400 34px var(--display);fill:var(--ink)}
+.dayt{font:500 8.5px var(--mono);fill:var(--muted);letter-spacing:.04em}
+.tooth-day{font:500 7.5px var(--mono);fill:var(--gear-edge)}
+.hit{fill:transparent;cursor:help}
+.hit:hover{fill:var(--accent);fill-opacity:.12}
+@media (prefers-reduced-motion: reduce){ .cand .share .bar b{transition:none} }
+</style>
+</head>
+<body>
+<style>
+.gamebar{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.gamebar input{width:74px;padding:4px 6px;border:1px solid var(--rule);border-radius:6px;background:var(--panel-2);font-family:var(--mono);font-size:12px}
+.jobbar{display:grid;gap:6px;padding:10px 12px;border-radius:10px;background:var(--panel-2);margin-bottom:12px}
+.jobbar .t{display:flex;align-items:center;gap:8px;font-size:13px}
+.jobbar .simbar b{transition:width .2s linear}
+.pulse{width:8px;height:8px;border-radius:50%;animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+.actions{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 2px}
+.btn{padding:6px 12px;border-radius:8px;border:1px solid var(--rule);background:var(--panel);font-size:12.5px}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--ink);color:var(--ground);border-color:var(--ink)}
+.btn:disabled{opacity:.45;cursor:default}
+.cand .go{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--rule);background:var(--panel);display:none}
+.cand:hover .go,.cand.sel .go{display:inline-block}
+.viewing{display:flex;align-items:center;gap:10px;font-size:12.5px;padding:6px 10px;border-radius:8px;background:var(--accent-soft);margin:0 8px 6px}
+.viewing button{margin-left:auto}
+.hlist .cand{grid-template-columns:18px minmax(0,1fr) 54px}
+.hsearch{width:100%;padding:7px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--panel-2);margin:8px 0}
+.over{padding:12px 14px;border-radius:10px;border:1px solid var(--ink);display:grid;gap:6px;margin-bottom:12px}
+.over h3{margin:0;font:400 19px/1.2 var(--display)}
+.worker.enter{animation:enter .45s ease-out}
+@keyframes enter{from{opacity:0;transform:scale(.3)}}
+.worker{transform-box:fill-box;transform-origin:center}
+@media (prefers-reduced-motion: reduce){.worker.enter{animation:none}.pulse{animation:none}}
+.err{color:var(--bad);font-size:12.5px}
+.tl .tk{cursor:pointer}
+.tl .tk.sel{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
+.arena-specs{display:grid;gap:8px;margin-bottom:10px}
+.arena-specs .row{display:grid;grid-template-columns:18px 1fr;gap:6px;align-items:center}
+.arena-specs input{font-family:var(--mono);font-size:11.5px;padding:6px 8px;border:1px solid var(--rule);border-radius:6px;background:var(--panel-2);width:100%}
+.arena-specs select{font-size:12px;padding:4px 6px;border:1px solid var(--rule);border-radius:6px;background:var(--panel-2)}
+</style>
+
+<header class="top">
+  <div class="brand">
+    <h1>Tzolk'in Lab</h1>
+    <span class="gamebar"><label for="seed">seed</label><input id="seed" type="number" min="1"><button class="btn" id="bNew" data-tip="Start a new game from this seed, keeping the seats">New game</button></span>
+  </div>
+  <div class="seats" id="seats"></div>
+  <div class="transport" role="group" aria-label="Playback">
+    <button class="tbtn" id="bBack" data-tip="Take back the last turn"><svg viewBox="0 0 16 16"><path d="M3 2h2v12H3zM14 2v12L6 8z"/></svg></button>
+    <button class="tbtn" id="bPlay" data-tip="Autoplay: every engine seat plays in turn; it waits for you at a seat you hold"><svg viewBox="0 0 16 16"><path d="M4 2l10 6-10 6z"/></svg></button>
+    <button class="tbtn" id="bStep" data-tip="The seat to move plays one turn"><svg viewBox="0 0 16 16"><path d="M2 2l8 6-8 6zM11 2h2v12h-2z"/></svg></button>
+    <div class="speed" data-tip="Pause between autoplayed turns, so there is time to read them"><label for="spd">pace</label><input id="spd" type="range" min="0" max="4" value="2"></div>
+  </div>
+</header>
+
+<main class="app">
+  <div>
+    <section class="card">
+      <div class="card-h"><h2 id="boardTitle">The calendar</h2><span class="muted" style="font-size:12px">hover anything · the gears turn one tooth per day</span></div>
+      <div id="viewing"></div>
+      <div class="boardwrap">
+        <svg id="board" viewBox="-268 -274 566 486" role="img" aria-label="Tzolk'in board: the calendar gear and the five city gears"></svg>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:14px">
+      <div class="card-h"><h2>Players</h2><span class="muted" style="font-size:12px" id="netnote"></span></div>
+      <div class="pad" style="overflow-x:auto"><table class="players" id="players"></table></div>
+    </section>
+
+    <div class="under">
+      <section class="card"><div class="card-h"><h2>Temples</h2></div><div class="pad"><div class="temples" id="temples"></div></div></section>
+      <section class="card"><div class="card-h"><h2>Research</h2></div><div class="pad"><div class="research" id="research"></div></div></section>
+    </div>
+    <div class="under">
+      <section class="card"><div class="card-h"><h2>Buildings on offer</h2><span class="muted num" style="font-size:11px" id="decks"></span></div><div class="pad offer" id="bld"></div></section>
+      <section class="card"><div class="card-h"><h2>Monuments</h2></div><div class="pad offer" id="mon"></div></section>
+    </div>
+  </div>
+
+  <aside class="card side">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="tThink" aria-selected="true">Think</button>
+      <button class="tab" role="tab" id="tArena" aria-selected="false">Arena</button>
+    </div>
+    <div class="scroll" id="pThink"></div>
+    <div class="scroll" id="pArena" hidden></div>
+  </aside>
+</main>
+
+<section class="card timeline">
+  <div class="card-h" style="padding:0 0 8px"><h2>This game</h2><span class="muted" style="font-size:12px">every turn · click one to see the position and the reasoning</span></div>
+  <div class="tl" id="tl"></div>
+</section>
+
+<div id="tip" role="tooltip"></div>
+<div id="toast" hidden></div>
+
+<script>
+// ============================================================ vocabulary
+const SEATS = ['R','G','B','Y'];
+const SEATNAME = {R:'Red',G:'Green',B:'Blue',Y:'Yellow'};
+const RES = {W:'wood',S:'stone',G:'gold',C:'skull'};
+const TEMPLE = {B:'brown',Y:'yellow',G:'green'};
+const TEMPLE_NAMES = ['Brown','Yellow','Green'];
+const SCI = {A:'Agriculture',R:'Extraction',C:'Architecture',T:'Theology'};
+const SCI_LIST = ['Agriculture','Extraction','Architecture','Theology'];
+const SCI_WHAT = [
+  'Extra corn from Palenque, and later from the farms.',
+  'Extra wood, stone and gold wherever you collect them.',
+  'Buildings pay back: corn, then points, then discounts.',
+  'Temple bonuses and extra skulls from Yaxchilan 4.'];
+const GEARS = [
+  {name:'Palenque',    n:10, k:5,  blurb:'Corn and wood from the jungle. Spaces 2–5 hold tiles: wood on top, corn underneath.'},
+  {name:'Yaxchilan',   n:10, k:9,  blurb:'Raw resources: wood, stone, gold, and crystal skulls.'},
+  {name:'Tikal',       n:10, k:13, blurb:'Research, buildings, monuments and temple climbs.'},
+  {name:'Uxmal',       n:10, k:17, blurb:'Temples, trades, new workers, and buying through the market.'},
+  {name:'Chichen Itza',n:13, k:21, blurb:'Place a crystal skull for points and a temple step. One skull per space, for the whole game.'},
+];
+const TERMS = ['banked','cash-out','held','temples','research','board','monuments','food'];
+const TERM_WHAT = {
+  'banked':'Points already on the scorepad. Exact.',
+  'cash-out':'What the end of the game would pay for the corn, skulls and monuments held now. Exact.',
+  'held':'The heuristic’s value for resources in hand: what they are likely to turn into.',
+  'temples':'Projected temple points from where the markers stand, including the remaining food-day payouts.',
+  'research':'The value of research levels: the extra resources and discounts they will produce.',
+  'board':'Workers standing on the gears: what they are expected to pick up later.',
+  'monuments':'Projected points from monuments owned or reachable.',
+  'food':'Penalty for workers the heuristic expects to go unfed on a food day.'};
+const NC = 26, M = 10, DELTA = 360/NC, CPH = 90;
+const FOOD = {8:'resources',14:'points',21:'resources',27:'points'};
+const PACE = [3000, 1800, 1000, 400, 0];
+
+// ============================================================ state
+let ST = null;               // the last full state from the server
+let V = -1;
+let viewTurn = null;         // a past turn opened from the timeline: {i, why, before, ...}
+let peekBoard = null;        // a board shown while hovering a past turn's line
+let selLine = null, compareTo = null, hoverLine = null, whyKey = null;
+let humanSel = null, humanFilter = '';
+let lastSeen = null;
+let pinBefore = false;       // show the position before the explained move instead of after it         // index of the last turn the board has shown
+let prevOcc = null;          // occupancy of the last drawn board, to animate arrivals
+let animating = false, queued = null;
+let lastJob = null;
+const catalog = {};          // building id -> text, filled as boards arrive
+
+// ============================================================ helpers
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const col = s => `var(--${s})`;
+const fmt = (x, d=1) => (x>0?'+':x<0?'−':'') + Math.abs(x).toFixed(d);
+const rad = a => a*Math.PI/180;
+const pol = (r, a) => [r*Math.cos(rad(a)), r*Math.sin(rad(a))];
+const svgEl = (tag, attrs={}, parent) => {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+};
+const seatOfWorker = w => SEATS[Math.floor(w/6)];
+async function post(path, body = {}){
+  const r = await fetch(path, {method:'POST', body: JSON.stringify(body)});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) toast(d.error || `${path}: ${r.status}`);
+  V = -1; // re-read now
+  return d;
+}
+function toast(msg, ms = 4200){
+  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, ms);
+}
+
+// agent specs, in both directions
+function presets(){
+  const net = ST?.net;
+  return [
+    ...(net ? [{id:'net', label:`${netName(net)} — trained net + search`, spec: s => `mcts:${s}:${net}@0.5:deeper,pri=eval`, sims:true}] : []),
+    {id:'champ', label:'Champion — heuristic + search', spec: s => `mcts:${s}:heuristic:deeper`, sims:true},
+    {id:'heur', label:'Heuristic — one ply, every move', spec: () => 'heuristic:full'},
+    {id:'random', label:'Random rollout policy', spec: () => 'random'},
+    {id:'you', label:'You', spec: () => ''},
+    {id:'custom', label:'Custom spec…', spec: null},
+  ];
+}
+const netName = p => (p.match(/([^/]+)\.safetensors/) || [,'net'])[1];
+function readSpec(spec){
+  let m;
+  if (spec === '') return {id:'you', short:'You'};
+  if ((m = spec.match(/^mcts:(\d+):(.+?\.safetensors)@0\.5:deeper,pri=eval$/))) return {id:'net', sims:+m[1], short:`${netName(m[2])} · ${kSims(+m[1])}`};
+  if ((m = spec.match(/^mcts:(\d+):heuristic:deeper$/))) return {id:'champ', sims:+m[1], short:`champion · ${kSims(+m[1])}`};
+  if (spec === 'heuristic:full') return {id:'heur', short:'heuristic'};
+  if (spec === 'random') return {id:'random', short:'random'};
+  return {id:'custom', short: spec.length > 22 ? spec.slice(0, 21) + '…' : spec};
+}
+const kSims = n => n >= 1024 && n % 1024 === 0 ? `${n/1024}k` : `${n}`;
+function agentShort(name){
+  let m;
+  if ((m = name.match(/^mcts(\d+)\/.*?([A-Za-z0-9_-]+)\.safetensors/))) return `${m[2]} · ${Number(m[1]).toLocaleString()} sims`;
+  if ((m = name.match(/^mcts(\d+)\/heuristic/))) return `champion · ${Number(m[1]).toLocaleString()} sims`;
+  return name;
+}
+
+// ============================================================ move text, for people
+const locName = l => l === 'first' ? 'the first-player space' : l === 'hand' ? 'hand' : (l && l.gear !== undefined) ? `${GEARS[l.gear].name} ${l.pos}` : '?';
+function fx(tok){
+  let m;
+  if ((m = tok.match(/^([+-])(\d+) corn$/))) return `${m[1]==='-'?'−':'+'}${m[2]} corn`;
+  if ((m = tok.match(/^([+-])(\d+)([WSGC])$/))) return `${m[1]==='-'?'−':'+'}${m[2]} ${RES[m[3]]}`;
+  if ((m = tok.match(/^tile ([cw])@(\d+)$/))) return `${m[1]==='c'?'corn':'wood'} tile`;
+  if ((m = tok.match(/^build #(\d+)$/))) return catalog[m[1]] ? `build “${catalog[m[1]]}”` : `build #${m[1]}`;
+  if ((m = tok.match(/^monument #(\d+)$/))) return `monument #${m[1]}`;
+  if (/^free worker\+\d+$/.test(tok)) return null;
+  if ((m = tok.match(/^([BYG])([+-]\d+)$/))) return `${TEMPLE[m[1]]} temple ${m[2].replace('-','−')}`;
+  if ((m = tok.match(/^([ARCT])([+-]\d+)$/))) return `${SCI[m[1]]} ${m[2]}`;
+  return tok;
+}
+function segment(body, loc){
+  const toks = body.split(/,\s*/).filter(Boolean);
+  let lead = '';
+  const down = toks[0] && toks[0].match(/^-(\d+) corn$/);
+  const at = body.match(/@(\d+)/);
+  if (down && at && loc && loc.pos > +at[1]){ lead = `use space ${at[1]} (pay ${down[1]} corn)`; toks.shift(); }
+  return [lead, ...toks.map(fx).filter(Boolean)].filter(Boolean).join(', ');
+}
+function human(text, wloc){
+  let s = text || '', pre = '';
+  const beg = s.match(/^\[beg (\w)\]\s*/);
+  if (beg){ pre = `Beg for corn (${TEMPLE[beg[1]]} temple −1), then `; s = s.slice(beg[0].length); }
+  if (s.startsWith('place')){
+    const m = s.match(/^place\((\d+) corn\)\s*(.*)$/);
+    if (!m) return {title: pre + s};
+    const spots = [...m[2].matchAll(/w\d+->(first|([A-Za-z ]+?):(\d+))/g)].map(x => x[1]==='first' ? 'the first-player space' : `${x[2]} ${x[3]}`);
+    return {title: pre + `Place on ${spots.join(' and ')}`, cost: +m[1] ? `${m[1]} corn` : 'free'};
+  }
+  if (s.startsWith('retrieve')){
+    const tail = s.replace(/^retrieve\s*/, '');
+    const segs = [...tail.matchAll(/w(\d+)(?:\[([^\]]*)\]| to hand)/g)];
+    const parts = segs.map(x => {
+      const loc = wloc ? wloc[+x[1]] : null;
+      const where = loc && loc.gear !== undefined ? locName(loc) : null;
+      if (x[2] === undefined) return where ? `${where}: back to hand` : 'a worker back to hand';
+      const what = segment(x[2], loc);
+      return where ? `${where}: ${what || 'nothing'}` : what;
+    });
+    return {title: pre + 'Pick up — ' + parts.join(' · ')};
+  }
+  return {title: pre + s};
+}
+function prettyDiff(line){
+  if (line.startsWith('wk ')) return line.slice(3).split(/,\s+/).map(p => {
+    const m = p.trim().match(/^([RGBY])(\d+)\s+(\S+)→(\S+)$/);
+    if (!m) return p;
+    const nm = x => x === 'hand' ? 'hand' : x === 'first' ? 'the first-player space' : x.replace(/^Pal/, 'Palenque ').replace(/^Yax/, 'Yaxchilan ').replace(/^Tik/, 'Tikal ').replace(/^Uxm?/, 'Uxmal ').replace(/^Chi\w*/, 'Chichen Itza ').replace(/ :/, ' ');
+    return `${SEATNAME[m[1]]} worker: ${nm(m[3])} → ${nm(m[4])}`;
+  }).join('; ');
+  if (line.startsWith('bd ')) return line.slice(3).split(/,\s+/).map(part => {
+    const p = part.match(/^palenque (\d+) (\d+)\/(\d+)→(\d+)\/(\d+)$/);
+    if (p){
+      const bits = [];
+      if (p[2] !== p[4]) bits.push(`wood tiles ${p[2]} → ${p[4]}`);
+      if (p[3] !== p[5]) bits.push(`corn tiles ${p[3]} → ${p[5]}`);
+      return `Palenque ${p[1]}: ${bits.join(', ')} left`;
+    }
+    const c = part.match(/^chichen (.+) used$/);
+    if (c) return `Chichen Itza ${c[1]}: a skull placed`;
+    return part;
+  }).join('; ');
+  let m;
+  m = line.match(/^([RGBY])\s+(.*)$/);
+  if (m) return `${SEATNAME[m[1]]}: ` + m[2].replace(/\b([BYG]) temple/g, (_, t) => `${TEMPLE[t]} temple`).replace(/\bW\b/g,'wood').replace(/\bS\b/g,'stone').replace(/\bG\b/g,'gold')
+      .replace(/free (\d+)→(\d+)/,'workers fed free $1 → $2').replace(/tiles (\S+)→(\S+)/,'tiles taken $1 → $2')
+      .replace(/built #(\d+)/, (_, id) => catalog[id] ? `built “${catalog[id]}”` : `built #${id}`).replace(/,\s+/g, ', ');
+  return line;
+}
+
+// ============================================================ the board
+const board = $('#board');
+function gearGeom(i, B){
+  const g = GEARS[i];
+  const phi = CPH + g.k*DELTA;
+  const dist = M*(NC + g.n)/2;
+  const [cx, cy] = pol(dist, phi);
+  const size = B.gears[i].spaces.length;
+  const dead = g.n - size;
+  const pitch = 360/g.n;
+  const slotAngle = s => phi + 180 + pitch*(size + dead/2 - 0.5 - s);
+  const R = M*g.n/2;
+  return {phi, cx, cy, R, pitch, size, slotAngle, pocket: R - 1.75*M, n: g.n};
+}
+function gearPath(n, R, phase){
+  const ra = R + 0.9*M, rd = R - 1.15*M, pa = 360/n;
+  let d = '';
+  for (let k=0; k<n; k++){
+    const a = phase + k*pa;
+    [[rd, a-pa/2],[rd, a-pa*0.27],[ra, a-pa*0.15],[ra, a+pa*0.15],[rd, a+pa*0.27]].forEach(([r, t], j) => {
+      const [x,y] = pol(r, t); d += (k===0 && j===0 ? 'M' : 'L') + x.toFixed(2)+','+y.toFixed(2);
+    });
+  }
+  return d + 'Z';
+}
+function occMap(B){ const o = {}; B.gears.forEach((g, i) => g.spaces.forEach((s, k) => { if (s.occ) o[`${i}:${k}`] = s.occ; })); return o; }
+
+function drawBoard(B, ghost, live = true, shift = 0){
+  board.innerHTML = '';
+  B.buildings_up.forEach(b => catalog[b.id] = b.text);
+  const defs = svgEl('defs', {}, board);
+  const gr = svgEl('radialGradient', {id:'hubg'}, defs);
+  svgEl('stop', {offset:'0%', 'stop-color':'var(--gear-hub)'}, gr);
+  svgEl('stop', {offset:'100%', 'stop-color':'var(--gear)'}, gr);
+  const day = B.day, cur = SEATS[B.current];
+
+  const cg = svgEl('g', {id:'central'}, board);
+  const R = M*NC/2;
+  svgEl('path', {d: gearPath(NC, R, CPH), fill:'var(--gear-2)', stroke:'var(--gear-edge)', 'stroke-width':1.2, 'stroke-linejoin':'round'}, cg);
+  svgEl('circle', {r: R-1.9*M, fill:'var(--gear)', stroke:'var(--gear-edge)', 'stroke-width':.6, 'stroke-opacity':.5}, cg);
+  for (let k=0; k<NC; k++){
+    const d = ((day + k) % NC + NC) % NC;
+    const dd = (d === 0 || d === 1) && day >= 13 ? d + 26 : d;
+    const ang = CPH - k*DELTA;
+    const [x, y] = pol(R - 1.35*M, ang);
+    svgEl('text', {x, y, 'text-anchor':'middle', 'dominant-baseline':'central', class:'tooth-day', transform:`rotate(${ang-90} ${x} ${y})`}, cg).textContent = dd;
+    if (FOOD[dd]){
+      const [fx2, fy2] = pol(R - 2.35*M, ang);
+      svgEl('circle', {cx:fx2, cy:fy2, r:3.2, fill: FOOD[dd]==='points' ? 'var(--gold)' : 'var(--accent)', style:'cursor:help',
+        'data-tip': `<span class='t'>Food day ${dd}</span>After round ${dd} every worker eats 2 corn, and the temples pay out ${FOOD[dd]}.`}, cg);
+    }
+  }
+  svgEl('circle', {r: 58, fill:'url(#hubg)', stroke:'var(--gear-edge)', 'stroke-width':.8}, board);
+  svgEl('text', {x:0, y:-6, 'text-anchor':'middle', class:'dayn'}, board).textContent = day;
+  svgEl('text', {x:0, y:14, 'text-anchor':'middle', class:'dayt'}, board).textContent = B.over ? 'GAME OVER' : `DAY · OF 27 · AGE ${B.age}`;
+  const next = [8,14,21,27].find(f => f > day);
+  svgEl('text', {x:0, y:28, 'text-anchor':'middle', class:'dayt', style:'fill:var(--accent)'}, board)
+    .textContent = B.over ? '' : next ? `food in ${next-day} · pays ${FOOD[next]}` : 'last round';
+  svgEl('circle', {r:58, class:'hit', 'data-tip': `<span class='t'>Day ${day} of 27</span>The calendar gear turns one tooth at the end of every round, and drives all five city gears. Age ${B.age} of 2. First player: <b>${SEATNAME[SEATS[B.first_player]]}</b>. Crystal skulls left in the bank: <b>${B.skulls_remaining}</b>.`}, board);
+  const py = R + 0.9*M + 6;
+  svgEl('path', {d:`M0,${py} l-7,11 h14 z`, fill:'var(--ink)'}, board);
+  svgEl('text', {x:0, y:py+22, 'text-anchor':'middle', class:'dayt'}, board).textContent = 'TODAY';
+  const fp = svgEl('g', {transform:`translate(0,${py+42})`, id:'fpspace'}, board);
+  svgEl('rect', {x:-62, y:-10, width:124, height:20, rx:10, fill: B.first_player_space ? col(B.first_player_space) : 'var(--panel)', 'fill-opacity': B.first_player_space ? .22 : 1, stroke:'var(--rule)'}, fp);
+  svgEl('text', {x:0, y:1, 'text-anchor':'middle', 'dominant-baseline':'central', class:'dayt'}, fp)
+    .textContent = B.first_player_space ? `FIRST PLAYER · ${SEATNAME[B.first_player_space].toUpperCase()}` : `FIRST PLAYER · ${B.accumulated_corn} CORN`;
+  svgEl('rect', {x:-62, y:-10, width:124, height:20, rx:10, class:'hit', 'data-tip': `<span class='t'>First-player space</span>${B.first_player_space ? SEATNAME[B.first_player_space]+' is on it.' : 'Empty.'} Whoever takes it collects the corn piled here (<b>${B.accumulated_corn}</b>), becomes first player next round, and may turn the calendar two days once per game.`}, fp);
+
+  const was = live ? prevOcc : null; if (live) prevOcc = occMap(B);
+  GEARS.forEach((G, i) => {
+    const g = gearGeom(i, B);
+    const gs = B.gears[i];
+    const group = svgEl('g', {transform:`translate(${g.cx},${g.cy})`}, board);
+    gs.spaces.forEach((sp, s) => {
+      const a = g.slotAngle(s);
+      const [lx, ly] = pol(g.R + 0.9*M + 11, a);
+      svgEl('text', {x:lx, y:ly, 'text-anchor':'middle', 'dominant-baseline':'central', class:'slotnum' + (sp.live ? ' live' : '')}, group).textContent = s;
+      if (sp.tiles){
+        const [tx, ty] = pol(g.R + 0.9*M + 27, a);
+        const tg = svgEl('g', {transform:`translate(${tx},${ty})`}, group);
+        [['corn', sp.tiles.corn], ['wood', sp.tiles.wood]].forEach(([kind, n], r) => {
+          for (let j=0; j<n; j++) svgEl('rect', {x: -9 + j*4.6, y: -5 + r*5.5, width:3.6, height:4, rx:.8, fill:`var(--${kind})`}, tg);
+        });
+      }
+      if (sp.skull){
+        const [sx, sy] = pol(g.R + 0.9*M + 24, a);
+        svgEl('path', {d:`M${sx},${sy-4.5} l4,4.5 l-4,4.5 l-4,-4.5 z`, fill:'var(--skull)', stroke:'var(--muted)', 'stroke-width':.8}, group);
+      }
+    });
+    const rot = svgEl('g', {class:'rot', 'data-gear':i}, group);
+    svgEl('path', {d: gearPath(g.n, g.R, g.phi + 180 + g.pitch/2), fill:'var(--gear)', stroke:'var(--gear-edge)', 'stroke-width':1.1, 'stroke-linejoin':'round'}, rot);
+    for (let j=0; j<g.n; j++){
+      const [px, py2] = pol(g.pocket, g.phi + 180 + g.pitch/2 + j*g.pitch);
+      svgEl('circle', {cx:px, cy:py2, r:6.5, fill:'var(--gear-2)', stroke:'var(--gear-edge)', 'stroke-width':.5, 'stroke-opacity':.6}, rot);
+    }
+    gs.spaces.forEach((sp, s) => {
+      if (!sp.occ) return;
+      const [wx, wy] = pol(g.pocket, g.slotAngle(s));
+      const fresh = was && was[`${i}:${s}`] !== sp.occ;
+      svgEl('circle', {cx:wx, cy:wy, r:6.2, fill:col(sp.occ), stroke:'var(--panel)', 'stroke-width':1.5, class:'worker' + (fresh ? ' enter' : '')}, rot);
+    });
+    svgEl('circle', {r: g.pocket - 12, fill:'var(--gear-hub)', stroke:'var(--gear-edge)', 'stroke-width':.6, 'stroke-opacity':.6}, rot);
+    svgEl('text', {x:0, y:0, 'text-anchor':'middle', 'dominant-baseline':'central', class:'gname'}, group).textContent = G.name.replace('Chichen Itza','Chichen');
+    svgEl('circle', {r: g.pocket - 12, class:'hit', 'data-tip': `<span class='t'>${G.name}</span>${G.blurb}<br><span class='k'>${g.size} spaces · a worker placed at 0 rides one space up per day.</span>`}, group);
+    gs.spaces.forEach((sp, s) => {
+      const [hx, hy] = pol(g.pocket, g.slotAngle(s));
+      const [lx, ly] = pol(g.R + 0.9*M + 11, g.slotAngle(s));
+      const tip = spaceTip(i, s, sp, cur);
+      const h1 = svgEl('circle', {cx:hx, cy:hy, r:9, class:'hit', 'data-tip':tip, 'data-space':`${i}:${s}`}, group);
+      const h2 = svgEl('circle', {cx:lx, cy:ly, r:8, class:'hit', 'data-tip':tip, 'data-space':`${i}:${s}`}, group);
+    });
+  });
+  if (ghost) drawGhost(B, ghost, shift);
+}
+function spaceTip(i, s, sp, cur){
+  const G = GEARS[i];
+  const what = sp.label === 'enter' ? 'Entry space: no action. A worker placed here does something from tomorrow on.' :
+               sp.label === '—' ? 'Used: a crystal skull already sits here.' :
+               /^any of/.test(sp.label) ? `Free choice: any action of spaces ${sp.label.replace('any of ','')}.` : sp.label;
+  const lines = [`<span class='t'>${G.name} ${s}</span>${esc(what)}`];
+  if (sp.tiles) lines.push(`<span class='k'>Tiles here:</span> ${sp.tiles.wood} wood on top of ${sp.tiles.corn} corn`);
+  if (sp.occ) lines.push(`<span class='k'>Occupied by</span> <b>${SEATNAME[sp.occ]}</b>`);
+  lines.push(`<span class='k'>${sp.live ? `Offers ${SEATNAME[cur]} something now.` : `Nothing for ${SEATNAME[cur]} right now.`}</span>`);
+  if (isHumanTurn()) lines.push(`<span class='k'>Click to list only your moves that use this space.</span>`);
+  return lines.join('<br>');
+}
+// A candidate's workers, drawn over the position it was chosen from.
+function drawGhost(B, workers, shift = 0){
+  (workers || []).forEach(w => {
+    const seatC = col(seatOfWorker(w.w));
+    if (w.from && w.from.gear !== undefined){
+      const g = gearGeom(w.from.gear, B);
+      const fpos = w.from.pos + shift; if (fpos >= g.size) return;
+      const [x, y] = pol(g.pocket, g.slotAngle(fpos));
+      const [ox, oy] = pol(g.pocket + 26, g.slotAngle(fpos));
+      const gg = svgEl('g', {transform:`translate(${g.cx},${g.cy})`, 'pointer-events':'none'}, board);
+      svgEl('circle', {cx:x, cy:y, r:11, fill:'none', stroke:seatC, 'stroke-width':2, 'stroke-dasharray':'3 2.5'}, gg);
+      svgEl('path', {d:`M${x},${y} L${ox},${oy}`, stroke:seatC, 'stroke-width':1.6, 'stroke-linecap':'round'}, gg);
+      svgEl('circle', {cx:ox, cy:oy, r:3, fill:seatC}, gg);
+    }
+    if (w.to && w.to.gear !== undefined){
+      const g = gearGeom(w.to.gear, B);
+      const tpos = w.to.pos + shift; if (tpos >= g.size) return;
+      const [x, y] = pol(g.pocket, g.slotAngle(tpos));
+      const gg = svgEl('g', {transform:`translate(${g.cx},${g.cy})`, 'pointer-events':'none'}, board);
+      svgEl('circle', {cx:x, cy:y, r:6.2, fill:seatC, 'fill-opacity':.35, stroke:seatC, 'stroke-width':1.6, 'stroke-dasharray':'3 2'}, gg);
+    }
+    if (w.to === 'first'){
+      const R = M*NC/2, py = R + 0.9*M + 6 + 42;
+      svgEl('rect', {x:-64, y:py-12, width:128, height:24, rx:12, fill:'none', stroke:seatC, 'stroke-width':1.8, 'stroke-dasharray':'4 3', 'pointer-events':'none'}, board);
+    }
+  });
+}
+// Turn the calendar by `teeth` days: the big gear one way, the cities the other.
+function turnCalendar(teeth, done){
+  const rots = [...board.querySelectorAll('.rot')];
+  const central = $('#central');
+  const t0 = performance.now();
+  const dur = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 850 * teeth;
+  const ease = t => t<.5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
+  function frame(now){
+    const t = Math.min(1, (now - t0)/dur), e = ease(t) * teeth;
+    central.setAttribute('transform', `rotate(${e*DELTA})`);
+    rots.forEach(r => r.setAttribute('transform', `rotate(${-e*DELTA*NC/GEARS[+r.dataset.gear].n})`));
+    if (t < 1) requestAnimationFrame(frame); else done();
+  }
+  requestAnimationFrame(frame);
+}
+
+// the board the page should be showing right now, and what to overlay on it
+function shownBoard(){
+  if (peekBoard) return peekBoard;
+  if (viewTurn) return viewTurn.before;
+  if (pinBefore && showsLast()) return ST.last.before;
+  return ST.board;
+}
+// The Think panel is explaining the turn just played, on the live board.
+function showsLast(){ return !viewTurn && !ST.pending && !isHumanTurn() && !!ST.last; }
+function redrawBoard(){
+  if (animating || !ST) return;
+  const B = shownBoard();
+  let ghost = null;
+  const why = shownWhy();
+  if (hoverLine != null && why?.lines?.[hoverLine]) ghost = why.lines[hoverLine].workers;
+  else if (hoverLine != null && hoverLine.human != null) ghost = ST.human?.moves[hoverLine.human]?.workers;
+  else if (humanSel != null && isHumanTurn()) ghost = ST.human?.moves[humanSel]?.workers;
+  // With nothing hovered, mark the move the panel is explaining. On the
+  // position before it, that is the move itself; on the position now, it is
+  // where its workers went and came from, moved on by any days since.
+  let shift = 0;
+  if (!ghost && showsLast()){
+    const played = ST.last.why?.lines?.find(l => l.played);
+    ghost = played ? played.workers : null;
+    if (!pinBefore) shift = ST.board.day - ST.last.why.head.day;
+  }
+  drawBoard(B, ghost, !peekBoard && !viewTurn && !pinBefore, shift);
+  const lastWho = ST.last ? SEATNAME[SEATS[ST.last.who]] : '';
+  $('#boardTitle').textContent = viewTurn ? `Day ${viewTurn.day}, before ${SEATNAME[SEATS[viewTurn.who]]}’s move` :
+    peekBoard || (pinBefore && showsLast()) ? `Before ${lastWho}’s move` :
+    showsLast() ? `After ${lastWho}’s move` : 'The calendar';
+  $('#viewing').innerHTML = viewTurn ? `<div class="viewing">Looking back at turn ${viewTurn.i + 1}: ${SEATNAME[SEATS[viewTurn.who]]}, day ${viewTurn.day}. <button class="btn" id="bNow">Back to now</button></div>` : '';
+  if (viewTurn) $('#bNow').onclick = () => { viewTurn = null; selLine = null; drawAll(); };
+}
+
+// ============================================================ which explanation the Think panel shows
+function isHumanTurn(){ return ST && !ST.board.over && ST.specs[ST.board.current] === ''; }
+function shownWhy(){
+  if (viewTurn) return viewTurn.why;
+  if (ST.pending) return ST.pending.why;
+  if (isHumanTurn()) return null;
+  return ST.last ? ST.last.why : null;
+}
+function shownKey(){
+  if (viewTurn) return 't' + viewTurn.i;
+  if (ST.pending) return 'p' + ST.v;
+  return ST.last ? 't' + ST.last.i : 'none';
+}
+
+// ============================================================ top bar
+function drawSeats(){
+  const el = $('#seats'); el.innerHTML = '';
+  SEATS.forEach((c, i) => {
+    const p = ST.board.players[i];
+    const r = readSpec(ST.specs[i]);
+    const toMove = ST.board.current === i && !ST.board.over;
+    const div = document.createElement('div');
+    div.className = 'seat' + (toMove ? ' to-move' : '');
+    div.innerHTML = `<span class="dot" style="background:${col(c)}"></span>
+      <button class="who" style="border:0;background:none;padding:0;text-align:left" aria-haspopup="dialog" data-tip="Change who plays ${SEATNAME[c]}"><b>${SEATNAME[c]}${toMove ? ' <span class="turn">· to move</span>' : ''}</b><span>${esc(r.short)}</span></button>
+      <span class="pts" data-tip="Points banked so far">${p.points}</span>`;
+    div.querySelector('button').onclick = e => { e.stopPropagation(); openPop(div, i); };
+    el.appendChild(div);
+  });
+  $('#bPlay').classList.toggle('on', ST.autoplay);
+  if (document.activeElement !== $('#seed')) $('#seed').value = ST.seed;
+}
+function openPop(anchor, i){
+  document.querySelectorAll('.pop').forEach(p => p.remove());
+  const r = readSpec(ST.specs[i]);
+  const pop = document.createElement('div');
+  pop.className = 'pop'; pop.setAttribute('role','dialog');
+  pop.innerHTML = `<label for="ag${i}">Who plays ${SEATNAME[SEATS[i]]}
+      <select id="ag${i}">${presets().map(p => `<option value="${p.id}">${esc(p.label)}</option>`).join('')}</select></label>
+    <label for="sm${i}">Search budget: <span class="num" id="smv${i}"></span> simulations
+      <input id="sm${i}" type="range" min="8" max="15" step="1"></label>
+    <label for="cs${i}" id="csl${i}">Agent spec<input id="cs${i}" class="num" style="padding:6px 8px;border:1px solid var(--rule);border-radius:6px;background:var(--panel-2);font-size:11.5px"></label>
+    <div class="hint" id="smh${i}"></div>
+    <div style="display:flex;gap:6px"><button class="btn primary" id="ok${i}">Apply</button><button class="btn" id="cx${i}">Cancel</button></div>`;
+  anchor.appendChild(pop);
+  const sel = pop.querySelector('select'), rng = pop.querySelector('input[type=range]'), cs = pop.querySelector(`#cs${i}`);
+  sel.value = r.id; rng.value = Math.log2(r.sims || 4096); cs.value = ST.specs[i];
+  const specNow = () => {
+    const p = presets().find(p => p.id === sel.value);
+    return p.spec ? p.spec(2 ** +rng.value) : cs.value.trim();
+  };
+  const upd = () => {
+    const p = presets().find(p => p.id === sel.value);
+    const sims = 2 ** +rng.value;
+    pop.querySelector(`#smv${i}`).textContent = sims.toLocaleString();
+    rng.parentElement.hidden = !p.sims;
+    pop.querySelector(`#csl${i}`).hidden = sel.value !== 'custom';
+    const est = ST.cost_hint;
+    pop.querySelector(`#smh${i}`).textContent = sel.value === 'you' ? 'You choose the moves. Ask the engine for its opinion from the Think panel at any time.' :
+      p.sims ? `Roughly ${(1.6 * sims / 4096).toFixed(sims < 4096 ? 2 : 1)} s a turn at this budget (about 1.6 s at 4,096 on this machine).` :
+      sel.value === 'custom' ? 'Any spec arena takes: mcts:SIMS:EVAL:FLAGS, heuristic:K, minimax:D:MS, PATH.safetensors…' : '';
+  };
+  upd();
+  sel.onchange = upd; rng.oninput = upd;
+  pop.querySelector(`#ok${i}`).onclick = async () => { pop.remove(); await post('/api/seat', {seat:i, spec: specNow()}); };
+  pop.querySelector(`#cx${i}`).onclick = () => pop.remove();
+  pop.onclick = e => e.stopPropagation();
+}
+document.addEventListener('click', () => document.querySelectorAll('.pop').forEach(p => p.remove()));
+
+// ============================================================ left column panels
+function drawPlayers(){
+  const B = shownBoard();
+  const why = ST.last?.why;
+  const played = why?.lines?.find(l => l.played);
+  const fc = !viewTurn && played?.final ? played : null;
+  $('#netnote').textContent = fc ? `forecast: ${agentShort(why.head.agent).split(' ·')[0]}, after ${SEATNAME[SEATS[why.head.who]]}’s last move` : '';
+  let h = `<thead><tr><th>Seat</th><th data-tip="Points banked">Pts</th><th data-tip="Corn in hand">Corn</th>
+    <th data-tip="Wood · stone · gold">W S G</th><th data-tip="Crystal skulls">Sk</th><th data-tip="Workers: filled = on the board, ring = in hand, dashed = not yet unlocked">Workers</th>
+    <th data-tip="Buildings owned">Bld</th><th data-tip="The heuristic’s estimate of the final score (eval::heuristic). Exact for banked points, an estimate for the rest.">Est.</th>
+    ${fc ? `<th data-tip="${fc.place ? 'The trained net’s rank head: chance of finishing first, and its' : 'The evaluator’s'} predicted final score, at the position after the last move.">${fc.place ? 'Net: win · final' : 'Final'}</th>` : ''}</tr></thead><tbody>`;
+  B.players.forEach((p, i) => {
+    const w = p.workers;
+    const pips = '<i class="p"></i>'.repeat(w.placed) + '<i class="a"></i>'.repeat(w.available) + '<i class="l"></i>'.repeat(w.locked);
+    const bl = p.buildings.length ? p.buildings.map(esc).join('<br>') : 'none yet';
+    const ml = p.monuments.length ? '<br><b>Monuments</b><br>' + p.monuments.map(esc).join('<br>') : '';
+    let f = '';
+    if (fc){
+      const win = fc.place ? fc.place[i][0] : null;
+      f = `<td>${win != null ? `<span class="win"><b style="width:${(win*100).toFixed(0)}%;background:${col(p.color)}"></b></span>${(win*100).toFixed(0)}% · ` : ''}${fc.final[i].toFixed(0)}</td>`;
+    }
+    h += `<tr><td class="name"><i style="background:${col(p.color)}"></i>${SEATNAME[p.color]}${B.current === i && !B.over ? ' <span class="muted" style="font-size:11px">· to move</span>' : ''}</td>
+      <td>${p.points}</td><td>${p.corn}</td><td>${p.res[0]} ${p.res[1]} ${p.res[2]}</td><td>${p.res[3]}</td>
+      <td><span class="pips">${pips}</span></td>
+      <td data-tip="<span class='t'>${SEATNAME[p.color]}’s buildings</span>${bl}${ml}">${p.buildings.length}${p.monuments.length ? '+' + p.monuments.length : ''}</td>
+      <td data-tip="${esc(`<span class='t'>Estimate: ${p.estimate.toFixed(1)}</span>` + TERMS.map((t, k) => `${t} <b>${fmt(p.components[k])}</b>`).join(' · '))}">${p.estimate.toFixed(0)}</td>${f}</tr>`;
+  });
+  $('#players').innerHTML = h + '</tbody>';
+}
+function drawTemples(){
+  const B = shownBoard();
+  const el = $('#temples'); el.innerHTML = '';
+  B.temples.forEach((T, t) => {
+    const c = document.createElement('div');
+    c.className = 'temple'; c.dataset.t = t;
+    let h = '';
+    for (let s=0; s<T.steps; s++){
+      const toks = B.players.map(p => p.temples[t] === s ? `<i style="background:${col(p.color)}"></i>` : '').join('');
+      const who = B.players.filter(p => p.temples[t] === s).map(p => SEATNAME[p.color]).join(', ');
+      h += `<div class="step" data-tip="<span class='t'>${TEMPLE_NAMES[t]} temple, step ${s}</span>Worth <b>${T.points[s]}</b> points on each points day.${s === T.steps-1 ? ' Top step: one player at a time.' : ''}${who ? '<br>Here: '+who : ''}"><span class="v">${T.points[s] > 0 ? '+' : ''}${T.points[s]}</span><span class="tok">${toks}</span></div>`;
+    }
+    c.innerHTML = `<div class="name" data-tip="Age prizes: ${T.prize[0]} and ${T.prize[1]} points to whoever leads this temple at each points day.">${TEMPLE_NAMES[t]}</div>` + h;
+    el.appendChild(c);
+  });
+}
+function drawResearch(){
+  const B = shownBoard();
+  let h = `<span></span>` + [0,1,2,3].map(l => `<span class="hd">${l}</span>`).join('');
+  SCI_LIST.forEach((name, s) => {
+    h += `<span data-tip="<span class='t'>${name}</span>${SCI_WHAT[s]}" style="cursor:help;padding-right:6px">${name}</span>`;
+    for (let l=0; l<4; l++){
+      const toks = B.players.map(p => p.research[s] === l ? `<i style="width:8px;height:8px;border-radius:50%;display:block;background:${col(p.color)}"></i>` : '').join('');
+      h += `<div class="lvl">${toks}</div>`;
+    }
+  });
+  $('#research').innerHTML = h;
+}
+const costPips = c => c === 'free' ? '<span class="muted">free</span>' : [...c].map(ch => `<i class="${ch==='!' ? 'C' : ch}"></i>`).join('');
+function drawOffer(){
+  const B = shownBoard();
+  const tcol = {R:'var(--R)',G:'var(--t-green)',B:'var(--B)',Y:'var(--t-yellow)'};
+  const costWords = c => [...c].map(ch => RES[ch] || (ch === '!' ? 'skull' : ch)).join(', ');
+  $('#decks').textContent = `decks ${B.decks[0]} · ${B.decks[1]}`;
+  $('#bld').innerHTML = B.buildings_up.map(b => `<div class="cardrow" data-tip="<span class='t'>Building #${b.id}</span>${esc(b.text)}<br><span class='k'>Cost:</span> ${costWords(b.cost)}"><span class="band" style="background:${tcol[b.color]}"></span><span class="cost">${costPips(b.cost)}</span><span>${esc(b.text)}</span></div>`).join('') || '<span class="muted">none left</span>';
+  $('#mon').innerHTML = B.monuments_up.map(m => `<div class="cardrow" data-tip="<span class='t'>Monument #${m.id}</span>Scores once, at the end: ${esc(m.text)}<br><span class='k'>Cost:</span> ${costWords(m.cost)}"><span class="cost">${costPips(m.cost)}</span><span>${esc(m.text)}</span></div>`).join('') || '<span class="muted">none left</span>';
+}
+
+// ============================================================ the Think panel
+function jobHtml(job){
+  if (!job) return '';
+  const who = SEATS[job.seat];
+  const what = job.kind === 'moves' ? `Listing ${SEATNAME[who]}’s legal moves` :
+    ST.specs[job.seat] === '' ? `${agentShort(ST.adviser)} is thinking about ${SEATNAME[who]}’s move` : `${SEATNAME[who]} is thinking`;
+  const pc = job.expect > 0 ? Math.min(98, 100 * job.elapsed / job.expect) : 50;
+  return `<div class="jobbar"><div class="t"><span class="pulse" style="background:${col(who)}"></span>${esc(what)}<span class="muted num" style="margin-left:auto" id="jobclock">${job.elapsed.toFixed(1)} s${job.expect ? ` of ~${job.expect.toFixed(1)}` : ''}</span></div>
+    <div class="simbar"><b id="jobbar" style="width:${pc}%"></b></div></div>`;
+}
+function drawThink(){
+  const el = $('#pThink');
+  let h = jobHtml(ST.job);
+  const B = ST.board;
+  if (B.over && !viewTurn){
+    const sc = B.scores.map((s, i) => ({s, i})).sort((a, b) => b.s - a.s);
+    h += `<div class="over"><h3>${SEATNAME[SEATS[sc[0].i]]} wins</h3><div>${sc.map(x => `<span style="color:${col(SEATS[x.i])};font-weight:600">${SEATNAME[SEATS[x.i]]}</span> <span class="num">${x.s}</span>`).join(' · ')}</div>
+      <div class="actions"><button class="btn primary" id="bAgain">New game</button></div></div>`;
+  }
+  const why = shownWhy();
+  syncWhyKey();
+
+  if (!viewTurn && isHumanTurn() && !ST.pending){
+    h += humanPanel();
+    el.innerHTML = h;
+    wireHuman();
+  } else if (why){
+    h += whyPanel(why, !!(ST.pending && !viewTurn));
+    el.innerHTML = h;
+    wireWhy(why);
+  } else {
+    const cur = SEATS[B.current];
+    h += B.over ? '' : `<div class="thinkhead"><h3>${SEATNAME[cur]} to move · day ${B.day}</h3>
+      <div class="meta">Step plays one turn and explains it here. Play runs the whole table; Think asks for an opinion without playing.</div></div>
+      <div class="actions"><button class="btn primary" id="bStep2">Step</button><button class="btn" id="bThink">Think first</button></div>`;
+    el.innerHTML = h;
+    $('#bStep2')?.addEventListener('click', () => post('/api/step'));
+    $('#bThink')?.addEventListener('click', () => post('/api/think'));
+  }
+  $('#bAgain')?.addEventListener('click', () => post('/api/new', {}));
+}
+
+function whyPanel(why, pending){
+  const hd = why.head, who = SEATS[hd.who];
+  let h = `<div class="thinkhead"><div class="line1"><span class="dot" style="width:10px;height:10px;border-radius:50%;background:${col(who)}"></span>
+      <h3>${pending ? `${SEATNAME[who]} to move · day ${hd.day}` : `${SEATNAME[who]} ${hd.agent === 'you' ? 'played (you)' : 'played'} · day ${hd.day}`}</h3></div>`;
+  if (!why.searched){
+    if (!pending && !viewTurn && showsLast()) h += boardToggle();
+    h += `<div style="font-size:14px">${esc(human(hd.played || '', null).title)}</div>
+      <div class="meta">${hd.agent === 'you' ? 'Your move.' : `${esc(agentShort(hd.agent))} does not search, so there is no reasoning to show.`}</div></div>`;
+    return h;
+  }
+  h += `<div class="meta">${Number(why.sims).toLocaleString()} simulations · ${esc(agentShort(hd.agent))} · ${hd.took.toFixed(2)} s · ${why.distinct} distinct whole turns</div></div>`;
+  if (!pending && !viewTurn && showsLast()) h += boardToggle();
+  if (pending){
+    const human_ = ST.specs[hd.who] === '';
+    h += `<div class="actions"><button class="btn primary" id="bPick">Play its pick</button>${human_ ? '<button class="btn" id="bMine">Back to my list</button>' : ''}</div>`;
+  }
+  const hasPlace = why.lines.some(l => l.place);
+  const L0 = why.lines[0]?.share || 1;
+  h += `<ol class="cands">
+      <li class="hdr"><span></span><span>Whole turn</span>
+        <span data-tip="<span class='t'>Share</span>Of the simulations that finished a whole turn, the percentage that finished this one. The search’s own verdict on the full turn.">share</span>
+        <span data-tip="<span class='t'>~pts</span>The search’s backed-up value, read back as points ahead of the table average. Approximate in size, exact in order.">~pts</span>
+        ${hasPlace ? `<span data-tip="<span class='t'>P(win)</span>The trained net’s rank head at the position this turn leads to: a second opinion, not the value the search used.">win</span>` : '<span></span>'}
+        <span data-tip="<span class='t'>Final</span>Predicted final score for ${SEATNAME[who]} after this turn (the net’s score head, or the heuristic’s estimate).">final</span></li>`;
+  why.lines.forEach((l, i) => {
+    const hm = human(l.text, why.wloc);
+    h += `<li class="cand${i === selLine ? ' sel' : ''}" data-i="${i}" tabindex="0">
+      <span class="rk">${i+1}</span>
+      <span class="ttl">${l.played ? `<span class="tag played">${pending ? 'its pick' : 'played'}</span>` : ''}${esc(hm.title)}${hm.cost ? ` <span class="muted">· ${hm.cost}</span>` : ''}${pending ? ` <button class="go" data-play="${i}">play this</button>` : ''}</span>
+      <span class="share"><span class="bar"><b style="width:${Math.min(100, l.share/L0*100)}%;background:${col(who)}"></b></span><span class="pc">${l.share.toFixed(1)}%</span></span>
+      <span class="c">${fmt(l.pts)}</span>
+      <span class="c">${hasPlace ? (l.place ? (l.place[hd.who][0]*100).toFixed(0)+'%' : '—') : ''}</span>
+      <span class="c">${l.final ? l.final[hd.who].toFixed(0) : '—'}</span></li>`;
+  });
+  h += `</ol><div class="detail" id="detail"></div>`;
+  return h;
+}
+function boardToggle(){
+  return `<div class="actions" style="margin-top:0;align-items:center"><span class="muted" style="font-size:12px">Board shows</span>
+    <button class="btn${pinBefore ? '' : ' primary'}" data-pin="0" data-tip="The position now. Dashed rings mark where the move picked workers up; rings around workers mark where it placed them.">after this move</button>
+    <button class="btn${pinBefore ? ' primary' : ''}" data-pin="1" data-tip="The position the move was chosen in, which is what every line below is written against.">before it</button></div>`;
+}
+function wireWhy(why){
+  document.querySelectorAll('[data-pin]').forEach(b => b.onclick = () => { pinBefore = b.dataset.pin === '1'; drawAll(); });
+  const el = $('#pThink');
+  const pastBoard = viewTurn ? null : (!ST.pending && ST.last ? ST.last.before : null);
+  el.querySelectorAll('.cand[data-i]').forEach(li => {
+    li.onmouseenter = () => { hoverLine = +li.dataset.i; peekBoard = pastBoard; redrawBoard(); };
+    li.onmouseleave = () => { hoverLine = null; peekBoard = null; redrawBoard(); };
+    li.onclick = e => {
+      if (e.target.dataset.play != null){ post('/api/play', {line: +e.target.dataset.play}); return; }
+      selLine = +li.dataset.i; compareTo = null; drawThink();
+    };
+    li.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); li.click(); } };
+  });
+  $('#bPick')?.addEventListener('click', () => post('/api/play', {pick: true}));
+  $('#bMine')?.addEventListener('click', () => { ST.pending = null; drawThink(); });
+  drawDetail(why);
+}
+
+function drawDetail(why){
+  if (!why.searched || !why.lines.length) return;
+  const p = why.head.who, who = SEATS[p];
+  const playedIdx = why.lines.findIndex(l => l.played);
+  const sel = selLine ?? (playedIdx >= 0 ? playedIdx : 0);
+  const L = why.lines[sel];
+  let other = compareTo ?? (sel === playedIdx || playedIdx < 0 ? why.lines.findIndex((l, i) => i !== sel) : playedIdx);
+  const O = why.lines[other];
+  const hm = human(L.text, why.wloc);
+  const pend = !!(ST.pending && !viewTurn);
+  let h = `<div><h4>${L.played ? (pend ? 'Its pick' : 'The move it played') : `#${sel+1} · ${L.share.toFixed(1)}% of the search`}</h4>
+    <div style="font-size:13.5px;margin-bottom:4px">${esc(hm.title)}</div><div class="raw">${esc(L.text)}</div></div>`;
+  h += `<div><h4>What it changes</h4><ul class="did">${(L.diff||[]).map(d => `<li>${esc(prettyDiff(d))}</li>`).join('')}</ul></div>`;
+
+  if (O && L.gains && O.gains){
+    const rows = TERMS.map((t, k) => ({t, v: L.gains[k] - O.gains[k]})).filter(r => Math.abs(r.v) >= 0.05);
+    const scale = Math.max(1, ...rows.map(r => Math.abs(r.v)));
+    const opts = why.lines.map((l, i) => i === sel ? '' : `<option value="${i}" ${i===other?'selected':''}>#${i+1}${l.played ? ' (played)' : ''} — ${esc(human(l.text, why.wloc).title.slice(0, 52))}</option>`).join('');
+    h += `<div class="why"><h4>Why this, against</h4>
+      <div class="vs"><select id="cmp" aria-label="Compare against">${opts}</select></div>
+      ${rows.length ? `<div class="diverge">${rows.map(r => `
+        <span class="lab" data-tip="<span class='t'>${r.t}</span>${esc(TERM_WHAT[r.t])}">${r.t}</span>
+        <span class="neg">${r.v < 0 ? `<b style="width:${(-r.v/scale*100).toFixed(1)}%"></b>` : ''}</span>
+        <span class="pos">${r.v > 0 ? `<b style="width:${(r.v/scale*100).toFixed(1)}%"></b>` : ''}</span>
+        <span class="val">${fmt(r.v)}</span>`).join('')}</div>` : '<div class="muted" style="font-size:12.5px">The heuristic sees no difference between the two positions.</div>'}
+      <div class="bottomline">
+        <span data-tip="Sum of the bars: the heuristic’s view of the difference, in points.">heuristic <b>${fmt(rows.reduce((a, r) => a + r.v, 0))}</b></span>
+        <span data-tip="The search’s backed-up values, the two lines against each other.">search <b>${fmt(L.pts - O.pts)}</b></span>
+        ${L.place && O.place ? `<span data-tip="The net’s rank head, first place, after each move.">net win <b>${fmt((L.place[p][0]-O.place[p][0])*100, 0)}%</b></span>` : ''}
+        ${L.rival != null && O.rival != null ? `<span data-tip="The best rival’s heuristic estimate, change between the two.">best rival <b>${fmt(L.rival - O.rival)}</b></span>` : ''}
+      </div>
+      <div class="muted" style="font-size:11.5px;margin-top:6px">Bars are the heuristic’s breakdown (the net has no trained breakdown); the numbers under them are the search and the net.</div></div>`;
+  }
+
+  h += `<div><h4>Then it expects</h4>` + (L.next && L.next.length ? `<ol class="expects">${L.next.map(r => `<li><i style="background:${col(SEATS[r.who])}"></i>
+      <span><b style="font-weight:500">${SEATNAME[SEATS[r.who]]}</b> · ${esc(human(r.text, null).title)}</span>
+      <span class="p" data-tip="Of the ${r.visits.toLocaleString()} simulations that reached this turn, the share that played it.">${(r.share*100).toFixed(0)}%</span></li>`).join('')}</ol>` :
+      `<div class="muted" style="font-size:12.5px">The tree is too thin past this turn to say.</div>`) + `</div>`;
+
+  if (L.played && why.decisions?.length){
+    const Q = {Mode:'Place or pick up?', Placing:'Where to place', PickWorker:'Which worker next?', Take:'What to take there', Beg:'Beg for corn?'};
+    const firstW = +((why.head.played || '').match(/w(\d+)\[/) || [])[1];
+    const nameStep = (phase, s) => {
+      if (phase === 'PickWorker'){
+        if (s === 'stop') return 'stop — leave the rest on the board';
+        const m = s.match(/^w(\d+)$/); if (m){ const loc = why.wloc[+m[1]]; return loc && loc.gear !== undefined ? `the one on ${locName(loc)}` : s; }
+      }
+      if (phase === 'Placing'){ const m = s.match(/^([A-Za-z ]+):(\d+)$/); if (m) return `${m[1]} ${m[2]}`; if (s === 'first') return 'the first-player space'; }
+      if (phase === 'Take') return segment(s, why.wloc[firstW]) || s;
+      return s;
+    };
+    h += `<div class="decided"><h4>How it decided</h4>`;
+    why.decisions.forEach(d => {
+      const alt = d.runner_up;
+      h += `<div class="dec"><span class="q">${Q[d.phase] || d.phase} · ${d.edges} options · ${d.visits.toLocaleString()} visits</span>
+        <div class="row"><span>${esc(nameStep(d.phase, d.chosen))}</span><span class="bar"><b style="width:${d.share*100}%;background:${col(who)}"></b></span><span class="pc">${(d.share*100).toFixed(0)}%</span></div>
+        ${alt ? `<div class="row alt"><span>${esc(nameStep(d.phase, alt[0]))}</span><span class="bar"><b style="width:${alt[1]*100}%;background:var(--faint)"></b></span><span class="pc">${(alt[1]*100).toFixed(0)}%</span></div>` : ''}</div>`;
+    });
+    if (playedIdx > 0){
+      h += `<div class="callout"><b>Why it didn’t play #1.</b> The list counts whole turns the first search finished. The agent doesn’t pick from that list: it commits one decision at a time and searches again before each next one, reusing the tree. The decisions above are those later searches; where one of them turned away from #1’s path, #1 was not played.</div>`;
+    }
+    h += `</div>`;
+  } else if (!L.played){
+    h += `<div class="muted" style="font-size:12.5px">Select the played move to see the sub-decisions that produced it.</div>`;
+  }
+  $('#detail').innerHTML = h;
+  $('#cmp')?.addEventListener('change', e => { compareTo = +e.target.value; drawDetail(why); });
+}
+
+function humanPanel(){
+  const who = SEATS[ST.board.current];
+  const H = ST.human;
+  let h = `<div class="thinkhead"><div class="line1"><span class="dot" style="width:10px;height:10px;border-radius:50%;background:${col(who)}"></span><h3>Your move, ${SEATNAME[who]}</h3></div>
+    <div class="meta">${H ? `${H.distinct.toLocaleString()} distinct legal turns${H.exhaustive ? '' : ' (the scan hit its time limit)'} · best first by the heuristic’s margin · click a space on the board to filter` : 'Listing your legal moves…'}</div></div>
+    <div class="actions"><button class="btn" id="bAsk" data-tip="Run ${esc(readSpec(ST.adviser).short)} on this position and show its reasoning. Nothing is played until you choose.">Ask ${esc(readSpec(ST.adviser).short.split(' ·')[0])}</button>${humanSel != null ? '<button class="btn primary" id="bPlayMine">Play the selected move</button>' : ''}</div>`;
+  if (!H) return h;
+  h += `<input class="hsearch" id="hq" placeholder="Filter: Tikal, build, corn, temple…" value="${esc(humanFilter)}">`;
+  const f = humanFilter.toLowerCase().trim();
+  const wl = ST.board.wloc;
+  const rows = H.moves.map((m, i) => ({m, i, hm: human(m.text, wl)})).filter(x => !f || (x.hm.title + ' ' + x.m.text).toLowerCase().includes(f) || spaceMatch(x.m, f));
+  h += `<ol class="cands hlist"><li class="hdr" style="grid-template-columns:18px minmax(0,1fr) 54px"><span></span><span>Whole turn</span><span data-tip="eval::margin: your estimated final score minus the best rival’s, after the move. One ply; no search.">margin</span></li>` +
+    rows.slice(0, 150).map(x => `<li class="cand${x.i === humanSel ? ' sel' : ''}" data-h="${x.i}" tabindex="0"><span class="rk">${x.i+1}</span>
+      <span class="ttl">${esc(x.hm.title)}${x.hm.cost ? ` <span class="muted">· ${x.hm.cost}</span>` : ''}</span><span class="c">${fmt(x.m.score)}</span></li>`).join('') +
+    `</ol>${rows.length > 150 ? `<div class="muted" style="font-size:12px;margin-top:6px">${rows.length - 150} more — filter to narrow.</div>` : ''}${!rows.length ? '<div class="muted">No move matches.</div>' : ''}`;
+  return h;
+}
+function spaceMatch(m, f){
+  const sm = f.match(/^@(\d):(\d+)$/);
+  if (!sm) return false;
+  return m.workers.some(w => [w.from, w.to].some(l => l && l.gear === +sm[1] && l.pos === +sm[2]));
+}
+function wireHuman(){
+  $('#bAsk')?.addEventListener('click', () => post('/api/think'));
+  $('#bPlayMine')?.addEventListener('click', () => { const i = humanSel; humanSel = null; post('/api/play', {move: i}); });
+  const q = $('#hq');
+  if (q){
+    q.oninput = () => { humanFilter = q.value; const pos = q.selectionStart; drawThink(); const n = $('#hq'); n.focus(); n.setSelectionRange(pos, pos); };
+  }
+  $('#pThink').querySelectorAll('.cand[data-h]').forEach(li => {
+    li.onmouseenter = () => { hoverLine = {human: +li.dataset.h}; redrawBoard(); };
+    li.onmouseleave = () => { hoverLine = null; redrawBoard(); };
+    li.onclick = () => { humanSel = +li.dataset.h; drawThink(); redrawBoard(); };
+    li.ondblclick = () => { humanSel = null; post('/api/play', {move: +li.dataset.h}); };
+  });
+}
+board.addEventListener('click', e => {
+  const s = e.target.closest('[data-space]');
+  if (!s || !isHumanTurn()) return;
+  const [g, p] = s.dataset.space.split(':');
+  humanFilter = `@${g}:${p}`;
+  drawThink();
+});
+
+// ============================================================ timeline
+function drawTimeline(){
+  const el = $('#tl'); el.innerHTML = '';
+  const byDay = {};
+  ST.turns.forEach(t => (byDay[t.day] ||= []).push(t));
+  const days = Object.keys(byDay).map(Number);
+  if (!ST.board.over && !days.includes(ST.board.day)) days.push(ST.board.day);
+  days.sort((a, b) => a - b).forEach(d => {
+    const items = byDay[d] || [];
+    const wrap = document.createElement('div'); wrap.className = 'day';
+    let ticks = items.map(t => `<span class="tk${viewTurn && viewTurn.i === t.i ? ' sel' : ''}" data-turn="${t.i}" style="background:${col(SEATS[t.who])}" data-tip="<span class='t'>Turn ${t.i+1} · day ${t.day} · ${SEATNAME[SEATS[t.who]]}</span>${esc(human(t.text, null).title)}<br><span class='k' style='font-family:var(--mono)'>${esc(t.text)}</span>"></span>`).join('');
+    if (!ST.board.over && d === ST.board.day) ticks += `<span class="tk now" style="background:${col(SEATS[ST.board.current])}" data-tip="<span class='t'>Now</span>${SEATNAME[SEATS[ST.board.current]]} to move."></span>`;
+    wrap.innerHTML = `<span class="ticks">${ticks}</span><span class="dl ${FOOD[d] ? 'food' : ''}">${d}</span>`;
+    el.appendChild(wrap);
+  });
+  el.querySelectorAll('[data-turn]').forEach(tk => tk.onclick = async () => {
+    const i = +tk.dataset.turn;
+    if (viewTurn && viewTurn.i === i){ viewTurn = null; drawAll(); return; }
+    viewTurn = await fetch('/api/turn?i=' + i).then(r => r.json());
+    selLine = null; drawAll();
+  });
+  el.scrollLeft = el.scrollWidth;
+}
+
+// ============================================================ arena
+let arenaTimer = null;
+function drawArenaForm(){
+  const el = $('#pArena');
+  const specs = presets().filter(p => p.spec && p.id !== 'you');
+  const opts = specs.map(p => `<option value="${p.id}">${esc(p.label)}</option>`).join('') + '<option value="custom">Custom…</option>';
+  const net = ST?.net;
+  el.innerHTML = `<div class="thinkhead"><h3>Arena</h3><div class="meta">The real <span class="num">arena</span> binary, on every core. Solo: one A against three B, rotated through all four seats. Pairs: two against two, all six seatings.</div></div>
+  <div class="arena-specs">
+    <div class="row"><b>A</b><input id="aA" value="${esc(net ? `mcts:2048:${net}@0.5:deeper,pri=eval` : 'mcts:2048:heuristic:deeper')}" aria-label="Agent A spec"></div>
+    <div class="row"><b>B</b><input id="aB" value="mcts:2048:heuristic:deeper" aria-label="Agent B spec"></div>
+  </div>
+  <div class="arena-form">
+    <label for="aN">Games<input id="aN" type="number" value="120" min="4" step="4"></label>
+    <label for="aM">Seating<select id="aM"><option value="solo">solo (1 vs 3)</option><option value="pairs">pairs (2 vs 2)</option></select></label>
+  </div>
+  <div class="actions"><button class="runbtn" id="aRun">Run</button><button class="btn" id="aStop">Stop</button></div>
+  <div class="bigstat"><span class="n num" id="aMean">—</span><span class="muted" id="aCI">centred score, A</span></div>
+  <div class="muted" style="font-size:12px" id="aProg">Not started. Centred = A’s score minus the table average, per block of seatings; the interval is 95% over block means, as arena prints it.</div>
+  <svg id="arenaChart" viewBox="0 0 360 170" aria-label="Running mean with 95% interval"></svg>
+  <div class="muted" style="font-size:11.5px;margin-top:6px" id="aOut"></div>`;
+  $('#aRun').onclick = async () => {
+    const r = await post('/api/arena', {cand: $('#aA').value, base: $('#aB').value, games: +$('#aN').value, mode: $('#aM').value});
+    if (!r.error) pollArena();
+  };
+  $('#aStop').onclick = async () => { await post('/api/arena/stop'); pollArena(); };
+  chart([]);
+}
+function chart(curve){
+  const svg = $('#arenaChart'); if (!svg) return; svg.innerHTML = '';
+  const W = 360, H = 170, L = 34, B = 22, T = 8, Rr = 8;
+  const n = Math.max(4, curve.length);
+  const vals = curve.flatMap(p => p.ci != null ? [p.mean - p.ci, p.mean + p.ci] : [p.mean]);
+  let lo = Math.min(-2, ...vals), hi = Math.max(2, ...vals);
+  const pad = (hi - lo) * .08; lo -= pad; hi += pad;
+  const step = [1, 2, 5, 10, 20, 50].find(s => (hi - lo) / s <= 6) || 100;
+  const X = k => L + (W-L-Rr) * (k-1) / Math.max(1, n-1), Y = v => T + (H-T-B) * (1 - (v - lo)/(hi - lo));
+  for (let v = Math.ceil(lo/step)*step; v <= hi; v += step){
+    svgEl('line', {x1:L, x2:W-Rr, y1:Y(v), y2:Y(v), stroke: v === 0 ? 'var(--muted)' : 'var(--rule)', 'stroke-dasharray': v === 0 ? '3 3' : ''}, svg);
+    svgEl('text', {x:L-6, y:Y(v), 'text-anchor':'end', 'dominant-baseline':'central', style:'font:10px var(--mono);fill:var(--muted)'}, svg).textContent = v;
+  }
+  svgEl('text', {x:W-Rr, y:H-6, 'text-anchor':'end', style:'font:10px var(--mono);fill:var(--muted)'}, svg).textContent = `${curve.length} blocks`;
+  const band = curve.filter(p => p.ci != null);
+  if (band.length > 1){
+    let d = band.map((p, i) => (i ? 'L' : 'M') + X(p.n) + ',' + Y(p.mean + p.ci)).join('');
+    for (let i = band.length-1; i >= 0; i--) d += 'L' + X(band[i].n) + ',' + Y(band[i].mean - band[i].ci);
+    svgEl('path', {d: d + 'Z', fill:'var(--accent)', 'fill-opacity':.16}, svg);
+  }
+  if (curve.length > 1) svgEl('path', {d: curve.map((p, i) => (i ? 'L' : 'M') + X(p.n) + ',' + Y(p.mean)).join(''), fill:'none', stroke:'var(--accent)', 'stroke-width':1.8}, svg);
+  const e = curve[curve.length-1];
+  if (e) svgEl('circle', {cx:X(e.n), cy:Y(e.mean), r:3.5, fill:'var(--accent)'}, svg);
+}
+async function pollArena(){
+  clearTimeout(arenaTimer);
+  const a = await fetch('/api/arena').then(r => r.json()).catch(() => null);
+  if (!a || a.cand === undefined){ return; }
+  const e = a.curve[a.curve.length - 1];
+  $('#aMean').textContent = e ? fmt(e.mean, 2) : '—';
+  $('#aCI').textContent = e && e.ci != null ? `± ${e.ci.toFixed(2)} centred score, A` : 'centred score, A';
+  const sig = e && e.ci != null && Math.abs(e.mean) > e.ci;
+  $('#aProg').textContent = `${a.games} of ~${a.games_target} games · ${a.blocks} blocks · ${Math.round(a.elapsed)} s` +
+    (a.running ? ' · running' : ' · finished') + (e && e.ci != null ? (sig ? ` · A is ${e.mean > 0 ? 'ahead' : 'behind'}: the interval excludes zero` : ' · not separable yet: the interval includes zero') : '');
+  $('#aOut').textContent = `A = ${a.cand}   B = ${a.base}   → ${a.out}`;
+  chart(a.curve);
+  if (a.running) arenaTimer = setTimeout(pollArena, 1500);
+}
+
+// ============================================================ polling and drawing
+// A different explanation on show: its selection and board choice start fresh.
+// Run before anything draws, so the board and the panel agree on the first frame.
+function syncWhyKey(){
+  const key = shownKey();
+  if (key !== whyKey){ whyKey = key; selLine = null; compareTo = null; pinBefore = false; }
+}
+function drawAll(){
+  if (!ST) return;
+  syncWhyKey();
+  drawSeats(); redrawBoard(); drawPlayers(); drawTemples(); drawResearch(); drawOffer(); drawThink(); drawTimeline();
+}
+function onState(d){
+  if (animating){ queued = d; return; }
+  const prev = ST;
+  ST = d; V = d.v;
+  if (humanSel != null && !d.human) humanSel = null;
+  if (!d.human) humanFilter = humanFilter.startsWith('@') ? '' : humanFilter;
+  // A new turn landed: show the position its move left, then turn the calendar
+  // if the round ended, then settle on the position now.
+  const L = d.last;
+  if (prev && L && L.i !== lastSeen && !viewTurn && L.after_move.day !== d.board.day && L.i === (prev.last ? prev.last.i + 1 : 0)){
+    lastSeen = L.i;
+    animating = true;
+    drawBoard(L.after_move, null);
+    drawSeats(); drawPlayers(); drawTemples(); drawResearch(); drawOffer(); drawThink(); drawTimeline();
+    setTimeout(() => turnCalendar(d.board.day - L.after_move.day, () => {
+      animating = false;
+      prevOcc = occMap(d.board);   // everyone rode up: not arrivals
+      drawAll();
+      if (queued){ const q = queued; queued = null; onState(q); }
+    }), 250);
+    return;
+  }
+  lastSeen = L ? L.i : null;
+  drawAll();
+}
+function updateJob(job){
+  if (!ST) return;
+  const had = !!ST.job;
+  ST.job = job;
+  if (!!job !== had){ drawThink(); return; }
+  if (job){
+    const c = $('#jobclock'), b = $('#jobbar');
+    if (c) c.textContent = `${job.elapsed.toFixed(1)} s${job.expect ? ` of ~${job.expect.toFixed(1)}` : ''}`;
+    if (b) b.style.width = (job.expect > 0 ? Math.min(98, 100 * job.elapsed / job.expect) : 50) + '%';
+  }
+}
+let offline = false;
+async function poll(){
+  try {
+    const d = await fetch('/api/state?v=' + V).then(r => r.json());
+    if (offline){ offline = false; toast('Reconnected.'); }
+    if (d.same) updateJob(d.job); else onState(d);
+  } catch (e){
+    if (!offline){ offline = true; toast('The lab server is not answering. Start it with: cargo run --release --bin lab', 8000); }
+  }
+  setTimeout(poll, ST && ST.job ? 200 : 450);
+}
+
+$('#bStep').onclick = () => { if (isHumanTurn()) toast('You hold this seat: pick a move in the Think panel, or ask the engine.'); else post('/api/step'); };
+$('#bBack').onclick = () => { viewTurn = null; post('/api/back'); };
+$('#bPlay').onclick = () => post('/api/autoplay', {on: !ST.autoplay, delay: PACE[+$('#spd').value]});
+$('#spd').onchange = () => post('/api/autoplay', {delay: PACE[+$('#spd').value]});
+$('#bNew').onclick = () => { viewTurn = null; post('/api/new', {seed: +$('#seed').value || undefined}); };
+$('#tThink').onclick = () => { $('#tThink').setAttribute('aria-selected','true'); $('#tArena').setAttribute('aria-selected','false'); $('#pThink').hidden = false; $('#pArena').hidden = true; };
+$('#tArena').onclick = () => { $('#tArena').setAttribute('aria-selected','true'); $('#tThink').setAttribute('aria-selected','false'); $('#pArena').hidden = false; $('#pThink').hidden = true; if (!$('#aRun')) drawArenaForm(); pollArena(); };
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,select,textarea')) return;
+  if (e.key === 'n') $('#bStep').click();
+  else if (e.key === 'a' || e.key === ' ') { e.preventDefault(); $('#bPlay').click(); }
+  else if (e.key === 'b' || e.key === 'Backspace') $('#bBack').click();
+  else if (e.key === 'Escape'){ viewTurn = null; drawAll(); }
+});
+
+// tooltips
+const tip = $('#tip');
+let tipEl = null;
+document.addEventListener('mouseover', e => {
+  const t = e.target.closest('[data-tip]');
+  if (t === tipEl) return;
+  tipEl = t;
+  if (!t){ tip.classList.remove('on'); return; }
+  tip.innerHTML = t.getAttribute('data-tip');
+  tip.classList.add('on');
+});
+document.addEventListener('mousemove', e => {
+  if (!tipEl) return;
+  if (!document.contains(tipEl)){ tipEl = null; tip.classList.remove('on'); return; }
+  const r = tip.getBoundingClientRect();
+  let x = e.clientX + 14, y = e.clientY + 16;
+  if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 14;
+  if (y + r.height > innerHeight - 8) y = e.clientY - r.height - 12;
+  tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(8, y) + 'px';
+});
+document.addEventListener('scroll', () => { tipEl = null; tip.classList.remove('on'); }, true);
+
+poll();
+</script>
+
+</body>
+</html>

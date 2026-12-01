@@ -2536,6 +2536,29 @@ const MAX_SUB_DECISIONS: usize = 64;
 /// descents; merging it is quadratic and it can move no share a reader sees.
 const EXPLAIN_LINES: usize = 400;
 
+/// Give the line the played move stands for the played move's spelling.
+///
+/// Two orders of pick-ups that reach one position are one node of the tree,
+/// so the line walk lists that turn once, spelled by whichever path it met
+/// first — and the agent, committing a decision at a time, can walk the other.
+/// [`Move::same_effect`] keeps retrieval orders apart on purpose (in general
+/// they do not commute), so the played move then matched no line at all. The
+/// position each reaches is the test that is exact here: equal positions are
+/// the same line, and it is shown as the move actually played.
+fn spell_as_played(g: &GameState, p: PlayerId, played: &Move, why: &mut TurnExplanation) {
+    if why.lines.iter().any(|l| l.mv.same_effect(played)) {
+        return;
+    }
+    let reached = crate::eval::successor(g, p, played);
+    if let Some(l) = why
+        .lines
+        .iter_mut()
+        .find(|l| crate::eval::successor(g, p, &l.mv) == reached)
+    {
+        l.mv = played.clone();
+    }
+}
+
 /// Assemble a [`TurnExplanation`] from the lines of the tree that chose the
 /// move. `forced` is the path already taken before that tree's root.
 fn explain_turn<E: Evaluator>(
@@ -2673,6 +2696,10 @@ impl SearchAgent {
             tree::retag_workers(g, p, &mut mv);
             TurnOutcome { mv, nodes }
         });
+        let mut why = why;
+        if let (Some(o), Some(w)) = (&played, why.as_mut()) {
+            spell_as_played(g, p, &o.mv, w);
+        }
         (played, why)
     }
 }

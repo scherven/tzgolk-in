@@ -212,6 +212,14 @@ impl Seats {
         self.agents[p.idx()] = Some(a);
     }
 
+    /// Name a seat without putting an agent in it: what `bin/play` does with
+    /// the seat a person is sitting in. The panels are all drawn off the names,
+    /// so the seat reads as itself rather than as the empty name a seat with no
+    /// agent otherwise has — which the legend spells "rollout policy".
+    pub fn name_seat(&mut self, p: PlayerId, name: &str) {
+        self.names[p.idx()] = name.to_string();
+    }
+
     pub fn of(&self, p: PlayerId) -> Option<&std::sync::Arc<dyn crate::record::Agent>> {
         self.agents[p.idx()].as_ref()
     }
@@ -406,10 +414,22 @@ impl App {
 
     /// Cycle the pinned gear, ending back on "follow the highlighted move".
     pub fn step_focus(&mut self) {
-        self.focus = match self.focus {
-            None => Some(Gear::ALL[0]),
-            Some(g) => Gear::ALL.get(g.idx() + 1).copied(),
+        self.step_focus_by(1);
+    }
+
+    /// The same cycle, in either direction.
+    ///
+    /// Six states, not five: "no gear pinned" is one of them, and it is the
+    /// default — the panel then describes whichever gear the highlighted move
+    /// is about, which is the behaviour worth being able to get back to.
+    pub fn step_focus_by(&mut self, d: isize) {
+        const N: isize = Gear::ALL.len() as isize + 1;
+        let at = match self.focus {
+            None => 0,
+            Some(g) => g.idx() as isize + 1,
         };
+        let next = ((at + d) % N + N) % N;
+        self.focus = (next > 0).then(|| Gear::ALL[(next - 1) as usize]);
     }
 
     pub fn unit(&self) -> ScoreUnit {
@@ -787,6 +807,122 @@ pub fn boxed(title: &str) -> Block<'_> {
         ))
 }
 
+// ---- what a card does ---------------------------------------------------
+
+/// One effect in words rather than in the log's shorthand.
+///
+/// `Effect`'s own `Display` is built for a move list, where forty of them share
+/// a line and `B+1` is right. A card is read once, deliberately, while somebody
+/// decides whether to spend four gold on it, and there `brown temple +1` is
+/// right. Same data, different reader — which is why this is a second rendering
+/// of the vocabulary and not a second copy of it: every arm below is a
+/// `match` on the same closed enum, so a new effect breaks the build here.
+pub fn effect_words(e: Effect) -> String {
+    let res = |r: Resource| match r {
+        Resource::Wood => "wood",
+        Resource::Stone => "stone",
+        Resource::Gold => "gold",
+        Resource::Skull => "skull",
+    };
+    let temple = |t: Temple| match t {
+        Temple::Brown => "brown",
+        Temple::Yellow => "yellow",
+        Temple::Green => "green",
+    };
+    let sci = |s: Science| match s {
+        Science::Agriculture => "Agriculture",
+        Science::Extraction => "Extraction",
+        Science::Architecture => "Architecture",
+        Science::Theology => "Theology",
+    };
+    match e {
+        Effect::Corn(n) => format!("{n:+} corn"),
+        Effect::SetCorn(n) => format!("corn set to {n}"),
+        Effect::Res(r, n) => format!("{n:+} {}", res(r)),
+        Effect::Points(n) => format!("{n:+} points"),
+        Effect::TempleStep(t, d) => format!("{} temple {d:+}", temple(t)),
+        Effect::AdvanceResearch(s) => format!("{} +1", sci(s)),
+        Effect::UnlockWorker => "a new worker".into(),
+        Effect::FreeWorker(n) => {
+            format!("feed {n} more worker{} free", if n.abs() == 1 { "" } else { "s" })
+        }
+        Effect::WorkerDiscount(n) => format!("workers cost {n} less corn"),
+        Effect::TakePalenqueTile(pos, k) => format!(
+            "take the {} tile at Palenque {}",
+            if k == TileKind::Corn { "corn" } else { "wood" },
+            pos.0
+        ),
+        Effect::BurnPalenqueWood(pos) => format!("discard the wood tile at Palenque {}", pos.0),
+        Effect::FillChichen(pos) => format!("fill Chichen Itza {}", pos.0),
+        Effect::Build(id) => format!("build #{}", id.0),
+        Effect::TakeMonument(id) => format!("monument #{}", id.0),
+    }
+}
+
+fn words(es: &[Effect]) -> String {
+    es.iter().map(|&e| effect_words(e)).collect::<Vec<_>>().join(", ")
+}
+
+/// What a building gives you when you build it.
+///
+/// Read straight off `Payoff`, which is the same value `options::expand_payoff`
+/// turns into the choices you are offered — so this cannot describe a card the
+/// game does not play. There is no table of card text anywhere in this crate,
+/// and this is why.
+pub fn building_text(id: BuildingId) -> String {
+    use crate::data::buildings::Payoff;
+    let d = bdef(id);
+    let tail = |t: &[Effect]| {
+        if t.is_empty() {
+            String::new()
+        } else {
+            format!(", {}", words(t))
+        }
+    };
+    match &d.payoff {
+        Payoff::Fixed(es) => words(es),
+        Payoff::FreeTrack(s, t) => format!(
+            "one free step up {}{}",
+            effect_words(Effect::AdvanceResearch(*s)).trim_end_matches(" +1"),
+            tail(t)
+        ),
+        Payoff::FreeAny(n, t) => format!(
+            "{n} free research step{}, any tracks{}",
+            if *n == 1 { "" } else { "s" },
+            tail(t)
+        ),
+        Payoff::BuildAnother => {
+            "build a second building at its own cost, then one temple step of your choice".into()
+        }
+        Payoff::CornExchange(t) => format!("the Uxmal market: trade corn for blocks{}", tail(t)),
+        Payoff::Mirror(t) => format!("any one action from another gear{}", tail(t)),
+    }
+}
+
+/// What a monument scores at the end of the game. See [`MonumentDef::what`].
+///
+/// [`MonumentDef::what`]: crate::data::monuments::MonumentDef::what
+pub fn monument_text(id: MonumentId) -> String {
+    mdef(id).what.to_string()
+}
+
+/// A card's price as the letters printed on it: `WWSG`, plus `!` for a skull.
+pub fn cost_letters(cost: Bundle) -> String {
+    let mut s = String::new();
+    for r in Resource::BLOCKS {
+        for _ in 0..cost[r.idx()] {
+            s.push(r.letter());
+        }
+    }
+    if cost[Resource::Skull.idx()] > 0 {
+        s.push('!');
+    }
+    if s.is_empty() {
+        s.push_str("free");
+    }
+    s
+}
+
 // ---- what a space does --------------------------------------------------
 
 /// What one board space is for, as the Board panel prints it.
@@ -949,12 +1085,11 @@ fn summarise(cs: &[Choice]) -> String {
     verbs(cs)
 }
 
-/// The last resort: name the actions rather than their terms.
-fn verbs(cs: &[Choice]) -> String {
-    let sh = shapes(cs, Grain::Sign);
-
+/// The leading term of each distinct spelling: **what it pays**, not what it
+/// costs. Every other term is dropped, which is what makes this the last resort.
+fn leads(sh: &[Vec<Part>]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for s in &sh {
+    for s in sh {
         let Some(v) = s.first().map(Part::render) else {
             continue;
         };
@@ -966,6 +1101,36 @@ fn verbs(cs: &[Choice]) -> String {
         out.retain(|u| !v.starts_with(u.as_str()));
         out.push(v);
     }
+    out
+}
+
+/// The last resort: name the actions rather than their terms.
+fn verbs(cs: &[Choice]) -> String {
+    // The amounts first, because on the space this arm exists for they are the
+    // whole question. A fresh Palenque 5 offers ten corn from under a wood tile
+    // or four wood off the top of it, in five spellings — too many for any
+    // earlier arm — and `Grain::Sign` answers "+corn / +blk", which is the one
+    // thing about that space nobody needs telling.
+    //
+    // **Only when the shape list is complete.** `shapes` stops at `SHAPE_CAP`,
+    // so a *truncated* list can leave two or three leads standing for hundreds:
+    // every one of Uxmal 2's first twelve spellings begins `+1W`, and reading
+    // that as "this space pays a wood" would be a summary of the cap rather
+    // than of the space. Below the cap the list really is everything, and the
+    // count means what it says.
+    let exact = shapes(cs, Grain::Exact);
+    if exact.len() < SHAPE_CAP {
+        let named = leads(&exact);
+        if named.len() <= 3 {
+            let s = named.join(" / ");
+            if s.chars().count() <= LABEL_ROOM {
+                return s;
+            }
+        }
+    }
+
+    let sh = shapes(cs, Grain::Sign);
+    let out = leads(&sh);
     if out.len() > 3 {
         // The Uxmal mirror reaches four gears' worth of actions. Counting them
         // would be counting a sample (see `shapes`), so it says "many" and
@@ -1112,6 +1277,9 @@ fn stride(cs: &[Choice]) -> impl Iterator<Item = &Choice> {
     cs.iter().step_by(cs.len().div_ceil(256).max(1))
 }
 
+/// How many distinct shapes [`shapes`] will collect before it stops looking.
+const SHAPE_CAP: usize = 12;
+
 /// The distinct shapes of a choice list.
 ///
 /// Capped, so `summarise` can ask "is this one or two spellings?" cheaply.
@@ -1135,10 +1303,11 @@ fn shapes(cs: &[Choice], grain: Grain) -> Vec<Vec<Part>> {
             seen.push(r);
             out.push(s);
         }
-        // Nothing past the twelfth distinct shape can reach the label:
-        // `summarise` prints at most two, and the fallbacks read the whole set
-        // only to intersect it.
-        if out.len() >= 12 {
+        // Nothing past this can reach the label: `summarise` prints at most
+        // two, and the fallbacks read the whole set only to intersect it. A
+        // caller that counts the shapes must therefore check for the cap before
+        // believing the count — see `verbs`.
+        if out.len() >= SHAPE_CAP {
             break;
         }
     }
@@ -1278,7 +1447,10 @@ fn header(f: &mut Frame, area: Rect, app: &App, marks: &Marks) {
     spans.push(Span::raw(format!("{} corn", g.accumulated_corn)));
     spans.push(Span::styled("   skull bank ", label()));
     spans.push(Span::raw(g.skulls_remaining.to_string()));
-    if !app.agent_name().is_empty() {
+    // Conditioned on there being an agent, not on the *name* being non-empty:
+    // `bin/play` names the seat a person is sitting in, and that seat has no
+    // agent to announce.
+    if app.agent().is_some() && !app.agent_name().is_empty() {
         // The seat to move, not "the agent": with four seats there may be two
         // different ones at the table, and the one worth naming here is the one
         // that is about to think.
@@ -1831,7 +2003,10 @@ fn board(f: &mut Frame, area: Rect, app: &App, marks: &Marks, focus: Gear) {
     }
 
     lines.truncate(h);
-    let title = format!("Board — {} (g)", focus.name());
+    // The panel does not name the key that changes it: `bin/tui` cycles the
+    // focus on `g` and `bin/play` on Tab, because in `play` every letter is
+    // something you are typing. Each binary's own footer says which.
+    let title = format!("Board — {}", focus.name());
     f.render_widget(Paragraph::new(lines).block(boxed(&title)), area);
 }
 
@@ -2064,14 +2239,18 @@ fn cards(f: &mut Frame, area: Rect, app: &App) {
         spans.push(Span::raw(" "));
     }
     lines.push(Line::from(spans));
-    lines.push(Line::from(vec![Span::styled(
+    // Held back rather than pushed: it is the one line here that is not a card,
+    // and at the heights this panel is actually given it was costing the second
+    // monument row — so three of the six monuments on the table were not on
+    // screen at all, which is a worse thing to be missing than a deck count.
+    let decks = Line::from(vec![Span::styled(
         format!(
             "          age1 deck {}   age2 deck {}",
             g.age1.remaining(),
             g.age2.remaining()
         ),
         dim(),
-    )]));
+    )]);
 
     for row in 0..2 {
         let mut spans = vec![Span::styled(
@@ -2094,6 +2273,10 @@ fn cards(f: &mut Frame, area: Rect, app: &App) {
         lines.push(Line::from(spans));
     }
 
+    // Both monument rows first, the deck counts only if they still fit.
+    if lines.len() < area.height.saturating_sub(2) as usize {
+        lines.insert(1, decks);
+    }
     f.render_widget(Paragraph::new(lines).block(boxed("Cards")), area);
 }
 
@@ -2705,12 +2888,13 @@ fn thinking(f: &mut Frame, area: Rect, app: &App, t: &Thinking) {
             )));
         }
     }
-    // Orientation, and the first thing to go: the footer already says `q quit`
-    // while a search runs, and what stage 2 has to report is worth more than a
-    // hint. Dropped rather than clipped, so nothing renders as a half-sentence.
+    // Orientation, and the first thing to go: what stage 2 has to report is
+    // worth more than a hint. Dropped rather than clipped, so nothing renders
+    // as a half-sentence. It does not name a key: `bin/tui`'s footer says
+    // `q quit` for itself, and in `bin/play` `q` is a letter you are typing.
     if out.len() + 1 <= area.height.saturating_sub(2) as usize {
         out.push(Line::from(Span::styled(
-            "the board above is the position it is thinking about · q quits".to_string(),
+            "the board above is the position it is thinking about".to_string(),
             dim(),
         )));
     }
