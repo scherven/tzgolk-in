@@ -144,8 +144,9 @@ fn power_prompt(s: &GameState, pf: &PFrame) -> String {
         }
         PFrame::GainChoice { left, mask, .. } => format!("Power: gain {left} food ({}) from the supply", food_mask(mask)),
         PFrame::PickEgg { .. } => "Power: discard an egg from one of your birds".into(),
-        PFrame::LayNest { nest, second, .. } => {
-            let n = nest.map_or("any".to_string(), |n| format!("{n:?}-nest"));
+        PFrame::LayNest { nests, second, .. } => {
+            // `nests` is a bitmask of acceptable nest types (European: "bowl or ground").
+            let n = if nests == u8::MAX || nests == 0 { "any".to_string() } else { format!("nest mask {nests:#b}") };
             format!("Power: lay an egg on {n} bird{}", if second { " (then may lay another)" } else { "" })
         }
         PFrame::TuckHand { p, slot, .. } => format!("Power: tuck a card from hand behind {}", slot_idx_text(s, p, slot)),
