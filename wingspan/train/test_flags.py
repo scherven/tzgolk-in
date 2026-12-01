@@ -15,7 +15,7 @@ train.py, e.g. from `git show HEAD:wingspan/train/train.py`, next to the old
 replay.py/model.py) the default flags must reproduce its loss.jsonl exactly;
 both runs start from torch.manual_seed(7), since train.py without
 --init-seed does not seed torch.
---prefetch 1 must reproduce the serial run bit for bit; --device mps (when
+--prefetch 4 must reproduce the serial run bit for bit; --device mps (when
 available) must run, save CPU tensors and land near the cpu run's val loss.
 
 Generate data with e.g.
@@ -278,14 +278,14 @@ def runs(a):
     run(base + ["--init-seed", 4], o1)
     run(base + ["--init-seed", 4], o2)
     ok(rows(o1 / "loss.jsonl") == rows(o2 / "loss.jsonl"), "--init-seed: two runs identical")
-    # --prefetch 1: the same batches in the same order -> the same run, bit for bit.
+    # --prefetch 4: the same batches in the same order -> the same run, bit for bit.
     o3 = work / "prefetch"
     shutil.rmtree(o3, ignore_errors=True)
-    run(base + ["--init-seed", 4, "--prefetch", 1], o3)
-    ok(rows(o1 / "loss.jsonl") == rows(o3 / "loss.jsonl"), "--prefetch 1: loss.jsonl identical to serial")
+    run(base + ["--init-seed", 4, "--prefetch", 4], o3)
+    ok(rows(o1 / "loss.jsonl") == rows(o3 / "loss.jsonl"), "--prefetch 4: loss.jsonl identical to serial")
     w1 = torch.load(o1 / "final.pt", weights_only=False)["model"]
     w3 = torch.load(o3 / "final.pt", weights_only=False)["model"]
-    ok(all(torch.equal(w1[k], w3[k]) for k in w1), "--prefetch 1: final.pt identical to serial")
+    ok(all(torch.equal(w1[k], w3[k]) for k in w1), "--prefetch 4: final.pt identical to serial")
     # --device mps: runs, files hold CPU tensors, losses close to the cpu run's.
     if torch.backends.mps.is_available():
         o4 = work / "mps"

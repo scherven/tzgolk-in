@@ -8,6 +8,7 @@ directory first) up to a cap and samples batches from them.
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -89,6 +90,8 @@ class Window:
         self.pad = enc["card_pad"]
         self.n_card_rows = enc["n_card_rows"]
         self.pol_cap = s["pol_cap"]
+        self.io_pool: ThreadPoolExecutor | None = None
+        self.io_threads = 1
         self.maps: list[np.memmap] = []
         games: list[tuple[int, int, int]] = []
         total = 0
@@ -144,7 +147,16 @@ class Window:
         order = np.argsort(splitmix64(uid[cand]), kind="stable")
         return np.sort(cand[order[:n]] if n > 0 else cand)
 
+    def set_io_threads(self, n: int) -> None:
+        """n > 1: rows() reads with n threads (train.py --prefetch N). The
+        reads are page faults on the memory maps, mostly waiting on the disk,
+        so they overlap well; the result is the same array."""
+        self.io_threads = max(1, int(n))
+        self.io_pool = ThreadPoolExecutor(self.io_threads, thread_name_prefix="rows") if self.io_threads > 1 else None
+
     def rows(self, idx: np.ndarray) -> np.ndarray:
+        if self.io_pool is not None and len(idx) >= 4 * self.io_threads:
+            return self._rows_parallel(idx)
         idx = np.sort(idx)
         out = np.empty((len(idx), self.rs), dtype=np.uint8)
         which = np.searchsorted(self.offsets, idx, side="right") - 1
@@ -153,6 +165,23 @@ class Window:
             sel = idx[which == m] - self.offsets[m]
             out[pos:pos + len(sel)] = self.maps[m][sel]
             pos += len(sel)
+        return out
+
+    def _rows_parallel(self, idx: np.ndarray) -> np.ndarray:
+        """rows(idx) with the sorted indices split into io_threads contiguous
+        slices, each filled by one thread: the same output, row for row."""
+        idx = np.sort(idx)
+        out = np.empty((len(idx), self.rs), dtype=np.uint8)
+        which = np.searchsorted(self.offsets, idx, side="right") - 1
+        local = idx - self.offsets[which]
+
+        def fill(lo: int, hi: int) -> None:
+            for m in np.unique(which[lo:hi]):
+                at = np.nonzero(which[lo:hi] == m)[0] + lo
+                out[at] = self.maps[m][local[at]]
+        bounds = np.linspace(0, len(idx), self.io_threads + 1).astype(np.int64)
+        for f in [self.io_pool.submit(fill, int(bounds[k]), int(bounds[k + 1])) for k in range(self.io_threads)]:
+            f.result()
         return out
 
     def is_holdout(self, rows: np.ndarray) -> np.ndarray:

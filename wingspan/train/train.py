@@ -38,13 +38,18 @@ same RNG consumption, same loss.jsonl):
                                      mps is not bit-identical to cpu (float reduction order;
                                      on mps AdamW is the fused kernel and gradient clipping
                                      computes the norm as sqrt(sum g^2): torch's vector_norm
-                                     is ~15x slower there on the card table).
-  --prefetch 0|1                     1: assemble the next batches in a background thread while
-                                     the current step runs: the same batches in the same order
-                                     (one thread owns the batch RNG; the saved RNG state is the
-                                     one after the last batch trained on, so resume matches).
-                                     Default 0 (serial, as before). Mainly useful with mps,
-                                     where reading the records becomes the bottleneck.
+                                     is ~15x slower there on the card table). Each step's batch
+                                     is copied without waiting and at most 2 steps are queued
+                                     ahead of the GPU; training stats stay on the GPU until the
+                                     log line, so a step has no host sync.
+  --prefetch N                       N>0: assemble the next batches in a background thread
+                                     while the current step runs, reading the records (page
+                                     faults on the memory-mapped shards, mostly disk waits)
+                                     with N threads: the same batches in the same order (one
+                                     thread owns the batch RNG; the saved RNG state is the one
+                                     after the last batch trained on, so resume matches).
+                                     Default 0 (serial, as before). With mps, reading records
+                                     is the bottleneck: use e.g. --prefetch 8.
 Resolved arguments, derived sizes and provenance go to WORKDIR/args.json.
 
 Losses (TRAINING.md §3.2):
@@ -139,6 +144,24 @@ def clip_grads(model, max_norm: float, dev):
     return total
 
 
+class InFlight:
+    """--device mps: lets the host queue up to `depth` training steps ahead
+    of the GPU. add(cpu_tensors) after queuing a step records an event and
+    keeps that step's non_blocking copy sources alive until the event has
+    completed (the copies read them in place); with more than `depth` steps
+    queued it waits for the oldest."""
+
+    def __init__(self, depth: int = 2):
+        self.depth, self.q = depth, []
+
+    def add(self, srcs: list):
+        ev = torch.mps.Event()
+        ev.record()
+        self.q.append((ev, srcs))
+        while len(self.q) > self.depth:
+            self.q.pop(0)[0].synchronize()
+
+
 class Prefetch:
     """--prefetch 1: a daemon thread runs make(k) for k = start, start+1, ...
     in order (it alone touches the batch RNG) and queues (batch, rng state
@@ -213,10 +236,17 @@ def value_weights(b: dict, per_game: bool, positions: int) -> torch.Tensor | Non
 
 def losses(model, b: dict, beta: float, temp: float, card_drop: float = 0.0, value_weight: float = 1.0,
            drop_mode: str = "plain", value_per_game: bool = False, value_positions: int = 0,
-           card_scale: float = 1.0, counts: dict | None = None):
+           card_scale: float = 1.0, counts: dict | None = None, lazy_stats: bool = False,
+           keep: list | None = None):
     """card_scale != 1 (eval only, ab_train's F1 size check): every card
     embedding row is multiplied by it. counts, if a dict, receives
-    "policy_rows": the records whose policy target has visits (V1(b))."""
+    "policy_rows": the records whose policy target has visits (V1(b)).
+    lazy_stats (training loop, off the CPU only): stats are returned as a
+    device tensor in STAT_KEYS order instead of a dict of floats, so the step
+    needs no device->host sync. keep (off the CPU only): the batch is copied
+    to the device without waiting (non_blocking) and its CPU tensors are
+    appended to `keep`; the caller keeps them alive until the step's work
+    has finished (InFlight)."""
     dense, cards = to_torch(b)
     cw = None
     if card_scale != 1.0:
@@ -239,22 +269,36 @@ def losses(model, b: dict, beta: float, temp: float, card_drop: float = 0.0, val
             cw = (1.0 / (1.0 - p)).expand(cards.shape).contiguous()
         else:
             raise ValueError(f"drop_mode {drop_mode!r}")
-    # --device: the batch is built (and card dropout drawn) on the CPU exactly
-    # as before, then moved; on the CPU every .to(dev) is a no-op.
+    pid = torch.from_numpy(b["pol_id"])
+    pmask = torch.from_numpy(b["pol_mask"])
+    pol_n = torch.from_numpy(b["pol_n"])
+    u, seats = utility_target(b, beta, temp)
+    st = torch.from_numpy(b["score"])
+    vw = value_weights(b, value_per_game, value_positions) if model.training else None
     dev = model_device(model)
-    dense, cards = dense.to(dev), cards.to(dev)
-    if cw is not None:
-        cw = cw.to(dev)
+    if dev.type != "cpu":
+        # --device: the batch is built (and card dropout drawn) on the CPU as
+        # for a cpu run, then moved in one go, before any compute is queued:
+        # an mps host->device copy waits for all queued work.
+        src = [t for t in (dense, cards, pid, pmask, pol_n, u, seats, st, cw, vw) if t is not None]
+        nb = keep is not None
+        if nb:
+            keep.extend(src)
+        dense, cards, pid, pmask, pol_n, u, seats, st = (
+            t.to(dev, non_blocking=nb) for t in (dense, cards, pid, pmask, pol_n, u, seats, st))
+        cw, vw = (None if t is None else t.to(dev, non_blocking=nb) for t in (cw, vw))
     logits, vlog, spred = model(dense, cards) if cw is None else model(dense, cards, card_weight=cw)
     # Policy over the listed legal steps.
-    pid = torch.from_numpy(b["pol_id"]).to(dev)
-    pmask = torch.from_numpy(b["pol_mask"]).to(dev)
-    pn = torch.from_numpy(b["pol_n"]).to(dev) * pmask
+    pn = pol_n * pmask
     target = pn / pn.sum(dim=1, keepdim=True).clamp(min=1e-9)
     lg = logits.gather(1, pid).masked_fill(~pmask, -1e9)
     logp = F.log_softmax(lg, dim=1)
     has_pol = pn.sum(dim=1) > 0
-    n_pol = int(has_pol.sum())
+    if dev.type == "cpu":
+        n_pol = int(has_pol.sum())
+    else:
+        # The same count from the numpy batch: no device sync mid-step.
+        n_pol = int(((b["pol_n"] * b["pol_mask"]).sum(axis=1) > 0).sum())
     if n_pol == len(has_pol):
         # Every record has a policy target: exactly the old computation.
         pol = -(target * logp).sum(dim=1).mean()
@@ -272,13 +316,8 @@ def losses(model, b: dict, beta: float, temp: float, card_drop: float = 0.0, val
     if counts is not None:
         counts["policy_rows"] = n_pol
     # Value: softmax over seats in the game.
-    u, seats = utility_target(b, beta, temp)
-    u, seats = u.to(dev), seats.to(dev)
     vl = F.log_softmax(vlog.masked_fill(~seats, -1e9), dim=1)
-    st = torch.from_numpy(b["score"]).to(dev) / 100.0
-    vw = value_weights(b, value_per_game, value_positions) if model.training else None
-    if vw is not None:
-        vw = vw.to(dev)
+    st = st / 100.0
     if vw is None:
         val = -(u * vl.masked_fill(~seats, 0)).sum(dim=1).mean()
         vent = -(u * torch.log(u.clamp(min=1e-12))).sum(dim=1).mean()
@@ -297,11 +336,14 @@ def losses(model, b: dict, beta: float, temp: float, card_drop: float = 0.0, val
                  "policy_acc": acc.item(), "value": val.item(), "value_entropy": vent.item(),
                  "score_mse": sc.item()}
     else:
-        # One device->host copy instead of seven (each .item() is a sync).
-        keys = ("loss", "policy", "policy_entropy", "policy_acc", "value", "value_entropy", "score_mse")
-        vals = torch.stack([total, pol, ent, acc, val, vent, sc]).detach().float().cpu().tolist()
-        stats = dict(zip(keys, vals))
+        # One device->host copy instead of seven (each .item() is a sync),
+        # or none (lazy_stats: the caller sums the tensors and copies at log time).
+        vec = torch.stack([total, pol, ent, acc, val, vent, sc]).detach().float()
+        stats = vec if lazy_stats else dict(zip(STAT_KEYS, vec.cpu().tolist()))
     return total, stats
+
+
+STAT_KEYS = ("loss", "policy", "policy_entropy", "policy_acc", "value", "value_entropy", "score_mse")
 
 
 POLICY_STATS = ("policy", "policy_entropy", "policy_acc")
@@ -488,8 +530,9 @@ def main():
                     help=">=0: torch.manual_seed before init (paired seeds) and torch RNG kept across resumes")
     ap.add_argument("--device", choices=["cpu", "mps"], default="cpu",
                     help="mps: model, batches and losses on the Apple GPU; files on disk stay CPU tensors")
-    ap.add_argument("--prefetch", type=int, choices=[0, 1], default=0,
-                    help="1: build the next batches in a background thread (same batches, same order)")
+    ap.add_argument("--prefetch", type=int, default=0,
+                    help="N>0: build the next batches in a background thread, reading records with N threads "
+                         "(same batches, same order)")
     a = ap.parse_args()
     if a.device == "mps" and not torch.backends.mps.is_available():
         raise SystemExit("train: --device mps but torch.backends.mps.is_available() is False")
@@ -645,10 +688,17 @@ def main():
         rows = np.concatenate([win.sample_rows(rng, a.batch - n_res), res.sample_rows(rng, n_res)])
         return win.parse(rows)
 
-    pre = Prefetch(batch_at, rng, step, a.steps) if a.prefetch else None
+    pre = None
+    if a.prefetch > 0:
+        win.set_io_threads(a.prefetch)
+        if res is not None:
+            res.set_io_threads(a.prefetch)
+        pre = Prefetch(batch_at, rng, step, a.steps)
     log = open(out / "loss.jsonl", "a")
     t0 = time.time()
     run = {}
+    run_t = None  # lazy_stats sums (off the CPU)
+    flight = InFlight() if dev.type == "mps" else None
     try:
         while step < a.steps:
             if STOP["n"]:
@@ -659,18 +709,28 @@ def main():
                 g["lr"] = lr_at(step)
             model.train()
             b = pre.get(step) if pre is not None else batch_at(step)
+            keep = [] if flight is not None else None
             loss, stats = losses(model, b, a.beta, a.temp, a.card_drop, a.value_weight,
-                                 a.drop_mode, bool(a.value_per_game), a.value_positions)
+                                 a.drop_mode, bool(a.value_per_game), a.value_positions,
+                                 lazy_stats=dev.type != "cpu", keep=keep)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             clip_grads(model, 5.0, dev)
             opt.step()
+            if flight is not None:
+                flight.add(keep)
             step += 1
-            for k, v in stats.items():
-                run[k] = run.get(k, 0.0) + v
+            if isinstance(stats, torch.Tensor):
+                run_t = stats if run_t is None else run_t + stats
+            else:
+                for k, v in stats.items():
+                    run[k] = run.get(k, 0.0) + v
             if step % a.log_every == 0 or step == a.steps:
                 k = a.log_every if step % a.log_every == 0 else step % a.log_every
                 row = {"step": step, "lr": lr_at(step - 1), "t": round(time.time() - t0, 1)}
+                if run_t is not None:
+                    run = dict(zip(STAT_KEYS, run_t.cpu().tolist()))
+                    run_t = None
                 row.update({f"train_{kk}": round(v / k, 5) for kk, v in run.items()})
                 run = {}
                 hs = val_losses()
