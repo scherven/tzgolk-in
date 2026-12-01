@@ -168,7 +168,9 @@ caches [seed] and the card is also scored normally at game end if still held
 discarded (to the public bonus discard pile, B:Red-Crowned Crane 20220804) and
 a new one drawn. **[DECISION] A9**: the scored card is shown (made public);
 Crane's [wild] is cached as [rodent] (only Pellet Dissector reads the type of
-cached food, and it counts [rodent]).
+cached food, and it counts [rodent]). The Crane may be declined at the card
+choice (it discards the card, so declining can be better); the Bustard,
+which keeps the card and only caches, is applied.
 
 AS-3.8 **Copying a neighbour's bonus card** (Greater Adjutant: left; Indian
 Vulture: right; game end): score one of the neighbour's bonus cards as if it
@@ -218,7 +220,9 @@ cleared at every turn start and at round end):
 AS-3.11 **All / each / other players** (G20260605, B:Sri Lanka Frogmouth
 20221109; AA p.10 "You are always included in all players"): in turn order
 starting with the power's owner; each may decline ("may"); "other players"
-start at the owner's left. **[DECISION] A23**.
+start at the owner's left. **[DECISION] A23**: a WHEN PLAYED power that gives
+other players something (Golden Pheasant, Ibisbill, Indian Peafowl, Crested
+Ibis, Spoon-Billed Sandpiper) is offered yes/no to its owner (Q11, G20220326).
 
 ## AS-4. Bonus cards (bonus.json; AA p.3)
 
@@ -266,7 +270,8 @@ AS-5.1 **Food** (AA pp.4–5):
 - Verditer Flycatcher: §AS-3.10.
 - White-Crested Laughingthrush: tuck 1 card from hand; if you do, 1 die
   ([invertebrate]/[seed]/[fruit]) from the feeder.
-- Himalayan Monal: all players gain 1 [seed]; you lay 1 egg on any bird.
+- Himalayan Monal: all players gain 1 [seed]; you lay 1 egg on any bird (the
+  egg declinable while an egg can hurt, E17).
 - Eurasian Hoopoe (white): steal 1 [invertebrate] from each neighbour
   (§AS-3.4) who has one; each may gain 1 [wild]. **[DECISION] A24**: the
   power is offered yes/no (stealing affects the neighbours, Q11); the
@@ -297,7 +302,8 @@ AS-5.2 **Caching** (AA p.5): the birds cached on need no caching power, and
   player chooses only which foods (non-decreasing type); the engine places
   [seed] on a spendable-cache bird (Coal Tit, §EU-3.2) and [fish] on Great
   Cormorant when one is eligible, otherwise on a plain bird (Large-Billed
-  Crow: on itself); as for Eurasian Magpie ([DECISION] E11).
+  Crow: on itself); as for Eurasian Magpie ([DECISION] E11). A bird that may
+  move away (Blue Rock-Thrush, Spotted Dove, §AS-3.6) is used last.
 
 AS-5.3 **Eggs** (AA pp.6–7):
 - Common Tailorbird (yellow): a contiguous (orthogonally adjacent, N:Common
@@ -321,10 +327,10 @@ AS-5.3 **Eggs** (AA pp.6–7):
 - Red Junglefowl: if your birds hold fewer than 6 eggs, 1 egg here.
   Red-Vented Bulbul: if you have a [fruit] in your supply (not spent,
   N:Red-Vented Bulbul), 1 egg here.
-- Crested Lark: discard 1 [seed], then 1 egg here. **[DECISION] A13**: N:
-  Crested Lark says the seed comes from the supply, not a cache; seed cached on
-  Coal Tit / Eurasian Nuthatch may still pay (B:Coal Tit 20200116 "at any
-  time", B:Eurasian Nuthatch 20201010b: costs inside powers).
+- Crested Lark: discard 1 [seed], then 1 egg here. **[DECISION] A13**
+  (revised): from the supply only. N:Crested Lark says the seed comes from the
+  supply, not a cache; this bird-specific note beats the general Coal Tit
+  rulings (B:Coal Tit 20200116, B:Eurasian Nuthatch 20201010b).
 - Little Ringed Plover: discard 1 card from hand, then 1 egg here.
 - Black Drongo ([grassland] bird), Red-Wattled Lapwing (predator): discard
   any number of tray cards, then refill the tray (B:Red-Wattled Lapwing
@@ -378,7 +384,9 @@ AS-5.4 **Cards and flocking** (AA pp.8–9):
 - Great Hornbill: all players may tuck a card from hand under a [forest] bird
   and/or cache 1 [fruit] from their supply on a [forest] bird. **[DECISION]
   A25**: the bird tucked under is chosen (it matters for "birds with tucked
-  cards"); where the [fruit] goes does not matter.
+  cards"); where the [fruit] goes does not matter (except that a bird that
+  may move away is avoided, A10). With no card in hand, the [fruit] is still
+  offered.
 - Blue Rock-Thrush, Spotted Dove: §AS-3.6.
 
 AS-5.5 **Hunting and fishing** (AA pp.10–11):

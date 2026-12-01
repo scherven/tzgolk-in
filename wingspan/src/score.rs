@@ -256,10 +256,20 @@ pub fn longest_strict_run(v: &[u8]) -> u32 {
 /// Points of the bonus cards `p` copies from a neighbour, scored on `p`'s own
 /// birds (Greater Adjutant, Indian Vulture, RULES-ASIA §AS-3.8).
 pub fn copied_bonus_points(pl: &Player) -> u32 {
+    copied_bonus_points_hand(pl, pl.hand.len())
+}
+
+/// `copied_bonus_points` with the hand size given (an observer's view of `pl`
+/// holds only the visible hand cards, but the hand size is public).
+pub fn copied_bonus_points_hand(pl: &Player, hand: u32) -> u32 {
     pl.copied
         .iter()
         .filter(|&&b| b != crate::state::NO_COPY)
-        .map(|&b| BONUS_CARDS[b as usize].vp.score(bonus_count(pl, BonusId(b))))
+        .map(|&b| {
+            let def = &BONUS_CARDS[b as usize];
+            let n = if def.count == BonusCount::InHand { hand } else { bonus_count(pl, BonusId(b)) };
+            def.vp.score(n)
+        })
         .sum()
 }
 

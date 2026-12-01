@@ -51,7 +51,9 @@ use crate::state::*;
 /// birds, cubes per row, held-aside/drawn zones, set config, stack kinds).
 /// 3: Asia (its frames and sub-modes, dice rolls, copied bonus cards, eggs
 /// laid / food from the feeder this turn, Verditer state, 8 play sources).
-pub const ENCODER_VERSION: u32 = 3;
+/// 4: P_COPYPTS counts a copied Visionary Leader with the true (public) hand
+/// size, not the view's visible cards.
+pub const ENCODER_VERSION: u32 = 4;
 
 // ---------------------------------------------------------------------------
 // Layout
@@ -1816,7 +1818,9 @@ pub fn encode(s: &GameState, me: Seat) -> Obs {
             o.add(b + P_COPIED, 1);
             o.cards.push(bonus_row(BSEC_COPY + r, bc));
         }
-        o.set(b + P_COPYPTS, score::copied_bonus_points(pl));
+        // A copied "cards in hand" bonus (Visionary Leader) counts the true
+        // hand size, which is public; the view holds only the visible cards.
+        o.set(b + P_COPYPTS, score::copied_bonus_points_hand(pl, tp.hand.len()));
         if r > 0 {
             for c in pl.hand_public.iter() {
                 o.cards.push(bird_row(SEC_OPP_PUBLIC + r - 1, c.0));

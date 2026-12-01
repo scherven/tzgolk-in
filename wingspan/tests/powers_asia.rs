@@ -7,7 +7,7 @@ mod common;
 use common::*;
 use rand::rngs::SmallRng;
 use rand::SeedableRng;
-use wingspan::data::{bird, Set, BIRDS};
+use wingspan::data::{bird, Set, BIRDS, BONUS_CARDS};
 use wingspan::engine::{self, Node};
 use wingspan::frame::{DrawDest, Frame, Outcome, PlaySrc, Step};
 use wingspan::ids::*;
@@ -181,6 +181,12 @@ fn play(s: &mut GameState, p: u8, name: &str, h: Habitat) {
     afford(s, p, name);
     step(s, Step::Card(c));
     pay_through(s, h);
+}
+
+/// Accept an offered WHEN PLAYED power (Q11 offer).
+fn accept_white(s: &mut GameState) {
+    assert!(matches!(top(s), Frame::Power(PFrame::OfferWhite { .. })), "{:?}", top(s));
+    step(s, Step::Yes);
 }
 
 /// Jump to the end of the round with `first` as the round's first player.
@@ -627,6 +633,8 @@ fn all_players_lay() {
         }
         if name == "Golden Pheasant" {
             play(&mut s, p, name, h);
+            // Opponents' eggs: offered (Q11, [DECISION] A23).
+            accept_white(&mut s);
         } else {
             put(&mut s, p, h, name, 0);
             activate(&mut s, h);
@@ -994,6 +1002,7 @@ fn all_players_draw() {
     let hands: Vec<u32> = (0..3).map(|q| hand_len(&s, q)).collect();
     let inv: Vec<u8> = (0..3).map(|q| food(&s, q)[0]).collect();
     play(&mut s, p, "Ibisbill", Habitat::Wetland);
+    accept_white(&mut s);
     chances(&mut s);
     for q in 0..3u8 {
         let extra = if q == p { 1 } else { 0 };
@@ -1004,6 +1013,7 @@ fn all_players_draw() {
     let p = s.active.0;
     let hands: Vec<u32> = (0..3).map(|q| hand_len(&s, q)).collect();
     play(&mut s, p, "Indian Peafowl", Habitat::Forest);
+    accept_white(&mut s);
     chances(&mut s);
     assert!(matches!(top(&s), Frame::DrawCards { left: 1, .. }), "the extra card: tray or deck");
     for q in 0..3u8 {
@@ -1240,6 +1250,7 @@ fn bonus_for_resources() {
         put(&mut s, q, Habitat::Forest, "Wild Turkey", 1);
         clear_hand(&mut s, q);
         play(&mut s, p, name, Habitat::Wetland);
+        accept_white(&mut s);
         chances(&mut s);
         let b = steps(&s)[0];
         step(&mut s, b);
@@ -1280,7 +1291,9 @@ fn score_a_bonus_card_now() {
         s.players[p as usize].bonus.insert(vl);
         set_hand(&mut s, p, &["Mallard", "Wood Duck", "Wild Turkey", "Killdeer", "Osprey", "Bald Eagle"]);
         play(&mut s, p, name, h); // 5 cards left in hand: 4 points
-        assert_eq!(steps(&s), vec![Step::Bonus(vl)]);
+        // The Crane discards the card, so it may decline ([DECISION] A9).
+        let want = if swap { vec![Step::Bonus(vl), Step::Stop] } else { vec![Step::Bonus(vl)] };
+        assert_eq!(steps(&s), want);
         step(&mut s, Step::Bonus(vl));
         let f = if swap { Food::Rodent } else { Food::Seed };
         assert_eq!(cached(&s, p, h, 0, f), 4, "{name}");
@@ -1400,4 +1413,157 @@ fn every_asia_bird_is_encoded() {
         }
     }
     let _ = is_power;
+}
+
+// ---------------------------------------------------------------------------
+// Review fixes (Asia review)
+// ---------------------------------------------------------------------------
+
+/// A European + Asia game (for the E17 / E4 interactions), neutral goals.
+fn eu_asia(seed: u64) -> GameState {
+    let mut s = to_first_turn_cfg(wingspan::Config::with_sets(3, &[Set::European, Set::Asia]), seed);
+    s.goals = [wingspan::data::Goal::TotalBirds; 4];
+    s
+}
+
+/// §AS-5.4 Great Hornbill with an empty hand: the "and/or cache 1 [fruit]"
+/// part is still offered.
+#[test]
+fn great_hornbill_empty_hand_still_caches() {
+    let (mut s, p, h) = at_offer("Great Hornbill", 39);
+    put(&mut s, p, Habitat::Forest, "Wild Turkey", 0);
+    clear_hand(&mut s, p);
+    s.players[p as usize].food[Food::Fruit as usize] = 1;
+    activate(&mut s, h);
+    assert!(matches!(top(&s), Frame::Power(PFrame::CacheOpt { p: x, .. }) if x.0 == p), "{:?}", top(&s));
+    assert_eq!(steps(&s), vec![Step::Yes, Step::No]);
+    step(&mut s, Step::Yes);
+    assert_eq!(cached(&s, p, h, 0, Food::Fruit), 1);
+}
+
+/// [DECISION] A23 (revised): Golden Pheasant, Ibisbill, Indian Peafowl,
+/// Crested Ibis, Spoon-Billed Sandpiper change what others get, so they are
+/// offered (Q11); declining does nothing.
+#[test]
+fn white_all_player_powers_are_offered() {
+    for name in ["Golden Pheasant", "Ibisbill", "Indian Peafowl", "Crested Ibis", "Spoon-Billed Sandpiper"] {
+        let h = home(name);
+        let mut s = asia(37);
+        let p = s.active.0;
+        for (q, n) in ["Mallard", "Wood Duck", "Canvasback"].iter().enumerate() {
+            put(&mut s, q as u8, Habitat::Wetland, n, 2);
+        }
+        play(&mut s, p, name, h);
+        assert!(matches!(top(&s), Frame::Power(PFrame::OfferWhite { .. })), "{name}: {:?}", top(&s));
+        let hands: Vec<u32> = (0..3).map(|q| hand_len(&s, q)).collect();
+        let foods: Vec<[u8; N_FOOD]> = (0..3).map(|q| food(&s, q)).collect();
+        let bonus: Vec<u32> = (0..3).map(|q| s.players[q].bonus.len()).collect();
+        let eggs: Vec<u32> = (0..3).map(|q| s.players[q].total_eggs()).collect();
+        step(&mut s, Step::No);
+        drive_until(&mut s, turn_over);
+        for q in 0..3u8 {
+            assert_eq!(hand_len(&s, q), hands[q as usize], "{name}");
+            assert_eq!(food(&s, q), foods[q as usize], "{name}");
+            assert_eq!(s.players[q as usize].bonus.len(), bonus[q as usize], "{name}");
+            assert_eq!(s.players[q as usize].total_eggs(), eggs[q as usize], "{name}");
+        }
+    }
+}
+
+/// [DECISION] A9 (revised): Red-Crowned Crane may decline (it discards the
+/// scored card); declining keeps the card and caches nothing.
+#[test]
+fn red_crowned_crane_may_decline() {
+    let mut s = asia(50);
+    let p = s.active.0;
+    let h = home("Red-Crowned Crane");
+    let b0: Vec<_> = s.players[p as usize].bonus.iter().collect();
+    assert!(!b0.is_empty());
+    play(&mut s, p, "Red-Crowned Crane", h);
+    assert!(steps(&s).contains(&Step::Stop));
+    step(&mut s, Step::Stop);
+    assert_eq!(s.players[p as usize].bonus.iter().collect::<Vec<_>>(), b0);
+    assert_eq!(cached(&s, p, h, 0, Food::Rodent), 0);
+}
+
+/// E17 for Himalayan Monal: everyone's [seed] stays, but the owner may skip
+/// its egg while an egg can hurt.
+#[test]
+fn himalayan_monal_egg_declinable_when_it_can_hurt() {
+    for hurt in [false, true] {
+        let mut s = eu_asia(9);
+        if hurt {
+            s.goals[3] = wingspan::data::Goal::BirdsNoEggs;
+        }
+        let p = s.active.0;
+        let h = home("Himalayan Monal");
+        put(&mut s, p, h, "Himalayan Monal", 0);
+        let seeds: Vec<u8> = (0..3).map(|q| food(&s, q)[1]).collect();
+        activate(&mut s, h);
+        assert_eq!(steps(&s).contains(&Step::Stop), hurt, "hurt {hurt}: {:?}", steps(&s));
+        if hurt {
+            step(&mut s, Step::Stop);
+            assert_eq!(slot(&s, p, h, 0).eggs, 0);
+        }
+        for q in 0..3u8 {
+            assert_eq!(food(&s, q)[1], seeds[q as usize] + 1);
+        }
+    }
+}
+
+/// [DECISION] A13 (revised): Crested Lark's [seed] comes from the supply,
+/// never from a Coal Tit cache (N:Crested Lark).
+#[test]
+fn crested_lark_seed_from_supply_only() {
+    for supply in [0u8, 1] {
+        let mut s = eu_asia(23);
+        let p = s.active.0;
+        let h = home("Crested Lark");
+        put(&mut s, p, h, "Crested Lark", 0);
+        put(&mut s, p, Habitat::Forest, "Coal Tit", 0);
+        s.players[p as usize].mat[Habitat::Forest as usize][0].cached[Food::Seed as usize] = 1;
+        s.players[p as usize].food = [0, supply, 0, 0, 0, 0];
+        let mut t = s;
+        if supply == 0 {
+            assert!(!offered(&mut t, h), "a cached seed cannot pay");
+            continue;
+        }
+        activate(&mut s, h);
+        assert!(!matches!(top(&s), Frame::Power(PFrame::SeedSource { .. })));
+        assert_eq!(food(&s, p)[1], 0);
+        assert_eq!(s.players[p as usize].slot(Habitat::Forest, 0).cached[Food::Seed as usize], 1);
+        assert_eq!(slot(&s, p, h, 0).eggs, 1);
+    }
+}
+
+/// [DECISION] A10 (revised): food cached "on a bird" of the engine's choice
+/// avoids Spotted Dove / Blue Rock-Thrush, which lose it if they move.
+#[test]
+fn cache_target_avoids_birds_that_may_move() {
+    let mut s = asia(17);
+    put(&mut s, 0, Habitat::Grassland, "Spotted Dove", 0);
+    put(&mut s, 0, Habitat::Grassland, "House Crow", 0);
+    s.players[0].food = [1, 0, 0, 0, 0, 0];
+    round_end(&mut s, 0);
+    teal_slot(&mut s, 0, Habitat::Grassland, 1);
+    step(&mut s, Step::Food(Food::Invertebrate));
+    assert_eq!(cached(&s, 0, Habitat::Grassland, 0, Food::Invertebrate), 0, "not on the Dove");
+    assert_eq!(cached(&s, 0, Habitat::Grassland, 1, Food::Invertebrate), 1);
+}
+
+/// The encoder counts an opponent's copied Visionary Leader with their true
+/// (public) hand size, not the observer's view of the visible cards.
+#[test]
+fn encoder_copied_hand_bonus_uses_hand_size() {
+    let mut s = asia(12);
+    let q = 1u8;
+    set_hand(&mut s, q, &["Mallard", "Wood Duck", "Wild Turkey", "Killdeer", "Osprey", "Bald Eagle"]);
+    let vl = BONUS_CARDS.iter().position(|b| b.name == "Visionary Leader").unwrap() as u8;
+    let without = wingspan::encode::encode(&s, Seat(0)).dense;
+    s.players[q as usize].copied[0] = vl;
+    let with = wingspan::encode::encode(&s, Seat(0)).dense;
+    // 6 cards in hand: Visionary Leader scores 4 (5-7 cards).
+    let diff: Vec<(u8, u8)> = without.iter().zip(with.iter()).filter(|(a, b)| a != b).map(|(&a, &b)| (a, b)).collect();
+    assert!(diff.iter().any(|&(a, b)| a == 0 && b == 4), "{diff:?}");
+    assert_eq!(wingspan::score::copied_bonus_points(&s.players[q as usize]), 4);
 }

@@ -144,7 +144,7 @@ start a new run instead.
 
 ## 3. Network and records
 
-**Observation** (`src/encode.rs`, `ENCODER_VERSION` 3), always from the
+**Observation** (`src/encode.rs`, `ENCODER_VERSION` 4), always from the
 perspective of one seat, built only from `determinize::view` plus public
 counts; seats are rotated so relative seat 0 is the observer:
 

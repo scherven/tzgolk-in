@@ -526,6 +526,12 @@ general.json; N:<bird> = the bird's appendix note.
 - The scored bonus card is shown (public). Crane's "[wild]" per point is
   cached as [rodent]: only Pellet Dissector reads cached food by type and it
   counts [rodent], so any other type is never better.
+- Revised (Asia review): Red-Crowned Crane is optional (`ScoreBonus` offers
+  Stop when `swap`): it discards the scored card, so declining can be
+  strictly better (a card worth 0 now and 7+ at game end). G20220326: every
+  power is optional. Great Indian Bustard stays forced: it keeps the card
+  and only caches (0 or more points), never worse, and touches no other
+  player (Q13 / Q11 self-only benefit). Its choice of card is still offered.
 
 ### A10. Where cached food goes (§AS-5.2)
 - Large-Billed Crow ("on any bird"), House Crow ("each bird in this row"),
@@ -536,6 +542,14 @@ general.json; N:<bird> = the bird's appendix note.
   the engine places [seed] / [fish] on those birds when eligible, otherwise
   on another bird (Large-Billed Crow: on itself). Brown Shrike / Great
   Hornbill's food goes on the first bird of the habitat (no difference).
+- Revised (Asia review): Blue Rock-Thrush and Spotted Dove (brown: move to a
+  neighbour's mat, discarding cached food, §AS-3.6) lose a cache if they
+  move later, so a bird that keeps it is never worse. Options: (a) the
+  engine prefers a bird that keeps it; (b) offer the choice. Chosen: (a), a
+  dominance rule: `cache_target` picks a bird that wants the food, else a
+  plain bird that keeps it, else any bird that keeps it, else any; Great
+  Hornbill / Brown Shrike's `CacheOpt` picks the first bird of the habitat
+  that keeps it. Large-Billed Crow caches on itself (it does not move).
 
 ### A11. Grandala's "laid an egg on this bird this turn" (§AS-3.10)
 - Tracked per mat slot for the active player's turn (`laid_turn`), any
@@ -554,9 +568,14 @@ general.json; N:<bird> = the bird's appendix note.
 - N:Crested Lark: "The seed must come from your supply not from a bird's
   cache." B:Coal Tit 20200116 / B:Eurasian Nuthatch 20201010b: seed cached on
   those birds may be spent at any time, power costs included.
-- Chosen: the Coal Tit rulings (card rulings outrank the appendix note, and
-  the note is about ordinary caches). Zebra Dove's card says "from their
-  supply": supply only.
+- First chosen: the Coal Tit rulings (card rulings outrank the appendix
+  note, and the note is about ordinary caches). Zebra Dove's card says "from
+  their supply": supply only.
+- Revised (Asia review): the note is specific to this bird and says
+  exactly the opposite of the general rule, so it is the more specific
+  source and wins over the general Coal Tit rulings. Now: Crested Lark's
+  [seed] comes from the supply only (usable only with a supply [seed]; no
+  `SeedSource` choice).
 
 ### A14. Common Tailorbird's group (§AS-5.3)
 - The player picks a nest type, then a maximal contiguous group of that
@@ -618,6 +637,18 @@ general.json; N:<bird> = the bird's appendix note.
   Great Hornbill, Frogmouth / Auklet's card discard). Golden / Green
   Pheasant, Rock Pigeon, Ibisbill, Indian Peafowl, Himalayan Monal give
   self-only benefits: applied (eggs declinable only when an egg can hurt).
+- Revised (Asia review): the receivers' benefits are self-only, but the
+  power's owner gives opponents something, so using the power affects
+  others (Q11 / RULES-CORE §5.2a; G20220326: activating any power is
+  optional). The brown ones (Green Pheasant, Rock Pigeon, Himalayan Monal)
+  are already offered by the brown offer. The white ones are now offered
+  yes/no (`OfferWhite`, like Oystercatcher): Golden Pheasant (`AllLayN`),
+  Ibisbill (`AllDrawGainPlus`), Indian Peafowl (`AllDraw2Plus1`), Crested
+  Ibis and Spoon-Billed Sandpiper (`BonusDraw2OthersPay`). A copied one
+  (Rose-Ringed Parakeet) runs without a second offer (A6).
+- Himalayan Monal (review): the owner's egg is declinable while an egg can
+  hurt (`Decline::IfHurt`, E17), as for Black-Naped Oriole: the brown offer
+  declines everyone's [seed] too, so it cannot stand in for "seeds, no egg".
 
 ### A24. Eurasian Hoopoe (§AS-5.1)
 - Offered yes/no (it takes food from the neighbours: Q11). Each robbed
@@ -627,6 +658,10 @@ general.json; N:<bird> = the bird's appendix note.
 ### A25. Great Hornbill (§AS-5.4)
 - Each player chooses the [forest] bird to tuck under (it matters for
   "birds with tucked cards"), then whether to cache the [fruit].
+- Fixed (Asia review): a player with no card in hand still gets the
+  "and/or cache 1 [fruit]" choice (the tuck frame now hands over to the
+  cache choice when it has nothing to offer). The [fruit] avoids a bird that
+  may move away (A10).
 
 ### A26. Black Drongo / Red-Wattled Lapwing (§AS-5.3)
 - At least 1 tray card (the brown offer is the decline), ascending id; the

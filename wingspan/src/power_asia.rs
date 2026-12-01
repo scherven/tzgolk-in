@@ -251,8 +251,15 @@ fn special(sl: &MatSlot) -> Option<Food> {
     }
 }
 
+/// Does the bird keep its cached food for good? Blue Rock-Thrush and Spotted
+/// Dove may later move to a neighbour's mat, discarding it (§AS-3.6).
+fn keeps_cache(sl: &MatSlot) -> bool {
+    !matches!(power_of(CardId(sl.bird)), Power::MoveToNeighbor { .. })
+}
+
 /// The bird among `slots` (bit = slot) that a cached `f` goes on: one that
-/// wants it, else a plain one, else any.
+/// wants it, else a plain one that keeps it, else any that keeps it, else
+/// any ([DECISION] A10).
 fn cache_target(pl: &Player, slots: u16, f: Food) -> u8 {
     let cands: SmallVec<[u8; 15]> = (0..15u8).filter(|i| slots >> i & 1 == 1).collect();
     let sl = |i: u8| {
@@ -263,7 +270,8 @@ fn cache_target(pl: &Player, slots: u16, f: Food) -> u8 {
         .iter()
         .copied()
         .find(|&i| special(sl(i)) == Some(f))
-        .or_else(|| cands.iter().copied().find(|&i| special(sl(i)).is_none()))
+        .or_else(|| cands.iter().copied().find(|&i| special(sl(i)).is_none() && keeps_cache(sl(i))))
+        .or_else(|| cands.iter().copied().find(|&i| keeps_cache(sl(i))))
         .unwrap_or(cands[0])
 }
 
@@ -390,7 +398,8 @@ pub(super) fn asia_brown_usable(s: &GameState, p: Seat, h: Habitat, c: usize, pw
         Power::DrawWingspanLuck => deck_nonempty(s),
         Power::DrawPerEggKeep1 { h: rh } => draw_per_egg(pl, h, c, rh) > 0 && any_card_to_draw(s),
         Power::CacheFromFeeder { mask } => feeder_offers(s, mask) || s.feeder_uniform(),
-        Power::DiscardForLay1 { food } => avail(s, p, food) > 0 && room,
+        // From the supply, not a cache (N:Crested Lark, [DECISION] A13).
+        Power::DiscardForLay1 { food } => s.player(p).food[food as usize] > 0 && room,
         Power::CardForLay => !pl.hand.is_empty() && room,
         Power::EggForFood { .. } => pl.total_eggs() > 0,
         Power::TuckIfLaidHere => p == s.active && s.laid_turn >> me & 1 == 1 && deck_nonempty(s),
@@ -544,7 +553,8 @@ pub(super) fn push_asia_brown(s: &mut GameState, p: Seat, h: Habitat, c: usize, 
         }
         Power::DiscardForLay1 { food } => {
             offer_lay(s, p, me, 1, false);
-            spend(s, p, food, h);
+            // From the supply only (N:Crested Lark, [DECISION] A13).
+            s.player_mut(p).food[food as usize] -= 1;
         }
         Power::CardForLay => push(s, PFrame::CardForLay { p, slot: me }),
         Power::EggForFood { food } => push(s, PFrame::PickEgg { p, exclude: NOSLOT, then: EggThen::Gain(food) }),
@@ -562,7 +572,8 @@ pub(super) fn push_asia_brown(s: &mut GameState, p: Seat, h: Habitat, c: usize, 
         Power::TrayTuckCost { mask } => push(s, PFrame::TrayTuck { p, slot: me, kind: TrayKind::CostHas(mask) }),
         Power::AllLayN { all, extra } => all_lay_n(s, p, all, extra),
         Power::AllGainLay { food } => {
-            push(s, PFrame::LayNest { p, nests: 0, exclude: NOSLOT, second: false, decline: Decline::Never });
+            // The owner's egg may be declined while an egg can hurt (E17).
+            push(s, PFrame::LayNest { p, nests: 0, exclude: NOSLOT, second: false, decline: Decline::IfHurt });
             for q in s.seats_from(p).collect::<SmallVec<[Seat; 5]>>() {
                 gain(s, q, food, 1);
             }
@@ -644,15 +655,13 @@ pub(super) fn push_asia_white(s: &mut GameState, p: Seat, h: Habitat, c: usize, 
                 }
             }
         }
-        Power::BonusDraw2OthersPay => {
-            let mut order: SmallVec<[Frame; 8]> = SmallVec::new();
-            order.push(Frame::DrawBonus { p, to_limbo: true });
-            order.push(Frame::DrawBonus { p, to_limbo: true });
-            order.push(Frame::Power(PFrame::BonusKeepN { p, left: 1, min: 0 }));
-            for q in s.seats_from(p).skip(1) {
-                order.push(Frame::Power(PFrame::ResourcePay { p: q, left: 2, min_key: 0 }));
+        // These change what other players get: offered (Q11, [DECISION] A23).
+        Power::BonusDraw2OthersPay | Power::AllLayN { .. } | Power::AllDrawGainPlus { .. } | Power::AllDraw2Plus1 => {
+            if copied {
+                asia_white_yes(s, p, h, c, pw);
+            } else {
+                push(s, PFrame::OfferWhite { p, h, c: c as u8 });
             }
-            push_in_order(s, &order);
         }
         Power::LayPerOtherIn { h: rh } => {
             let pl = s.player(p);
@@ -669,32 +678,10 @@ pub(super) fn push_asia_white(s: &mut GameState, p: Seat, h: Habitat, c: usize, 
                 }
             }
         }
-        Power::AllLayN { all, extra } => all_lay_n(s, p, all, extra),
         Power::ScoreBonusNow { swap } => {
             if !s.player(p).bonus.is_empty() {
                 push(s, PFrame::ScoreBonus { p, slot: me, swap });
             }
-        }
-        Power::AllDrawGainPlus { food } => {
-            let mut order: SmallVec<[Frame; 8]> = SmallVec::new();
-            for q in s.seats_from(p) {
-                order.push(Frame::DrawDeck { dest: DrawDest::Hand(q) });
-            }
-            order.push(Frame::DrawDeck { dest: DrawDest::Hand(p) });
-            push_in_order(s, &order);
-            for q in s.seats_from(p).collect::<SmallVec<[Seat; 5]>>() {
-                gain(s, q, food, 1);
-            }
-        }
-        Power::AllDraw2Plus1 => {
-            let mut order: SmallVec<[Frame; 12]> = SmallVec::new();
-            for q in s.seats_from(p) {
-                order.push(Frame::DrawDeck { dest: DrawDest::Hand(q) });
-                order.push(Frame::DrawDeck { dest: DrawDest::Hand(q) });
-            }
-            // The extra card may come from the tray (B:Indian Peafowl 20221123).
-            order.push(draw_cards(p, 1));
-            push_in_order(s, &order);
         }
         Power::CopyWhite => {
             if neighbors(s, p).iter().any(|&q| !white_targets(s, q, h).is_empty()) {
@@ -720,6 +707,38 @@ pub(super) fn push_asia_white(s: &mut GameState, p: Seat, h: Habitat, c: usize, 
 /// An offered Asia WHEN PLAYED power, accepted (or copied).
 pub(super) fn asia_white_yes(s: &mut GameState, p: Seat, _h: Habitat, _c: usize, pw: Power) {
     match pw {
+        Power::BonusDraw2OthersPay => {
+            let mut order: SmallVec<[Frame; 8]> = SmallVec::new();
+            order.push(Frame::DrawBonus { p, to_limbo: true });
+            order.push(Frame::DrawBonus { p, to_limbo: true });
+            order.push(Frame::Power(PFrame::BonusKeepN { p, left: 1, min: 0 }));
+            for q in s.seats_from(p).skip(1) {
+                order.push(Frame::Power(PFrame::ResourcePay { p: q, left: 2, min_key: 0 }));
+            }
+            push_in_order(s, &order);
+        }
+        Power::AllLayN { all, extra } => all_lay_n(s, p, all, extra),
+        Power::AllDrawGainPlus { food } => {
+            let mut order: SmallVec<[Frame; 8]> = SmallVec::new();
+            for q in s.seats_from(p) {
+                order.push(Frame::DrawDeck { dest: DrawDest::Hand(q) });
+            }
+            order.push(Frame::DrawDeck { dest: DrawDest::Hand(p) });
+            push_in_order(s, &order);
+            for q in s.seats_from(p).collect::<SmallVec<[Seat; 5]>>() {
+                gain(s, q, food, 1);
+            }
+        }
+        Power::AllDraw2Plus1 => {
+            let mut order: SmallVec<[Frame; 12]> = SmallVec::new();
+            for q in s.seats_from(p) {
+                order.push(Frame::DrawDeck { dest: DrawDest::Hand(q) });
+                order.push(Frame::DrawDeck { dest: DrawDest::Hand(q) });
+            }
+            // The extra card may come from the tray (B:Indian Peafowl 20221123).
+            order.push(draw_cards(p, 1));
+            push_in_order(s, &order);
+        }
         Power::StealNeighbors { food } => {
             // Stealing is not gaining (§EU-3.3); each victim may then gain 1
             // [wild] (a self-only benefit, so no Stop; the type is a choice).
@@ -936,9 +955,15 @@ pub(super) fn asia_legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step; 3
                 out.push(Step::Bonus(b));
             }
         }
-        PFrame::ScoreBonus { p, .. } => {
+        PFrame::ScoreBonus { p, swap, .. } => {
             for b in s.player(p).bonus.iter() {
                 out.push(Step::Bonus(b));
+            }
+            // Red-Crowned Crane discards the scored card: declining can be
+            // better (a card worth more at game end). Great Indian Bustard
+            // keeps it and only caches, never worse: forced ([DECISION] A9).
+            if swap {
+                out.push(Step::Stop);
             }
         }
         PFrame::TailorNest { p } => {
@@ -1317,6 +1342,7 @@ pub(super) fn asia_apply(s: &mut GameState, pf: PFrame, step: Step) {
                 s.bonus_public.insert(b);
             }
         }
+        (PFrame::ScoreBonus { .. }, Step::Stop) => {}
         (PFrame::TailorNest { p }, Step::Action(t)) => push(s, PFrame::TailorGroup { p, nest: t }),
         (PFrame::TailorGroup { p, nest }, Step::Slot(h, c)) => {
             let first = slot_index(h, c as usize);
@@ -1405,10 +1431,12 @@ pub(super) fn asia_apply(s: &mut GameState, pf: PFrame, step: Step) {
         }
         (PFrame::DiscardForEgg { .. }, Step::Stop) => {}
         (PFrame::CacheOpt { p, h, food }, Step::Yes) => {
-            // Which bird holds it does not matter ([DECISION] A25).
+            // Which bird holds it does not matter ([DECISION] A25), except
+            // that a bird that may move away loses it (A10).
             let pl = s.player_mut(p);
+            let c = (0..pl.birds_in(h)).find(|&c| keeps_cache(pl.slot(h, c))).unwrap_or(0);
             pl.food[food as usize] -= 1;
-            pl.slot_mut(h, 0).cached[food as usize] += 1;
+            pl.slot_mut(h, c).cached[food as usize] += 1;
         }
         (PFrame::CacheOpt { .. }, Step::No) => {}
         (PFrame::HornbillTuck { p, h, food }, Step::Slot(_, c)) => {
@@ -1528,6 +1556,9 @@ pub(super) fn asia_empty(s: &mut GameState, pf: PFrame) {
         PFrame::DrawnDeal { .. } | PFrame::DrawnTuckN { .. } => discard_drawn(s),
         PFrame::TuckUpTo { p, slot, n, then, .. } => tuck_up_to_finish(s, p, slot, n, then),
         PFrame::TrayDiscard { p, slot, hit, n, .. } if n > 0 => tray_discard_finish(s, p, slot, hit),
+        // Great Hornbill with an empty hand (or no bird in the row): the
+        // "and/or cache 1 [fruit]" part still follows (§AS-5.4).
+        PFrame::HornbillTuck { p, h, food } => push(s, PFrame::CacheOpt { p, h, food }),
         _ => {}
     }
 }
