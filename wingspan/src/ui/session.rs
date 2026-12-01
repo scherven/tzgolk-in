@@ -5,7 +5,7 @@
 use crate::data::{self, BONUS_CARDS};
 use crate::determinize;
 use crate::engine::{self, Node};
-use crate::frame::Frame;
+use crate::frame::{Frame, Step};
 use crate::ids::*;
 use crate::score;
 use crate::state::{Config, GameState, NO_BIRD};
@@ -121,7 +121,12 @@ impl Session {
         let Some(&step) = ls.get(i) else { return Err(format!("no legal step {i} (there are {})", ls.len())) };
         self.history.push(Snap { s: self.s, rng: self.rng.clone(), log_len: self.log.len(), n: self.n, human: self.is_human(p) });
         let label = d::step_label(&self.s, p, step);
-        let full = format!("{}: {label}", d::seat_name(p));
+        // A bare Yes/No/Stop says nothing in the log without its question.
+        let full = if matches!(step, Step::Yes | Step::No | Step::Stop) {
+            format!("{}: {label} — {}", d::seat_name(p), d::prompt(&self.s))
+        } else {
+            format!("{}: {label}", d::seat_name(p))
+        };
         let (private_to, public) = if d::step_is_private(&self.s, step) {
             (Some(p), format!("{}: (a hidden choice)", d::seat_name(p)))
         } else {

@@ -109,7 +109,7 @@ pub fn prompt(s: &GameState) -> String {
     let Some(f) = s.stack.top() else { return "Game over".into() };
     #[allow(unreachable_patterns)]
     match *f {
-        Frame::SetupDiscardBird { .. } => "Setup: discard dealt birds you don't want (Stop keeps the rest)".into(),
+        Frame::SetupDiscardBird { .. } => "Setup: discard dealt birds you don't want, in list order (Stop keeps the rest)".into(),
         Frame::SetupDiscardFood { left, .. } => format!("Setup: discard {left} more food (one per bird kept)"),
         Frame::SetupKeepBonus { .. } => "Setup: keep one bonus card".into(),
         Frame::ChooseAction => "Choose an action, or a bird to play".into(),
