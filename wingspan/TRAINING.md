@@ -30,7 +30,8 @@ With expansion sets (`Config.sets` is a bitmask by `data::Set`; names: `core
 european oceania asia americas promo-us promo-ca promo-uk promo-nz
 promo-europe promo-asia`, joined with `+`, or `all` = every implemented set).
 A set is accepted only once the engine encodes its powers (`agent::
-set_implemented`; on 2026-12-01: core, european, oceania, asia); `init`
+set_implemented`; on 2026-12-01: every set, the six promo packs included; `promos` is not a
+`--sets` name for the ladder, list the packs); `init`
 checks the value with the pinned `selfplay --check-sets` and refuses anything
 else:
 
@@ -144,7 +145,7 @@ start a new run instead.
 
 ## 3. Network and records
 
-**Observation** (`src/encode.rs`, `ENCODER_VERSION` 5), always from the
+**Observation** (`src/encode.rs`, `ENCODER_VERSION` 6), always from the
 perspective of one seat, built only from `determinize::view` plus public
 counts; seats are rotated so relative seat 0 is the observer:
 
@@ -266,6 +267,13 @@ against.
 | training, batch 512, 6.1 M params, 8 threads | ~50 steps/s |
 | arena, both sides searching, 200 sims | ~3,500 games/h |
 
+Promo-pack smoke run (2026-12-01, `--sets all`: every set and the six
+promo packs, 4p, encoder v6): `mcts:30:rollout` self-play ~8,650 games/h on
+4 threads (593 decisions/game, 294 records/game); a 30-step training run on
+its records. Encoder v6 adds the promo power frames (`XFrame`, kinds from
+`PX0` = 200; `N_FRAME_KINDS` 320), the known deck-top and discard-top cards,
+shared and given bonus cards, cached goal tiles and the promo pink windows.
+
 Americas smoke run (2026-12-01, all five sets, 4p, encoder v5):
 `mcts:30:rollout` self-play ~14,000 games/h (606 decisions/game, 296
 records/game: the hummingbird actions add ~50% decisions); a 40-step
@@ -353,8 +361,8 @@ keep `mix` 0.5 and gate against rollout MCTS.
   per-opponent trees (MO-ISMCTS) is the next step if opponent modelling
   matters.
 - **Expansions.** `--sets` reaches the engine through `Config.sets`
-  (European, Oceania, Asia and Americas are implemented; encoder v5
-  represents them).
+  (European, Oceania, Asia, Americas and the six promo packs are
+  implemented; encoder v6 represents them).
   For each new set (Americas, promo packs): place every new `Frame` /
   `PFrame` variant, sub-enum variant, `Goal`, `DrawDest` and `Outcome` in
   `encode.rs` / `mcts.rs` (the build fails until then; kind ids must stay
@@ -362,9 +370,9 @@ keep `mix` 0.5 and gate against rollout MCTS.
   field and card sections for any new zone (always through
   `determinize::view`; extend `tests/encode.rs`'s swap test if the zone is
   private), bump `ENCODER_VERSION`, and start a new run. Fixed sizes that
-  may need raising: `N_FRAME_KINDS` 256 (top-level frames 0..64, 53 used;
-  power frames from 64, 134 used, so room for 58 more before the
-  `PF0 + 192` assert), `N_GOAL_KINDS` 64 (46 used), `N_MODES` 16 per sub-enum,
+  may need raising: `N_FRAME_KINDS` 320 (top-level frames 0..64, 56 used;
+  power frames 64..200, 134 used; promo frames from 200, 70 used, room for
+  80), `N_GOAL_KINDS` 64 (46 used), `N_MODES` 16 per sub-enum,
   `N_SET_BITS` 16 (11 sets), 768 card ids, 128 bonus ids, 6 foods, 8 die
   faces (55 bonus cards used; 40 hummingbird cards have their own ids). Asia's Duet and Flock modes are not
   implemented (RULES-ASIA §AS-1.2); a new player-count range (Flock's 6-7)

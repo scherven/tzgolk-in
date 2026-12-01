@@ -213,7 +213,18 @@ fn random_playouts_keep_invariants_americas() {
 fn random_playouts_all_sets_debug() {
     use wingspan::data::{Goal, Set};
     use wingspan::frame::Frame;
-    const ALL_SETS: [Set; 4] = [Set::European, Set::Oceania, Set::Asia, Set::Americas];
+    const ALL_SETS: [Set; 10] = [
+        Set::European,
+        Set::Oceania,
+        Set::Asia,
+        Set::Americas,
+        Set::PromoUs,
+        Set::PromoCa,
+        Set::PromoUk,
+        Set::PromoNz,
+        Set::PromoEurope,
+        Set::PromoAsia,
+    ];
     if !cfg!(debug_assertions) {
         eprintln!("note: built without debug assertions; the zero-step check is off");
     }
@@ -243,4 +254,38 @@ fn random_playouts_all_sets_debug() {
         }
     }
     assert!(t0.elapsed().as_secs() < 120, "too slow for cargo test: {:?}", t0.elapsed());
+}
+
+/// Each promo pack alone, the six together, and with European (whose egg
+/// declines and tuck windows interact with them) (RULES-PROMOS §PR-1.1).
+#[test]
+fn random_playouts_keep_invariants_promos() {
+    use wingspan::data::Set;
+    const P: [Set; 6] = [Set::PromoUs, Set::PromoCa, Set::PromoUk, Set::PromoNz, Set::PromoEurope, Set::PromoAsia];
+    let mut runs: Vec<(Vec<Set>, std::ops::Range<u64>)> = P.iter().enumerate().map(|(i, &p)| (vec![p], 3000 + 40 * i as u64..3040 + 40 * i as u64)).collect();
+    runs.push((P.to_vec(), 4000..4080));
+    let mut eu = P.to_vec();
+    eu.push(Set::European);
+    runs.push((eu, 4100..4160));
+    for (sets, seeds) in runs {
+        for seed in seeds {
+            let n = 2 + (seed % 4) as u8;
+            let mut rng = SmallRng::seed_from_u64(seed);
+            let mut s = engine::new_game(Config::with_sets(n, &sets));
+            loop {
+                invariants::validate(&s).unwrap_or_else(|e| panic!("{sets:?} seed {seed}: {e}"));
+                match engine::node(&s) {
+                    Node::Terminal => break,
+                    Node::Chance => {
+                        let o = engine::sample_chance(&s, &mut rng);
+                        engine::apply_chance(&mut s, o)
+                    }
+                    Node::Decision(_) => {
+                        let ls = engine::legal_steps(&s);
+                        engine::apply_step(&mut s, ls[rng.gen_range(0..ls.len())]);
+                    }
+                }
+            }
+        }
+    }
 }

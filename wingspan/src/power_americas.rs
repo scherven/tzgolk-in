@@ -286,7 +286,7 @@ pub(super) fn push_americas_brown(s: &mut GameState, p: Seat, h: Habitat, c: usi
             s.stack.push(Frame::RollFeeder);
         }
         Power::CacheSupplyPred { food } => {
-            s.player_mut(p).slot_mut(h, c).cached[food as usize] += 1;
+            super::add_cache(s, p, h, c, food, 1);
             predator_succeeded_by(s, p);
         }
         Power::Seriema => {
@@ -494,7 +494,7 @@ pub(super) fn push_americas_teal(s: &mut GameState, p: Seat, h: Habitat, c: usiz
                 pl.birds().filter(|(_, _, sl)| has_cost(CardId(sl.bird), food)).map(|(bh, bc, _)| (bh, bc)).collect();
             cands.sort_by_key(|&(bh, bc)| !super::asia::keeps_cache(pl.slot(bh, bc)));
             for &(bh, bc) in cands.iter().take(3) {
-                s.player_mut(p).slot_mut(bh, bc).cached[food as usize] += 1;
+                super::add_cache(s, p, bh, bc, food, 1);
             }
         }
         Power::TealLayPerBird { h: rh } => {
@@ -576,7 +576,7 @@ pub(super) fn start_americas_pink(s: &mut GameState, q: Seat, slot: u8, pw: Powe
             let m = shown.unwrap_or(mask) & mask;
             let f = if m >> Food::Rodent as u8 & 1 == 1 { Food::Rodent } else { Food::from_index(m.trailing_zeros() as usize) };
             let (h, c) = slot_of(slot);
-            s.player_mut(q).slot_mut(h, c).cached[f as usize] += 1;
+            super::add_cache(s, q, h, c, f, 1);
         }
         Power::PinkResetLay => lay_this(s, q, slot),
         Power::PinkLayTuck => push(s, PFrame::TuckHand { p: q, slot, then: None }),
@@ -920,7 +920,7 @@ pub(super) fn americas_apply(s: &mut GameState, pf: PFrame, step: Step) {
                 discard_hand_card(s, p, cd);
             }
             let (h, c) = slot_of(slot);
-            s.player_mut(p).slot_mut(h, c).cached[Food::Invertebrate as usize] += 1;
+            super::add_cache(s, p, h, c, Food::Invertebrate, 1);
             predator_succeeded_by(s, p);
         }
         (PFrame::TuckSmall { p, slot, .. }, Step::Card(cd)) => {
@@ -933,6 +933,7 @@ pub(super) fn americas_apply(s: &mut GameState, pf: PFrame, step: Step) {
             let sl = pl.slot_mut(h, c);
             sl.tucked += 1;
             sl.cached[Food::Rodent as usize] += 1;
+            note_cache(s, p);
             s.tucked.insert(cd);
             s.tucked_public.insert(cd);
             tucked_by(s, p);
@@ -1215,7 +1216,7 @@ pub(super) fn americas_settle(s: &mut GameState, pf: PFrame) -> Option<bool> {
                 let found = foods_in(s, mask).find(|&f| face.gives(f));
                 if let Some(f) = found {
                     s.feeder[face as usize] = 0;
-                    s.player_mut(p).slot_mut(h, c).cached[f as usize] += n;
+                    super::add_cache(s, p, h, c, f, n);
                     k += n;
                 }
             }
@@ -1249,7 +1250,7 @@ pub(super) fn americas_settle(s: &mut GameState, pf: PFrame) -> Option<bool> {
                 fed(s, p, Food::Seed);
             }
             if rodents > 0 {
-                s.player_mut(p).slot_mut(h, c).cached[Food::Rodent as usize] += rodents;
+                super::add_cache(s, p, h, c, Food::Rodent, rodents);
                 predator_succeeded_by(s, p);
             }
             if s.feeder_count() == 0 {

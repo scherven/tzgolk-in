@@ -69,6 +69,12 @@ EXPANSIONS = [
      ["fuzz-last-asia.txt", "fuzz-last-european-oceania-asia.txt"]),
     ("Americas", "RULES-AMERICAS.md", "AM", "americas_power", "tests/powers_americas.rs", 111,
      ["fuzz-last-americas.txt", "fuzz-last-european-oceania-asia-americas.txt"]),
+    # Promo packs: one power table and several test files (one per two packs).
+    ("Promo packs", "RULES-PROMOS.md", "PR", "promo_power", "tests/powers_promos*.rs", 150,
+     ["fuzz-last-promous.txt", "fuzz-last-promoca.txt", "fuzz-last-promouk.txt", "fuzz-last-promonz.txt",
+      "fuzz-last-promoeurope.txt", "fuzz-last-promoasia.txt",
+      "fuzz-last-promous-promoca-promouk-promonz-promoeurope-promoasia.txt",
+      "fuzz-last-european-oceania-asia-americas-promous-promoca-promouk-promonz-promoeurope-promoasia.txt"]),
 ]
 reviewed_all = {l.split("#")[0].strip() for l in read("tools/reviewed-powers.txt").splitlines()}
 exp_sections = []
@@ -78,7 +84,7 @@ for title, doc, pre, fn, ptest, count, ffile in EXPANSIONS:
                   key=lambda r: tuple(map(int, r.split("-")[1].split("."))))
     ecited = {r for r in eids if re.search("§" + re.escape(r) + r"(?!\d)", tests)}
     enc = table_names(fn)
-    et = read(ptest)
+    et = "".join(read(p) for p in sorted(glob.glob(ptest)))
     etested = {n for n in enc if f'"{n}"' in et}
     erev = reviewed_all & enc
     exp_sections.append((title, [

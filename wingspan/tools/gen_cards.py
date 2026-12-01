@@ -59,6 +59,13 @@ FLAG_OVERRIDES = {
     ("Desert Wheatear", "Anatomist"): True,
 }
 
+# Beak corrections where a higher source overrides wingsearch's column.
+BEAK_OVERRIDES = {
+    # WS-Fan_Rules_USA p.1: American Wigeon counts as both a left-beaked and
+    # a right-beaked bird (RULES-PROMOS §PR-1.7).
+    "American Wigeon": "LR",
+}
+
 
 def x(v):
     assert v in (None, "X"), v
@@ -158,7 +165,7 @@ def main():
             f"alt: {str(b['* (food cost)'] is not None).lower()} }}, "
             f"color: PowerColor::{COLORS[b['Color']]}, predator: {str(x(b['Predator'])).lower()}, "
             f"flocking: {str(x(b['Flocking'])).lower()}, bonus_power: {str(x(b['Bonus card'])).lower()}, "
-            f"beak: Beak::{BEAKS[b['Beak direction']]}, swift_start: {str(x(b['Swift Start'])).lower()}, "
+            f"beak: Beak::{BEAKS[BEAK_OVERRIDES.get(name, b['Beak direction'])]}, swift_start: {str(x(b['Swift Start'])).lower()}, "
             f"continents: {cont}, bonus_mask: {bonus} }},")
 
     out = []

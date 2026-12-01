@@ -226,7 +226,7 @@ pub(super) fn push_oceania_brown(s: &mut GameState, p: Seat, h: Habitat, c: usiz
         }
         Power::NeighborHas { food, then, .. } => match then {
             NeighborThen::Gain => gain(s, p, food, 1),
-            NeighborThen::Cache => s.player_mut(p).slot_mut(h, c).cached[food as usize] += 1,
+            NeighborThen::Cache => super::add_cache(s, p, h, c, food, 1),
             NeighborThen::TuckDeck => s.stack.push(Frame::DrawDeck { dest: DrawDest::Tuck { p, slot: me } }),
         },
         Power::GainAllShare { food } => push(s, PFrame::ShareAsk { p, food }),
@@ -482,7 +482,7 @@ pub fn push_yellow_power(s: &mut GameState, p: Seat, h: Habitat, c: usize, pw: P
                     k += 1;
                 }
             }
-            s.player_mut(p).slot_mut(h, c).cached[Food::Seed as usize] += 2 * k;
+            super::add_cache(s, p, h, c, Food::Seed, 2 * k);
         }
         Power::CacheFromSupply { mask, max } => push(s, PFrame::CacheFromSupply { p, slot: me, mask, left: max, min: 0 }),
         // Game-end eggs (no goal is left to score, so `egg_can_hurt` is false
@@ -922,6 +922,7 @@ pub(super) fn oceania_apply(s: &mut GameState, pf: PFrame, step: Step) {
             let pl = s.player_mut(p);
             pl.food[food as usize] -= 1;
             pl.slot_mut(h, c).cached[food as usize] += 1;
+            super::note_cache(s, p);
             if left > 1 {
                 push(s, PFrame::CacheSome { p, slot, food, left: left - 1 });
             }
@@ -1132,6 +1133,7 @@ pub(super) fn oceania_apply(s: &mut GameState, pf: PFrame, step: Step) {
             let pl = s.player_mut(p);
             pl.food[f as usize] -= 1;
             pl.slot_mut(h, c).cached[f as usize] += 1;
+            super::note_cache(s, p);
             if left > 1 {
                 push(s, PFrame::CacheFromSupply { p, slot, mask, left: left - 1, min: f as u8 });
             }

@@ -794,7 +794,7 @@ pub enum Power {
     /// Tuck a tray bird with wingspan below 65 here, or cache 1 [rodent]
     /// from the feeder here; predator (Prairie Falcon).
     PrairieFalcon,
-    /// Draw 1 from the deck, then tuck 1 hand card here (Purple Finch).
+    /// A deck card into the hand, then 1 hand card tucked here (Purple Finch).
     DrawThenTuck,
     /// You may reset the feeder; gain 1 [inv] and/or 1 [fruit] from it; if
     /// you do, every other player may gain 1 [inv] or [fruit] (Scarlet Tanager).
@@ -822,8 +822,8 @@ pub enum Power {
     IvoryGull,
     /// If `cond`, gain 1 die from the feeder.
     GainDieIf { cond: DieCond },
-    /// Tuck 1 hand card to draw 1 from the deck; up to 2 times discard the
-    /// last drawn to draw again (Northern Pintail).
+    /// A hand card tucked here buys a deck card, which may be swapped for a
+    /// fresh one twice (Northern Pintail).
     Pintail,
     /// Roll the dice outside the feeder; if any shows `food`, gain 1 and
     /// cache 1 here; predator (Northern Saw-Whet Owl).

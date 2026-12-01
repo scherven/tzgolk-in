@@ -1006,6 +1006,12 @@ pub fn add_cache(s: &mut GameState, p: Seat, h: Habitat, c: usize, f: Food, n: u
         return;
     }
     s.player_mut(p).slot_mut(h, c).cached[f as usize] += n;
+    note_cache(s, p);
+}
+
+/// `p` cached food: the "another player caches" windows open at the next
+/// power boundary (RULES-PROMOS §PR-4.1).
+pub fn note_cache(s: &mut GameState, p: Seat) {
     if s.cfg.cache_pinks() && !s.round_end {
         s.pending_cache |= 1 << p.0;
     }
@@ -1379,7 +1385,7 @@ pub fn push_brown_power(s: &mut GameState, p: Seat, h: Habitat, c: usize, pw: Po
                 gain(s, Seat(q), food, 1);
             }
         }
-        Power::CacheSupply { food } => s.player_mut(p).slot_mut(h, c).cached[food as usize] += 1,
+        Power::CacheSupply { food } => add_cache(s, p, h, c, food, 1),
         Power::EggForWild { n } => push(s, PFrame::PickEgg { p, exclude: me, then: EggThen::Wild(n) }),
         Power::FoodForTuck2 { food } => {
             spend(s, p, food, h);
@@ -1442,7 +1448,7 @@ pub fn push_brown_power(s: &mut GameState, p: Seat, h: Habitat, c: usize, pw: Po
         // ---- European ----
         Power::CacheSpendable => {
             note_gained(s, p, Food::Seed);
-            s.player_mut(p).slot_mut(h, c).cached[Food::Seed as usize] += 1;
+            add_cache(s, p, h, c, Food::Seed, 1);
         }
         Power::GainAllFeeder { food } => push(s, PFrame::GainAll { p, food }),
         Power::ResetGain { mask } => {
@@ -1640,11 +1646,11 @@ pub fn push_teal(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
             let n = max_other_cubes(s, p, ch);
             let pl = s.player(p);
             let target = pl.birds().find(|(_, _, sl)| is_spendable(sl.bird)).map(|(bh, bc, _)| (bh, bc)).unwrap_or((h, c));
-            s.player_mut(p).slot_mut(target.0, target.1).cached[Food::Seed as usize] += n;
+            add_cache(s, p, target.0, target.1, Food::Seed, n);
         }
         Power::TealCachePerPredator => {
             let n = s.seats().map(|q| predators(s.player(q))).max().unwrap_or(0);
-            s.player_mut(p).slot_mut(h, c).cached[Food::Rodent as usize] += n;
+            add_cache(s, p, h, c, Food::Rodent, n);
         }
         Power::TealLayPerNest { nest } => {
             let n = s
@@ -1815,7 +1821,7 @@ pub fn open_pinks(s: &mut GameState, t: PinkTrigger) {
 /// engine at the next power boundary). Only European pinks trigger on tucks,
 /// so core-only games skip this.
 pub fn tucked_by(s: &mut GameState, actor: Seat) {
-    if (euro(s) || s.cfg.americas()) && !s.round_end {
+    if (euro(s) || s.cfg.americas() || s.cfg.has_set(Set::PromoEurope)) && !s.round_end {
         s.pending_tuck |= 1 << actor.0;
     }
 }
@@ -1922,7 +1928,7 @@ fn start_pink(s: &mut GameState, q: Seat, slot: u8) {
             s,
             PFrame::LayNest { p: q, nests: nest_bit(nest), exclude: if another { slot } else { NOSLOT }, second: false, decline: Decline::Never },
         ),
-        Power::PinkShrike => s.player_mut(q).slot_mut(h, c).cached[Food::Rodent as usize] += 1,
+        Power::PinkShrike => add_cache(s, q, h, c, Food::Rodent, 1),
         Power::PinkPlayGain { food, .. } => gain(s, q, food, 1),
         Power::PinkPlayTuck { .. } => push(s, PFrame::TuckHand { p: q, slot, then: None }),
         Power::PinkPredator => {
@@ -2294,7 +2300,7 @@ fn do_steal(s: &mut GameState, p: Seat, q: Seat, f: Food, slot: u8) {
         s.player_mut(p).food[f as usize] += 1;
     } else {
         let (h, c) = slot_of(slot);
-        s.player_mut(p).slot_mut(h, c).cached[f as usize] += 1;
+        add_cache(s, p, h, c, f, 1);
     }
     // The victim gains 1 die of their choice; they may decline it (Q11).
     push(s, fg(q, ANY_FOOD, true));
@@ -2323,7 +2329,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
                         note_gained(s, p, fd);
                     }
                     let (h, c) = slot_of(slot);
-                    s.player_mut(p).slot_mut(h, c).cached[fd as usize] += 1;
+                    add_cache(s, p, h, c, fd, 1);
                 }
                 GainMode::Give => {
                     gain(s, p, fd, 1);
@@ -2331,7 +2337,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
                 }
                 GainMode::CacheShare => {
                     let (h, c) = slot_of(slot);
-                    s.player_mut(p).slot_mut(h, c).cached[fd as usize] += 1;
+                    add_cache(s, p, h, c, fd, 1);
                     for q in s.seats_from(p).collect::<SmallVec<[Seat; 5]>>() {
                         gain(s, q, fd, 1);
                     }
@@ -2354,6 +2360,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
             let pl = s.player_mut(p);
             pl.food[food as usize] -= 1;
             pl.slot_mut(h, c).cached[food as usize] += 1;
+            note_cache(s, p);
         }
         (PFrame::CacheChoice { .. }, Step::No) => {}
         (PFrame::GainChoice { p, left, mask, .. }, Step::Food(fd)) => {
@@ -2564,6 +2571,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
             let pl = s.player_mut(p);
             pl.food[Food::Seed as usize] -= 1;
             pl.slot_mut(h, c as usize).cached[Food::Seed as usize] += 1;
+            note_cache(s, p);
             if left > 1 {
                 push(s, PFrame::CacheOnBirds { p, h, min_c: c + 1, left: left - 1, n: n + 1 });
             }

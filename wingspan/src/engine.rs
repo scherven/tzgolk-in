@@ -1239,7 +1239,7 @@ fn begin_payment(s: &mut GameState, p: Seat, card: CardId, h: Habitat, src: Play
     // Great Spotted Kiwi's [inv] pays only while it holds an egg: with the
     // NZ pack the food is paid before the eggs (one payment, §PR-2.6).
     let cards = !src.free() && max_rodent_cards(s, p, card) > 0;
-    let food_first = s.cfg.has_set(data::Set::PromoNz) && !cards;
+    let food_first = s.cfg.has_set(data::Set::PromoNz);
     if food_first && eggs > 0 {
         s.stack.push(Frame::PlayEggs { p, card: card.0, h, left: eggs, min_slot: 0, src });
     }
@@ -1256,7 +1256,10 @@ fn begin_payment(s: &mut GameState, p: Seat, card: CardId, h: Habitat, src: Play
 /// The [rodent] paid with cards are settled: record the tucks on the pending
 /// placement and pay the rest of the cost in food.
 fn finish_card_payment(s: &mut GameState, p: Seat, card: CardId, h: Habitat, used: u8, src: PlaySrc) {
-    if let Some(Frame::PlaceBird { tuck, .. }) = s.stack.top_mut() {
+    // The placement is on top, or under the egg payment (NZ pack, §PR-2.6).
+    if let Some(Frame::PlaceBird { tuck, .. }) =
+        s.stack.iter_mut_from_top().take(2).find(|f| matches!(f, Frame::PlaceBird { .. }))
+    {
         *tuck = used;
     }
     if !food_cost_src(card, used, src).is_free() {
@@ -1535,6 +1538,7 @@ fn apply_chance_raw(s: &mut GameState, o: Outcome) {
                         sl.tucked += 1;
                         if let Some(f) = cache {
                             sl.cached[f as usize] += 1;
+                            power::note_cache(s, p);
                         }
                         s.tucked.insert(c);
                         s.tucked_public.insert(c);
@@ -1589,7 +1593,7 @@ fn apply_chance_raw(s: &mut GameState, o: Outcome) {
                     let fish = bird(c).cost.food[Food::Fish as usize];
                     if fish > 0 {
                         let (h, col) = power::slot_of(slot);
-                        s.player_mut(p).slot_mut(h, col).cached[Food::Fish as usize] += fish;
+                        power::add_cache(s, p, h, col, Food::Fish, fish);
                     }
                 }
             }
@@ -1658,7 +1662,7 @@ fn apply_chance_raw(s: &mut GameState, o: Outcome) {
             if k > 0 {
                 // "Gain that many and cache them" (§EU-7.1): gained, then cached.
                 let (h, col) = power::slot_of(slot);
-                s.player_mut(p).slot_mut(h, col).cached[food as usize] += k;
+                power::add_cache(s, p, h, col, food, k);
                 if p == s.active && !s.round_end {
                     s.turn_gained |= 1 << food as u8;
                 }

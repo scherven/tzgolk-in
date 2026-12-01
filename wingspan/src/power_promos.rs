@@ -73,7 +73,7 @@ pub enum XFrame {
     TanagerGain { p: Seat, got: u8 },
     /// A food from your supply to cache on `slot`, or Stop (Canada Jay).
     JayCache { p: Seat, slot: u8 },
-    /// Auto: gain 1 food of a type cached on `slot`.
+    /// Auto: gain 1 food of any type held on `slot`.
     JayGain { p: Seat, slot: u8 },
     /// Action(2): all players lay 1 egg; Action(3): all draw 1 (Canada Warbler).
     LayOrDraw { p: Seat },

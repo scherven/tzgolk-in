@@ -936,3 +936,203 @@ notes; AE pp.9–10 are the only clarifications.
 - Only into an empty space: the Common Buzzard family (on top of a bird) and
   Southern Cassowary (in place of one) alternatives are not allowed. A
   sideways bird may be placed there if 2 spaces are free.
+
+
+## Promo packs (RULES-PROMOS.md)
+
+Sources: US / CA / UK / NZ / EU / AA = the pack rules sheets
+`WS-Fan_Rules_{USA,Canada,UK,NZ,Europe,AsianAvians}`; B:<bird> <id> =
+wingsearch master.json ruling.
+
+### P1. How the packs are grouped (§PR-1.1)
+- Options: (a) one `Config.sets` bit per pack; (b) one bit for all promos.
+- Chosen: (a). The sheets present each pack on its own, and `Set::Promo*`
+  already existed. `--sets promos` takes all six.
+
+### P2. Does a pack require another set? (§PR-1.2)
+- Options: (a) require Oceania for nectar birds, European/Oceania/Asia for
+  teal/yellow powers; (b) no requirement.
+- Chosen: (b). The sheets say nectar birds work without nectar (CA p.2, NZ
+  p.1–2, AA p.3) and point to the Asia rulebook for teal/yellow powers. Any
+  promo game runs the round-end and game-end power phases.
+
+### P3. Historian (§PR-1.5)
+- UK, EU and AA "recommend removing" Historian. Chosen: keep it (a
+  recommendation, not a rule). Flip by excluding bonus id 12 if wanted.
+
+### P4. Several cards discarded at once: which is on top? (§PR-2.4)
+- Options: (a) the player orders them; (b) a fixed order.
+- Chosen: (b), highest id on top. Only Common Crane, Ivory Gull and Herring
+  Gull read the top; an extra ordering decision on every multi-card discard
+  would cost far more than it gains.
+
+### P5. Black-and-White Warbler's "opposite side" of a die (§PR-2.5)
+- No available source prints the dice layout. **Provisional**: core die
+  invertebrate–fish, seed–rodent, fruit–invertebrate/seed; Oceania die
+  nectar/fruit–nectar/seed (and the core pairs for its other faces). Please
+  confirm from a physical die (`power_promos::opposite`).
+
+### P6. An unknown top of the discard pile (§PR-2.4)
+- After a shuffle (Variable Oystercatcher) or when the last 4 discards have
+  all left the pile, the top is not tracked. Chosen: a chance event reveals a
+  uniformly random card of the pile when a power needs it.
+
+### P7. "Cache 1 [wild]" with no type given (§PR-6.3)
+- Crested Tit, Broadbill, Yellow-Billed Magpie, Varied Thrush ([inv] or
+  [fruit]). Chosen: cache [rodent] (Pellet Dissector counts it; as M14 / A3);
+  Varied Thrush caches [inv] (nothing reads [inv] vs [fruit] caches).
+
+### P8. American Wigeon (§PR-6.2)
+- Order: the owner first, then clockwise; each may decline (Stop). The
+  owner's deck tuck happens only if the owner tucked from hand ("If you do").
+
+### P9. Dovekie: "choose any 1 player" (§PR-6.6)
+- Only the count of game-end birds matters, so the engine takes the player
+  with the most (as E2).
+
+### P10. Western Yellow Wagtail "counts double" (§PR-3.2)
+- Doubled: bonus cards that count birds with a quality (flags, eggs ≥ n,
+  tucked cards, full nests) and Ecologist (its habitat holds one more bird,
+  B:Western Yellow Wagtail 20260716). Not doubled: cards scoring structures
+  (columns, runs, nest sets/types) or food (UK p.1: eggs and food on it are
+  not doubled). Not doubled before the game end.
+
+### P11. Daurian Jackdaw (§PR-3.3)
+- The round's goal becomes "no goal" (`goals[r] = NoGoal`), the tile is a
+  1-point marker on the bird (lost if the bird is covered or replaced, like
+  cached food). `turns_in_round` now counts "no goal" rounds (identical for
+  Oceania, which has one such tile). Copied in a later round, the copier
+  caches that round's tile.
+
+### P12. California Scrub-Jay and "that card" (§PR-4.2)
+- Two Scrub-Jays cannot both tuck the same card: the first in turn order
+  gets it; food and eggs come from the supply for each.
+
+### P13. Known deck top capacity (§PR-2.2)
+- 6 known cards; beyond that the deepest is forgotten (stays in the deck).
+
+### P14. Given bonus cards (§PR-3.4)
+- The giver knows the card while it stays in another player's hand
+  (`Player::gave_bonus`); the third player does not.
+
+### P15. Spending promo caches (§PR-2.6)
+- Supply first, then Coal Tit / Pine Grosbeak [seed] (with the E4 choice),
+  then Kiwi [inv], then Ivory Gull (powers only), then Rock Ptarmigan (birds
+  only). No source choice for the promo caches. Not modelled: preferring the
+  cache to keep supply food for a food-in-supply goal or Winter Feeder.
+
+### P16. Great Spotted Kiwi and egg costs (§PR-2.6)
+- "Whenever there is an egg on it": with the NZ pack, a bird's food is paid
+  before its egg cost, so the Kiwi's last egg can pay the egg cost after its
+  [inv] paid the food (one payment). Only games with the NZ pack change order.
+
+### P17. South Island Saddleback (§PR-2.1)
+- Caches every food spent except [nectar], which stays on the spent-nectar
+  space (it scores there). Only if the Saddleback is still on the mat.
+
+### P18. Ivory Gull's food (§PR-2.6)
+- Pays bird-power costs (discard food to do X, Moorhen's payment, Whip-Poor-
+  Will's 2 food), never a bird's cost (B:Ivory Gull 20260128, 20260210).
+
+### P19. American Cliff Swallow (§PR-6.4)
+- "Each bird in this bird's row and column": itself once.
+
+### P20. Greater Spotted Eagle and star wingspans (§PR-6.2)
+- A flightless bird adds 0 cm to the total (wild, NZ p.3: the most favourable).
+
+### P21. "You may copy" (§PR-2.8)
+- A Yes/No after the card is discarded / tucked (copying can affect others).
+
+### P22. Scarlet Tanager's other players (§PR-6.3)
+- Each chooses [inv] or [fruit]; gaining is self-only, so not offered as a
+  decline (Q11).
+
+### P23. Marsh Warbler targets (§PR-2.8)
+- Not Western Yellow Wagtail (a scoring rule, not a resolved power), not
+  another Marsh Warbler (loop guard, as O17). Neighbours: left and right.
+
+### P24. Prairie Falcon (§PR-6.2)
+- The player chooses the tray tuck or the feeder [rodent] (both predator
+  successes).
+
+### P25. Western Screech-Owl's first roll (§PR-2.5)
+- Rolling all dice in the feeder is a reset (B:Laughing Gull 20251202): it
+  opens reset pinks with what it showed; the final reset does too.
+
+### P26. Rufous Hummingbird (§PR-6.5)
+- Drawn face up and drafted like Titicaca Grebe ([DECISION] M18); offered
+  (Q11). Variable Oystercatcher and Indian Paradise Flycatcher are offered too.
+
+### P27. Steppe Eagle (§PR-6.5)
+- The bonus discard pile is public (Q9), so the 3 cards drawn and the one
+  kept are public.
+
+### P28. Garden Warbler covered by the bird it played (§PR-2.1)
+- B:Garden Warbler 20260324 says the eggs are still laid: 1 on the new bird,
+  and 1 on Garden Warbler only if it is still on the mat.
+
+### P29. Mountain Quail (§PR-6.4)
+- The chosen face's dice leave the feeder (to the outside); an emptied feeder
+  refills at once, as after taking the last die.
+
+### P30. Common Wood Pigeon (§PR-6.3)
+- With all dice showing one face the feeder may be reset first (§6.3); after
+  a reset a pair is still needed.
+
+### P31. Indian Paradise Flycatcher's second time (§PR-6.1)
+- Only the owner; applied automatically (self-only), the egg declinable when
+  an egg can hurt (E17).
+
+### P32. Black Robin (§PR-3.4)
+- The owner draws 2 into hand; then each player from the owner passes 1
+  bonus card left (a card received may be passed on); then the owner
+  discards 1.
+
+### P33. Eurasian Siskin's 2 eggs (§PR-6.4)
+- The giver may split them over 2 birds (each egg declinable when it can hurt).
+
+### P34. Merlin (§PR-4.1)
+- Tucks behind flocking birds are detected by comparing each player's tucks
+  behind flocking birds with the last window. A tucked card removed and
+  another added in the same power would be missed (no promo or expansion
+  power does both).
+
+### P35. "Caches for any reason" (§PR-4.1)
+- Every cache (power, pink, round end, hunt) goes through `power::add_cache`
+  / `note_cache`. Daurian Jackdaw's goal tile is not food (AA p.2).
+
+### P36. Greater Snow Goose's moves (§PR-6.4)
+- Canonical: moves in (source, target) order; a source never receives and a
+  target never gives (a round trip is dominated). Egg limits hold (CA p.2).
+
+### P37. Black-Necked Grebe's "food cost of 3" (§PR-6.7)
+- The printed icons, [wild] included, a "/" cost counting 1
+  (`score::food_cost_count`).
+
+### P38. Black-and-White Warbler / Piping Plover take a die from inside or
+outside the feeder (US p.1, CA p.2); it stays outside (as RULES-ASIA §AS-3.1).
+
+### P39. Varied Thrush caches [inv] (see P7).
+
+### P40. European Serin discards every food token (B:European Serin
+20251108a); [nectar] goes to the spent-nectar space of its habitat.
+
+### P41. Manx Shearwater / Pinktail count themselves (printed "including
+this one").
+
+### P42. Willow Warbler: the other player with the most forest cubes (E2).
+
+### P43. Offers for promo pinks (§PR-4.1)
+- Offered (not automatic) where declining can matter to others: Grackle,
+  Scrub-Jay, Laughing Gull, Weka, Ovenbird, Eurasian Wren, Merlin, Indian
+  Courser, and Blue Tit / Song Thrush / Skylark / Broadbill while another
+  player's same pink is unused.
+
+### P44. Eastern Whip-Poor-Will
+- "Discard 2 [wild] to keep both" is a Yes beside the keeps, offered with 2
+  food; the food may come from Ivory Gull (a power cost).
+
+### P45. Taiwan Blue-Magpie (§PR-6.3)
+- Exactly one of the 2 dice is cached: the first may be (Yes/No); if it is
+  not, the second must be. The choice on the first die is made before the
+  second is taken.

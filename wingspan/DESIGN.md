@@ -198,6 +198,20 @@ Each one checks completability, so a canonical prefix can never strand the rest.
   a hidden zone known to owner and giver). Hummingbird frames are
   `Frame::Hum(HFrame)` with steps `Step::Garden(k)` / `Step::Group(g)`;
   chance frames `DrawHum` (always face up) and `PickTrack`.
+- Promo packs (RULES-PROMOS.md): Greater Snow Goose's egg moves in
+  (source, target) order, sources never receiving; tucks, discards and keeps
+  of several cards in ascending id; the cards put back on the deck are
+  ordered by the player (top first). Not ordered: Luzon Bleeding-Heart's and
+  Northern Pintail's draws (each reveals a card).
+- Promo state: known deck-top cards (`GameState::deck_top`, in `deck`, known
+  through `Player::seen`; a draw takes them first as a one-outcome chance
+  event), the recent discards (`discard_top`; `Frame::RevealTop` when the
+  top is unknown), `shared_bonus`, `Player::gave_bonus`, cached goal tiles
+  (`MatSlot::goal_tile`, `goal_taken`), promo pink windows (`pending_cache /
+  seed / inv / bonus / upgrade`, Merlin's `Player::flock_snap`), `last_paid`
+  (Saddleback), `pred_wins` (Yellow-Billed Magpie). Promo power frames are
+  `PFrame::Promo(XFrame)`; plays from the tray / from drawn cards / with an
+  after-effect are `PlaySrc::Tray / Drawn / Plus`.
 - European state: action cubes per row, sideways birds (`MatSlot::wide`; birds
   stay indexed by position, `Player::spaces_in` gives columns), held-aside and
   drawn-for-a-choice cards (`GameState::aside` / `drawn`, hidden zones handled

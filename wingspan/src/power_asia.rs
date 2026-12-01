@@ -98,6 +98,9 @@ pub fn roll_result(s: &mut GameState, p: Seat, slot: u8, n: u8, mask: u8, use_: 
         let (h, c) = slot_of(slot);
         let sl = s.player_mut(p).slot_mut(h, c);
         sl.cached[f as usize] = (sl.cached[f as usize] as i8 + d) as u8;
+        if d > 0 {
+            super::note_cache(s, p);
+        }
     };
     match use_ {
         RollUse::PushLuck => {
@@ -1349,7 +1352,7 @@ pub(super) fn asia_apply(s: &mut GameState, pf: PFrame, step: Step) {
             // [wild] are cached as [rodent] (only Pellet Dissector reads the
             // type of cached food, and it counts [rodent]).
             let f = if swap { Food::Rodent } else { Food::Seed };
-            s.player_mut(p).slot_mut(h, c).cached[f as usize] += pts;
+            super::add_cache(s, p, h, c, f, pts);
             if swap {
                 s.player_mut(p).bonus.remove(b);
                 s.bonus_public.remove(b);
@@ -1383,6 +1386,7 @@ pub(super) fn asia_apply(s: &mut GameState, pf: PFrame, step: Step) {
                     let pl = s.player_mut(p);
                     pl.food[f as usize] -= 1;
                     pl.slot_mut(h, c).cached[f as usize] += 1;
+                    super::note_cache(s, p);
                 }
                 Step::Card(cd) => tuck_from_hand(s, p, slot, cd),
                 _ => panic!("bad Rook step {st:?}"),
@@ -1407,6 +1411,7 @@ pub(super) fn asia_apply(s: &mut GameState, pf: PFrame, step: Step) {
             let pl = s.player_mut(p);
             pl.food[f as usize] -= 1;
             pl.slot_mut(h, c).cached[f as usize] += 1;
+            super::note_cache(s, p);
             push(s, PFrame::MayTuck { p, slot });
         }
         (PFrame::MayTuck { p, slot }, Step::Card(cd)) => tuck_from_hand(s, p, slot, cd),
@@ -1459,6 +1464,7 @@ pub(super) fn asia_apply(s: &mut GameState, pf: PFrame, step: Step) {
             let c = (0..pl.birds_in(h)).find(|&c| keeps_cache(pl.slot(h, c))).unwrap_or(0);
             pl.food[food as usize] -= 1;
             pl.slot_mut(h, c).cached[food as usize] += 1;
+            super::note_cache(s, p);
         }
         (PFrame::CacheOpt { .. }, Step::No) => {}
         (PFrame::HornbillTuck { p, h, food }, Step::Slot(_, c)) => {
@@ -1477,7 +1483,7 @@ pub(super) fn asia_apply(s: &mut GameState, pf: PFrame, step: Step) {
         (PFrame::CacheGain { p, slot, left, cache_left, mask, .. }, Step::Food(f)) => {
             note_gained(s, p, f);
             let (h, c) = slot_of(slot);
-            s.player_mut(p).slot_mut(h, c).cached[f as usize] += 1;
+            super::add_cache(s, p, h, c, f, 1);
             if left > 1 && cache_left > 1 {
                 push(s, PFrame::CacheGain { p, slot, left: left - 1, cache_left: cache_left - 1, min: f as u8, mask });
             } else if left > 1 {
@@ -1495,6 +1501,7 @@ pub(super) fn asia_apply(s: &mut GameState, pf: PFrame, step: Step) {
             let pl = s.player_mut(p);
             pl.food[f as usize] -= 1;
             pl.slot_mut(h, c).cached[f as usize] += 1;
+            super::note_cache(s, p);
             let rest = slots & !(1 << t);
             if rest != 0 {
                 push(s, PFrame::CacheSpread { p, slots: rest, min: f as u8, n: n + 1 });
