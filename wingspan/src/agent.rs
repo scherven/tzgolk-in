@@ -2,17 +2,19 @@
 //!
 //! ```text
 //! random                         uniform over legal steps
+//! greedy[:EPS]                   the I4 heuristic (`mcts::greedy_step`), EPS default 0
 //! policy:PATH.safetensors        the network's argmax prior, no search
 //! mcts:SIMS:rollout[,opts]       search, uniform priors, random-playout values
 //! mcts:SIMS:uniform[,opts]       search, uniform priors, no value (terminals only)
 //! mcts:SIMS:PATH.safetensors[,opts]   search with the network
 //!   opts: c=1.0  fpu=0.05  mix=0.0 (net value blended with a playout)
+//!         greedy=EPS  playouts use the I4 heuristic instead of uniform steps
 //! ```
 
 use crate::engine;
 use crate::frame::Step;
 use crate::ids::*;
-use crate::mcts::{NetEval, RolloutEval, Search, SearchConfig, SearchResult, UniformEval, Utility};
+use crate::mcts::{NetEval, Playout, RolloutEval, Search, SearchConfig, SearchResult, UniformEval, Utility};
 use crate::nn::{Net, Scratch};
 use crate::state::GameState;
 use rand::rngs::SmallRng;
@@ -22,6 +24,8 @@ use std::sync::Arc;
 #[derive(Clone)]
 pub enum Kind {
     Random,
+    /// The I4 heuristic with this exploration rate.
+    Greedy(f32),
     Policy(Arc<Net>),
     MctsRollout,
     MctsUniform,
@@ -36,12 +40,15 @@ pub struct AgentSpec {
     pub cfg: SearchConfig,
     /// Weight of a random playout in the net's leaf value (`mix=`).
     pub mix: f32,
+    /// How playouts (rollout leaves and the `mix` blend) pick steps (`greedy=`).
+    pub playout: Playout,
 }
 
 impl AgentSpec {
     pub fn parse(spec: &str, util: Utility) -> Result<AgentSpec, String> {
         let mut cfg = SearchConfig { util, ..SearchConfig::default() };
         let mut mix = 0.0;
+        let mut playout = Playout::Random;
         let (head, opts) = match spec.split_once(',') {
             Some((h, o)) => (h, o),
             None => (spec, ""),
@@ -53,12 +60,19 @@ impl AgentSpec {
                 "c" => cfg.c_puct = x,
                 "fpu" => cfg.fpu = x,
                 "mix" => mix = x,
+                "greedy" => playout = Playout::Greedy(x),
                 _ => return Err(format!("unknown option {k:?} in {spec:?}")),
             }
         }
         let load = |p: &str| -> Result<Arc<Net>, String> { Net::load(p).map(Arc::new).map_err(|e| format!("{p}: {e}")) };
         let kind = if head == "random" {
             Kind::Random
+        } else if head == "greedy" || head.starts_with("greedy:") {
+            let eps = match head.strip_prefix("greedy:") {
+                Some(e) => e.parse().map_err(|_| format!("bad greedy epsilon in {spec:?}"))?,
+                None => 0.0,
+            };
+            Kind::Greedy(eps)
         } else if let Some(p) = head.strip_prefix("policy:") {
             Kind::Policy(load(p)?)
         } else if let Some(rest) = head.strip_prefix("mcts:") {
@@ -74,7 +88,7 @@ impl AgentSpec {
         } else {
             return Err(format!("unknown agent spec {spec:?}"));
         };
-        Ok(AgentSpec { spec: spec.to_string(), kind, cfg, mix })
+        Ok(AgentSpec { spec: spec.to_string(), kind, cfg, mix, playout })
     }
 
     pub fn player(&self, seed: u64) -> Player {
@@ -99,15 +113,17 @@ impl Player {
         let seed = self.rng.gen();
         let mut rng = SmallRng::seed_from_u64(seed);
         match &self.spec.kind {
-            Kind::Random | Kind::Policy(_) => None,
+            Kind::Random | Kind::Greedy(_) | Kind::Policy(_) => None,
             Kind::MctsRollout => {
-                let mut ev = RolloutEval { rng: SmallRng::seed_from_u64(self.rng.gen()), util: cfg.util };
+                let mut ev =
+                    RolloutEval { rng: SmallRng::seed_from_u64(self.rng.gen()), util: cfg.util, policy: self.spec.playout };
                 Some(Search::new(cfg, &mut ev, &mut rng).run(s))
             }
             Kind::MctsUniform => Some(Search::new(cfg, &mut UniformEval, &mut rng).run(s)),
             Kind::MctsNet(net) => {
                 let mut ev = NetEval::new(net.clone());
                 ev.mix = self.spec.mix;
+                ev.policy = self.spec.playout;
                 ev.util = cfg.util;
                 ev.rng = SmallRng::seed_from_u64(self.rng.gen());
                 Some(Search::new(cfg, &mut ev, &mut rng).run(s))
@@ -131,6 +147,7 @@ impl Player {
         };
         match &self.spec.kind {
             Kind::Random => legal[self.rng.gen_range(0..legal.len())],
+            Kind::Greedy(eps) => crate::mcts::greedy_step(s, &legal, *eps, &mut self.rng),
             Kind::Policy(net) => {
                 let e = net.evaluate(s, mover, &legal, &mut self.scratch);
                 let i = (0..legal.len()).max_by(|&a, &b| e.priors[a].partial_cmp(&e.priors[b]).unwrap()).unwrap();

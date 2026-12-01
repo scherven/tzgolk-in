@@ -92,6 +92,7 @@ pub trait Evaluator {
 pub struct RolloutEval<R: Rng> {
     pub rng: R,
     pub util: Utility,
+    pub policy: Playout,
 }
 
 pub fn random_playout<R: Rng>(s: &mut GameState, rng: &mut R) {
@@ -113,12 +114,100 @@ pub fn random_playout<R: Rng>(s: &mut GameState, rng: &mut R) {
     }
 }
 
+/// How a playout picks its steps (IMPROVEMENT-PLAN.md I4).
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum Playout {
+    /// Uniform over the legal steps (the original rollout).
+    #[default]
+    Random,
+    /// `greedy_step` with this exploration rate.
+    Greedy(f32),
+}
+
+/// The I4 heuristic, exactly as IMPROVEMENT-PLAN.md states it. With
+/// probability `eps` a uniform step. Otherwise, choosing the turn's action
+/// (`ChooseAction`): play the playable bird with the most points; else, with
+/// any bird in hand (none affordable), gain food; else from round 3 on, lay
+/// eggs if any bird has room; else draw cards. Choosing which bird to play
+/// (`PlayPick`): the one with the most points. Every other decision: uniform.
+/// Ties are broken uniformly.
+pub fn greedy_step<R: Rng>(s: &GameState, legal: &[Step], eps: f32, rng: &mut R) -> Step {
+    use crate::frame::ActionKind;
+    let uniform = |rng: &mut R| legal[rng.gen_range(0..legal.len())];
+    if legal.len() == 1 || rng.gen::<f32>() < eps {
+        return uniform(rng);
+    }
+    let best_card = |rng: &mut R| -> Option<Step> {
+        let mut best: SmallVec<[Step; 8]> = SmallVec::new();
+        let mut top = -1i32;
+        for &st in legal {
+            if let Step::Card(c) = st {
+                let pts = crate::data::BIRDS[c.0 as usize].points as i32;
+                if pts > top {
+                    top = pts;
+                    best.clear();
+                }
+                if pts == top {
+                    best.push(st);
+                }
+            }
+        }
+        (!best.is_empty()).then(|| best[rng.gen_range(0..best.len())])
+    };
+    match s.stack.top() {
+        Some(Frame::ChooseAction) => {
+            if let Some(st) = best_card(rng) {
+                return st;
+            }
+            let act = |k: ActionKind| Step::Action(k as u8);
+            let pl = s.player(s.active);
+            let want = if !pl.hand.is_empty() {
+                act(ActionKind::GainFood)
+            } else if s.round >= 2 && pl.birds().any(|(_, _, sl)| sl.eggs < crate::data::BIRDS[sl.bird as usize].egg_limit) {
+                act(ActionKind::LayEggs)
+            } else {
+                act(ActionKind::DrawCards)
+            };
+            if legal.contains(&want) {
+                want
+            } else {
+                uniform(rng)
+            }
+        }
+        Some(Frame::PlayPick { .. }) => best_card(rng).unwrap_or_else(|| uniform(rng)),
+        _ => uniform(rng),
+    }
+}
+
+/// Play to the end with `policy` at every decision.
+pub fn playout<R: Rng>(s: &mut GameState, rng: &mut R, policy: Playout) {
+    let eps = match policy {
+        Playout::Random => return random_playout(s, rng),
+        Playout::Greedy(e) => e,
+    };
+    loop {
+        match engine::node(s) {
+            Node::Terminal => return,
+            Node::Chance => {
+                let o = engine::sample_chance(s, rng);
+                engine::apply_chance(s, o);
+            }
+            Node::Decision(_) => {
+                let ls = engine::legal_steps(s);
+                assert!(!ls.is_empty(), "no legal step at a decision: stack {:?}", s.stack);
+                let st = greedy_step(s, &ls, eps, rng);
+                engine::apply_step(s, st);
+            }
+        }
+    }
+}
+
 impl<R: Rng> Evaluator for RolloutEval<R> {
     fn evaluate(&mut self, s: &GameState, _mover: Seat, legal: &[Step], priors: &mut Vec<f32>) -> Values {
         priors.clear();
         priors.resize(legal.len(), 1.0 / legal.len() as f32);
         let mut t = *s;
-        random_playout(&mut t, &mut self.rng);
+        playout(&mut t, &mut self.rng, self.policy);
         self.util.terminal(&t)
     }
     fn name(&self) -> String {
@@ -155,12 +244,14 @@ pub struct NetEval {
     pub mix: f32,
     pub rng: rand::rngs::SmallRng,
     pub util: Utility,
+    /// The policy of the `mix` playout.
+    pub policy: Playout,
 }
 
 impl NetEval {
     pub fn new(net: Arc<Net>) -> NetEval {
         use rand::SeedableRng;
-        NetEval { net, scratch: Scratch::default(), mix: 0.0, rng: rand::rngs::SmallRng::seed_from_u64(0), util: Utility::default() }
+        NetEval { net, scratch: Scratch::default(), mix: 0.0, rng: rand::rngs::SmallRng::seed_from_u64(0), util: Utility::default(), policy: Playout::Random }
     }
 }
 
@@ -173,7 +264,7 @@ impl Evaluator for NetEval {
             return e.value;
         }
         let mut t = *s;
-        random_playout(&mut t, &mut self.rng);
+        playout(&mut t, &mut self.rng, self.policy);
         let r = self.util.terminal(&t);
         let mut v = e.value;
         for p in 0..MAX_PLAYERS {

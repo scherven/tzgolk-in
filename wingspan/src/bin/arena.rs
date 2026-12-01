@@ -84,7 +84,7 @@ fn run() -> Result<(), String> {
     let rows = Arc::new(Mutex::new(rows));
     let t0 = std::time::Instant::now();
     let mut hs = Vec::new();
-    for tid in 0..threads {
+    for _ in 0..threads {
         let (todo, next, file, rows) = (todo.clone(), next.clone(), file.clone(), rows.clone());
         let (cand, base) = (cand.clone(), base.clone());
         let failed = out.with_extension("failed.jsonl");
@@ -97,7 +97,9 @@ fn run() -> Result<(), String> {
                 return;
             }
             let (b, k) = todo[i];
-            let pseed = seed.wrapping_mul(1_000_003) ^ (b as u64) << 8 ^ k as u64 ^ (tid as u64) << 40;
+            // A function of (seed, block, seat) only, so each game can be
+            // replayed regardless of which thread played it (IMPROVEMENT-PLAN F5).
+            let pseed = seed.wrapping_mul(1_000_003) ^ (b as u64) << 8 ^ k as u64;
             let mut players: Vec<_> =
                 (0..n).map(|q| if q == k { cand.player(pseed ^ 0xC) } else { base.player(pseed ^ q as u64) }).collect();
             // Same deal and dice stream for every seating of a block.

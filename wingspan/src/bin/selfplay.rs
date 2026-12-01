@@ -129,7 +129,7 @@ fn run(args: Args) -> Result<(), String> {
     }
     let sets = agent::parse_sets(&args.sets)?;
     let spec = AgentSpec::parse(&args.agent, args.util)?;
-    if matches!(spec.kind, Kind::Random | Kind::Policy(_)) {
+    if matches!(spec.kind, Kind::Random | Kind::Greedy(_) | Kind::Policy(_)) {
         return Err("self-play needs a searching agent (mcts:...)".into());
     }
     let fast_sims = args.fast_sims.unwrap_or((spec.cfg.sims / 4).max(8));

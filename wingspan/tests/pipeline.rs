@@ -42,7 +42,7 @@ fn search_visits_the_legal_steps() {
         let s = midgame(seed, 4, 40 + 10 * seed as usize);
         let before = s;
         let mut rng = SmallRng::seed_from_u64(seed);
-        let mut ev = RolloutEval { rng: SmallRng::seed_from_u64(9), util: Utility::default() };
+        let mut ev = RolloutEval { rng: SmallRng::seed_from_u64(9), util: Utility::default(), policy: Default::default() };
         let cfg = SearchConfig { sims: 64, root_noise: true, ..SearchConfig::default() };
         let res = Search::new(cfg, &mut ev, &mut rng).run(&s);
         assert_eq!(s, before);
@@ -68,7 +68,7 @@ fn search_with_every_implemented_set() {
             continue;
         }
         let mut rng = SmallRng::seed_from_u64(seed);
-        let mut ev = RolloutEval { rng: SmallRng::seed_from_u64(9), util: Utility::default() };
+        let mut ev = RolloutEval { rng: SmallRng::seed_from_u64(9), util: Utility::default(), policy: Default::default() };
         let cfg = SearchConfig { sims: 48, root_noise: true, ..SearchConfig::default() };
         let res = Search::new(cfg, &mut ev, &mut rng).run(&s);
         let legal = engine::legal_steps(&s);
@@ -124,4 +124,43 @@ fn torn_shard_is_repaired() {
     assert_eq!(record::repair(&path).unwrap(), (2, 5));
     assert_eq!(std::fs::metadata(&path).unwrap().len(), 5 * RECORD_SIZE as u64);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The I4 heuristic (IMPROVEMENT-PLAN.md): with ε = 0 it plays the
+/// highest-point playable bird when choosing an action, and greedy players
+/// and greedy playouts finish games with every implemented set.
+#[test]
+fn greedy_heuristic_plays_whole_games() {
+    use wingspan::agent::{play_game, AgentSpec};
+    use wingspan::frame::{Frame, Step};
+    use wingspan::mcts::{greedy_step, playout, Playout};
+    let sets = wingspan::agent::implemented_sets();
+    let mut checked = 0;
+    for seed in 0..40u64 {
+        let n = 2 + (seed % 4) as u8;
+        let cfg = wingspan::agent::game_config(n, sets);
+        let mut rng = SmallRng::seed_from_u64(seed);
+        let spec = AgentSpec::parse(if seed % 2 == 0 { "greedy" } else { "greedy:0.25" }, Utility::default()).unwrap();
+        let mut players: Vec<_> = (0..n).map(|q| spec.player(seed * 10 + q as u64)).collect();
+        let s = play_game(&mut players, cfg, &mut rng);
+        assert_eq!(engine::node(&s), Node::Terminal);
+        // Greedy playouts from a mid-game position reach the end.
+        let mut t = midgame_cfg(cfg, seed, 30 + 7 * seed as usize);
+        playout(&mut t, &mut rng, Playout::Greedy(0.25));
+        assert_eq!(engine::node(&t), Node::Terminal);
+        // ε = 0 at ChooseAction picks a bird with the most points.
+        let m = midgame_cfg(cfg, seed, 40 + 11 * seed as usize);
+        if matches!(m.stack.top(), Some(Frame::ChooseAction)) {
+            let legal = engine::legal_steps(&m);
+            let pts = |st: &Step| match st {
+                Step::Card(c) => Some(wingspan::data::BIRDS[c.0 as usize].points),
+                _ => None,
+            };
+            if let Some(top) = legal.iter().filter_map(pts).max() {
+                assert_eq!(pts(&greedy_step(&m, &legal, 0.0, &mut rng)), Some(top));
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 0, "no ChooseAction with a playable bird was sampled");
 }
