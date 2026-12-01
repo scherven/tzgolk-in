@@ -30,7 +30,17 @@ pub fn validate(s: &GameState) -> Result<(), String> {
     ensure!(s.held_public.minus(&s.aside.union(&s.drawn)).is_empty(), "held_public card not held");
     // Cards held aside exist only during the active player's turn (§EU-3.5);
     // drawn cards only while their keep/tuck choice is pending (§EU-7.8).
-    let drawn_pick = s.stack.iter().any(|f| matches!(f, crate::frame::Frame::Power(crate::power::PFrame::DrawnPick { .. })));
+    let drawn_pick = s.stack.iter().any(|f| {
+        matches!(
+            f,
+            crate::frame::Frame::Power(
+                crate::power::PFrame::DrawnPick { .. }
+                    | crate::power::PFrame::DrawnChoose { .. }
+                    | crate::power::PFrame::HandOrTuck { .. }
+                    | crate::power::PFrame::GiveCard { .. }
+            )
+        )
+    });
     ensure!(s.drawn.is_empty() || drawn_pick, "drawn cards with no pending choice");
     ensure!(s.aside.is_empty() || !s.round_end, "cards held aside at round end");
     let mut tray = CardSet::EMPTY;
@@ -80,7 +90,8 @@ pub fn validate(s: &GameState) -> Result<(), String> {
     let tucked_on_mats: u32 = (0..n)
         .map(|p| s.players[p].birds().map(|(_, _, sl)| sl.tucked as u32).sum::<u32>())
         .sum::<u32>()
-        + pending;
+        + pending
+        + s.tucked_lost as u32;
     ensure!(tucked_on_mats == s.tucked.len(), "tucked count {tucked_on_mats} != pile {}", s.tucked.len());
 
     ensure!(s.tucked_public.minus(&s.tucked).is_empty(), "public tucked card not tucked");
@@ -93,6 +104,20 @@ pub fn validate(s: &GameState) -> Result<(), String> {
     }
     let in_game = (0..N_BONUS).filter(|&i| s.cfg.has_set(BONUS_CARDS[i].set)).fold(0u128, |m, i| m | 1 << i);
     ensure!(bonus == in_game, "bonus cards lost or invented");
+    let in_hands = (0..n).fold(0u128, |m, p| m | s.players[p].bonus.0);
+    ensure!(s.bonus_public.0 & !in_hands == 0, "public bonus card not in a hand");
+
+    // Nectar (RULES-OCEANIA §OC-2): only with Oceania.
+    for p in 0..n {
+        let pl = &s.players[p];
+        if !s.cfg.oceania() {
+            ensure!(pl.food[Food::Nectar as usize] == 0 && pl.spent_nectar == [0; 3], "p{p} nectar without Oceania");
+            ensure!(pl.birds().all(|(_, _, sl)| sl.cached[Food::Nectar as usize] == 0), "p{p} cached nectar without Oceania");
+        }
+    }
+    // Dice show only the faces of the dice in play.
+    let faces = s.cfg.die_faces();
+    ensure!(FACES.iter().all(|f| s.feeder[*f as usize] == 0 || faces.contains(f)), "feeder face not on these dice");
 
     // limbo holds only the Oystercatcher draft pool, while it is being drafted.
     let drafting = s.stack.iter().any(|f| matches!(f, crate::frame::Frame::Power(crate::power::PFrame::PoolDraw { .. } | crate::power::PFrame::PoolPick { .. })));
@@ -104,7 +129,7 @@ pub fn validate(s: &GameState) -> Result<(), String> {
     // Cubes vs turns.
     if !s.over && s.round < 4 && s.stack.iter().all(|f| !matches!(f, crate::frame::Frame::SetupDone)) {
         let cubes: u32 = (0..n).map(|p| s.players[p].cubes as u32).sum();
-        let per = [8u32, 7, 6, 5][s.round as usize];
+        let per = engine::turns_in_round(s, s.round as usize) as u32;
         let taken = s.turns_this_round as u32;
         // The active player spends a cube when choosing an action, before the turn counts.
         ensure!(

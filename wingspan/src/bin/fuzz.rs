@@ -9,7 +9,7 @@ use wingspan::{invariants, score, Config};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    // --sets european[,..]: expansions to add to core (RULES-EUROPEAN §EU-1.1).
+    // --sets european,oceania: expansions to add to core (RULES-EUROPEAN §EU-1.1).
     let sets: Vec<Set> = args
         .iter()
         .position(|a| a == "--sets")
@@ -19,6 +19,7 @@ fn main() {
                 .filter(|x| !x.is_empty() && *x != "core")
                 .map(|x| match x {
                     "european" => Set::European,
+                    "oceania" => Set::Oceania,
                     other => panic!("unknown or unimplemented set {other}"),
                 })
                 .collect()

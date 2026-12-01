@@ -38,6 +38,8 @@ pub enum Food {
 pub const N_FOOD: usize = 6;
 /// The five core food types.
 pub const CORE_FOODS: [Food; 5] = [Food::Invertebrate, Food::Seed, Food::Fish, Food::Fruit, Food::Rodent];
+/// Every food type, nectar included (RULES-OCEANIA §OC-2).
+pub const ALL_FOODS: [Food; 6] = [Food::Invertebrate, Food::Seed, Food::Fish, Food::Fruit, Food::Rodent, Food::Nectar];
 
 impl Food {
     pub fn from_index(i: usize) -> Food {
@@ -61,8 +63,9 @@ impl Habitat {
     }
 }
 
-/// Faces of a core birdfeeder die (RULES-CORE §1.6). The dual face is its own
-/// face for "all dice show the same face" (§6.3).
+/// Faces of a birdfeeder die (RULES-CORE §1.6; Oceania dice, RULES-OCEANIA
+/// §OC-1.4). A dual face is its own face for "all dice show the same face"
+/// (§6.3). Core dice use faces 0..6, Oceania dice `OCEANIA_DIE`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
 #[repr(u8)]
 pub enum Face {
@@ -72,21 +75,46 @@ pub enum Face {
     Fruit = 3,
     Rodent = 4,
     InvertebrateSeed = 5,
+    /// Oceania: nectar or fruit.
+    NectarFruit = 6,
+    /// Oceania: nectar or seed.
+    NectarSeed = 7,
 }
 
-pub const N_FACES: usize = 6;
-pub const FACES: [Face; N_FACES] =
+pub const N_FACES: usize = 8;
+pub const FACES: [Face; N_FACES] = [
+    Face::Invertebrate,
+    Face::Seed,
+    Face::Fish,
+    Face::Fruit,
+    Face::Rodent,
+    Face::InvertebrateSeed,
+    Face::NectarFruit,
+    Face::NectarSeed,
+];
+/// The six faces of a core die (RULES-CORE §1.6).
+pub const CORE_DIE: [Face; 6] =
     [Face::Invertebrate, Face::Seed, Face::Fish, Face::Fruit, Face::Rodent, Face::InvertebrateSeed];
+/// The six faces of an Oceania die (RULES-OCEANIA §OC-1.4).
+pub const OCEANIA_DIE: [Face; 6] =
+    [Face::Invertebrate, Face::Fish, Face::Rodent, Face::InvertebrateSeed, Face::NectarFruit, Face::NectarSeed];
 
 impl Face {
     pub fn from_index(i: usize) -> Face {
         FACES[i]
     }
+    /// The food(s) a die showing this face can give: (first, second).
+    pub fn foods(self) -> (Food, Option<Food>) {
+        match self {
+            Face::InvertebrateSeed => (Food::Invertebrate, Some(Food::Seed)),
+            Face::NectarFruit => (Food::Nectar, Some(Food::Fruit)),
+            Face::NectarSeed => (Food::Nectar, Some(Food::Seed)),
+            f => (Food::from_index(f as usize), None),
+        }
+    }
     /// Can a die showing this face give food `f`?
     pub fn gives(self, f: Food) -> bool {
-        match self {
-            Face::InvertebrateSeed => f == Food::Invertebrate || f == Food::Seed,
-            _ => self as u8 == f as u8,
-        }
+        let (a, b) = self.foods();
+        a == f || b == Some(f)
     }
 }

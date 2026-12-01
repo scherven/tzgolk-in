@@ -1,7 +1,7 @@
 //! End-of-round goals (RULES-CORE §9) and final scoring (§8, §10).
 
 use crate::data::powers::Power;
-use crate::data::{self, bird, BonusCount, Goal, PowerColor, BONUS_CARDS, GREEN_POINTS};
+use crate::data::{self, bird, Beak, BonusCount, Goal, Nest, PowerColor, BONUS_CARDS, GREEN_POINTS};
 use crate::ids::*;
 use crate::power;
 use crate::state::{GameState, GoalSide, MatSlot, Player, ROW_LEN};
@@ -64,6 +64,24 @@ pub fn goal_count(pl: &Player, g: Goal) -> u32 {
         Goal::WhiteOrNoPower => count_birds(pl, |s| colour(s.bird) == PowerColor::White),
         Goal::BirdsWithTucked => count_birds(pl, |s| s.tucked > 0),
         Goal::FoodCostOfPlayed => pl.birds().map(|(_, _, s)| food_cost_count(&bird(CardId(s.bird)).cost)).sum(),
+        // ---- Oceania (§OC-5) ----
+        Goal::CubesOnPlayBird => pl.cubes_on[0] as u32,
+        Goal::BirdsWorthAtMost3 => count_birds(pl, |s| bird(CardId(s.bird)).points <= 3),
+        Goal::BeakLeft => count_birds(pl, |s| matches!(bird(CardId(s.bird)).beak, Beak::Left | Beak::LeftLeft | Beak::Both)),
+        Goal::BeakRight => count_birds(pl, |s| matches!(bird(CardId(s.bird)).beak, Beak::Right | Beak::Both)),
+        Goal::FoodInCost(mask) => pl.birds().map(|(_, _, s)| food_icons(&bird(CardId(s.bird)).cost, mask)).sum(),
+        Goal::NoGoal => 0,
+    }
+}
+
+/// Icons of the foods in `mask` in a printed cost; a "/" cost counts at most
+/// 1; wild and nectar icons never count (RULES-OCEANIA §OC-5.1, OE p.11).
+pub fn food_icons(c: &data::Cost, mask: u8) -> u32 {
+    let n: u32 = (0..5).filter(|&i| mask >> i & 1 == 1).map(|i| c.food[i] as u32).sum();
+    if c.either {
+        n.min(1)
+    } else {
+        n
     }
 }
 
@@ -82,6 +100,9 @@ pub fn food_cost_count(c: &data::Cost) -> u32 {
 pub fn goal_points(s: &GameState, round: usize) -> [u8; MAX_PLAYERS] {
     let g = s.goals[round];
     let n = s.n() as usize;
+    if g == Goal::NoGoal {
+        return [0; MAX_PLAYERS]; // nobody scores (§OC-5.1)
+    }
     let mut counts = [0u32; MAX_PLAYERS];
     for p in 0..n {
         counts[p] = goal_count(&s.players[p], g);
@@ -142,7 +163,100 @@ pub fn bonus_count(pl: &Player, b: BonusId) -> u32 {
             .map(|&h| (0..pl.birds_in(h)).fold(0u8, |m, c| m | colour_bit(pl.slot(h, c).bird)).count_ones())
             .max()
             .unwrap(),
+        // ---- Oceania (§OC-6) ----
+        BonusCount::WingspanRun(h) => {
+            let ws: Vec<u16> = (0..pl.birds_in(h)).map(|c| bird(CardId(pl.slot(h, c).bird)).wingspan).collect();
+            longest_monotone_run(&ws)
+        }
+        BonusCount::NestSets => {
+            let mut counts = [0u32; 4];
+            let mut stars = 0u32;
+            for (_, _, sl) in pl.birds() {
+                match bird(CardId(sl.bird)).nest {
+                    Nest::Platform => counts[0] += 1,
+                    Nest::Bowl => counts[1] += 1,
+                    Nest::Cavity => counts[2] += 1,
+                    Nest::Ground => counts[3] += 1,
+                    Nest::Wild => stars += 1,
+                    Nest::NoNest => {}
+                }
+            }
+            // k sets need, per type, max(0, k - count) stars.
+            (0..=15u32).take_while(|&k| counts.iter().map(|&c| k.saturating_sub(c)).sum::<u32>() <= stars).last().unwrap_or(0)
+        }
+        BonusCount::MatchingNestColumns => (0..ROW_LEN)
+            .map(|col| {
+                let mut counts = [0u32; 4];
+                let mut stars = 0u32;
+                for h in HABITATS {
+                    if let Some(c) = pl.bird_at_space(h, col) {
+                        match bird(CardId(pl.slot(h, c).bird)).nest {
+                            Nest::Platform => counts[0] += 1,
+                            Nest::Bowl => counts[1] += 1,
+                            Nest::Cavity => counts[2] += 1,
+                            Nest::Ground => counts[3] += 1,
+                            Nest::Wild => stars += 1,
+                            Nest::NoNest => {}
+                        }
+                    }
+                }
+                // A star counts once, as the best type (B:Site Selection Expert).
+                match counts.iter().max().unwrap() + stars {
+                    3.. => 3,
+                    2 => 1,
+                    _ => 0,
+                }
+            })
+            .sum(),
     }
+}
+
+/// The longest run of consecutive wingspans that is non-decreasing or
+/// non-increasing; 0 (a star wingspan) is wild (RULES-OCEANIA §OC-6.1).
+pub fn longest_monotone_run(ws: &[u16]) -> u32 {
+    let mono = |run: &[u16], up: bool| {
+        let fixed: Vec<u16> = run.iter().copied().filter(|&w| w > 0).collect();
+        fixed.windows(2).all(|p| if up { p[0] <= p[1] } else { p[0] >= p[1] })
+    };
+    let mut best = 0;
+    for i in 0..ws.len() {
+        for j in i + 1..=ws.len() {
+            let run = &ws[i..j];
+            if mono(run, true) || mono(run, false) {
+                best = best.max(j - i);
+            }
+        }
+    }
+    best as u32
+}
+
+/// Game-end points for spent nectar in each habitat: most 5, second 2;
+/// ties share the places' points, rounded down; at least 1 nectar needed
+/// (RULES-OCEANIA §OC-2.4).
+pub fn nectar_points(s: &GameState) -> [u32; MAX_PLAYERS] {
+    let mut out = [0u32; MAX_PLAYERS];
+    if !s.cfg.oceania() {
+        return out;
+    }
+    let n = s.n() as usize;
+    for h in 0..3 {
+        let counts: Vec<u32> = (0..n).map(|p| s.players[p].spent_nectar[h] as u32).collect();
+        let table = [5u32, 2];
+        let mut place = 0usize;
+        let mut remaining: Vec<usize> = (0..n).filter(|&p| counts[p] >= 1).collect();
+        while !remaining.is_empty() && place < table.len() {
+            let best = remaining.iter().map(|&p| counts[p]).max().unwrap();
+            let tied: Vec<usize> = remaining.iter().copied().filter(|&p| counts[p] == best).collect();
+            let k = tied.len();
+            let sum: u32 = (place..place + k).map(|i| table.get(i).copied().unwrap_or(0)).sum();
+            for &p in &tied {
+                out[p] += sum / k as u32;
+            }
+            place += k;
+            remaining.retain(|p| counts[*p] != best);
+        }
+    }
+    out
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -153,11 +267,13 @@ pub struct Breakdown {
     pub eggs: u32,
     pub cached: u32,
     pub tucked: u32,
+    /// Spent-nectar majorities (Oceania, §OC-2.4).
+    pub nectar: u32,
 }
 
 impl Breakdown {
     pub fn total(&self) -> u32 {
-        self.birds + self.bonus + self.goals + self.eggs + self.cached + self.tucked
+        self.birds + self.bonus + self.goals + self.eggs + self.cached + self.tucked + self.nectar
     }
 }
 
@@ -175,6 +291,9 @@ pub fn breakdown(s: &GameState, p: Seat) -> Breakdown {
         b.bonus += BONUS_CARDS[id.0 as usize].vp.score(bonus_count(pl, id));
     }
     b.goals = pl.goal_points.iter().map(|&g| g as u32).sum();
+    if s.cfg.oceania() {
+        b.nectar = nectar_points(s)[p.idx()];
+    }
     b
 }
 

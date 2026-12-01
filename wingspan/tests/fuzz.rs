@@ -110,3 +110,32 @@ fn random_playouts_keep_invariants_european() {
         }
     }
 }
+
+/// The same random-playout check with the Oceania expansion, alone and with
+/// the European one (RULES-OCEANIA §OC-1.1, `fuzz --sets oceania` and
+/// `fuzz --sets european,oceania`).
+#[test]
+fn random_playouts_keep_invariants_oceania() {
+    use wingspan::data::Set;
+    for (sets, seeds) in [(&[Set::Oceania][..], 0..100u64), (&[Set::European, Set::Oceania][..], 100..200u64)] {
+        for seed in seeds {
+            let n = 2 + (seed % 4) as u8;
+            let mut rng = SmallRng::seed_from_u64(seed);
+            let mut s = engine::new_game(Config::with_sets(n, sets));
+            loop {
+                invariants::validate(&s).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
+                match engine::node(&s) {
+                    Node::Terminal => break,
+                    Node::Chance => {
+                        let o = engine::sample_chance(&s, &mut rng);
+                        engine::apply_chance(&mut s, o)
+                    }
+                    Node::Decision(_) => {
+                        let ls = engine::legal_steps(&s);
+                        engine::apply_step(&mut s, ls[rng.gen_range(0..ls.len())]);
+                    }
+                }
+            }
+        }
+    }
+}

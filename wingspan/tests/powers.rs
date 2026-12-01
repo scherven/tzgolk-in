@@ -945,6 +945,6 @@ fn reset_then_must_take() {
     step(&mut s, Step::Seat(Seat(p)));
     assert!(steps(&s).contains(&Step::Stop) && steps(&s).contains(&Step::Reset));
     step(&mut s, Step::Reset);
-    engine::apply_chance(&mut s, Outcome::Dice([1, 1, 1, 1, 1, 0]));
+    engine::apply_chance(&mut s, Outcome::Dice([1, 1, 1, 1, 1, 0, 0, 0]));
     assert!(!steps(&s).contains(&Step::Stop), "no decline after a reset");
 }

@@ -178,6 +178,15 @@ pub enum BonusCount {
     ColourColumns,
     /// Distinct power colours in the best single habitat (Ethologist, §EU-6.5).
     ColoursInOneRow,
+    /// Longest run of consecutive birds in `h` with ascending or descending
+    /// wingspans; star wingspans are wild (Data Analysts, RULES-OCEANIA §OC-6.1).
+    WingspanRun(Habitat),
+    /// Complete sets of the 4 nest types, a star nest in one set each
+    /// (Mechanical Engineer, §OC-6.2).
+    NestSets,
+    /// Points directly: 1 per column with 2 matching nests, 3 per column
+    /// with 3 (Site Selection Expert, §OC-6.3).
+    MatchingNestColumns,
 }
 
 /// How the count turns into points.
@@ -186,6 +195,8 @@ pub enum BonusVp {
     PerBird(u8),
     /// (min count for low tier, low points, min count for high tier, high points)
     Tiered(u8, u8, u8, u8),
+    /// Three tiers: (min, points) for each, ascending (Data Analysts).
+    Tiered3(u8, u8, u8, u8, u8, u8),
 }
 
 impl BonusVp {
@@ -197,6 +208,17 @@ impl BonusVp {
                     hi as u32
                 } else if count >= lo_n as u32 {
                     lo as u32
+                } else {
+                    0
+                }
+            }
+            BonusVp::Tiered3(a, va, b, vb, c, vc) => {
+                if count >= c as u32 {
+                    vc as u32
+                } else if count >= b as u32 {
+                    vb as u32
+                } else if count >= a as u32 {
+                    va as u32
                 } else {
                     0
                 }
@@ -225,7 +247,9 @@ use BonusVp::*;
 /// bonus.json except where RULES-CORE §8.1 / Q2 flags a conflict.
 /// European (RULES-EUROPEAN §EU-6): bonus.json `Set == european`, excluding
 /// the two Automa-only cards; VP checked against the rulebook's card images.
-pub static BONUS_CARDS: [BonusDef; 31] = [
+/// Oceania (RULES-OCEANIA §OC-6): bonus.json `Set == oceania`; VP checked
+/// against the rulebook's card images (OE p.4).
+pub static BONUS_CARDS: [BonusDef; 36] = [
     BonusDef { name: "Anatomist", set: Set::Core, count: Flag(F::Anatomist), vp: Tiered(2, 3, 4, 7), vp_provisional: true },
     BonusDef { name: "Backyard Birder", set: Set::Core, count: Flag(F::BackyardBirder), vp: Tiered(5, 3, 7, 6), vp_provisional: true },
     BonusDef { name: "Bird Counter", set: Set::Core, count: Flag(F::BirdCounter), vp: PerBird(2), vp_provisional: false },
@@ -258,9 +282,15 @@ pub static BONUS_CARDS: [BonusDef; 31] = [
     BonusDef { name: "Citizen Scientist", set: Set::European, count: Tucked, vp: Tiered(4, 3, 7, 6), vp_provisional: false },
     BonusDef { name: "Diet Specialist", set: Set::European, count: Flag(F::DietSpecialist), vp: Tiered(2, 3, 4, 6), vp_provisional: false },
     BonusDef { name: "Ethologist", set: Set::European, count: ColoursInOneRow, vp: PerBird(2), vp_provisional: false },
+    // ---- Oceania (§OC-6) ----
+    BonusDef { name: "Forest Data Analyst", set: Set::Oceania, count: WingspanRun(Habitat::Forest), vp: Tiered3(3, 3, 4, 5, 5, 8), vp_provisional: false },
+    BonusDef { name: "Grassland Data Analyst", set: Set::Oceania, count: WingspanRun(Habitat::Grassland), vp: Tiered3(3, 3, 4, 5, 5, 8), vp_provisional: false },
+    BonusDef { name: "Wetland Data Analyst", set: Set::Oceania, count: WingspanRun(Habitat::Wetland), vp: Tiered3(3, 3, 4, 5, 5, 8), vp_provisional: false },
+    BonusDef { name: "Mechanical Engineer", set: Set::Oceania, count: NestSets, vp: Tiered(1, 3, 2, 8), vp_provisional: false },
+    BonusDef { name: "Site Selection Expert", set: Set::Oceania, count: MatchingNestColumns, vp: PerBird(1), vp_provisional: false },
 ];
 
-pub const N_BONUS: usize = 31;
+pub const N_BONUS: usize = 36;
 /// The 26 core bonus cards are ids 0..26.
 pub const N_CORE_BONUS: usize = 26;
 
@@ -300,11 +330,26 @@ pub enum Goal {
     BirdsWithTucked,
     /// Sum of the printed food cost of played birds ("/" costs count 1).
     FoodCostOfPlayed,
+    // ---- Oceania (RULES-OCEANIA §OC-5) ----
+    /// Action cubes on "play a bird" this round.
+    CubesOnPlayBird,
+    /// Birds with printed points <= 3.
+    BirdsWorthAtMost3,
+    /// Birds whose beak points left (Common Loon counts for both).
+    BeakLeft,
+    /// Birds whose beak points right.
+    BeakRight,
+    /// Food icons of the types in the mask (bit = `Food`) in the costs of
+    /// played birds; a "/" cost counts at most 1; wild and nectar never count.
+    FoodInCost(u8),
+    /// No goal this round: nobody scores, and every later round has one more
+    /// turn (the cube is kept).
+    NoGoal,
 }
 
 /// Every goal tile as (set, side A, side B), paired as in goals.json.
 /// Core tiles are 0..8 forever.
-pub static GOAL_TILES: [(Set, Goal, Goal); 13] = [
+pub static GOAL_TILES: [(Set, Goal, Goal); 17] = [
     (Set::Core, Goal::BirdsIn(Habitat::Forest), Goal::EggsIn(Habitat::Forest)),
     (Set::Core, Goal::BirdsIn(Habitat::Grassland), Goal::EggsIn(Habitat::Grassland)),
     (Set::Core, Goal::BirdsIn(Habitat::Wetland), Goal::EggsIn(Habitat::Wetland)),
@@ -318,6 +363,10 @@ pub static GOAL_TILES: [(Set, Goal, Goal); 13] = [
     (Set::European, Goal::BirdsWithTucked, Goal::FoodCostOfPlayed),
     (Set::European, Goal::CardsInHand, Goal::FoodInSupply),
     (Set::European, Goal::BrownPowers, Goal::WhiteOrNoPower),
+    (Set::Oceania, Goal::CubesOnPlayBird, Goal::BirdsWorthAtMost3),
+    (Set::Oceania, Goal::BeakLeft, Goal::BeakRight),
+    (Set::Oceania, Goal::FoodInCost(powers::FRUIT | powers::SEED), Goal::FoodInCost(powers::INV)),
+    (Set::Oceania, Goal::FoodInCost(powers::RODENT | powers::FISH), Goal::NoGoal),
 ];
 
 /// Green (majority) goal points by round: [1st, 2nd, 3rd] (RULES-CORE §9.2).
@@ -337,6 +386,23 @@ pub const MAT_GAIN: [[u8; 6]; 3] = [
 pub const MAT_BONUS: [bool; 6] = [false, true, false, true, false, true];
 /// Egg cost to play a bird into column c (0..5).
 pub const EGG_COST: [u8; 5] = [0, 1, 1, 2, 2];
+
+// ---------------------------------------------------------------------------
+// Oceania player mat (RULES-OCEANIA §OC-3), read from the mat printed on OE p.1.
+// The egg cost row is unchanged.
+// ---------------------------------------------------------------------------
+
+/// Dice / eggs / cards gained by the action at column c (0..=5), every row.
+pub const OC_MAT_GAIN: [u8; 6] = [1, 2, 2, 2, 3, 4];
+/// Forest: may discard 1 card from hand for 1 more die.
+pub const OC_FOOD_BONUS: [bool; 6] = [true, false, true, true, true, false];
+/// Grassland: how many times one may discard 1 card or 1 food for 1 more egg.
+pub const OC_EGG_BONUS: [u8; 6] = [1, 0, 1, 2, 1, 0];
+/// Wetland: may discard 1 egg or 1 nectar for 1 more card.
+pub const OC_CARD_BONUS: [bool; 6] = [true, false, true, true, true, false];
+/// Forest / wetland: may discard 1 food to reset the birdfeeder / the tray
+/// before gaining (OE p.3 "New Player Mat Action: Reset").
+pub const OC_RESET: [bool; 6] = [false, true, false, true, false, false];
 
 /// Look a bird up by its printed name (test and tooling convenience).
 pub fn bird_by_name(name: &str) -> Option<CardId> {

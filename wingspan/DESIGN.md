@@ -156,6 +156,17 @@ Each one checks completability, so a canonical prefix can never strand the rest.
   Birds chosen by Chaffinch / Nutcracker / Lesser Whitethroat: column order.
   Foods discarded by Common Swift family: non-decreasing type. Not ordered:
   round-end (teal) powers (they interact).
+- Oceania (RULES-OCEANIA.md): grassland conversions paid in non-decreasing
+  order (food index, then card id); foods discarded by "any number" powers and
+  cached by Raven / Pigeon: non-decreasing type; Emu's handouts: non-decreasing
+  seat; Magpie-Lark's forest eggs: slot order; bonus cards kept or discarded
+  several at once: ascending id. Not ordered: Masked Lapwing's dice (the dice
+  left matter), game-end (yellow) powers (they interact).
+- Oceania state: nectar is food index 5 (`Config::food_mask`), spent nectar
+  per row (`Player::spent_nectar`), 8 die faces (`ids::FACES`; a config rolls
+  `CORE_DIE` or `OCEANIA_DIE`), per-config mats (`data::OC_*`), the game-end
+  phase (`YellowPick`, `GameState::game_end`), `pending_nectar`,
+  `tucked_lost`, `bonus_public`. Frames never name a hidden card.
 - European state: action cubes per row, sideways birds (`MatSlot::wide`; birds
   stay indexed by position, `Player::spaces_in` gives columns), held-aside and
   drawn-for-a-choice cards (`GameState::aside` / `drawn`, hidden zones handled

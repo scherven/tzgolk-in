@@ -237,7 +237,7 @@ fn reset_then_gain() {
         let (mut s, p, h) = at_offer(name, 4);
         activate(&mut s, h);
         assert!(matches!(top(&s), Frame::RollFeeder), "{name}: the reset rolls all 5 dice");
-        engine::apply_chance(&mut s, Outcome::Dice([1, 1, 1, 1, 1, 0]));
+        engine::apply_chance(&mut s, Outcome::Dice([1, 1, 1, 1, 1, 0, 0, 0]));
         let ls = steps(&s);
         for fd in CORE_FOODS {
             let off = ls.iter().any(|st| matches!(st, Step::Die(_, f) if *f == fd));
@@ -259,7 +259,7 @@ fn parrot_crossbill_removes_a_die() {
     assert!(matches!(top(&s), Frame::Power(PFrame::RemoveDie { .. })));
     let seed = food(&s, p)[Food::Seed as usize];
     step(&mut s, Step::Die(Face::Rodent, Food::Rodent));
-    assert_eq!(s.feeder, [0, 0, 1, 1, 0, 0], "the rodent die left the feeder");
+    assert_eq!(s.feeder, [0, 0, 1, 1, 0, 0, 0, 0], "the rodent die left the feeder");
     assert_eq!(food(&s, p)[Food::Seed as usize], seed + 1);
     assert_eq!(food(&s, p)[Food::Rodent as usize], 0, "the removed die gives nothing");
 }
@@ -366,7 +366,7 @@ fn honey_buzzard_round_end() {
     step(&mut s, Step::Slot(Habitat::Forest, 0));
     assert!(matches!(top(&s), Frame::RollFeeder));
     let before = food(&s, 0)[0];
-    engine::apply_chance(&mut s, Outcome::Dice([2, 0, 2, 0, 0, 1]));
+    engine::apply_chance(&mut s, Outcome::Dice([2, 0, 2, 0, 0, 1, 0, 0]));
     assert_eq!(food(&s, 0)[0], before + 3);
 }
 

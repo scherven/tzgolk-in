@@ -6,6 +6,7 @@
 //! bird's rulings. tools/status.py counts names on encoded and reviewed lines.
 
 use crate::data::Nest;
+use crate::frame::HuntTest;
 use crate::ids::{Food, Habitat};
 
 /// Food masks (bit = `Food as u8`).
@@ -14,7 +15,11 @@ pub const SEED: u8 = 1 << Food::Seed as u8;
 pub const FISH: u8 = 1 << Food::Fish as u8;
 pub const FRUIT: u8 = 1 << Food::Fruit as u8;
 pub const RODENT: u8 = 1 << Food::Rodent as u8;
-pub const ANY_FOOD: u8 = INV | SEED | FISH | FRUIT | RODENT;
+pub const NECTAR: u8 = 1 << Food::Nectar as u8;
+/// The wild food icon. It includes [nectar] whenever nectar is in play
+/// (RULES-OCEANIA §OC-2.1); masks are cut to the food types in play at run
+/// time (`Config::food_mask`).
+pub const ANY_FOOD: u8 = INV | SEED | FISH | FRUIT | RODENT | NECTAR;
 
 /// What a tuck-from-hand power gives if the tuck happens (RULES-CORE §5.15).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -30,6 +35,63 @@ pub enum TuckBenefit {
     /// Draw 1 card at the end of the current player's turn (Snow Bunting,
     /// RULES-EUROPEAN §EU-3.4).
     DrawAtEndOfTurn,
+    /// All players, you included, gain 1 of this food from the supply
+    /// (Sulphur-Crested / Major Mitchell's Cockatoo, RULES-OCEANIA §OC-7.4).
+    AllGain(Food),
+    /// Lay up to 2 eggs on this bird; every other player may lay 1 egg
+    /// (Noisy Miner, §OC-7.4).
+    Lay2ThisOthersLay1,
+}
+
+/// Which neighbour a "the player to your left/right" power looks at
+/// (RULES-OCEANIA §OC-1.7): left is the next seat clockwise.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Side {
+    Left,
+    Right,
+    Either,
+}
+
+/// What a neighbour-condition power gives (§OC-7.1).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum NeighborThen {
+    /// Gain 1 of the food from the supply.
+    Gain,
+    /// Cache 1 of the food from the supply on this bird.
+    Cache,
+    /// Tuck 1 card from the deck behind this bird.
+    TuckDeck,
+}
+
+/// What each food discarded by a "discard any number of X" power gives
+/// (§OC-7.1–7.6). The effects happen after all the discards (one decision).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum PerDiscard {
+    /// Gain 1 [nectar] from the supply (Korimako).
+    Nectar,
+    /// Lay 1 egg on this bird (Peaceful Dove, Stubble Quail).
+    LayThis,
+    /// Draw 1 card (Kelp Gull).
+    Draw,
+    /// Tuck 1 card from the deck behind this bird (Crimson Chat).
+    TuckDeck,
+    /// Draw 1 more bonus card (Kea).
+    Bonus,
+}
+
+/// "Choose 1 other player" powers (§OC-7).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum OtherKind {
+    /// You both gain 1 of the food from the supply.
+    BothGain(Food),
+    /// They lay 1 egg; you draw 2 cards (Brolga).
+    LayDraw2,
+    /// You both draw 1 card from the deck (Australasian Shoveler).
+    BothDrawDeck,
+    /// You both lay 1 egg (Princess Stephanie's Astrapia).
+    BothLay,
+    /// They reset the feeder and gain a [seed]; you tuck 2 from the deck (Galah).
+    Galah,
 }
 
 /// Nest masks for `Power::PinkLayOnLayActionNests` (bit = `Nest as u8`).
@@ -224,6 +286,128 @@ pub enum Power {
     /// Another player tucks a card: tuck 1 card from hand here, then draw 1
     /// card at the end of their turn.
     PinkTuckHandDrawEot,
+
+    // ---- Oceania (RULES-OCEANIA §OC-7) --------------------------------------
+    /// All players gain 1 `all` from the supply; you also gain 1 `me`.
+    AllGainPlus { all: Food, me: Food },
+    /// Choose 1 other player, then the effect.
+    ChooseOther(OtherKind),
+    /// Discard 1 `give` (from your supply); if you do, gain 1 `get`.
+    DiscardGain { give: Food, get: Food },
+    /// Gain 1 `gain` from the supply, or discard 1 `give` to gain 1 `get`
+    /// (Mistletoebird).
+    GainOrTrade { gain: Food, give: Food, get: Food },
+    /// Discard up to `max` food in `mask` (any number: 255); `per` each.
+    DiscardEach { mask: u8, max: u8, per: PerDiscard },
+    /// If the `side` neighbour has a `food` in their personal supply, `then`.
+    NeighborHas { side: Side, food: Food, then: NeighborThen },
+    /// Gain all `food` in the feeder; keep half (rounded up), give the rest to
+    /// the other players (Emu).
+    GainAllShare { food: Food },
+    /// Discard 1 [nectar] to the spent space of your [forest]; if you do, gain
+    /// 2 dice (Rainbow Lorikeet).
+    NectarFor2Dice,
+    /// WHEN PLAYED: gain 1 [nectar] per bird with wingspan < `below` in your
+    /// [forest] (Red Wattlebird).
+    NectarPerSmallForest { below: u16 },
+    /// WHEN PLAYED: reset the feeder, then gain 1 of each food type shown
+    /// (Masked Lapwing).
+    ResetGainEachType,
+    /// Draw 2 from the deck; keep 1, give the other to another player.
+    Draw2KeepGive,
+    /// Take 1 tray card with a nest in `nests` (star nests always match), after
+    /// optionally resetting or refilling the tray.
+    TrayNest { nests: u8 },
+    /// Reset the feeder, gain all `food`; convert any of it into tucks from
+    /// the deck (Black Noddy).
+    ResetGainAllTuck { food: Food },
+    /// Look at 3 cards from the deck; keep 1 that can live in `h` in hand or
+    /// tucked here; discard the rest (Grey Teal).
+    Look3KeepLiving { h: Habitat },
+    /// Shuffle the discard pile, draw 2 from it; tuck 1 or take it, discard
+    /// the other (Australian Ibis).
+    DiscardPileDraw2,
+    /// Tuck the smallest bird in the tray behind this bird (Budgerigar).
+    TuckSmallestTray,
+    /// Discard 1 `food`; tuck any tray card behind this bird (Cockatiel).
+    DiscardTuckTray { food: Food },
+    /// Tuck a tray card with wingspan < `below` here (Rufous Owl, predator).
+    TrayTuckBelow { below: u16 },
+    /// Tuck 1 card from the deck behind each bird in `h` (None: this bird's
+    /// row), this bird included (Welcome Swallow, Australasian Pipit).
+    TuckDeckEachInRow { h: Option<Habitat> },
+    /// WHEN PLAYED: discard all eggs from 1 of your `nest` birds; tuck twice
+    /// that many from the deck (Blyth's Hornbill).
+    EggsForTucks { nest: Nest },
+    /// Tuck up to 3 cards from hand here; if at least 1, gain 1 [seed] (Maned Duck).
+    TuckUpTo3GainSeed,
+    /// Draw and discard 5 from the deck; cache 1 [fish] per [fish] in their
+    /// costs (Little Penguin).
+    Penguin,
+    /// Look at the top card; tuck it if `test`, and cache 1 `cache` (§OC-7.5).
+    HuntX { test: crate::frame::HuntTest, cache: Option<Food> },
+    /// Reset the feeder, gain 1 [rodent]; you may give it away to lay up to 3
+    /// eggs here (Black-Shouldered Kite).
+    ResetGainGive,
+    /// Reset the feeder, gain all `food`; cache any of it here.
+    ResetGainAllMayCache { food: Food },
+    /// Reset the feeder; gain 1 food in `mask` and cache it here (`gain`:
+    /// worded "gain ... and cache", §EU-3.3).
+    ResetCache { mask: u8, gain: bool },
+    /// Reset the feeder; gain 1 food in `mask` (predator: Laughing Kookaburra).
+    ResetGainPred { mask: u8 },
+    /// All players may discard 1 egg from a `h` bird to gain 1 [wild].
+    AllEggForWild { h: Habitat },
+    /// Lay 1 egg on an adjacent bird (Pūkeko).
+    LayAdjacent,
+    /// Lay 1 egg on each bird in `h` (None: this row), this one included.
+    LayEachInRow { h: Option<Habitat> },
+    /// Lay 1 egg on this bird per 2 eggs in `h`.
+    LayPer2Eggs { h: Habitat },
+    /// Lay 1 egg on each bird with wingspan over (`over`) / under `cm`.
+    LayEachWingspan { over: bool, cm: u16 },
+    /// Copy a brown power in the forest of the `left` / right neighbour.
+    Copy { left: bool },
+    /// Give 1 [nectar] to another player; then lay 2 eggs here or gain 2 dice.
+    GiveNectar,
+    /// WHEN PLAYED alternative: replace a bird in your [forest], paying no
+    /// egg cost; then lay 4 eggs here and gain 2 [fruit] (Southern Cassowary).
+    ReplaceForest,
+    /// WHEN PLAYED: play another bird in `h` with a 1-egg discount.
+    PlayDiscount(Habitat),
+    /// GAME END: play a bird, with `disc` eggs off its egg cost.
+    PlayAtGameEnd { disc: u8 },
+    /// GAME END: discard 2 eggs from your [forest]; then play a bird in your
+    /// [grassland] ignoring its egg cost (Magpie-Lark).
+    EggsThenPlay,
+    /// GAME END: cache up to `max` food in `mask` from your supply here.
+    CacheFromSupply { mask: u8, max: u8 },
+    /// GAME END: discard 1 egg from each other bird in this row and column;
+    /// cache 2 [seed] here per egg (Australian Magpie).
+    MagpieRowColumn,
+    /// WHEN PLAYED: discard a bonus card; then draw 4, keep 2 (Kiwi).
+    BonusSwap4Keep2,
+    /// WHEN PLAYED: draw 1 bonus card per bird in `h`; keep 1 (Plains-Wanderer).
+    BonusPerBirdKeep1 { h: Habitat },
+    /// WHEN PLAYED: draw 1 bonus card, discard any [wild] for 1 more each,
+    /// keep 1 (Kea).
+    BonusKea,
+    /// WHEN PLAYED: draw 3 bonus cards into your hand, then discard 2 (Abbott's Booby).
+    BonusDraw3Discard2,
+    /// WHEN PLAYED: keep 1 card of the bonus discard pile (Wrybill).
+    BonusFromDiscard,
+    /// GAME END: draw 4 bonus cards, keep 1 (Kākāpō).
+    BonusDraw4Keep1,
+    /// Another player takes the lay-eggs action: lay 1 egg on a bird with
+    /// wingspan < `below` (Horsfield's Bronze-Cuckoo).
+    PinkLaySmall { below: u16 },
+    /// Another player takes the lay-eggs action: lay 1 egg on this bird.
+    PinkLayThis,
+    /// Another player gains [nectar]: gain 1 [nectar] (Spangled Drongo).
+    PinkNectar,
+    /// Another player takes the gain-food action: at the end of their turn
+    /// gain 1 die in `mask`; a predator power (Sacred Kingfisher).
+    PinkFoodActionEotPred { mask: u8 },
 }
 
 use Food::*;
@@ -423,6 +607,122 @@ pub fn european_power(name: &str) -> Option<Power> {
         "Corsican Nuthatch" => BonusThen(BonusThen::Die),
         "Snowy Owl" | "Little Bustard" => BonusThen(BonusThen::CardOrEgg),
         "European Turtle Dove" => BonusThen(BonusThen::DieEggOrCard),
+
+        _ => return Option::None,
+    })
+}
+
+/// The encoding for an Oceania bird, by printed name (RULES-OCEANIA §OC-7).
+/// No card text is reproduced; each arm names the birds it covers.
+pub fn oceania_power(name: &str) -> Option<Power> {
+    let nests = |a: Nest| nest_bit(a) | nest_bit(Nest::Wild);
+    Some(match name {
+        // ---- food (§OC-7.1) --------------------------------------------
+        "Spangled Drongo" => PinkNectar,
+        "Lesser Frigatebird" => AllEggForWild { h: Wetland },
+        "Silvereye" => AllGainSupply { food: Nectar },
+        "Eastern Rosella" => AllGainPlus { all: Nectar, me: Seed },
+        "Many-Colored Fruit-Dove" => AllGainPlus { all: Fruit, me: Fruit },
+        "Count Raggi's Bird-of-Paradise" => ChooseOther(OtherKind::BothGain(Fruit)),
+        "Eastern Whipbird" => ChooseOther(OtherKind::BothGain(Seed)),
+        "Lewin's Honeyeater" => ChooseOther(OtherKind::BothGain(Nectar)),
+        "Regent Bowerbird" => ChooseOther(OtherKind::BothGain(Invertebrate)),
+        "Rufous-Banded Honeyeater" => DiscardGain { give: Invertebrate, get: Nectar },
+        "Korimako" => DiscardEach { mask: RODENT, max: 255, per: PerDiscard::Nectar },
+        "Mistletoebird" => GainOrTrade { gain: Fruit, give: Fruit, get: Nectar },
+        "New Holland Honeyeater" => GainFeeder { mask: NECTAR, may_cache: false },
+        "Kererū" => NeighborHas { side: Side::Left, food: Nectar, then: NeighborThen::Gain },
+        "Pesquet's Parrot" => NeighborHas { side: Side::Right, food: Nectar, then: NeighborThen::Gain },
+        "Red-Capped Robin" => NeighborHas { side: Side::Left, food: Invertebrate, then: NeighborThen::Gain },
+        "Red-Necked Avocet" => NeighborHas { side: Side::Either, food: Invertebrate, then: NeighborThen::Gain },
+        "Emu" => GainAllShare { food: Seed },
+        "Rainbow Lorikeet" => NectarFor2Dice,
+        "Red Wattlebird" => NectarPerSmallForest { below: 49 },
+        "Masked Lapwing" => ResetGainEachType,
+        "Australian Owlet-Nightjar" => PinkFoodActionEot { mask: INV },
+
+        // ---- cards (§OC-7.2) -------------------------------------------
+        "Brolga" => ChooseOther(OtherKind::LayDraw2),
+        "Australasian Shoveler" => ChooseOther(OtherKind::BothDrawDeck),
+        "Pink-Eared Duck" | "Green Pygmy-Goose" => Draw2KeepGive,
+        "Kelp Gull" => DiscardEach { mask: ANY_FOOD, max: 255, per: PerDiscard::Draw },
+        "Australian Shelduck" => TrayNest { nests: nests(Nest::Cavity) },
+        "Musk Duck" => TrayNest { nests: nests(Nest::Ground) },
+        "Royal Spoonbill" => TrayNest { nests: nests(Nest::Platform) },
+        "Willie-Wagtail" => TrayNest { nests: nests(Nest::Bowl) },
+
+        // ---- eggs (§OC-7.3) --------------------------------------------
+        "Horsfield's Bronze-Cuckoo" => PinkLaySmall { below: 30 },
+        "Pheasant Coucal" => PinkLayThis,
+        "Princess Stephanie's Astrapia" => ChooseOther(OtherKind::BothLay),
+        "Horsfield's Bushlark" => DiscardForLay2 { food: Seed },
+        "Peaceful Dove" => DiscardEach { mask: SEED, max: 255, per: PerDiscard::LayThis },
+        "Stubble Quail" => DiscardEach { mask: ANY_FOOD, max: 6, per: PerDiscard::LayThis },
+        "Pūkeko" => LayAdjacent,
+        "White-Breasted Woodswallow" => LayEachInRow { h: Some(Grassland) },
+        "Pacific Black Duck" => LayPer2Eggs { h: Wetland },
+        "Spotless Crake" => LayEachInRow { h: Some(Wetland) },
+        "Little Pied Cormorant" => LayEachNest { nest: Nest::Platform },
+        "Malleefowl" | "Orange-Footed Scrubfowl" => LayEachNest { nest: Nest::Ground },
+        "Red-Backed Fairywren" => LayEachNest { nest: Nest::Wild },
+        "Black Swan" => LayEachWingspan { over: true, cm: 100 },
+        "Splendid Fairywren" => LayEachWingspan { over: false, cm: 30 },
+
+        // ---- flocking (§OC-7.4) ----------------------------------------
+        "Galah" => ChooseOther(OtherKind::Galah),
+        "Crimson Chat" => DiscardEach { mask: ANY_FOOD, max: 1, per: PerDiscard::TuckDeck },
+        "Cockatiel" => DiscardTuckTray { food: Seed },
+        "Australian Zebra Finch" => NeighborHas { side: Side::Right, food: Seed, then: NeighborThen::TuckDeck },
+        "Sulphur-Crested Cockatoo" => TuckThen(TuckBenefit::AllGain(Nectar)),
+        "Major Mitchell's Cockatoo" => TuckThen(TuckBenefit::AllGain(Seed)),
+        "Noisy Miner" => TuckThen(TuckBenefit::Lay2ThisOthersLay1),
+        "Budgerigar" => TuckSmallestTray,
+        "Maned Duck" => TuckUpTo3GainSeed,
+        "Australasian Pipit" => TuckDeckEachInRow { h: Some(Grassland) },
+        "Blyth's Hornbill" => EggsForTucks { nest: Nest::Cavity },
+        "Welcome Swallow" => TuckDeckEachInRow { h: Option::None },
+        "Black Noddy" => ResetGainAllTuck { food: Fish },
+        "Grey Teal" => Look3KeepLiving { h: Wetland },
+        "Australian Ibis" => DiscardPileDraw2,
+
+        // ---- hunting and fishing (§OC-7.5) -----------------------------
+        "Little Penguin" => Penguin,
+        "Rufous Owl" => TrayTuckBelow { below: 75 },
+        "Rufous Night-Heron" => HuntX { test: HuntTest::LivesIn(Wetland), cache: Option::None },
+        "Brown Falcon" => HuntX { test: HuntTest::CostHas(INV | RODENT), cache: Option::None },
+        "Wedge-Tailed Eagle" => HuntX { test: HuntTest::Over(65), cache: Some(Rodent) },
+        "Grey Butcherbird" => HuntX { test: HuntTest::Below(40), cache: Some(Rodent) },
+        "Black-Shouldered Kite" => ResetGainGive,
+        "Grey Shrikethrush" => ResetGainAllMayCache { food: Rodent },
+        "White-Faced Heron" => ResetGainAllMayCache { food: Fish },
+        "Tawny Frogmouth" => ResetCache { mask: INV | RODENT, gain: false },
+        "White-Bellied Sea-Eagle" => ResetCache { mask: FISH | RODENT, gain: true },
+        "Laughing Kookaburra" => ResetGainPred { mask: INV | FISH | RODENT },
+        "Sacred Kingfisher" => PinkFoodActionEotPred { mask: INV | FISH | RODENT },
+
+        // ---- bonus cards (§OC-7.6) -------------------------------------
+        "North Island Brown Kiwi" => BonusSwap4Keep2,
+        "Plains-Wanderer" => BonusPerBirdKeep1 { h: Grassland },
+        "Kea" => BonusKea,
+        "Abbott's Booby" => BonusDraw3Discard2,
+        "Wrybill" => BonusFromDiscard,
+        "Kākāpō" => BonusDraw4Keep1,
+
+        // ---- other (§OC-7.7–7.10) --------------------------------------
+        "Superb Lyrebird" => Copy { left: false },
+        "Tūī" => Copy { left: true },
+        "Red-Winged Parrot" => GiveNectar,
+        "Southern Cassowary" => ReplaceForest,
+        "Australian Reed Warbler" => PlayDiscount(Wetland),
+        "Golden-Headed Cisticola" => PlayDiscount(Grassland),
+        "Grey Warbler" => PlayDiscount(Forest),
+        "Magpie-Lark" => EggsThenPlay,
+        "Grey-Headed Mannikin" => PlayAtGameEnd { disc: 1 },
+        "Gould's Finch" => PlayAtGameEnd { disc: 0 },
+        "Australian Raven" => CacheFromSupply { mask: ANY_FOOD, max: 5 },
+        "Crested Pigeon" => CacheFromSupply { mask: SEED, max: 8 },
+        "Australian Magpie" => MagpieRowColumn,
+        "South Island Robin" => NeighborHas { side: Side::Right, food: Invertebrate, then: NeighborThen::Cache },
 
         _ => return Option::None,
     })

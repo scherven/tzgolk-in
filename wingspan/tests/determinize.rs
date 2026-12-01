@@ -20,12 +20,26 @@ fn counts(s: &wingspan::GameState) -> Vec<u32> {
 /// unchanged; the result is a valid state that plays on to the end.
 #[test]
 fn determinize_preserves_what_the_observer_sees() {
+    determinize_check(&[], 40);
+}
+
+/// The same with the European and Oceania expansions (new hidden zones:
+/// held-aside, drawn and given cards, bonus cards from the discard pile;
+/// RULES-EUROPEAN §EU-8.1, RULES-OCEANIA §OC-8.1).
+#[test]
+fn determinize_preserves_what_the_observer_sees_expansions() {
+    use wingspan::data::Set;
+    determinize_check(&[Set::Oceania], 30);
+    determinize_check(&[Set::European, Set::Oceania], 30);
+}
+
+fn determinize_check(sets: &[wingspan::data::Set], seeds: u64) {
     let mut moved = 0;
     let mut checked = 0;
-    for seed in 0..40u64 {
+    for seed in 0..seeds {
         let n = 2 + (seed % 4) as u8;
         let mut rng = SmallRng::seed_from_u64(seed);
-        let mut s = engine::new_game(Config::core(n));
+        let mut s = engine::new_game(Config::with_sets(n, sets));
         let mut step_no = 0;
         loop {
             if step_no % 37 == 0 {
@@ -81,7 +95,7 @@ fn determinize_preserves_what_the_observer_sees() {
             }
         }
     }
-    assert!(checked > 1000);
+    assert!(checked > 700);
     assert!(moved > checked / 4, "hidden hands should usually be resampled ({moved}/{checked})");
 }
 

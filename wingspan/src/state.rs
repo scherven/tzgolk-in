@@ -45,6 +45,35 @@ impl Config {
     pub fn has_set(&self, s: Set) -> bool {
         self.sets & (1 << s as u16) != 0
     }
+    /// Oceania components in play: nectar, the Oceania dice and player mats
+    /// (RULES-OCEANIA §OC-1).
+    pub fn oceania(&self) -> bool {
+        self.has_set(Set::Oceania)
+    }
+    /// Food types in play, as a mask (bit = `Food`): nectar only with Oceania.
+    pub fn food_mask(&self) -> u8 {
+        if self.oceania() {
+            0b111111
+        } else {
+            0b11111
+        }
+    }
+    /// Food types in play.
+    pub fn foods(&self) -> &'static [Food] {
+        if self.oceania() {
+            &ALL_FOODS
+        } else {
+            &CORE_FOODS
+        }
+    }
+    /// The faces of one birdfeeder die (core, or Oceania §OC-1.4).
+    pub fn die_faces(&self) -> &'static [Face; 6] {
+        if self.oceania() {
+            &OCEANIA_DIE
+        } else {
+            &CORE_DIE
+        }
+    }
 }
 
 /// One space on a player mat.
@@ -91,6 +120,8 @@ pub struct Player {
     pub eot_pink: u16,
     /// End-of-round goal points scored in each round.
     pub goal_points: [u8; 4],
+    /// Nectar on the "spent nectar" space of each habitat (RULES-OCEANIA §OC-2.4).
+    pub spent_nectar: [u8; 3],
     /// Pink powers used since this player's last turn, by mat slot `h*5 + c`.
     pub pink_spent: u16,
     /// Cards out of every hand whose identity only this player knows: its own
@@ -189,7 +220,7 @@ pub struct GameState {
 
     pub goals: [Goal; 4],
     /// Goal tiles already placed (setup only), bit = index into `GOAL_TILES`.
-    pub goal_tiles_used: u16,
+    pub goal_tiles_used: u32,
 
     pub players: [Player; MAX_PLAYERS],
 
@@ -223,6 +254,18 @@ pub struct GameState {
     /// Round-end powers are resolving: no turn is in progress, and pink
     /// powers do not trigger (§EU-2.1).
     pub round_end: bool,
+    /// Players (bit = seat) who gained [nectar] since the last pink window
+    /// (Spangled Drongo, RULES-OCEANIA §OC-7.1); opened like `pending_tuck`.
+    pub pending_nectar: u8,
+    /// Tucked cards no longer behind any bird: discarded with a bird that
+    /// Southern Cassowary replaced (RULES-OCEANIA §OC-7.9). They stay out of
+    /// play (the engine does not track which card is behind which bird).
+    pub tucked_lost: u8,
+    /// Bonus cards in some player's hand that every player knows (taken from
+    /// the public bonus discard pile by Wrybill, §OC-7.6).
+    pub bonus_public: BonusSet,
+    /// Game-end (yellow) powers are resolving (RULES-OCEANIA §OC-4).
+    pub game_end: bool,
 
     pub over: bool,
 }

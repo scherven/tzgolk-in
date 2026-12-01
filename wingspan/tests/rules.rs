@@ -194,7 +194,7 @@ fn feeder_reset_and_refill() {
     assert!(steps(&s).contains(&Step::Reset), "a single die may be rerolled");
     step(&mut s, Step::Die(Face::Rodent, Food::Rodent));
     assert!(matches!(top(&s), Frame::RollFeeder), "empty feeder refills before anything else");
-    engine::apply_chance(&mut s, Outcome::Dice([1, 1, 1, 1, 1, 0]));
+    engine::apply_chance(&mut s, Outcome::Dice([1, 1, 1, 1, 1, 0, 0, 0]));
     assert_eq!(s.feeder_count(), 5);
 }
 

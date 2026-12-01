@@ -15,7 +15,8 @@
 
 use crate::cardset::CardSet;
 use crate::data::powers::{
-    core_power, european_power, nest_bit, BonusThen, PlayPayment, Power, TuckBenefit, ANY_FOOD,
+    core_power, european_power, nest_bit, oceania_power, BonusThen, NeighborThen, OtherKind, PerDiscard, PlayPayment,
+    Power, Side, TuckBenefit, ANY_FOOD,
 };
 use crate::data::{bird, Nest, PowerColor, Set, N_BIRDS};
 use crate::frame::*;
@@ -25,6 +26,11 @@ use smallvec::SmallVec;
 use std::sync::OnceLock;
 
 pub const NOSLOT: u8 = u8::MAX;
+
+#[path = "power_oceania.rs"]
+mod oceania;
+pub use oceania::{adjacent, neighbor, push_yellow, yellow_usable};
+use oceania::*;
 
 /// Per-card power table, built once from `data::powers`.
 pub fn power_of(c: CardId) -> Power {
@@ -37,6 +43,8 @@ pub fn power_of(c: CardId) -> Power {
                     Set::Core => core_power(b.name).unwrap_or_else(|| panic!("core bird {} has no encoding", b.name)),
                     Set::European => european_power(b.name)
                         .unwrap_or_else(|| panic!("european bird {} has no encoding", b.name)),
+                    Set::Oceania => oceania_power(b.name)
+                        .unwrap_or_else(|| panic!("oceania bird {} has no encoding", b.name)),
                     _ => Power::None, // later expansions: not yet encoded
                 }
             })
@@ -58,6 +66,65 @@ pub enum EggThen {
     Draw2,
 }
 
+/// What happens to a die gained by `PFrame::FeederGain`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum GainMode {
+    /// Into the supply.
+    Normal,
+    /// Into the supply; then the player may cache it on `slot` (RULES-CORE §5.14).
+    MayCache,
+    /// Gained and cached on `slot` ("gain ... and cache it").
+    Cache,
+    /// Cached on `slot` straight from the feeder ("cache ... from the
+    /// birdfeeder"; not "gained", §EU-3.3).
+    CacheNoGain,
+    /// Into the supply; then the player may give it to another player to lay
+    /// up to 3 eggs on `slot` (Black-Shouldered Kite, RULES-OCEANIA §OC-7.5).
+    Give,
+}
+
+/// What a "gain all [food]" from a freshly reset feeder does next (§OC-7).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum AllMode {
+    /// The player may cache any of it on `slot` (predator).
+    MayCache,
+    /// The player may convert any of it into tucks from the deck (Black Noddy).
+    Tuck,
+    /// Keep half (rounded up), give the rest to the other players (Emu).
+    Share,
+}
+
+/// What a `DrawnChoose` choice does with `GameState::drawn` (§OC-7.2, §OC-7.4).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum DrawnMode {
+    /// Keep 1, give the other to another player (Pink-Eared Duck).
+    KeepGive,
+    /// Keep 1 that can live in `h` (hand or tucked); discard the rest (Grey Teal).
+    Living(Habitat),
+    /// Keep 1 (hand or tucked); discard the other (Australian Ibis).
+    Any,
+}
+
+/// Which tray card a `TrayTuck` may take.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum TrayKind {
+    /// The smallest wingspan (a star wingspan may count as smallest).
+    Smallest,
+    /// Wingspan below this (star counts); a predator power.
+    Below(u16),
+    /// Any card.
+    Any,
+}
+
+/// Where a `LayWhere` egg may go.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum EggCond {
+    /// A bird orthogonally adjacent to `slot` (RULES-OCEANIA §OC-1.8).
+    Adjacent(u8),
+    /// A bird with wingspan below this (star counts).
+    Below(u16),
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum FirstKind {
     /// Hummingbirds: every player gains 1 die.
@@ -72,7 +139,9 @@ pub enum PFrame {
     /// reset when uniform. Stop only when no die qualifies ("if available").
     /// `decline`: this seat may decline its die even when one qualifies
     /// (recipients of all-player and fewest-player powers, Q11/Q12).
-    FeederGain { p: Seat, mask: u8, cache_slot: u8, decline: bool },
+    /// `mode` says what happens to the gained food (`slot`: the power's bird);
+    /// `pred`: a predator power, so a gain is a success (RULES-OCEANIA §OC-7.5).
+    FeederGain { p: Seat, mask: u8, slot: u8, mode: GainMode, decline: bool, pred: bool },
     /// Decision: cache the food just gained on `slot` (Yes) or keep it (No).
     CacheChoice { p: Seat, slot: u8, food: Food },
     /// Decision: gain `left` food from the supply, types in `mask`, non-decreasing.
@@ -89,7 +158,7 @@ pub enum PFrame {
     MoveBird { p: Seat, h: Habitat, c: u8 },
     /// Decision: which bird in `h` to repeat.
     RepeatPick { p: Seat, h: Habitat, c: u8, predator: bool },
-    TradeGive { p: Seat },
+    TradeGive { p: Seat, h: Habitat },
     TradeGet { p: Seat, gave: Food },
     /// Decision: who goes first among the seats in `mask`.
     ChooseFirst { p: Seat, kind: FirstKind, mask: u8 },
@@ -153,6 +222,84 @@ pub enum PFrame {
     /// Decision: discard a food in `mask` (types non-decreasing from `min`),
     /// or Stop once `n >= 1`; then tuck `n` cards from the deck behind `slot`.
     DiscardTuck { p: Seat, slot: u8, mask: u8, left: u8, min: u8, n: u8 },
+
+    // ---- Oceania (RULES-OCEANIA §OC-7) --------------------------------------
+    /// Decision: the other player for a "choose 1 other player" power.
+    ChooseOther { p: Seat, slot: u8, kind: OtherKind },
+    /// Decision: gain `gain` (Food(gain)) or discard `give` to gain `get`.
+    GainOrTrade { p: Seat, gain: Food, give: Food, get: Food },
+    /// Decision: discard a food in `mask` (types non-decreasing from `min`, at
+    /// most `left` more), or Stop (once `n >= 1`, or at once if `zero_ok`);
+    /// then `per` for each discarded food.
+    DiscardEach { p: Seat, slot: u8, mask: u8, left: u8, min: u8, n: u8, per: PerDiscard, zero_ok: bool },
+    /// Decision: reset the feeder first (if uniform), or take every die
+    /// showing `food` now (Emu, RULES-CORE §5.18 / Q7).
+    ShareAsk { p: Seat, food: Food },
+    /// Auto: take every die showing `food`, then `mode`.
+    GainAllX { p: Seat, slot: u8, food: Food, mode: AllMode, pred: bool },
+    /// Decision: the next player (seat >= `min`) to receive 1 `food` of the
+    /// ones being shared (Emu).
+    ShareGive { p: Seat, food: Food, left: u8, min: u8 },
+    /// Decision: convert one more gained `food` into a tuck from the deck
+    /// (at most `left` more), or Stop (Black Noddy).
+    ConvertTuck { p: Seat, slot: u8, food: Food, left: u8, n: u8 },
+    /// Decision: cache one more of the `left` just-gained `food` on `slot`, or Stop.
+    CacheSome { p: Seat, slot: u8, food: Food, left: u8 },
+    /// Decision: take a die giving a food type not yet gained (`got`), or Stop
+    /// (Masked Lapwing).
+    LapwingPick { p: Seat, got: u8 },
+    /// Decision: a card of `GameState::drawn` (see `DrawnMode`).
+    DrawnChoose { p: Seat, slot: u8, mode: DrawnMode },
+    /// Decision: put the one card left in `drawn` into the hand (Yes) or
+    /// tuck it behind `slot` (No). Frames never name a hidden card, so that
+    /// determinization stays consistent.
+    HandOrTuck { p: Seat, slot: u8 },
+    /// Decision: the player who receives the one card left in `drawn`.
+    GiveCard { p: Seat },
+    /// Decision: reset (Reset) or refill (Deck) the tray first, or neither (Stop).
+    TrayPrep { p: Seat },
+    /// Decision: take a tray card with a nest in `nests`.
+    TrayNestPick { p: Seat, nests: u8 },
+    /// Decision: tuck a tray card (see `TrayKind`) behind `slot`.
+    TrayTuck { p: Seat, slot: u8, kind: TrayKind },
+    /// Decision: a `nest` bird whose eggs to discard for tucks, or Stop
+    /// (Blyth's Hornbill).
+    EggsForTucksPick { p: Seat, slot: u8, nests: u8 },
+    /// Decision: tuck a hand card (id >= `min_id`) behind `slot`, or Stop once
+    /// `n >= 1`; then gain 1 [seed] if `n >= 1` (Maned Duck).
+    TuckSelfSeed { p: Seat, slot: u8, left: u8, min_id: u16, n: u8 },
+    /// Auto: a predator succeeded if `slot` now holds more cached `food` than `before`.
+    PredCheck { p: Seat, slot: u8, food: Food, before: u8 },
+    /// Decision: discard 1 egg from a bird in `h` for 1 [wild], or Stop.
+    EggForWildOpt { p: Seat, h: Habitat },
+    /// Decision: lay 1 egg on a bird meeting `cond`.
+    LayWhere { p: Seat, cond: EggCond },
+    /// Decision: a bird in the `left`/right neighbour's forest whose brown
+    /// power to copy, as if printed on the bird at (h, c) (`depth`: copies
+    /// deep, loop guard).
+    CopyPick { p: Seat, h: Habitat, c: u8, left: bool, depth: u8 },
+    /// Decision: give `food` (just gained) to another player, or Stop to keep
+    /// it; giving lays up to 3 eggs on `slot` (Black-Shouldered Kite).
+    GiveFood { p: Seat, slot: u8, food: Food },
+    /// Decision: the player who receives 1 [nectar] (Red-Winged Parrot).
+    GiveNectarTo { p: Seat, slot: u8 },
+    /// Decision: lay 2 eggs on `slot` (Action(2)) or gain 2 dice (Action(1)).
+    ParrotChoice { p: Seat, slot: u8 },
+    /// Decision: a bonus card to discard, or Stop (North Island Brown Kiwi).
+    BonusDiscard1 { p: Seat },
+    /// Decision: keep a bonus card held aside (id >= `min`, `left` more); the
+    /// rest are discarded after the last keep.
+    BonusKeepN { p: Seat, left: u8, min: u8 },
+    /// Decision: discard a bonus card from hand (id >= `min`, `left` more).
+    BonusDiscardN { p: Seat, left: u8, min: u8 },
+    /// Decision: keep a card of the bonus discard pile (Wrybill).
+    BonusFromDiscard { p: Seat },
+    /// Decision: discard an egg from a [forest] bird (slot >= `min_slot`),
+    /// `left` to go; then play a bird in [grassland] (Magpie-Lark).
+    ForestEggs { p: Seat, left: u8, min_slot: u8 },
+    /// Decision: cache a food in `mask` (types non-decreasing from `min`) from
+    /// the supply on `slot`, `left` more at most, or Stop.
+    CacheFromSupply { p: Seat, slot: u8, mask: u8, left: u8, min: u8 },
 }
 
 impl PFrame {
@@ -167,7 +314,7 @@ impl PFrame {
             | PFrame::TuckHand { p, .. }
             | PFrame::MoveBird { p, .. }
             | PFrame::RepeatPick { p, .. }
-            | PFrame::TradeGive { p }
+            | PFrame::TradeGive { p, .. }
             | PFrame::TradeGet { p, .. }
             | PFrame::ChooseFirst { p, .. }
             | PFrame::GainAll { p, .. }
@@ -189,11 +336,41 @@ impl PFrame {
             | PFrame::BonusChoice { p, .. }
             | PFrame::TealHabitat { p }
             | PFrame::LayEach { p, .. }
-            | PFrame::DiscardTuck { p, .. } => p,
+            | PFrame::DiscardTuck { p, .. }
+            | PFrame::ChooseOther { p, .. }
+            | PFrame::GainOrTrade { p, .. }
+            | PFrame::DiscardEach { p, .. }
+            | PFrame::ShareAsk { p, .. }
+            | PFrame::ShareGive { p, .. }
+            | PFrame::ConvertTuck { p, .. }
+            | PFrame::CacheSome { p, .. }
+            | PFrame::LapwingPick { p, .. }
+            | PFrame::DrawnChoose { p, .. }
+            | PFrame::HandOrTuck { p, .. }
+            | PFrame::GiveCard { p, .. }
+            | PFrame::TrayPrep { p }
+            | PFrame::TrayNestPick { p, .. }
+            | PFrame::TrayTuck { p, .. }
+            | PFrame::EggsForTucksPick { p, .. }
+            | PFrame::TuckSelfSeed { p, .. }
+            | PFrame::EggForWildOpt { p, .. }
+            | PFrame::LayWhere { p, .. }
+            | PFrame::CopyPick { p, .. }
+            | PFrame::GiveFood { p, .. }
+            | PFrame::GiveNectarTo { p, .. }
+            | PFrame::ParrotChoice { p, .. }
+            | PFrame::BonusDiscard1 { p }
+            | PFrame::BonusKeepN { p, .. }
+            | PFrame::BonusDiscardN { p, .. }
+            | PFrame::BonusFromDiscard { p }
+            | PFrame::ForestEggs { p, .. }
+            | PFrame::CacheFromSupply { p, .. } => p,
             // The picker depends on the player count: use `power::mover`.
             PFrame::PoolPick { .. } => return None,
             PFrame::OfferPink { q, .. } => q,
-            PFrame::GainAllTake { .. } | PFrame::PinkAuto { .. } => return None,
+            PFrame::GainAllTake { .. } | PFrame::PinkAuto { .. } | PFrame::GainAllX { .. } | PFrame::PredCheck { .. } => {
+                return None
+            }
         })
     }
 }
@@ -249,11 +426,15 @@ pub fn eff_food(s: &GameState, p: Seat) -> [u8; N_FOOD] {
 }
 
 /// Spend 1 `f`: from the supply first, then from a spendable cache
-/// ([DECISION] §EU-3.2: the supply is always used first).
-pub fn spend(s: &mut GameState, p: Seat, f: Food) {
+/// ([DECISION] §EU-3.2: the supply is always used first). Spent [nectar]
+/// goes to the "spent nectar" space of `row` (RULES-OCEANIA §OC-2.3).
+pub fn spend(s: &mut GameState, p: Seat, f: Food, row: Habitat) {
     let pl = s.player_mut(p);
     if pl.food[f as usize] > 0 {
         pl.food[f as usize] -= 1;
+        if f == Food::Nectar {
+            pl.spent_nectar[row as usize] += 1;
+        }
         return;
     }
     assert_eq!(f, Food::Seed, "spending food that is not there");
@@ -269,16 +450,34 @@ pub fn spend(s: &mut GameState, p: Seat, f: Food) {
     panic!("no spendable seed");
 }
 
-/// `p` gains `n` of `f` into the supply (tracked for European Robin).
+/// `p` gains `n` of `f` into the supply (tracked for European Robin and
+/// Spangled Drongo).
 pub fn gain(s: &mut GameState, p: Seat, f: Food, n: u8) {
     s.player_mut(p).food[f as usize] += n;
     note_gained(s, p, f);
 }
 
 fn note_gained(s: &mut GameState, p: Seat, f: Food) {
-    if p == s.active && !s.round_end {
-        s.turn_gained |= 1 << f as u8;
+    if !s.round_end {
+        if p == s.active {
+            s.turn_gained |= 1 << f as u8;
+        }
+        // "When another player gains [nectar]" (RULES-OCEANIA §OC-7.1): the
+        // windows open when the gaining power finishes, like tuck pinks.
+        if f == Food::Nectar {
+            s.pending_nectar |= 1 << p.0;
+        }
     }
+}
+
+/// A plain "gain 1 die whose food is in `mask`" frame.
+pub fn fg(p: Seat, mask: u8, decline: bool) -> PFrame {
+    PFrame::FeederGain { p, mask, slot: NOSLOT, mode: GainMode::Normal, decline, pred: false }
+}
+
+/// The food types of `mask` that are in play (nectar only with Oceania).
+fn foods_in(s: &GameState, mask: u8) -> impl Iterator<Item = Food> + '_ {
+    s.cfg.foods().iter().copied().filter(move |&f| mask >> f as u8 & 1 == 1)
 }
 
 // ---------------------------------------------------------------------------
@@ -311,7 +510,7 @@ fn deck_nonempty(s: &GameState) -> bool {
 }
 
 fn feeder_offers(s: &GameState, mask: u8) -> bool {
-    FACES.iter().any(|&f| s.feeder[f as usize] > 0 && CORE_FOODS.iter().any(|&fd| mask >> fd as u8 & 1 == 1 && f.gives(fd)))
+    FACES.iter().any(|&f| s.feeder[f as usize] > 0 && foods_in(s, mask).any(|fd| f.gives(fd)))
 }
 
 fn dice_outside(s: &GameState) -> u8 {
@@ -335,7 +534,7 @@ fn tray_living(s: &GameState, habs: u8) -> impl Iterator<Item = CardId> + '_ {
 
 fn steal_victims(s: &GameState, p: Seat, mask: u8) -> impl Iterator<Item = Seat> + '_ {
     s.seats()
-        .filter(move |&q| q != p && CORE_FOODS.iter().any(|&f| mask >> f as u8 & 1 == 1 && s.player(q).food[f as usize] > 0))
+        .filter(move |&q| q != p && foods_in(s, mask).any(|f| s.player(q).food[f as usize] > 0))
 }
 
 /// Is the brown power of the bird at (p, h, c) usable right now?
@@ -345,8 +544,16 @@ pub fn brown_usable(s: &GameState, p: Seat, h: Habitat, c: usize) -> bool {
     if bird(card).color != PowerColor::Brown {
         return false;
     }
+    brown_power_usable(s, p, h, c, power_of(card), 0)
+}
+
+/// Is brown power `pw`, as if printed on the bird at (p, h, c), usable now?
+/// (`depth`: how many copy powers deep, RULES-OCEANIA §OC-7.7.)
+pub fn brown_power_usable(s: &GameState, p: Seat, h: Habitat, c: usize, pw: Power, depth: u8) -> bool {
+    let pl = s.player(p);
     let me = slot_index(h, c);
-    match power_of(card) {
+    let card = CardId(pl.slot(h, c).bird);
+    match pw {
         Power::GainFeeder { mask, .. } => feeder_offers(s, mask) || s.feeder_uniform(),
         Power::GainSupply { .. } | Power::AllGainSupply { .. } | Power::CacheSupply { .. } => true,
         Power::EggForWild { .. } => pl.birds().any(|(hh, cc, sl)| slot_index(hh, cc) != me && sl.eggs > 0),
@@ -363,7 +570,7 @@ pub fn brown_usable(s: &GameState, p: Seat, h: Habitat, c: usize) -> bool {
         Power::Move => c + 1 == pl.birds_in(h) && HABITATS.iter().any(|&o| o != h && pl.spaces_in(o) < ROW_LEN),
         Power::RepeatBrown => repeat_targets(s, p, h, c, false).next().is_some(),
         Power::RepeatPredator => repeat_targets(s, p, h, c, true).next().is_some(),
-        Power::Trade => CORE_FOODS.iter().any(|&f| avail(s, p, f) > 0),
+        Power::Trade => s.cfg.foods().iter().any(|&f| avail(s, p, f) > 0),
         Power::TuckThen(_) => !pl.hand.is_empty(),
         // ---- European ----
         Power::CacheSpendable | Power::ResetGain { .. } | Power::RemoveDieGainSeed | Power::AllGainChosen => true,
@@ -384,12 +591,14 @@ pub fn brown_usable(s: &GameState, p: Seat, h: Habitat, c: usize) -> bool {
         Power::TuckPerCubes { h: ch } => !pl.hand.is_empty() && max_other_cubes(s, p, ch) > 0,
         Power::DeckDraw2Tuck1 => deck_nonempty(s),
         Power::PayThenPlay { pay, h: ph } => !pay_options(s, p, pay, ph).is_empty(),
-        _ => false,
+        _ => oceania_brown_usable(s, p, h, c, pw, depth),
     }
 }
 
+/// Repeat powers, and (RULES-OCEANIA §OC-7.7, [DECISION] O9) copy powers:
+/// a repeat power never targets one of these (Q6 loop guard).
 fn is_repeat(pw: Power) -> bool {
-    matches!(pw, Power::RepeatBrown | Power::RepeatPredator)
+    matches!(pw, Power::RepeatBrown | Power::RepeatPredator | Power::Copy { .. })
 }
 
 /// Birds in `h` that the repeater at column `c` may repeat (RULES-CORE §5.11, Q6).
@@ -418,10 +627,10 @@ fn pay_options(s: &GameState, p: Seat, pay: PlayPayment, h: Habitat) -> SmallVec
     };
     match pay {
         PlayPayment::AnyFood => {
-            for f in CORE_FOODS {
+            for &f in s.cfg.foods() {
                 if avail(s, p, f) > 0 {
                     let mut t = *s;
-                    spend(&mut t, p, f);
+                    spend(&mut t, p, f, h);
                     if can_after(&t) {
                         out.push(Step::Food(f));
                     }
@@ -473,7 +682,7 @@ pub fn teal_usable(s: &GameState, p: Seat, h: Habitat, c: usize) -> bool {
         Power::TealTuckDraw { .. } => !pl.hand.is_empty(),
         Power::TuckPerCubes { h: ch } => !pl.hand.is_empty() && max_other_cubes(s, p, ch) > 0,
         Power::TealDiscardTuck { mask } => {
-            deck_nonempty(s) && CORE_FOODS.iter().any(|&f| mask >> f as u8 & 1 == 1 && avail(s, p, f) > 0)
+            deck_nonempty(s) && foods_in(s, mask).any(|f| avail(s, p, f) > 0)
         }
         Power::TealPlayIfAllActions => {
             pl.cubes_on.iter().all(|&k| k > 0)
@@ -529,11 +738,17 @@ fn fewest_mask(s: &GameState, h: Habitat) -> u8 {
 /// repeat powers: the target re-runs its own power on itself (§5.11).
 pub fn push_brown(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
     let card = s.player(p).slot(h, c).card().expect("bird");
+    push_brown_power(s, p, h, c, power_of(card), 0);
+}
+
+/// Push brown power `pw` as if printed on the bird at (p, h, c) (copy
+/// powers, RULES-OCEANIA §OC-7.7).
+pub fn push_brown_power(s: &mut GameState, p: Seat, h: Habitat, c: usize, pw: Power, depth: u8) {
     let me = slot_index(h, c);
-    match power_of(card) {
+    match pw {
         Power::GainFeeder { mask, may_cache } => {
             let cache_slot = if may_cache { me } else { NOSLOT };
-            push(s, PFrame::FeederGain { p, mask, cache_slot, decline: false });
+            push(s, PFrame::FeederGain { p, mask, slot: cache_slot, mode: if may_cache { GainMode::MayCache } else { GainMode::Normal }, decline: false, pred: false });
         }
         Power::GainSupply { food, n } => gain(s, p, food, n),
         Power::AllGainSupply { food } => {
@@ -544,7 +759,7 @@ pub fn push_brown(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
         Power::CacheSupply { food } => s.player_mut(p).slot_mut(h, c).cached[food as usize] += 1,
         Power::EggForWild { n } => push(s, PFrame::PickEgg { p, exclude: me, then: EggThen::Wild(n) }),
         Power::FoodForTuck2 { food } => {
-            spend(s, p, food);
+            spend(s, p, food, h);
             for _ in 0..2 {
                 s.stack.push(Frame::DrawDeck { dest: DrawDest::Tuck { p, slot: me } });
             }
@@ -572,7 +787,7 @@ pub fn push_brown(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
             let mask = fewest_mask(s, fh);
             if mask.count_ones() == 1 {
                 let q = Seat(mask.trailing_zeros() as u8);
-                push(s, PFrame::FeederGain { p: q, mask: ANY_FOOD, cache_slot: NOSLOT, decline: true });
+                push(s, fg(q, ANY_FOOD, true));
             } else {
                 push(s, PFrame::ChooseFirst { p, kind: FirstKind::FewestGain, mask });
             }
@@ -599,7 +814,7 @@ pub fn push_brown(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
         Power::Move => push(s, PFrame::MoveBird { p, h, c: c as u8 }),
         Power::RepeatBrown => push(s, PFrame::RepeatPick { p, h, c: c as u8, predator: false }),
         Power::RepeatPredator => push(s, PFrame::RepeatPick { p, h, c: c as u8, predator: true }),
-        Power::Trade => push(s, PFrame::TradeGive { p }),
+        Power::Trade => push(s, PFrame::TradeGive { p, h }),
         Power::TuckThen(b) => push(s, PFrame::TuckHand { p, slot: me, then: Some(b) }),
         // ---- European ----
         Power::CacheSpendable => {
@@ -608,7 +823,7 @@ pub fn push_brown(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
         }
         Power::GainAllFeeder { food } => push(s, PFrame::GainAll { p, food }),
         Power::ResetGain { mask } => {
-            push(s, PFrame::FeederGain { p, mask, cache_slot: NOSLOT, decline: false });
+            push(s, fg(p, mask, false));
             s.stack.push(Frame::RollFeeder);
         }
         Power::RemoveDieGainSeed => push(s, PFrame::RemoveDie { p }),
@@ -626,7 +841,7 @@ pub fn push_brown(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
             push(s, PFrame::CacheOnBirds { p, h: Habitat::Forest, min_c: 0, left: 5, n: 0 })
         }
         Power::DiscardForLay2 { food } => {
-            spend(s, p, food);
+            spend(s, p, food, h);
             lay_up_to(s, p, me, 2);
         }
         Power::LayColumn => {
@@ -684,7 +899,7 @@ pub fn push_brown(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
             }
         }
         Power::PayThenPlay { pay, h: ph } => push(s, PFrame::PayForPlay { p, pay, h: ph }),
-        pw => panic!("push_brown on non-brown power {pw:?}"),
+        pw => push_oceania_brown(s, p, h, c, pw, depth),
     }
 }
 
@@ -729,7 +944,7 @@ pub fn push_when_played(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
         }
         // ---- European ----
         // Cost alternatives: already resolved while playing (§EU-7.1, §EU-7.2).
-        Power::PlayOnTop | Power::PayRodentsWithCards => {}
+        Power::PlayOnTop | Power::PayRodentsWithCards | Power::ReplaceForest => {}
         Power::Sideways => {
             // Only where 2 spaces are free; in the 5th column it is played
             // upright, forgoing the power (§EU-4.1).
@@ -744,14 +959,14 @@ pub fn push_when_played(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
                     push(s, PFrame::DrawnPick { p, slot: me, tuck: false });
                     Frame::DrawCards { p, left: 3, min_id: 0, eot: false, stop: false, to: DrawTo::Drawn }
                 }
-                BonusThen::Die => Frame::Power(PFrame::FeederGain { p, mask: ANY_FOOD, cache_slot: NOSLOT, decline: false }),
+                BonusThen::Die => Frame::Power(fg(p, ANY_FOOD, false)),
                 BonusThen::CardOrEgg => Frame::Power(PFrame::BonusChoice { p, opts: 0b1100 }),
                 BonusThen::DieEggOrCard => Frame::Power(PFrame::BonusChoice { p, opts: 0b1110 }),
             };
             s.stack.push(next);
             s.stack.push(Frame::DrawBonus { p, to_limbo: false });
         }
-        pw => panic!("push_when_played on non-white power {pw:?}"),
+        pw => push_oceania_white(s, p, h, c, pw),
     }
 }
 
@@ -813,6 +1028,8 @@ pub enum PinkTrigger {
     Predator,
     /// A player tucked a card for any reason (§EU-3.4).
     Tuck,
+    /// A player gained [nectar] in any way (Spangled Drongo, §OC-7.1).
+    Nectar,
 }
 
 fn pink_matches(s: &GameState, q: Seat, slot: u8, t: PinkTrigger) -> Option<bool /* auto */> {
@@ -832,6 +1049,13 @@ fn pink_matches(s: &GameState, q: Seat, slot: u8, t: PinkTrigger) -> Option<bool
         (Power::PinkFoodActionEot { .. }, PinkTrigger::FoodAction) => Some(false),
         (Power::PinkTuckDeck, PinkTrigger::Tuck) => deck_nonempty(s).then_some(true),
         (Power::PinkTuckHandDrawEot, PinkTrigger::Tuck) => (!pl.hand.is_empty()).then_some(false),
+        // ---- Oceania ----
+        (Power::PinkNectar, PinkTrigger::Nectar) => Some(true),
+        (Power::PinkLaySmall { below }, PinkTrigger::LayAction) => {
+            pl.birds().any(|(bh, bc, sl)| small(sl.bird, below) && room_at(pl, bh, bc) > 0).then_some(false)
+        }
+        (Power::PinkLayThis, PinkTrigger::LayAction) => (room_at(pl, h, c) > 0).then_some(true),
+        (Power::PinkFoodActionEotPred { .. }, PinkTrigger::FoodAction) => Some(false),
         _ => None,
     }
 }
@@ -889,6 +1113,14 @@ pub fn open_tuck_pinks(s: &mut GameState) {
     open_pinks_for(s, PinkTrigger::Tuck, |q| actors & !(1 << q.0) != 0);
 }
 
+/// Open the "another player gains [nectar]" windows (Spangled Drongo,
+/// RULES-OCEANIA §OC-7.1), like the tuck windows.
+pub fn open_nectar_pinks(s: &mut GameState) {
+    let actors = s.pending_nectar;
+    s.pending_nectar = 0;
+    open_pinks_for(s, PinkTrigger::Nectar, |q| actors & !(1 << q.0) != 0);
+}
+
 pub fn open_pink_after_action(s: &mut GameState, action: ActionKind) {
     match action {
         ActionKind::LayEggs => open_pinks(s, PinkTrigger::LayAction),
@@ -914,7 +1146,7 @@ fn start_pink(s: &mut GameState, q: Seat, slot: u8) {
         Power::PinkPlayGain { food, .. } => gain(s, q, food, 1),
         Power::PinkPlayTuck { .. } => push(s, PFrame::TuckHand { p: q, slot, then: None }),
         Power::PinkPredator => {
-            push(s, PFrame::FeederGain { p: q, mask: ANY_FOOD, cache_slot: NOSLOT, decline: false })
+            push(s, fg(q, ANY_FOOD, false))
         }
         // ---- European ----
         Power::PinkLayOnLayActionNests { nests } => {
@@ -926,6 +1158,11 @@ fn start_pink(s: &mut GameState, q: Seat, slot: u8) {
         Power::PinkTuckHandDrawEot => {
             push(s, PFrame::TuckHand { p: q, slot, then: Some(TuckBenefit::DrawAtEndOfTurn) })
         }
+        // ---- Oceania ----
+        Power::PinkNectar => gain(s, q, Food::Nectar, 1),
+        Power::PinkLaySmall { below } => push(s, PFrame::LayWhere { p: q, cond: EggCond::Below(below) }),
+        Power::PinkLayThis => lay_this(s, q, slot),
+        Power::PinkFoodActionEotPred { .. } => s.player_mut(q).eot_pink |= 1 << slot,
         pw => panic!("start_pink on {pw:?}"),
     }
 }
@@ -936,9 +1173,13 @@ pub fn push_eot_pink(s: &mut GameState, q: Seat, slot: u8) {
     let card = s.player(q).slot(h, c).card().expect("bird");
     match power_of(card) {
         Power::PinkFoodActionEot { mask } => {
-            push(s, PFrame::FeederGain { p: q, mask, cache_slot: NOSLOT, decline: false })
+            push(s, fg(q, mask, false))
         }
         Power::PinkTuckHandDrawEot => s.stack.push(draw_cards(q, 1)),
+        // A predator power: a gain is a success (B:Sacred Kingfisher 20241223).
+        Power::PinkFoodActionEotPred { mask } => {
+            push(s, PFrame::FeederGain { p: q, mask, slot: NOSLOT, mode: GainMode::Normal, decline: false, pred: true })
+        }
         pw => panic!("push_eot_pink on {pw:?}"),
     }
 }
@@ -946,6 +1187,12 @@ pub fn push_eot_pink(s: &mut GameState, q: Seat, slot: u8) {
 /// A predator power succeeded (RULES-CORE §5.12–5.13).
 pub fn predator_succeeded(s: &mut GameState) {
     open_pinks(s, PinkTrigger::Predator);
+}
+
+/// `actor`'s predator power succeeded: "another player's" predator pinks of
+/// everyone but `actor` (and the active player) open (§OC-7.5).
+pub fn predator_succeeded_by(s: &mut GameState, actor: Seat) {
+    open_pinks_for(s, PinkTrigger::Predator, |q| q != actor);
 }
 
 // ---------------------------------------------------------------------------
@@ -959,8 +1206,8 @@ pub fn legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step; 32]>) {
                 if s.feeder[face as usize] == 0 {
                     continue;
                 }
-                for fd in CORE_FOODS {
-                    if mask >> fd as u8 & 1 == 1 && face.gives(fd) {
+                for fd in foods_in(s, mask) {
+                    if face.gives(fd) {
                         out.push(Step::Die(face, fd));
                     }
                 }
@@ -978,8 +1225,8 @@ pub fn legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step; 32]>) {
             out.push(Step::No);
         }
         PFrame::GainChoice { mask, min, .. } => {
-            for fd in CORE_FOODS {
-                if fd as u8 >= min && mask >> fd as u8 & 1 == 1 {
+            for fd in foods_in(s, mask) {
+                if fd as u8 >= min {
                     out.push(Step::Food(fd));
                 }
             }
@@ -1016,15 +1263,15 @@ pub fn legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step; 32]>) {
                 out.push(Step::Slot(h, t as u8));
             }
         }
-        PFrame::TradeGive { p } => {
-            for fd in CORE_FOODS {
+        PFrame::TradeGive { p, .. } => {
+            for &fd in s.cfg.foods() {
                 if avail(s, p, fd) > 0 {
                     out.push(Step::Food(fd));
                 }
             }
         }
         PFrame::TradeGet { gave, .. } => {
-            for fd in CORE_FOODS {
+            for &fd in s.cfg.foods() {
                 if fd != gave {
                     out.push(Step::Food(fd));
                 }
@@ -1077,7 +1324,7 @@ pub fn legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step; 32]>) {
             for face in FACES {
                 if s.feeder[face as usize] > 0 {
                     // The food on a removed die is irrelevant: one id per face.
-                    let fd = if face == Face::InvertebrateSeed { Food::Invertebrate } else { Food::from_index(face as usize) };
+                    let fd = face.foods().0;
                     out.push(Step::Die(face, fd));
                 }
             }
@@ -1091,14 +1338,14 @@ pub fn legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step; 32]>) {
             }
         }
         PFrame::StealFood { q, mask, .. } => {
-            for fd in CORE_FOODS {
-                if mask >> fd as u8 & 1 == 1 && s.player(q).food[fd as usize] > 0 {
+            for fd in foods_in(s, mask) {
+                if s.player(q).food[fd as usize] > 0 {
                     out.push(Step::Food(fd));
                 }
             }
         }
         PFrame::AllGainPick { .. } => {
-            for fd in CORE_FOODS {
+            for &fd in s.cfg.foods() {
                 out.push(Step::Food(fd));
             }
         }
@@ -1185,8 +1432,8 @@ pub fn legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step; 32]>) {
             // Only while a card is left to tuck for the next discard: paying
             // food for a tuck that cannot happen is strictly dominated.
             if s.deck.len() + s.discard.len() > n as u32 {
-                for fd in CORE_FOODS {
-                    if fd as u8 >= min && mask >> fd as u8 & 1 == 1 && avail(s, p, fd) > 0 {
+                for fd in foods_in(s, mask) {
+                    if fd as u8 >= min && avail(s, p, fd) > 0 {
                         out.push(Step::Food(fd));
                     }
                 }
@@ -1195,6 +1442,7 @@ pub fn legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step; 32]>) {
                 out.push(Step::Stop);
             }
         }
+        _ => oceania_legal(s, pf, out),
     }
 }
 
@@ -1225,26 +1473,45 @@ fn do_steal(s: &mut GameState, p: Seat, q: Seat, f: Food, slot: u8) {
         s.player_mut(p).slot_mut(h, c).cached[f as usize] += 1;
     }
     // The victim gains 1 die of their choice; they may decline it (Q11).
-    push(s, PFrame::FeederGain { p: q, mask: ANY_FOOD, cache_slot: NOSLOT, decline: true });
+    push(s, fg(q, ANY_FOOD, true));
 }
 
 pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
     match (pf, step) {
-        (PFrame::FeederGain { p, cache_slot, .. }, Step::Die(face, fd)) => {
+        (PFrame::FeederGain { p, slot, mode, pred, .. }, Step::Die(face, fd)) => {
             s.feeder[face as usize] -= 1;
-            gain(s, p, fd, 1);
-            if cache_slot != NOSLOT {
-                push(s, PFrame::CacheChoice { p, slot: cache_slot, food: fd });
+            if pred {
+                // A predator's gain is its success (RULES-OCEANIA §OC-7.5); the
+                // pink windows resolve once the rest of the power is done.
+                predator_succeeded_by(s, p);
+            }
+            match mode {
+                GainMode::Normal => gain(s, p, fd, 1),
+                GainMode::MayCache => {
+                    gain(s, p, fd, 1);
+                    push(s, PFrame::CacheChoice { p, slot, food: fd });
+                }
+                GainMode::Cache | GainMode::CacheNoGain => {
+                    if mode == GainMode::Cache {
+                        note_gained(s, p, fd);
+                    }
+                    let (h, c) = slot_of(slot);
+                    s.player_mut(p).slot_mut(h, c).cached[fd as usize] += 1;
+                }
+                GainMode::Give => {
+                    gain(s, p, fd, 1);
+                    push(s, PFrame::GiveFood { p, slot, food: fd });
+                }
             }
             if s.feeder_count() == 0 {
                 s.stack.push(Frame::RollFeeder);
             }
         }
-        (PFrame::FeederGain { p, mask, cache_slot, .. }, Step::Reset) => {
+        (PFrame::FeederGain { p, mask, slot, mode, pred, .. }, Step::Reset) => {
             // Q14: a reset is part of gaining food, so a recipient who resets
             // must then take a die if one qualifies (Stop stays available only
             // when none does, "if available").
-            push(s, PFrame::FeederGain { p, mask, cache_slot, decline: false });
+            push(s, PFrame::FeederGain { p, mask, slot, mode, decline: false, pred });
             s.stack.push(Frame::RollFeeder);
         }
         (PFrame::FeederGain { .. }, Step::Stop) => {}
@@ -1289,6 +1556,21 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
                     }
                 }
                 Some(TuckBenefit::DrawAtEndOfTurn) => s.player_mut(p).eot_pink |= 1 << slot,
+                Some(TuckBenefit::AllGain(f)) => {
+                    for q in s.seats_from(p).collect::<SmallVec<[Seat; 5]>>() {
+                        gain(s, q, f, 1);
+                    }
+                }
+                Some(TuckBenefit::Lay2ThisOthersLay1) => {
+                    lay_up_to(s, p, slot, 2);
+                    // Each other player may lay 1 egg, in turn order (G20260605).
+                    let order: SmallVec<[Frame; 5]> = s
+                        .seats_from(p)
+                        .skip(1)
+                        .map(|q| Frame::Power(PFrame::LayNest { p: q, nests: 0, exclude: NOSLOT, second: false }))
+                        .collect();
+                    push_in_order(s, &order);
+                }
             }
         }
         (PFrame::MoveBird { p, h, c }, Step::Habitat(to)) => {
@@ -1309,8 +1591,8 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
             }
         }
         (PFrame::RepeatPick { p, h, .. }, Step::Slot(_, t)) => push_brown(s, p, h, t as usize),
-        (PFrame::TradeGive { p }, Step::Food(fd)) => {
-            spend(s, p, fd);
+        (PFrame::TradeGive { p, h }, Step::Food(fd)) => {
+            spend(s, p, fd, h);
             push(s, PFrame::TradeGet { p, gave: fd });
         }
         (PFrame::TradeGet { p, .. }, Step::Food(fd)) => gain(s, p, fd, 1),
@@ -1318,7 +1600,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
             let order: SmallVec<[Frame; 5]> = s
                 .seats_from(first)
                 .filter(|q| mask >> q.0 & 1 == 1)
-                .map(|q| Frame::Power(PFrame::FeederGain { p: q, mask: ANY_FOOD, cache_slot: NOSLOT, decline: true }))
+                .map(|q| Frame::Power(fg(q, ANY_FOOD, true)))
                 .collect();
             push_in_order(s, &order);
         }
@@ -1373,8 +1655,8 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
             s.stack.push(Frame::RollFeeder);
         }
         (PFrame::StealPick { p, mask, slot }, Step::Seat(q)) => {
-            let foods: SmallVec<[Food; 5]> =
-                CORE_FOODS.iter().copied().filter(|&f| mask >> f as u8 & 1 == 1 && s.player(q).food[f as usize] > 0).collect();
+            let foods: SmallVec<[Food; 6]> =
+                foods_in(s, mask).filter(|&f| s.player(q).food[f as usize] > 0).collect();
             if foods.len() == 1 {
                 do_steal(s, p, q, foods[0], slot);
             } else {
@@ -1466,7 +1748,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
         }
         (PFrame::PayForPlay { p, h, .. }, st) => {
             match st {
-                Step::Food(f) => spend(s, p, f),
+                Step::Food(f) => spend(s, p, f, h),
                 Step::Card(cd) => {
                     let pl = s.player_mut(p);
                     pl.hand.remove(cd);
@@ -1481,7 +1763,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
         (PFrame::Sideways { p, h, c }, Step::Yes) => s.player_mut(p).slot_mut(h, c as usize).wide = true,
         (PFrame::Sideways { .. }, Step::No) => {}
         (PFrame::BonusChoice { p, .. }, Step::Action(a)) => match a {
-            1 => push(s, PFrame::FeederGain { p, mask: ANY_FOOD, cache_slot: NOSLOT, decline: false }),
+            1 => push(s, fg(p, ANY_FOOD, false)),
             2 => push(s, PFrame::LayNest { p, nests: 0, exclude: NOSLOT, second: false }),
             _ => s.stack.push(draw_cards(p, 1)),
         },
@@ -1492,7 +1774,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
         }
         (PFrame::LayEach { .. }, Step::Stop) => {}
         (PFrame::DiscardTuck { p, slot, mask, left, n, .. }, Step::Food(f)) => {
-            spend(s, p, f);
+            spend(s, p, f, slot_of(slot).0);
             if left > 1 {
                 push(s, PFrame::DiscardTuck { p, slot, mask, left: left - 1, min: f as u8, n: n + 1 });
             } else {
@@ -1500,7 +1782,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
             }
         }
         (PFrame::DiscardTuck { p, slot, n, .. }, Step::Stop) => discard_tuck_finish(s, p, slot, n),
-        (pf, st) => panic!("step {st:?} does not apply to {pf:?}"),
+        (pf, st) => oceania_apply(s, pf, st),
     }
 }
 
@@ -1562,6 +1844,9 @@ fn pink_spent(s: &GameState, q: Seat, slot: u8) -> bool {
 /// Called by `engine::settle` with a power frame on top. Returns true if it
 /// handled (popped) the frame and settling should continue.
 pub fn settle(s: &mut GameState, pf: PFrame) -> bool {
+    if let Some(done) = oceania_settle(s, pf) {
+        return done;
+    }
     match pf {
         PFrame::GainAllTake { p, food } => {
             s.stack.pop();
@@ -1602,7 +1887,7 @@ pub fn settle(s: &mut GameState, pf: PFrame) -> bool {
                     PFrame::TuckBehind { p, n, draw: true, .. } if n > 0 => s.stack.push(draw_cards(p, 1)),
                     PFrame::TuckSelf { p, n, .. } if n > 0 => s.stack.push(draw_cards(p, n)),
                     PFrame::DiscardTuck { p, slot, n, .. } => discard_tuck_finish(s, p, slot, n),
-                    _ => {}
+                    pf => oceania_empty(s, pf),
                 }
                 true
             } else {

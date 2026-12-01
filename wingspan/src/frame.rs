@@ -16,6 +16,47 @@ pub enum PlaySrc {
     /// "Play another bird" in any habitat (Yellowhammer family, RULES-EUROPEAN
     /// §EU-7.7). Optional.
     Any,
+    /// "Play another bird in [habitat]" with the egg cost reduced by the
+    /// second field (255: ignore it) (RULES-OCEANIA §OC-7.9, §OC-7.10). Optional.
+    ExtraDisc(Habitat, u8),
+    /// "Play a bird" in any habitat with the egg cost reduced (Gould's Finch:
+    /// 0; Grey-Headed Mannikin: 1) (§OC-7.10). Optional.
+    AnyDisc(u8),
+}
+
+impl PlaySrc {
+    /// Eggs taken off the column's egg cost.
+    pub fn egg_discount(self) -> u8 {
+        match self {
+            PlaySrc::ExtraDisc(_, d) | PlaySrc::AnyDisc(d) => d,
+            _ => 0,
+        }
+    }
+    /// May the bird go into `h`?
+    pub fn allows(self, h: Habitat) -> bool {
+        match self {
+            PlaySrc::Action | PlaySrc::Any | PlaySrc::AnyDisc(_) => true,
+            PlaySrc::Extra(x) | PlaySrc::ExtraDisc(x, _) => x == h,
+        }
+    }
+    /// Is playing optional (a power's "play another bird")?
+    pub fn optional(self) -> bool {
+        !matches!(self, PlaySrc::Action)
+    }
+}
+
+/// What a "look at a card from the deck" predator checks (RULES-OCEANIA
+/// §OC-7.5). Star wingspans are wild (§OC-1.6).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum HuntTest {
+    /// Wingspan less than this.
+    Below(u16),
+    /// Wingspan over this.
+    Over(u16),
+    /// The bird can live in this habitat.
+    LivesIn(Habitat),
+    /// The food cost shows one of these foods (bit = `Food`; wild does not count).
+    CostHas(u8),
 }
 
 /// Where cards drawn by a `DrawCards` frame go.
@@ -58,6 +99,12 @@ pub enum DrawDest {
     Aside(Seat),
     /// Held for a keep/tuck choice (`GameState::drawn`, §EU-7.8), privately.
     Drawn(Seat),
+    /// Oceania hunt: revealed; tucked behind `slot` if `test` passes (then 1
+    /// `cache` from the supply on it), else discarded (§OC-7.5).
+    HuntX { p: Seat, slot: u8, test: HuntTest, cache: Option<Food> },
+    /// Little Penguin: discarded face up; cache 1 [fish] on `slot` per [fish]
+    /// in its cost (§OC-7.5).
+    Penguin { p: Seat, slot: u8 },
 }
 
 /// Which basic action a pink window follows (RULES-CORE §5.6).
@@ -88,6 +135,9 @@ pub enum Frame {
     DrawBonus { p: Seat, to_limbo: bool },
     /// Chance: roll the dice outside the feeder for the predator at `slot`.
     RollOutside { p: Seat, slot: u8, food: Food, effect: OutsideEffect },
+    /// Chance: draw a card from the (public) discard pile, held for `p`'s
+    /// choice (Australian Ibis, RULES-OCEANIA §OC-7.4).
+    DrawDiscard { p: Seat },
     /// Decision (p): discard a dealt bird (ids ascending, >= `min_id`), or Stop.
     SetupDiscardBird { p: Seat, min_id: u16 },
     /// Decision (p): discard `left` food tokens, types non-decreasing from `min`.
@@ -141,8 +191,16 @@ pub enum Frame {
     /// `eot`: the first card drawn creates an end-of-turn discard (Black Tern
     /// family). `stop`: may stop early (the action may; powers draw in full).
     DrawCards { p: Seat, left: u8, min_id: u16, eot: bool, stop: bool, to: DrawTo },
-    /// Decision (p): discard an egg for one more card, or Skip.
+    /// Decision (p): discard an egg for one more card, or Skip. With Oceania
+    /// also 1 [nectar] instead of the egg (§OC-3).
     CardBonus { p: Seat },
+    /// Decision (p): discard 1 food to reset the birdfeeder (forest) or the
+    /// tray (wetland) before gaining, or Stop (Oceania mat, §OC-3.2).
+    MatReset { p: Seat, row: Habitat },
+    /// Decision (p): discard 1 card or 1 food for 1 more egg, `left` times at
+    /// most (Oceania mat, §OC-3.1). Payments go in non-decreasing `min_pay`
+    /// order (food index, then 6 + card id): they commute.
+    EggBonus2 { p: Seat, min_slot: u8, left: u8, min_pay: u16 },
 
     /// Auto: offer brown powers in row `h` from column `col` leftwards.
     ActivateRow { p: Seat, h: Habitat, col: i8 },
@@ -170,6 +228,14 @@ pub enum Frame {
     TealPick { p: Seat, done: u16 },
     /// Auto: score the goal, remove cubes, sweep the tray, rotate first player.
     RoundEndScore,
+    /// Decision (p): resolve one of p's game-end (yellow) powers not yet
+    /// resolved (`done`, by mat slot), or Stop (RULES-OCEANIA §OC-4).
+    YellowPick { p: Seat, done: u16 },
+    /// Auto: the game is over.
+    GameOver,
+    /// Auto: put `card` in place of the bird at (h, c), which is discarded
+    /// with its eggs, food and tucked cards (Southern Cassowary, §OC-7.9).
+    PlaceReplace { p: Seat, card: u16, h: Habitat, c: u8, src: PlaySrc },
 
     /// A power's own frame (decision or automatic): see `power::PFrame`.
     Power(crate::power::PFrame),
@@ -211,7 +277,7 @@ impl Step {
         const SLOT: usize = HAB + 3;
         const FOOD: usize = SLOT + 15;
         const DIE: usize = FOOD + N_FOOD;
-        const SEAT: usize = DIE + 7;
+        const SEAT: usize = DIE + 11;
         const CTRL: usize = SEAT + MAX_PLAYERS;
         (match self {
             Step::Card(c) => CARD + c.0 as usize,
@@ -224,6 +290,10 @@ impl Step {
                 DIE + match (face, food) {
                     (Face::InvertebrateSeed, Food::Invertebrate) => 5,
                     (Face::InvertebrateSeed, _) => 6,
+                    (Face::NectarFruit, Food::Nectar) => 7,
+                    (Face::NectarFruit, _) => 8,
+                    (Face::NectarSeed, Food::Nectar) => 9,
+                    (Face::NectarSeed, _) => 10,
                     (f, _) => f as usize,
                 }
             }
@@ -238,7 +308,7 @@ impl Step {
 }
 
 /// Size of the fixed action space.
-pub const N_STEP_IDS: usize = N_CARD_IDS + N_BONUS_IDS + 4 + 3 + 15 + N_FOOD + 7 + MAX_PLAYERS + 5;
+pub const N_STEP_IDS: usize = N_CARD_IDS + N_BONUS_IDS + 4 + 3 + 15 + N_FOOD + 11 + MAX_PLAYERS + 5;
 
 /// The result of a chance event.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

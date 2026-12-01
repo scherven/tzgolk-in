@@ -26,7 +26,8 @@ pub fn hidden_birds(s: &GameState, o: Seat) -> CardSet {
     let mut hidden = s.deck;
     for q in s.seats().filter(|&q| q != o) {
         let pl = s.player(q);
-        hidden = hidden.union(&pl.hand.minus(&pl.hand_public));
+        // A card `o` gave to `q` (Pink-Eared Duck, RULES-OCEANIA §OC-7.2) is in `o.seen`.
+        hidden = hidden.union(&pl.hand.minus(&pl.hand_public).minus(&me.seen));
     }
     hidden = hidden.union(&s.tucked.minus(&s.tucked_public).minus(&me.seen));
     // Cards held aside or drawn for a choice (RULES-EUROPEAN §EU-3.5, §EU-7.8)
@@ -46,7 +47,8 @@ pub fn hidden_bonus(s: &GameState, o: Seat) -> BonusSet {
         hidden |= s.player(q).bonus.0;
     }
     hidden |= s.bonus_limbo.0 & !s.player(o).bonus_seen.0;
-    BonusSet(hidden)
+    // Bonus cards taken from the public discard pile (Wrybill, §OC-7.6).
+    BonusSet(hidden & !s.bonus_public.0)
 }
 
 #[derive(Clone, Copy)]
@@ -104,7 +106,11 @@ pub fn determinize<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameState {
             Pos::Drawn => t.drawn.insert(new),
             Pos::Hand(q) => t.players[q.idx()].hand.insert(new),
         }
-        // Whoever privately knew the old card at this position knows the new one.
+        // Whoever privately knew the old card at this position knows the new
+        // one. Nobody privately knows a card in the deck.
+        if matches!(pos, Pos::Deck) {
+            continue;
+        }
         for q in 0..MAX_PLAYERS {
             if s.players[q].seen.contains(old) {
                 t.players[q].seen.insert(new);

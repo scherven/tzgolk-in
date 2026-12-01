@@ -106,5 +106,43 @@ fn dice_distribution() {
             assert_eq!(c.iter().sum::<u8>(), n);
         }
     }
-    assert_eq!(N_FACES, 6);
+    assert_eq!(CORE_DIE.len(), 6);
+}
+
+/// RULES-OCEANIA §OC-1.9 / §OC-1.6: the rule-derivable bonus flags agree with
+/// the card data for every Oceania bird; a star (flightless) wingspan counts
+/// both as large and as passerine.
+#[test]
+fn oceania_bonus_flags() {
+    use BonusFlag::*;
+    let oc: Vec<&BirdDef> = BIRDS.iter().filter(|b| b.set == Set::Oceania).collect();
+    assert_eq!(oc.len(), 95);
+    for b in oc {
+        let f = |fl| b.has_bonus_flag(fl);
+        let only = |h: Habitat| b.habitats == 1 << h as u8;
+        let shows = |fd: Food| b.cost.food[fd as usize] > 0;
+        let wild_ws = b.wingspan == 0;
+        let checks: [(BonusFlag, bool); 15] = [
+            (LargeBirdSpecialist, wild_ws || b.wingspan > 65),
+            (PasserineSpecialist, wild_ws || b.wingspan <= 30),
+            (BackyardBirder, b.points < 4),
+            (Forester, only(Habitat::Forest)),
+            (PrairieManager, only(Habitat::Grassland)),
+            (WetlandScientist, only(Habitat::Wetland)),
+            (PlatformBuilder, b.nest.matches(Nest::Platform)),
+            (WildlifeGardener, b.nest.matches(Nest::Bowl)),
+            (NestBoxBuilder, b.nest.matches(Nest::Cavity)),
+            (EnclosureBuilder, b.nest.matches(Nest::Ground)),
+            (BirdFeeder, shows(Food::Seed)),
+            (FisheryManager, shows(Food::Fish)),
+            (Rodentologist, shows(Food::Rodent)),
+            (Viticulturalist, shows(Food::Fruit)),
+            (Falconer, b.predator),
+        ];
+        for (fl, want) in checks {
+            assert_eq!(f(fl), want, "{} {fl:?}", b.name);
+        }
+        assert_eq!(f(BirdCounter), b.flocking, "{}", b.name);
+        assert_eq!(f(OmnivoreExpert), b.cost.wild > 0, "{}: only the wild icon counts", b.name);
+    }
 }

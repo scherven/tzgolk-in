@@ -360,7 +360,7 @@ fn eu_power_reset_rolls_five() {
     step(&mut s, Step::Yes);
     let o = engine::chance_outcomes(&s);
     assert_eq!(o.len(), 252, "5 dice");
-    engine::apply_chance(&mut s, Outcome::Dice([1, 1, 1, 1, 1, 0]));
+    engine::apply_chance(&mut s, Outcome::Dice([1, 1, 1, 1, 1, 0, 0, 0]));
     assert_eq!(s.feeder_count(), 5);
 }
 

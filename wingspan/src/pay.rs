@@ -20,8 +20,13 @@ enum Unit {
     Any(u8),
 }
 
+/// [nectar] is wild when paying a bird's cost (RULES-OCEANIA §OC-2.1).
+const NECTAR_BIT: u8 = 1 << 5;
+
 fn units(cost: &Cost, food_types: u8) -> SmallVec<[Unit; 6]> {
     let mut u = SmallVec::new();
+    // With nectar in play, a nectar token pays any unit.
+    let wild = food_types & NECTAR_BIT;
     if cost.either {
         let mut mask = 0u8;
         for f in 0..N_FOOD {
@@ -29,11 +34,11 @@ fn units(cost: &Cost, food_types: u8) -> SmallVec<[Unit; 6]> {
                 mask |= 1 << f;
             }
         }
-        u.push(Unit::Any(mask));
+        u.push(Unit::Any(mask | wild));
     } else {
         for f in 0..N_FOOD {
             for _ in 0..cost.food[f] {
-                u.push(Unit::Food(f));
+                u.push(if wild != 0 { Unit::Any(1 << f | wild) } else { Unit::Food(f) });
             }
         }
         for _ in 0..cost.wild {
@@ -109,14 +114,16 @@ fn rec(
         }
     }
     // 2-for-1: any two tokens. Never useful for a unit any single in-play
-    // token could pay (a wild unit), so skip those.
+    // token could pay (a wild unit), so skip those. Nectar is never one of
+    // the two (RULES-OCEANIA §OC-2.1: "You may not trade away nectar").
     if mask & types != types {
+        let pair = types & !NECTAR_BIT;
         for f in 0..N_FOOD {
-            if types >> f & 1 == 0 {
+            if pair >> f & 1 == 0 {
                 continue;
             }
             for g in f..N_FOOD {
-                if types >> g & 1 == 0 {
+                if pair >> g & 1 == 0 {
                     continue;
                 }
                 if !take(cur, f) {
@@ -185,5 +192,26 @@ mod tests {
         assert!(can_pay(&c, &[1, 1, 0, 0, 0, 0], CORE));
         assert!(can_pay(&cost([0; 6], 0, false), &[0; 6], CORE));
         assert_eq!(payments(&c, &[2, 1, 0, 0, 0, 0], CORE).len(), 2);
+    }
+
+    const OC: u8 = 0b111111;
+
+    /// RULES-OCEANIA §OC-2.1: nectar pays any food of a bird's cost; a nectar
+    /// cost is paid with nectar or 2-for-1; nectar is never traded 2-for-1.
+    #[test]
+    fn nectar_is_wild_for_bird_costs() {
+        let fish = cost([0, 0, 1, 0, 0, 0], 0, false);
+        let p = payments(&fish, &[0, 0, 0, 0, 0, 1], OC);
+        assert_eq!(p.as_slice(), &[[0, 0, 0, 0, 0, 1]]);
+        // Two nectar never pay 2-for-1 (one alone already does).
+        assert!(!can_pay(&cost([0, 0, 2, 0, 0, 0], 0, false), &[0, 0, 0, 0, 0, 1], OC));
+        let nectar = cost([0, 0, 0, 0, 0, 1], 0, false);
+        assert!(!can_pay(&nectar, &[0, 1, 0, 0, 0, 0], OC));
+        assert_eq!(payments(&nectar, &[0, 2, 0, 0, 0, 0], OC).as_slice(), &[[0, 2, 0, 0, 0, 0]]);
+        // Without Oceania nectar is not wild.
+        assert!(!can_pay(&fish, &[0, 0, 0, 0, 0, 1], CORE));
+        // A "/" cost accepts nectar too.
+        let either = cost([1, 0, 0, 1, 0, 0], 0, true);
+        assert!(payments(&either, &[0, 0, 0, 0, 0, 1], OC).contains(&[0, 0, 0, 0, 0, 1]));
     }
 }

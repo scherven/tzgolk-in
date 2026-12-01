@@ -11,7 +11,8 @@ use crate::power::{self, PFrame};
 use crate::state::{GameState, NO_BIRD};
 
 pub const FOOD_NAMES: [&str; N_FOOD] = ["invertebrate", "seed", "fish", "fruit", "rodent", "nectar"];
-pub const FACE_NAMES: [&str; N_FACES] = ["invertebrate", "seed", "fish", "fruit", "rodent", "invertebrate/seed"];
+pub const FACE_NAMES: [&str; N_FACES] =
+    ["invertebrate", "seed", "fish", "fruit", "rodent", "invertebrate/seed", "nectar/fruit", "nectar/seed"];
 pub const HABITAT_NAMES: [&str; 3] = ["forest", "grassland", "wetland"];
 pub const ACTION_NAMES: [&str; 4] = ["play a bird", "gain food", "lay eggs", "draw cards"];
 
@@ -220,8 +221,8 @@ pub fn step_label(s: &GameState, mover: Seat, step: Step) -> String {
             _ => food(f).to_string(),
         },
         Step::Die(face, f) => {
-            if face == Face::InvertebrateSeed {
-                format!("Take the invertebrate/seed die as {}", food(f))
+            if face.foods().1.is_some() {
+                format!("Take the {} die as {}", FACE_NAMES[face as usize], food(f))
             } else {
                 format!("Take a {} die", food(f))
             }

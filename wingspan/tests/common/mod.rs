@@ -25,6 +25,11 @@ pub fn to_first_turn_eu(n: u8, seed: u64) -> GameState {
     to_first_turn_cfg(Config::with_sets(n, &[wingspan::data::Set::European]), seed)
 }
 
+/// `to_first_turn` with the Oceania expansion in the game.
+pub fn to_first_turn_oc(n: u8, seed: u64) -> GameState {
+    to_first_turn_cfg(Config::with_sets(n, &[wingspan::data::Set::Oceania]), seed)
+}
+
 pub fn to_first_turn_cfg(mut cfg: Config, seed: u64) -> GameState {
     let mut rng = SmallRng::seed_from_u64(seed);
     // Scenario tests step through every decision, forced or not.
