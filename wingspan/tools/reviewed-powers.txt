@@ -438,3 +438,241 @@ White-Throated Kingfisher
 Willow Tit
 Yellow Bittern
 Zebra Dove
+# Americas review (snapshot 8d655be): verified correct; birds with queued fixes left out.
+Altamira Oriole
+Amazon Kingfisher
+Amazonian Parrotlet
+American Flamingo
+American Golden-Plover
+Andean Cock-of-the-Rock
+Andean Condor
+Antioquia Brushfinch
+Bananaquit
+Barred Antshrike
+Bat Falcon
+Black Rail
+Blue-Black Grassquit
+Blue-Footed Booby
+Blue-Grey Tanager
+Blue-Headed Parrot
+Blue-and-Yellow Macaw
+Boat-Billed Heron
+Brazilian Merganser
+Brazilian Teal
+Chiloé Wigeon
+Clay-Colored Thrush
+Cocoi Heron
+Common Pauraque
+Correndera Pipit
+Elegant Trogon
+Ferruginous Pygmy-Owl
+Firewood-Gatherer
+Golden-Headed Manakin
+Grassland Sparrow
+Great Kiskadee
+Great Potoo
+Great-Tailed Grackle
+Greater Rhea
+Harpy Eagle
+Hoatzin
+Hooded Siskin
+Horned Guan
+Inca Tern
+Jabiru
+Keel-Billed Toucan
+King Vulture
+Least Seedsnipe
+Limpkin
+Lineated Woodpecker
+Little Blue Heron
+Little Tinamou
+Long-Wattled Umbrellabird
+Magnificent Frigatebird
+Marsh Seedeater
+Monk Parakeet
+Muscovy Duck
+Ocellated Turkey
+Orange-Breasted Bunting
+Orinoco Goose
+Paradise Tanager
+Peruvian Sierra-Finch
+Plain Chachalaca
+Red-Billed Scythebill
+Red-Breasted Meadowlark
+Red-Crested Cardinal
+Red-Headed Barbet
+Red-Legged Seriema
+Resplendent Quetzal
+Roadside Hawk
+Ruddy Ground Dove
+Rufescent Tiger-Heron
+Rufous Hornero
+Rufous-Collared Sparrow
+Rufous-Naped Wren
+Scarlet Ibis
+Scarlet Macaw
+Screaming Piha
+Shiny Cowbird
+Smooth-Billed Ani
+Snowy Albatross
+Southern Rough-Winged Swallow
+Southern Screamer
+Spectacled Owl
+Spotted Nothura
+Spotted Puffbird
+Squirrel Cuckoo
+Strange-Tailed Tyrant
+Sun Parakeet
+Sunbittern
+Sungrebe
+Titicaca Grebe
+Toco Toucan
+Tropical Kingbird
+Tropical Parula
+Tropical Royal Flycatcher
+Turquoise-Browed Motmot
+Ultramarine Grosbeak
+Vampire Ground-Finch
+Verdin
+Vermilion Flycatcher
+Wattled Jacana
+Western Rockhopper Penguin
+White-Browed Tit-Spinetail
+White-Throated Magpie-Jay
+White-Tipped Dove
+Yellow Warbler
+Yellow-Headed Caracara
+# Promo review (snapshot 4a57016): verified correct; birds with queued fixes left out.
+Acadian Flycatcher
+American Cliff Swallow
+American Wigeon
+Bali Starling
+Bengal Florican
+Black Rosy Finch
+Black-Capped Chickadee
+Black-Necked Grebe
+Black-and-Yellow Broadbill
+Blackpoll Warbler
+Blood Pheasant
+Blue Duck
+Blue-Winged Teal
+Boat-Tailed Grackle
+Brahminy Starling
+Brown Creeper
+Brown Thrasher
+Cactus Wren
+California Scrub-Jay
+Canada Jay
+Canada Warbler
+Chinese Copper Pheasant
+Common Crane
+Common Eider
+Common Murre
+Common Pheasant
+Common Snipe
+Common Tern
+Common Wood Pigeon
+Crested Tit
+Crimson-Bellied Tragopan
+Daurian Jackdaw
+Dovekie
+Eastern Meadowlark
+Eurasian Blackcap
+Eurasian Blue Tit
+Eurasian Curlew
+Eurasian Skylark
+Eurasian Wigeon
+Eurasian Wren
+Eurasian Wryneck
+European Golden Plover
+European Greenfinch
+European Herring Gull
+European Serin
+European Shag
+European Stonechat
+Evening Grosbeak
+Fernbird
+Garden Warbler
+Giant Fish Owl
+Great Argus
+Great Eared Nightjar
+Great Grey Owl
+Great Spotted Kiwi
+Greater Racket-Tailed Drongo
+Greater Snow Goose
+Greater Spotted Eagle
+Harlequin Duck
+Iberian Magpie
+Indian Courser
+Indian Paradise Flycatcher
+Italian Sparrow
+Ivory Gull
+King Eider
+Laughing Gull
+Lesser Spotted Woodpecker
+Long-Tailed Cuckoo
+Luzon Bleeding-Heart
+Marsh Tit
+Marsh Warbler
+Mediterranean Shearwater
+Merlin
+Mountain Quail
+New Zealand Fairy Tern
+New Zealand Falcon
+New Zealand Rock Wren
+New Zealand Scaup
+Nicobar Pigeon
+North Island Kōkako
+Northern Pintail
+Northern Saw-Whet Owl
+Ovenbird
+Pacific Sea-Eagle
+Paradise Shelduck
+Phainopepla
+Pine Grosbeak
+Pinktail
+Piping Plover
+Prairie Falcon
+Purple Finch
+Purple Sunbird
+Qupanuaq
+Red-Crowned Parakeet
+Red-Footed Falcon
+Rifleman
+Rock Ptarmigan
+Ruddy Turnstone
+Rufous Hummingbird
+Rusty Blackbird
+Sand Martin
+Sandwich Tern
+Scarlet Tanager
+Sharp-Tailed Grouse
+Shore Plover
+Song Thrush
+South Island Saddleback
+South Island Takahē
+Spotless Starling
+Spotted Shag
+Steppe Eagle
+Stitchbird
+Sulu Hornbill
+Surfbird
+Taiwan Blue-Magpie
+Tawny Owl
+Tomtit
+Tree Pipit
+Tufted Puffin
+Tundra Swan
+Variable Oystercatcher
+Varied Thrush
+Virginia Rail
+Weka
+Western House Martin
+Western Jackdaw
+Western Yellow Wagtail
+Whiskered Treeswift
+Whooper Swan
+Willow Warbler
+Yellow-Billed Magpie
+Yellow-Eyed Penguin
+Yellowhead
