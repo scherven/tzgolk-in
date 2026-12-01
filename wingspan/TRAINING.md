@@ -115,6 +115,70 @@ start a new run instead.
   every 10th decision for every seat and plays each determinization to the
   end, checking invariants and legal steps (what IS-MCTS does per simulation).
 
+## 1a. Plan flags (run config keys)
+
+Every IMPROVEMENT-PLAN.md change the ladder can run is a run-config key whose
+default is the old behaviour; a run that sets none of them issues exactly the
+old commands (the `train.py` command line is byte-identical: a flag is passed
+only when its key differs from the default). Set them at `init` or later:
+
+```bash
+python3 tools/ladder.py init --run f4test --set warm_from=best --set gate=sprt
+python3 tools/ladder.py config --run f4test --set reservoir=data/runs/x/replay/g0000 --set reservoir_share=0.3:0.1
+```
+
+List values are comma-separated. `WINGSPAN_RUNS=DIR` puts runs under DIR
+instead of `data/runs` (tests; `progress.py` and `snapshot.py` honour it too).
+
+| key | default | plan | effect |
+|---|---|---|---|
+| `drop_mode` | `plain` | F1 | `train.py --drop-mode plain\|rescale\|random` |
+| `value_per_game` | `0` | V1(a) | `--value-per-game 1`: value/score loss weighted 1/records per game |
+| `value_positions` | `0` (all) | V1(a) | `--value-positions K`: K records per game carry value/score loss |
+| `early_floor` | `0.25` | — | `--early-floor F`: early stopping looks at checkpoints from F·steps |
+| `early_metric` | `total` | — | `--early-metric total\|per-head` |
+| `val_games` | `0` | V1/F3 | `--val-games N`: early-stopping split = N held-out games (0: 2,048 records, uid%20==0) |
+| `test_dir` | `""` | — | `--test-dir DIR`: held-out test split, never used for selection → `work/genN/test.json` |
+| `window_games` | `0` | F3 | `--window-games N`: window in games (0: `window` records) |
+| `reservoir` | `[]` | F3 | `--reservoir DIR` per entry (e.g. the bootstrap replay) |
+| `reservoir_share` | `""` | F3 | `"A:B"` (or `"X"`): batch share from the reservoir, linear from A at gen 1 to B at gen 1+`reservoir_decay_gens`; the ladder passes the number for this generation as `--reservoir-share X` (only with `reservoir` set) |
+| `reservoir_decay_gens` | `10` | F3 | see above |
+| `steps_per_record` | `0` | — | `--steps-per-record R`: steps = ceil(R · new records / batch) (0: fixed `steps`) |
+| `warm_from` | `newest` | F4 | `newest`: previous generation's net, accepted or not (old rule). `best`: `nets/<best>.pt`, fresh while the best is the rollout agent |
+| `gate` | `fixed` | F4 | `fixed`: `arena_blocks` blocks, accept at win share ≥ 1/players + `gate_margin`. `sprt`: see below |
+| `sprt_p0`, `sprt_p1` | `0.25`, `0.29` | F4 | SPRT H0 / H1 win share vs the best |
+| `sprt_max_blocks` | `400` | F4 | cap; at the cap accept iff mean block win share > p0 |
+| `sprt_chunk` | `25` | F4 | arena blocks per SPRT look |
+| `panel` | `0` | §2 | `1`: after the arenas, `tools/panel.py --pt work/genN/final.pt --net work/genN/genN.safetensors --test-dir <panel_test_dir> --out work/genN/panel.json [--prev-net nets/gen(N-1).safetensors] [--blocks panel_blocks] --threads T`; skipped if `panel.json` exists; its JSON goes into the ledger row as `panel` |
+| `panel_test_dir` | `""` | §2 | required with `panel=1` |
+| `panel_blocks` | `0` | §2 | `--blocks` for panel.py (0: its default) |
+| `panel_cmd` | `""` | — | tests only: a script run instead of `tools/panel.py` |
+| `keep_replay` | `0` | F3 | `1`: `train_forever` never prunes replay dirs |
+
+**SPRT gate (`gate=sprt`).** The gating arena against the best is played in
+chunks of `sprt_chunk` blocks into the same `arena-best.jsonl` (the arena
+resumes from it, so an interrupted gate replays nothing). After each chunk:
+x_i = the candidate's mean win share in complete block i (blocks below the
+chunk end only, so a resumed gate reproduces the same trace), s = the
+observed SD of the x_i (floored at 0.02), and a normal-approximation SPRT,
+LLR = (p1-p0)/s² · Σ(x_i - (p0+p1)/2), Wald bounds ±ln(0.95/0.05) = ±2.94
+(α = β = 0.05). Accept at LLR ≥ 2.94, reject at ≤ -2.94, else play the next
+chunk; at `sprt_max_blocks` accept iff mean > p0. Looking only once per
+chunk makes it slightly conservative. The decision and every look are in
+`work/genN/sprt.json` and the ledger row (`sprt`).
+
+**Ledger provenance.** Every ledger row also carries `config` (the resolved
+run config), `provenance` (commit, dirty files under src/ train/ tools/,
+sha256 of target/release and of the run's pinned binaries), `train` (the
+exact train.py command, the replay dirs and their game counts, the warm
+start, the reservoir dirs and share; also `work/genN/train_cmd.json`),
+`gate_mode`, `sprt` and `panel` (null when off).
+
+**Disk alert.** `train_forever --alert-free-gb` (default 30): below it a line
+goes into `status.json` `alerts` (once per episode, also in
+`supervisor.log`); with `keep_replay=1`, where nothing is pruned, the
+supervisor also pauses there. The `--min-free-gb` (4) pause is unchanged.
+
 ## 2. Search (`src/mcts.rs`)
 
 - **PUCT + max^n.** Each node stores, per child, a visit count and a summed

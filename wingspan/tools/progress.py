@@ -113,12 +113,20 @@ def current_stage(run: Path, c: dict, g: int) -> tuple[str, float, str]:
     if not (work / "parity.ok").exists():
         return "export", 0.80, "exporting and checking Rust/PyTorch parity"
     # 4. arenas
-    want = c["arena_blocks"] * c["players"]
     done = count_lines(work / "arena-best.jsonl")
-    if not (work / "arena-best.summary.json").exists() or done < want:
-        return "arena vs best", 0.82 + 0.14 * min(done, want) / want, f"{done}/{want} games"
+    if c.get("gate") == "sprt":
+        # Chunked until the SPRT decides; the cap bounds the bar.
+        cap = c.get("sprt_max_blocks", 400) * c["players"]
+        if not (work / "sprt.json").exists():
+            return "arena vs best (SPRT)", 0.82 + 0.14 * min(done, cap) / cap, f"{done} games (<= {cap})"
+    else:
+        want = c["arena_blocks"] * c["players"]
+        if not (work / "arena-best.summary.json").exists() or done < want:
+            return "arena vs best", 0.82 + 0.14 * min(done, want) / want, f"{done}/{want} games"
     awant = c["anchor_blocks"] * c["players"]
     adone = count_lines(work / "arena-anchor.jsonl")
+    if c.get("panel") and adone >= awant:
+        return "panel", 0.99, "tools/panel.py (test losses, vs random, vs previous gen)"
     return "arena vs rollout anchor", 0.96 + 0.04 * min(adone, awant) / max(awant, 1), f"{adone}/{awant} games"
 
 
@@ -162,6 +170,17 @@ def show(run: Path) -> None:
         print(f"win share vs the rollout anchor: {anchor_win[-1]:.3f}  (an equal player wins {null:.2f})  {spark(anchor_win)}")
     acc = sum(1 for r in rows if r.get("accepted"))
     print(f"accepted {acc}/{len(rows)} generations")
+    last = rows[-1]
+    if last.get("sprt"):
+        sp = last["sprt"]
+        print(f"last gate: SPRT {sp['p0']} vs {sp['p1']}, {sp['decided_by']} after {sp['blocks']} blocks -> "
+              f"{'accept' if sp['accept'] else 'reject'}")
+    pt = (last.get("panel") or {}).get("test") or {}
+    if pt:
+        print(f"last panel (test): policy CE {pt.get('policy_ce')}, value CE {pt.get('value_ce')} "
+              f"(uniform {pt.get('value_ce_uniform')}), policy acc {pt.get('policy_acc')}")
+    for al in st.get("alerts") or []:
+        print(f"ALERT {al}")
 
 
 def main() -> int:

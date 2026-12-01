@@ -20,6 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
+RUNS = Path(os.environ["WINGSPAN_RUNS"]) if os.environ.get("WINGSPAN_RUNS") else DATA / "runs"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import explog  # noqa: E402
 
@@ -64,7 +65,7 @@ def bench() -> list[dict]:
 
 def runs() -> list[dict]:
     out = []
-    for d in sorted((DATA / "runs").glob("*")):
+    for d in sorted(RUNS.glob("*")):
         if not (d / "config.json").exists():
             continue
         st = jload(d / "status.json") or {}
@@ -79,10 +80,14 @@ def runs() -> list[dict]:
             gens.append({"gen": r.get("gen"), "accepted": r.get("accepted"),
                          "anchor_win": an.get("win_share"), "anchor_ci": an.get("win_share_ci95"),
                          "anchor_pts": an.get("candidate_mean_score"), "gate_win": gt.get("win_share"),
-                         "panel": r.get("panel")})
+                         "panel": r.get("panel"), "gate_mode": r.get("gate_mode"),
+                         "sprt": ({k: r["sprt"].get(k) for k in ("accept", "decided_by", "blocks", "p0", "p1")}
+                                  | {"llr": (r["sprt"].get("trace") or [{}])[-1].get("llr")}) if r.get("sprt") else None,
+                         "commit": ((r.get("provenance") or {}).get("commit") or "")[:10] or None,
+                         "dirty": bool((r.get("provenance") or {}).get("dirty"))})
         out.append({"name": d.name, "alive": alive(st.get("pid")), "state": st.get("state"),
                     "updated": st.get("updated"), "best": st.get("best"), "config": jload(d / "config.json"),
-                    "generations": gens})
+                    "alerts": st.get("alerts") or [], "generations": gens})
     return out
 
 

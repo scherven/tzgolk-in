@@ -10,12 +10,16 @@
 A generation g:
   1. self-play   replay/g{g-1}: `games` games by the current best agent
                  (gen 0: MCTS with random-playout values, no net yet)
-  2. train       work/gen{g}: warm start from the newest net, on the newest
-                 `window` records (newest replay dirs first)
+  2. train       work/gen{g}: warm start from the newest net (warm_from=best:
+                 the best net), on the newest `window` records (newest
+                 replay dirs first); plan flags (TRAINING.md §1a) passed on
   3. export      work/gen{g}/gen{g}.safetensors, checked against PyTorch
   4. arena       gen g vs the best agent (gating) and vs the fixed anchor
-                 `mcts:SIMS:rollout` (absolute progress), same sims
-  5. publish     nets/gen{g}.{safetensors,pt}, then one row in ledger.jsonl.
+                 `mcts:SIMS:rollout` (absolute progress), same sims;
+                 gate=sprt: the gating arena runs in chunks until an SPRT
+                 decides; panel=1: then tools/panel.py -> work/gen{g}/panel.json
+  5. publish     nets/gen{g}.{safetensors,pt}, then one row in ledger.jsonl
+                 (with the resolved config, provenance and what was trained on).
                  The ledger row is the commit: a generation without one is
                  redone from whatever of steps 1-4 is already on disk.
 
@@ -32,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import shutil
 import signal
@@ -40,9 +45,13 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import explog  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent          # wingspan/
 DATA = ROOT / "data"
-RUNS = DATA / "runs"
+# WINGSPAN_RUNS puts runs elsewhere (tests); default data/runs.
+RUNS = Path(os.environ["WINGSPAN_RUNS"]) if os.environ.get("WINGSPAN_RUNS") else DATA / "runs"
 TRAIN = ROOT / "train"
 BINS = ("selfplay", "arena", "netcheck")
 
@@ -74,7 +83,47 @@ DEFAULTS = {
     "anchor_blocks": 25,     # vs the fixed rollout anchor (0 to skip)
     "gate_margin": 0.0,      # accept if win share >= 1/players + margin
     "threads": 0,            # 0 = all cores
+    # IMPROVEMENT-PLAN.md flags (TRAINING.md §1a). Every default is the old
+    # behaviour: a train.py flag is passed only when its key differs from it.
+    "drop_mode": "plain",    # F1  --drop-mode plain|rescale|random
+    "value_per_game": 0,     # V1a --value-per-game
+    "value_positions": 0,    # V1a --value-positions K (0 = all)
+    "early_floor": 0.25,     #     --early-floor
+    "early_metric": "total", #     --early-metric total|per-head
+    "val_games": 0,          #     --val-games N (0 = 2048 records, uid%20==0)
+    "test_dir": "",          #     --test-dir DIR (held-out test split)
+    "window_games": 0,       # F3  --window-games N (0 = `window` records)
+    "reservoir": [],         # F3  --reservoir DIR (repeated)
+    "reservoir_share": "",   # F3  "A:B": share A at gen 1 -> B after reservoir_decay_gens
+    "reservoir_decay_gens": 10,
+    "steps_per_record": 0.0, #     --steps-per-record R (0 = fixed `steps`)
+    "warm_from": "newest",   # F4  newest | best
+    "gate": "fixed",         # F4  fixed | sprt
+    "sprt_p0": 0.25,
+    "sprt_p1": 0.29,
+    "sprt_max_blocks": 400,
+    "sprt_chunk": 25,        # arena blocks per SPRT look
+    "panel": 0,              #     1: tools/panel.py per generation -> ledger "panel"
+    "panel_test_dir": "",
+    "panel_blocks": 0,       #     0 = panel.py's default
+    "panel_cmd": "",         #     (tests only) script run instead of tools/panel.py
+    "keep_replay": 0,        #     1: train_forever never prunes replay dirs
 }
+
+# run-config key -> train.py flag; emitted only when the value differs from DEFAULTS.
+TRAIN_FLAGS = {
+    "drop_mode": "--drop-mode", "value_per_game": "--value-per-game", "value_positions": "--value-positions",
+    "early_floor": "--early-floor", "early_metric": "--early-metric", "val_games": "--val-games",
+    "test_dir": "--test-dir", "window_games": "--window-games", "steps_per_record": "--steps-per-record",
+}
+
+
+def parse_val(k: str, v: str):
+    """A --set value, typed like the key's default (lists: comma-separated)."""
+    d = DEFAULTS[k]
+    if isinstance(d, list):
+        return [x for x in v.split(",") if x]
+    return type(d)(v)
 
 STOP = {"n": 0}
 CHILD: dict = {"p": None}
@@ -285,22 +334,71 @@ def stage_selfplay(run: Run, c: dict, g: int, log: Path) -> None:
         raise RuntimeError(f"selfplay exited {rc} with {games_in(rp)}/{want} games")
 
 
-def stage_train(run: Run, c: dict, g: int, py: str, log: Path) -> None:
+def reservoir_share(c: dict, g: int) -> float | None:
+    """F3: "A:B" decays linearly from A at gen 1 to B at gen 1+reservoir_decay_gens; "X" is constant."""
+    rs = str(c.get("reservoir_share") or "")
+    if not rs:
+        return None
+    a, _, b = rs.partition(":")
+    a = float(a)
+    b = float(b) if b else a
+    n = max(1, int(c["reservoir_decay_gens"]))
+    t = min(1.0, max(0, g - 1) / n)
+    return round(a + (b - a) * t, 6)
+
+
+def warm_start(run: Run, c: dict, g: int) -> Path | None:
+    """newest: the previous generation's net (accepted or not, the old rule);
+    best: the current best net (F4), fresh while the best is the rollout agent."""
+    if c["warm_from"] == "best":
+        b = run.best()
+        p = None if b == "rollout" else run.dir / "nets" / f"{b}.pt"
+    elif c["warm_from"] == "newest":
+        p = run.dir / "nets" / f"{gid(g - 1)}.pt"
+    else:
+        raise ValueError(f"warm_from must be newest|best, not {c['warm_from']!r}")
+    return p if p is not None and p.exists() else None
+
+
+def train_cmd(run: Run, c: dict, g: int, py: str) -> tuple[list, dict]:
+    """The train.py command and what it trains on (recorded in the ledger)."""
     w = run.work(g)
-    if (w / "final.pt").exists():
-        say(f"[2/5] train      {gid(g)}: done")
-        return
     dirs = [run.replay(k) for k in range(g - 1, -1, -1) if run.replay(k).is_dir()]
-    prev = run.dir / "nets" / f"{gid(g - 1)}.pt"
-    say(f"[2/5] train      {gid(g)} on {', '.join(d.name for d in dirs)}"
-        + (f", warm start {prev.name}" if prev.exists() else ", fresh"))
+    prev = warm_start(run, c, g)
     cmd = [py, TRAIN / "train.py", "--replay", *dirs, "--out", w, "--steps", c["steps"],
            "--batch", c["batch"], "--lr", c["lr"], "--wd", c["wd"],
            "--card-drop", c["card_drop"], "--value-weight", c["value_weight"], "--window", c["window"], "--width", c["width"],
            "--blocks", c["blocks"], "--beta", c["beta"], "--temp", c["temp"],
            "--threads", c["train_threads"], "--seed", g]
-    if prev.exists():
+    if prev is not None:
         cmd += ["--init", prev]
+    # Plan flags, only when set away from their default (old commands unchanged).
+    for k, flag in TRAIN_FLAGS.items():
+        if c[k] != DEFAULTS[k]:
+            cmd += [flag, c[k]]
+    share = reservoir_share(c, g)
+    if c["reservoir"]:
+        for d in c["reservoir"]:
+            cmd += ["--reservoir", d]
+        if share is not None:
+            cmd += ["--reservoir-share", share]
+    info = {"cmd": [str(x) for x in cmd], "replay": [str(d) for d in dirs],
+            "replay_games": {d.name: games_in(d) for d in dirs},
+            "init": str(prev) if prev else None, "warm_from": c["warm_from"],
+            "reservoir": [str(d) for d in c["reservoir"]], "reservoir_share": share if c["reservoir"] else None}
+    return cmd, info
+
+
+def stage_train(run: Run, c: dict, g: int, py: str, log: Path) -> None:
+    w = run.work(g)
+    if (w / "final.pt").exists():
+        say(f"[2/5] train      {gid(g)}: done")
+        return
+    cmd, info = train_cmd(run, c, g, py)
+    prev = info["init"]
+    say(f"[2/5] train      {gid(g)} on {', '.join(Path(d).name for d in info['replay'])}"
+        + (f", warm start {Path(prev).name}" if prev else ", fresh"))
+    atomic_write(w / "train_cmd.json", json.dumps(info, indent=1) + "\n")
     rc = run_child(cmd, log)
     if rc != 0 or not (w / "final.pt").exists():
         raise RuntimeError(f"train exited {rc}")
@@ -347,12 +445,91 @@ def fmt(s: dict) -> str:
             f"score {g['candidate_mean_score']:.1f} vs table {g['table_mean_score']:.1f}")
 
 
-def stage_arena(run: Run, c: dict, g: int, net: Path, log: Path) -> tuple[dict, dict | None]:
+def block_means(out: Path, cand: str, base: str, players: int, below: int) -> list[float]:
+    """The candidate's win share per complete block (blocks < `below`), in block order."""
+    per: dict[int, dict[int, float]] = {}
+    try:
+        lines = out.read_text().splitlines()
+    except OSError:
+        lines = []
+    for line in lines:
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if r.get("candidate") != cand or r.get("baseline") != base or r.get("block", below) >= below:
+            continue
+        per.setdefault(r["block"], {})[r["seat"]] = r["win"][r["seat"]]
+    return [sum(v.values()) / players for b, v in sorted(per.items()) if len(v) == players]
+
+
+SPRT_ALPHA = SPRT_BETA = 0.05
+SPRT_SD_FLOOR = 0.02
+
+
+def sprt_look(xs: list[float], p0: float, p1: float) -> dict:
+    """Normal-approximation SPRT on per-block mean win shares (TRAINING.md §1a).
+
+    Block means x_i ~ N(mu, s^2), s = the observed SD of the block means
+    (floored at SPRT_SD_FLOOR); H0 mu = p0 vs H1 mu = p1. Log likelihood ratio
+    LLR = (p1-p0)/s^2 * sum(x_i - (p0+p1)/2); accept H1 at LLR >= ln((1-b)/a),
+    accept H0 at LLR <= ln(b/(1-a)), a = b = 0.05 (Wald bounds +-2.94). Looks
+    are taken once per arena chunk, which only makes the test a little
+    conservative."""
+    n = len(xs)
+    hi = math.log((1 - SPRT_BETA) / SPRT_ALPHA)
+    lo = math.log(SPRT_BETA / (1 - SPRT_ALPHA))
+    if n < 2:
+        return {"blocks": n, "mean": xs[0] if xs else None, "sd": None, "llr": 0.0, "lo": lo, "hi": hi, "decision": None}
+    m = sum(xs) / n
+    sd = math.sqrt(sum((x - m) ** 2 for x in xs) / (n - 1))
+    s = max(sd, SPRT_SD_FLOOR)
+    llr = (p1 - p0) / s ** 2 * sum(x - (p0 + p1) / 2 for x in xs)
+    d = "accept" if llr >= hi else "reject" if llr <= lo else None
+    return {"blocks": n, "mean": m, "sd": sd, "llr": llr, "lo": lo, "hi": hi, "decision": d}
+
+
+def sprt_gate(run: Run, c: dict, g: int, cand: str, base: str, out: Path, log: Path, seed: int) -> tuple[dict, dict]:
+    """F4: play the gating arena in chunks of `sprt_chunk` blocks (the arena
+    resumes from its jsonl) until the SPRT decides or `sprt_max_blocks`; at
+    the cap, accept iff the mean block win share > p0."""
+    p0, p1, cap, ch = c["sprt_p0"], c["sprt_p1"], c["sprt_max_blocks"], max(1, c["sprt_chunk"])
+    trace = []
+    nb = min(ch, cap)
+    while True:
+        s = arena(run, c, cand, base, nb, out, log, seed)
+        look = sprt_look(block_means(out, cand, base, c["players"], nb), p0, p1)
+        look["blocks_played"] = nb
+        trace.append(look)
+        say(f"      sprt @ {nb} blocks: mean {look['mean'] if look['mean'] is None else round(look['mean'], 3)}"
+            f" llr {look['llr']:+.2f} in [{look['lo']:.2f}, {look['hi']:.2f}] -> {look['decision'] or 'continue'}")
+        if look["decision"]:
+            accept, why = look["decision"] == "accept", "sprt"
+            break
+        if nb >= cap:
+            accept, why = look["mean"] is not None and look["mean"] > p0, "max_blocks"
+            break
+        nb = min(nb + ch, cap)
+    res = {"p0": p0, "p1": p1, "alpha": SPRT_ALPHA, "beta": SPRT_BETA, "max_blocks": cap, "chunk": ch,
+           "method": "normal-approx SPRT on block mean win share, observed SD", "accept": accept,
+           "decided_by": why, "blocks": nb, "trace": trace}
+    atomic_write(run.work(g) / "sprt.json", json.dumps(res, indent=1) + "\n")
+    return s, res
+
+
+def stage_arena(run: Run, c: dict, g: int, net: Path, log: Path) -> tuple[dict, dict | None, dict | None]:
     w = run.work(g)
     best = run.best()
     cand = net_spec(net, c)
-    say(f"[4/5] arena      {gid(g)} vs {best} ({c['arena_blocks']} blocks)")
-    gate = arena(run, c, cand, agent_spec(run, best, c), c["arena_blocks"], w / "arena-best.jsonl", log, 77 + g)
+    sprt = None
+    if c["gate"] == "sprt":
+        say(f"[4/5] arena      {gid(g)} vs {best} (SPRT {c['sprt_p0']} vs {c['sprt_p1']}, <= {c['sprt_max_blocks']} blocks)")
+        gate, sprt = sprt_gate(run, c, g, cand, agent_spec(run, best, c), w / "arena-best.jsonl", log, 77 + g)
+    elif c["gate"] == "fixed":
+        say(f"[4/5] arena      {gid(g)} vs {best} ({c['arena_blocks']} blocks)")
+        gate = arena(run, c, cand, agent_spec(run, best, c), c["arena_blocks"], w / "arena-best.jsonl", log, 77 + g)
+    else:
+        raise ValueError(f"gate must be fixed|sprt, not {c['gate']!r}")
     say(f"      vs {best}: {fmt(gate)}")
     anchor = None
     if c["anchor_blocks"] > 0 and best != "rollout":
@@ -361,10 +538,37 @@ def stage_arena(run: Run, c: dict, g: int, net: Path, log: Path) -> tuple[dict, 
         say(f"      vs anchor rollout: {fmt(anchor)}")
     elif best == "rollout":
         anchor = gate
-    return gate, anchor
+    return gate, anchor, sprt
 
 
-def stage_publish(run: Run, c: dict, g: int, net: Path, gate: dict, anchor: dict | None) -> None:
+def stage_panel(run: Run, c: dict, g: int, net: Path, py: str, log: Path) -> dict | None:
+    """panel=1: tools/panel.py (held-out test losses, vs random, vs the previous gen) -> work/genN/panel.json."""
+    if not c["panel"]:
+        return None
+    w = run.work(g)
+    out = w / "panel.json"
+    if out.exists():
+        say(f"[4b]  panel      {gid(g)}: done")
+        return json.loads(out.read_text())
+    if not c["panel_test_dir"]:
+        raise RuntimeError("panel=1 needs panel_test_dir")
+    script = c["panel_cmd"] or ROOT / "tools" / "panel.py"
+    cmd = [py, script, "--pt", w / "final.pt", "--net", net, "--test-dir", c["panel_test_dir"], "--out", out]
+    prev = run.net(gid(g - 1))
+    if prev.exists():
+        cmd += ["--prev-net", prev]
+    if c["panel_blocks"]:
+        cmd += ["--blocks", c["panel_blocks"]]
+    cmd += ["--threads", threads(c)]
+    say(f"[4b]  panel      {gid(g)}")
+    rc = run_child(cmd, log)
+    if rc != 0 or not out.exists():
+        raise RuntimeError(f"panel exited {rc}")
+    return json.loads(out.read_text())
+
+
+def stage_publish(run: Run, c: dict, g: int, net: Path, gate: dict, anchor: dict | None,
+                  sprt: dict | None = None, panel: dict | None = None) -> None:
     w = run.work(g)
     nets = run.dir / "nets"
     nets.mkdir(parents=True, exist_ok=True)
@@ -373,20 +577,40 @@ def stage_publish(run: Run, c: dict, g: int, net: Path, gate: dict, anchor: dict
         shutil.copy2(src, tmp)
         os.replace(tmp, dst)
     thr = 1.0 / c["players"] + c["gate_margin"]
-    # A block with a failed game (an engine panic, logged by the arena) never
-    # completes; up to 10% of such blocks are tolerated.
-    nb = c["arena_blocks"]
-    complete = gate["blocks_complete"] + gate.get("blocks_failed", 0) >= nb and gate["blocks_complete"] >= 0.9 * nb
-    accepted = complete and gate["win_share"] >= thr
+    if sprt is not None:
+        accepted = bool(sprt["accept"])
+    else:
+        # A block with a failed game (an engine panic, logged by the arena) never
+        # completes; up to 10% of such blocks are tolerated.
+        nb = c["arena_blocks"]
+        complete = gate["blocks_complete"] + gate.get("blocks_failed", 0) >= nb and gate["blocks_complete"] >= 0.9 * nb
+        accepted = complete and gate["win_share"] >= thr
     losses = []
     lp = w / "loss.jsonl"
     if lp.exists():
         losses = [json.loads(l) for l in lp.read_text().splitlines() if l.strip()]
+    prov = explog.provenance()
+    # explog's git() strips the output, which eats the first dirty path's first
+    # character; recompute the list unstripped.
+    try:
+        st = subprocess.run(["git", "status", "--porcelain", "--", "src", "train", "tools"], cwd=ROOT,
+                            capture_output=True, text=True, check=True).stdout
+        prov["dirty"] = [l[3:] for l in st.splitlines() if l.strip()]
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    prov["pinned_bin_sha256"] = {b: explog.sha256(run.bin / b) for b in BINS}
+    tinfo = None
+    try:
+        tinfo = json.loads((w / "train_cmd.json").read_text())
+    except (OSError, ValueError):
+        pass
     row = {
         "gen": g, "when": time.strftime("%Y-%m-%d %H:%M:%S"), "best_before": run.best(),
         "accepted": accepted, "gate": gate, "anchor": anchor,
         "replay_games": games_in(run.replay(g - 1)),
         "loss_first": losses[0] if losses else None, "loss_last": losses[-1] if losses else None,
+        "gate_mode": c["gate"], "sprt": sprt, "panel": panel, "train": tinfo,
+        "config": c, "provenance": prov,
     }
     with run.ledger.open("a") as f:
         f.write(json.dumps(row) + "\n")
@@ -411,8 +635,9 @@ def step(run: Run) -> int:
         stage_selfplay(run, c, g, log)
         stage_train(run, c, g, py, log)
         net = stage_export(run, c, g, py, log)
-        gate, anchor = stage_arena(run, c, g, net, log)
-        stage_publish(run, c, g, net, gate, anchor)
+        gate, anchor, sprt = stage_arena(run, c, g, net, log)
+        panel = stage_panel(run, c, g, net, py, log)
+        stage_publish(run, c, g, net, gate, anchor, sprt, panel)
     except Stopped:
         say("ladder: stopped; rerun the same command to resume")
         return 130
@@ -429,7 +654,8 @@ def report(run: Run) -> None:
         say(f"  {gid(r['gen'])}  {'*' if r['accepted'] else ' '} vs {r['best_before']:<9} "
             f"win {g['win_share']:.3f}±{g['win_share_ci95']:.3f}  "
             + (f"| vs rollout win {a['win_share']:.3f} centred {a['centred_score']:+.1f}  " if a else "")
-            + f"| val pol {ll.get('val_policy', float('nan')):.3f} val v {ll.get('val_value', float('nan')):.3f}")
+            + f"| val pol {ll.get('val_policy', float('nan')):.3f} val v {ll.get('val_value', float('nan')):.3f}"
+            + (f"  | sprt {r['sprt']['decided_by']} @ {r['sprt']['blocks']} blocks" if r.get("sprt") else ""))
 
 
 def main() -> int:
@@ -437,19 +663,23 @@ def main() -> int:
     ap.add_argument("cmd", choices=["init", "step", "report", "config", "rebuild"])
     ap.add_argument("--run", default="core4")
     ap.add_argument("--set", action="append", default=[], help="key=value (init/config)")
-    for k, v in DEFAULTS.items():
-        ap.add_argument("--" + k.replace("_", "-"), type=type(v), default=None)
+    for k in DEFAULTS:
+        ap.add_argument("--" + k.replace("_", "-"), type=str, default=None)
     a = ap.parse_args()
     ensure_data_dir()
     signal.signal(signal.SIGINT, _on_signal)
     signal.signal(signal.SIGTERM, _on_signal)
     run = Run(a.run)
-    over = {k: getattr(a, k) for k in DEFAULTS if getattr(a, k) is not None}
+    over = {k: parse_val(k, getattr(a, k)) for k in DEFAULTS if getattr(a, k) is not None}
     for kv in a.set:
         k, v = kv.split("=", 1)
         if k not in DEFAULTS:
             sys.exit(f"ladder: unknown key {k}")
-        over[k] = type(DEFAULTS[k])(v)
+        over[k] = parse_val(k, v)
+    for k, ok in (("warm_from", ("newest", "best")), ("gate", ("fixed", "sprt")),
+                  ("drop_mode", ("plain", "rescale", "random")), ("early_metric", ("total", "per-head"))):
+        if k in over and over[k] not in ok:
+            sys.exit(f"ladder: {k} must be one of {'|'.join(ok)}, not {over[k]!r}")
     if a.cmd == "init":
         if run.cfg_path.exists():
             sys.exit(f"ladder: run {run.name} exists ({run.cfg_path}); use `config --set` to change it")

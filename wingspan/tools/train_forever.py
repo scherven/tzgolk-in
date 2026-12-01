@@ -17,8 +17,10 @@ Guarantees:
   * A failure is retried with exponential backoff (30 s .. 30 min), since
     every stage resumes rather than restarts.
   * It cannot fill the disk: replay dirs older than the training window (plus
-    `--keep-extra`) are deleted, and it pauses while free space is below
-    `--min-free-gb`.
+    `--keep-extra`) are deleted (not with run config keep_replay=1), and it
+    pauses while free space is below `--min-free-gb`. Below `--alert-free-gb`
+    (30) it adds a line to status.json `alerts`; with keep_replay=1, where
+    nothing is pruned, it also pauses there.
   * Optional plateau stop: `--patience K` ends the run after K consecutive
     rejected generations.
 
@@ -70,6 +72,8 @@ class Sup:
         self.fails = 0
         self.last_error = ""
         self.built = 0
+        self.alerts: list[str] = []
+        self.active: set[str] = set()
 
     def say(self, msg: str):
         print(msg, flush=True)
@@ -86,6 +90,7 @@ class Sup:
             "built_this_session": self.built,
             "consecutive_failures": self.fails, "last_error": self.last_error,
             "disk_free_gb": round(shutil.disk_usage(self.run.dir).free / 1e9, 1),
+            "alerts": self.alerts[-20:],
             "recent": [{"gen": r["gen"], "accepted": r["accepted"],
                         "win_vs_best": round(r["gate"]["win_share"], 3),
                         "anchor_centred": round(r["anchor"]["centred_score"], 2) if r.get("anchor") else None}
@@ -100,8 +105,17 @@ class Sup:
             doc.update(extra)
         ladder.atomic_write(self.status_path, json.dumps(doc, indent=2) + "\n")
 
+    def alert(self, key: str, msg: str):
+        """One status.json `alerts` line per episode of condition `key`."""
+        if key not in self.active:
+            self.active.add(key)
+            self.alerts.append(f"{now()}  {msg}")
+            self.say("ALERT " + msg)
+
     def prune(self, c: dict):
-        """Delete replay dirs no longer inside the training window."""
+        """Delete replay dirs no longer inside the training window (never with keep_replay=1)."""
+        if c.get("keep_replay"):
+            return
         reps = sorted((self.run.dir / "replay").glob("g*"), reverse=True)
         total = 0
         keep = 0
@@ -123,7 +137,6 @@ class Sup:
         return k > 0 and len(rows) >= k and not any(r["accepted"] for r in rows[-k:])
 
     def loop(self) -> int:
-        c = self.run.cfg()
         self.say(f"supervisor: run {self.run.name} starting (pid {os.getpid()}), {len(self.run.rows())} generations so far")
         stopfile = self.run.dir / "STOP"
         while True:
@@ -142,7 +155,17 @@ class Sup:
             if self.plateaued():
                 STOP["why"] = f"{self.a.patience} consecutive generations rejected (plateau)"
                 break
+            c = self.run.cfg()   # re-read: `config --set keep_replay=1` applies to the next generation
             free = shutil.disk_usage(self.run.dir).free / 1e9
+            if free < self.a.alert_free_gb:
+                self.alert("disk", f"disk: {free:.1f} GB free < {self.a.alert_free_gb:g} GB"
+                           + (" with keep_replay=1 (nothing is pruned); paused" if c.get("keep_replay") else ""))
+                if c.get("keep_replay"):
+                    self.status("paused-disk-alert")
+                    self.sleep(600)
+                    continue
+            else:
+                self.active.discard("disk")
             if free < self.a.min_free_gb:
                 self.status("paused-disk")
                 self.say(f"disk: {free:.1f} GB free < {self.a.min_free_gb}; waiting")
@@ -195,6 +218,8 @@ def main() -> int:
     ap.add_argument("--patience", type=int, default=0)
     ap.add_argument("--keep-extra", type=int, default=1)
     ap.add_argument("--min-free-gb", type=float, default=4)
+    ap.add_argument("--alert-free-gb", type=float, default=30,
+                    help="below this: an alert in status.json; with keep_replay=1 also a pause")
     ap.add_argument("--status", action="store_true")
     a = ap.parse_args()
     ladder.ensure_data_dir()

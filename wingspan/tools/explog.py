@@ -43,7 +43,8 @@ def provenance() -> dict:
     """Commit, dirty files under src/ train/ tools/, and binary hashes."""
     def git(*a):
         try:
-            return subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+            # rstrip only: porcelain lines start with a status column that may be a space.
+            return subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True, check=True).stdout.rstrip("\n")
         except (OSError, subprocess.CalledProcessError):
             return None
     dirty = git("status", "--porcelain", "--", "src", "train", "tools")
