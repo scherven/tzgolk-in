@@ -134,6 +134,14 @@ OPTIONAL = {
     "skip_confident": "",    # I6  --skip-confident X
     "policy_target": "",     # I5  --policy-target visits|improved
 }
+SELFPLAY_OPTIONAL = dict(OPTIONAL)
+# Training keys under the same rule (kept out of config.json / the ledger
+# unless set; the train.py flag is passed only when set).
+TRAIN_OPTIONAL = {
+    "device": "cpu",         #     train.py --device cpu|mps (mps: Apple GPU)
+    "train_prefetch": 0,     #     N: train.py --prefetch N (batches built ahead, N reader threads)
+}
+OPTIONAL.update(TRAIN_OPTIONAL)
 ALL_KEYS = {**DEFAULTS, **OPTIONAL}
 
 
@@ -405,7 +413,7 @@ def selfplay_cmds(run: Run, c: dict, g: int) -> list[tuple[str, Path, int, list]
 def stage_selfplay(run: Run, c: dict, g: int, log: Path) -> None:
     best = run.best()
     cmds = selfplay_cmds(run, c, g)
-    if any(c.get(key) != v for key, v in OPTIONAL.items()):
+    if any(c.get(key) != v for key, v in SELFPLAY_OPTIONAL.items()):
         # Record what the new keys resolved to (opponent "prev" names a net).
         atomic_write(run.work(g) / "selfplay_cmd.json",
                      json.dumps([{"stage": s, "dir": str(d), "games": n, "cmd": [str(x) for x in cmd]}
@@ -466,6 +474,10 @@ def train_cmd(run: Run, c: dict, g: int, py: str) -> tuple[list, dict]:
     for k, flag in TRAIN_FLAGS.items():
         if c[k] != DEFAULTS[k]:
             cmd += [flag, c[k]]
+    if c["device"] != TRAIN_OPTIONAL["device"]:
+        cmd += ["--device", c["device"]]
+    if c["train_prefetch"] != TRAIN_OPTIONAL["train_prefetch"]:
+        cmd += ["--prefetch", c["train_prefetch"]]
     share = reservoir_share(c, g)
     if c["reservoir"]:
         for d in c["reservoir"]:
@@ -774,7 +786,7 @@ def main() -> int:
         over[k] = parse_val(k, v)
     for k, ok in (("warm_from", ("newest", "best")), ("gate", ("fixed", "sprt")),
                   ("drop_mode", ("plain", "rescale", "random")), ("early_metric", ("total", "per-head")),
-                  ("policy_target", ("", "visits", "improved"))):
+                  ("policy_target", ("", "visits", "improved")), ("device", ("cpu", "mps"))):
         if k in over and over[k] not in ok:
             sys.exit(f"ladder: {k} must be one of {'|'.join(ok)}, not {over[k]!r}")
     if a.cmd == "init":
