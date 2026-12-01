@@ -18,13 +18,18 @@
 //!                     cvisit=50 cscale=1.0 set its σ
 //!         f6=1        renormalise priors when a determinization adds steps (F6)
 //!         reuse=1     keep the tree between the player's own decisions (I7)
+//!         fastdet=1   cheaper determinization, same distribution (a
+//!                     different random stream)
+//!         blas=1      network layers through Accelerate (sgemm, one row):
+//!                     ~2.5x faster evals, same net to float rounding (~1e-7);
+//!                     deterministic (a function of the position alone)
 //! ```
 
 use crate::engine;
 use crate::frame::Step;
 use crate::ids::*;
 use crate::mcts::{Evaluator, Event, NetEval, Playout, RolloutEval, Search, SearchConfig, SearchResult, Tree, UniformEval, Utility};
-use crate::nn::{Net, Scratch};
+use crate::nn::{BatchScratch, Net, Scratch};
 use crate::state::GameState;
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
@@ -55,6 +60,8 @@ pub struct AgentSpec {
     pub mix: f32,
     /// How playouts (rollout leaves and the `mix` blend) pick steps (`greedy=`).
     pub playout: Playout,
+    /// `blas=1`: evaluate through `Net::evaluate_batch` (Accelerate GEMMs).
+    pub blas: bool,
 }
 
 impl AgentSpec {
@@ -62,6 +69,7 @@ impl AgentSpec {
         let mut cfg = SearchConfig { util, ..SearchConfig::default() };
         let mut mix = 0.0;
         let mut playout = Playout::Random;
+        let mut blas = false;
         let (head, opts) = match spec.split_once(',') {
             Some((h, o)) => (h, o),
             None => (spec, ""),
@@ -87,6 +95,8 @@ impl AgentSpec {
                 "cscale" => cfg.c_scale = x,
                 "f6" => cfg.f6 = x != 0.0,
                 "reuse" => cfg.reuse = x != 0.0,
+                "blas" => blas = x != 0.0,
+                "fastdet" => cfg.fastdet = x != 0.0,
                 _ => return Err(format!("unknown option {k:?} in {spec:?}")),
             }
         }
@@ -126,7 +136,14 @@ impl AgentSpec {
         } else {
             return Err(format!("unknown agent spec {spec:?}"));
         };
-        Ok(AgentSpec { spec: spec.to_string(), kind, cfg, mix, playout })
+        if blas {
+            // Accelerate reads this once, at its first call: keep each GEMM on
+            // the calling thread (the callers are already one per core).
+            if std::env::var_os("VECLIB_MAXIMUM_THREADS").is_none() {
+                std::env::set_var("VECLIB_MAXIMUM_THREADS", "1");
+            }
+        }
+        Ok(AgentSpec { spec: spec.to_string(), kind, cfg, mix, playout, blas })
     }
 
     pub fn player(&self, seed: u64) -> Player {
@@ -134,6 +151,7 @@ impl AgentSpec {
             spec: self.clone(),
             rng: SmallRng::seed_from_u64(seed),
             scratch: Scratch::default(),
+            bscratch: BatchScratch::default(),
             tree: None,
             log: Vec::new(),
             reuse_hits: 0,
@@ -146,6 +164,8 @@ pub struct Player {
     pub spec: AgentSpec,
     pub rng: SmallRng,
     scratch: Scratch,
+    /// `blas=1`: buffers for the one-row GEMM path.
+    bscratch: BatchScratch,
     /// `reuse=1`: the tree of this player's last search, and every event
     /// since (fed by `observe`; `play_game` does it).
     tree: Option<Tree>,
@@ -203,7 +223,14 @@ impl Player {
                 ev.policy = self.spec.playout;
                 ev.util = cfg.util;
                 ev.rng = SmallRng::seed_from_u64(self.rng.gen());
-                Some(go(cfg, &mut ev, &mut rng, s, tree, log, hits))
+                if self.spec.blas {
+                    ev.batch = Some(std::mem::take(&mut self.bscratch));
+                }
+                let res = go(cfg, &mut ev, &mut rng, s, tree, log, hits);
+                if let Some(b) = ev.batch.take() {
+                    self.bscratch = b;
+                }
+                Some(res)
             }
         }
     }
@@ -243,7 +270,11 @@ impl Player {
             Kind::Greedy2(eps) => crate::mcts::greedy2_step(s, &legal, *eps, &mut self.rng),
             Kind::Greedy3(eps) => crate::mcts::greedy3_step(s, &legal, *eps, &mut self.rng),
             Kind::Policy(net) => {
-                let e = net.evaluate(s, mover, &legal, &mut self.scratch);
+                let e = if self.spec.blas {
+                    net.evaluate_batch(&[(s, mover, &legal[..])], &mut self.bscratch).pop().unwrap()
+                } else {
+                    net.evaluate(s, mover, &legal, &mut self.scratch)
+                };
                 let i = (0..legal.len()).max_by(|&a, &b| e.priors[a].partial_cmp(&e.priors[b]).unwrap()).unwrap();
                 legal[i]
             }

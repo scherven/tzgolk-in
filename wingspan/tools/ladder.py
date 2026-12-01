@@ -133,6 +133,10 @@ OPTIONAL = {
     "full_prob_minor": "",   # I6  --full-prob-minor P
     "skip_confident": "",    # I6  --skip-confident X
     "policy_target": "",     # I5  --policy-target visits|improved
+    "net_opts": "",          #     extra agent-spec options for every net agent (self-play, value-only,
+                             #     gate, opponent "prev"), e.g. "blas=1,fastdet=1" (speed) or
+                             #     Tier-2 keepers like "qnorm=1,f6=1"; the rollout bootstrap/anchor
+                             #     agent is unchanged
 }
 ALL_KEYS = {**DEFAULTS, **OPTIONAL}
 
@@ -310,7 +314,9 @@ def gid(g: int) -> str:
 
 def net_spec(path: Path, c: dict) -> str:
     spec = f"mcts:{c['sims']}:{path}"
-    return spec + (f",mix={c['mix']}" if c["mix"] > 0 else "")
+    spec += f",mix={c['mix']}" if c["mix"] > 0 else ""
+    opts = str(c.get("net_opts", "")).strip(", ")
+    return spec + (f",{opts}" if opts else "")
 
 
 def agent_spec(run: Run, who: str, c: dict) -> str:

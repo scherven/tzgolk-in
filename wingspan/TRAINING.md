@@ -173,6 +173,7 @@ byte for byte. A flag is passed only when its key is set. When any is set,
 | `full_prob_minor` | `""` | I6 | `--full-prob-minor P` |
 | `skip_confident` | `""` | I6 | `--skip-confident X` |
 | `policy_target` | `""` | I5 | `--policy-target visits\|improved` |
+| `net_opts` | `""` | speed / Tier 2 | appended to every net agent spec (self-play, value-only, gate, opponent `prev`): e.g. `blas=1,fastdet=1` (faster evals and determinization) or search keepers such as `qnorm=1`. The rollout bootstrap and anchor are unchanged |
 
 Value-only dirs are named `g*`, like other replay dirs, so `train_forever`'s
 pruning counts them in the window.

@@ -466,18 +466,23 @@ pub struct NetEval {
     pub util: Utility,
     /// The policy of the `mix` playout.
     pub policy: Playout,
+    /// `blas=1`: evaluate through `Net::evaluate_batch` with these buffers.
+    pub batch: Option<crate::nn::BatchScratch>,
 }
 
 impl NetEval {
     pub fn new(net: Arc<Net>) -> NetEval {
         use rand::SeedableRng;
-        NetEval { net, scratch: Scratch::default(), mix: 0.0, rng: rand::rngs::SmallRng::seed_from_u64(0), util: Utility::default(), policy: Playout::Random }
+        NetEval { net, scratch: Scratch::default(), mix: 0.0, rng: rand::rngs::SmallRng::seed_from_u64(0), util: Utility::default(), policy: Playout::Random, batch: None }
     }
 }
 
 impl Evaluator for NetEval {
     fn evaluate(&mut self, s: &GameState, mover: Seat, legal: &[Step], priors: &mut Vec<f32>) -> Values {
-        let e = self.net.evaluate(s, mover, legal, &mut self.scratch);
+        let e = match self.batch.as_mut() {
+            Some(b) => self.net.evaluate_batch(&[(s, mover, legal)], b).pop().unwrap(),
+            None => self.net.evaluate(s, mover, legal, &mut self.scratch),
+        };
         priors.clear();
         priors.extend_from_slice(&e.priors);
         if self.mix <= 0.0 {
@@ -529,6 +534,8 @@ pub struct SearchConfig {
     /// I7 (`reuse=1`): `agent::Player` keeps its tree between its own
     /// decisions (`Search::run_from`). Read by the player, not by `run`.
     pub reuse: bool,
+    /// `fastdet=1`: `determinize_fast` (same distribution, cheaper).
+    pub fastdet: bool,
 }
 
 impl Default for SearchConfig {
@@ -547,6 +554,7 @@ impl Default for SearchConfig {
             c_scale: 1.0,
             f6: false,
             reuse: false,
+            fastdet: false,
         }
     }
 }
@@ -1087,7 +1095,7 @@ impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
             n_sims = self.cfg.sims.max(1) - 1;
             self.nodes.clear();
             let r = self.new_node();
-            let det = determinize(root, me, self.rng);
+            let det = self.det(root, me);
             let v = self.expand(r, &det, me, &root_legal);
             let node = &mut self.nodes[0];
             node.n = 1;
@@ -1129,7 +1137,7 @@ impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
 
         let mut path: Vec<(u32, usize)> = Vec::with_capacity(64);
         for _ in 0..n_sims {
-            let mut s = determinize(root, me, self.rng);
+            let mut s = self.det(root, me);
             let mut ni = 0u32;
             path.clear();
             let value: Values;
@@ -1278,6 +1286,14 @@ impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
         let mut cand = std::mem::take(&mut gr.cand);
         cand.sort_by(|&a, &b| score(b).partial_cmp(&score(a)).unwrap().then(a.cmp(&b)));
         gr.cand = cand;
+    }
+
+    fn det(&mut self, root: &GameState, me: Seat) -> GameState {
+        if self.cfg.fastdet {
+            crate::determinize::determinize_fast(root, me, self.rng)
+        } else {
+            determinize(root, me, self.rng)
+        }
     }
 
     fn eval_terminal(&mut self, s: &GameState) -> Values {
