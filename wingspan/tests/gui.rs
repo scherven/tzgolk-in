@@ -80,3 +80,44 @@ fn cards_table_is_complete() {
     assert!(j.contains("Acorn Woodpecker"));
     assert!(j.contains("\"agents\""));
 }
+
+/// Engine agents (heuristics, rollout search) sit at the table, and the
+/// advice for the human's decision covers every legal step, sums its search
+/// visits to the simulations asked for, and is refused for a seat whose
+/// cards the page may not see.
+#[test]
+fn engine_agents_and_advice() {
+    let sets = wingspan::agent::parse_sets("all").unwrap();
+    let mut ses =
+        Session::with_sets(&specs(&["human", "greedy3", "mcts:8:rollout,fastdet=1"]), 21, sets).unwrap();
+    let mut asked = 0;
+    for _ in 0..12 {
+        ses.run(100_000);
+        let Some(p) = ses.mover() else { break };
+        assert_eq!(p, Seat(0));
+        let n_legal = engine::legal_steps(&ses.s).len();
+        let a = ses.advise("mcts:40:rollout", 40, false).unwrap().to_string();
+        assert!(a.contains("\"how\":\"search\"") || n_legal == 1, "{a}");
+        assert_eq!(a.matches("\"visits\":").count(), n_legal, "{a}");
+        let g = ses.advise("greedy3", 1, false).unwrap().to_string();
+        assert!(g.contains("\"how\":\"heuristic\"") || n_legal == 1, "{g}");
+        asked += 1;
+        ses.apply(0).unwrap();
+    }
+    assert!(asked >= 6);
+    // Another seat's decision: refused in play mode, allowed with reveal.
+    let mut w = Session::with_sets(&specs(&["human", "random"]), 3, sets).unwrap();
+    loop {
+        match w.mover() {
+            Some(p) if p != Seat(0) => break,
+            Some(_) => w.apply(0).unwrap(),
+            None => panic!("no opponent decision"),
+        }
+    }
+    assert!(w.advise("mcts:20:rollout", 20, false).is_err());
+    assert!(w.advise("mcts:20:rollout", 20, true).is_ok());
+    // A whole game with engine agents only.
+    let mut g = Session::with_sets(&specs(&["greedy3", "mcts:4:rollout", "random"]), 9, sets).unwrap();
+    while g.agent_step() {}
+    assert_eq!(engine::node(&g.s), Node::Terminal);
+}

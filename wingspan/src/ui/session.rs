@@ -37,6 +37,8 @@ struct Snap {
 
 pub struct Session {
     pub seed: u64,
+    /// The card sets in play (`agent::parse_sets` bits).
+    pub sets: u16,
     pub specs: Vec<String>,
     agents: Vec<Option<Box<dyn Agent>>>,
     pub s: GameState,
@@ -50,6 +52,11 @@ pub struct Session {
 impl Session {
     /// A new game with one agent spec per seat ("human" for a person).
     pub fn new(specs: &[String], seed: u64) -> Result<Session, String> {
+        Session::with_sets(specs, seed, Config::core(2).sets)
+    }
+
+    /// A new game with the card sets `sets` (`crate::agent::parse_sets`).
+    pub fn with_sets(specs: &[String], seed: u64, sets: u16) -> Result<Session, String> {
         let n = specs.len();
         if !(2..=MAX_PLAYERS).contains(&n) {
             return Err(format!("{n} seats: Wingspan takes 2-5 players"));
@@ -60,9 +67,10 @@ impl Session {
         }
         let mut ses = Session {
             seed,
+            sets,
             specs: specs.to_vec(),
             agents,
-            s: engine::new_game(Config::core(n as u8)),
+            s: engine::new_game(crate::agent::game_config(n as u8, sets)),
             rng: SmallRng::seed_from_u64(seed),
             log: Vec::new(),
             history: Vec::new(),
@@ -88,6 +96,21 @@ impl Session {
         self.agents[p] = agent::make(spec, self.seed ^ (p as u64 + 101) ^ self.n as u64)?;
         self.specs[p] = spec.to_string();
         Ok(())
+    }
+
+    /// The advisor's view of the pending decision (`ui::advice`). Only for a
+    /// decision the page may see: in play mode, a human seat's own (or with
+    /// `reveal`), since advice for another seat would use its private cards.
+    pub fn advise(&self, spec: &str, sims: u32, reveal: bool) -> Result<J, String> {
+        let Some(p) = self.mover() else { return Err("no decision pending".into()) };
+        if let Some(o) = self.viewer(reveal) {
+            if o != p {
+                return Err(format!("advice is only for your own decisions ({} is deciding); tick Reveal all to see theirs", d::seat_name(p)));
+            }
+        }
+        let a = agent::parse_spec(spec)?;
+        let seed = self.seed.wrapping_mul(0x9E37_79B9).wrapping_add(self.n as u64);
+        Ok(crate::ui::advice::advise(&self.s, p, &a, &agent::label_of(spec), sims, seed).set("at", self.n))
     }
 
     /// The seat whose decision is pending, if any.
@@ -322,6 +345,7 @@ impl Session {
                     .set("seat", p)
                     .set("name", d::seat_name(seat))
                     .set("spec", self.specs[p].as_str())
+                    .set("label", agent::label_of(&self.specs[p]))
                     .set("human", self.is_human(seat))
                     .set("food", J::arr(tp.food))
                     .set("setup_food", J::arr(if see_all { tp.setup_food } else { [0; N_FOOD] }))
@@ -381,6 +405,7 @@ impl Session {
 
         J::obj()
             .set("seed", self.seed)
+            .set("sets", if self.sets == Config::core(2).sets { "core" } else { "all" })
             .set("n", n)
             .set("mode", if self.any_human() { "play" } else { "watch" })
             .set("viewer", viewer.map(|p| p.0))
@@ -448,5 +473,5 @@ pub fn cards_json() -> J {
         .set("faces", J::arr(d::FACE_NAMES))
         .set("habitats", J::arr(d::HABITAT_NAMES))
         .set("actions", J::arr(d::ACTION_NAMES))
-        .set("agents", J::arr(agent::SPECS.iter().map(|(k, desc)| J::obj().set("spec", *k).set("desc", *desc))))
+        .set("agents", J::arr(agent::offered().into_iter().map(|(k, l, desc)| J::obj().set("spec", k).set("label", l).set("desc", desc))))
 }

@@ -27,17 +27,93 @@ pub trait Agent: Send {
 }
 
 /// Agent specs the GUI offers, with a one-line description. "human" is a
-/// person at the page, not an agent.
-pub const SPECS: [(&str, &str); 4] = [
+/// person at the page, not an agent. Trained nets found at start-up are
+/// added by [`offered`].
+pub const SPECS: [(&str, &str); 7] = [
     ("human", "you, clicking"),
     ("random", "uniformly random legal step"),
     ("flatmc:8", "flat Monte Carlo: 8 determinized random playouts per step"),
     ("flatmc:32", "flat Monte Carlo: 32 determinized random playouts per step"),
+    ("greedy3", "the greedy3 heuristic (food-aware, no stalls)"),
+    ("mcts:200:rollout,fastdet=1", "search, 200 simulations, random playouts (the benchmark agent)"),
+    ("mcts:200:rollout,greedy3=0,fastdet=1", "search, 200 simulations, greedy3 playouts"),
 ];
+
+/// Trained nets the GUI offers: (label, path to .safetensors).
+static NETS: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
+
+/// Register the nets found at start-up (once).
+pub fn set_nets(nets: Vec<(String, String)>) {
+    let _ = NETS.set(nets);
+}
+
+/// Every spec the page lists: (spec, short label, description). Per net: a
+/// search agent and the raw policy.
+pub fn offered() -> Vec<(String, String, String)> {
+    let mut v: Vec<(String, String, String)> = SPECS.iter().map(|&(k, d)| (k.to_string(), k.to_string(), d.to_string())).collect();
+    for (label, path) in NETS.get().map(|v| v.as_slice()).unwrap_or(&[]) {
+        v.push((
+            format!("mcts:200:{path},mix=0.5,blas=1,fastdet=1"),
+            format!("net search · {label}"),
+            format!("search, 200 simulations, guided by the net {path} (value mixed 50/50 with a random playout)"),
+        ));
+        v.push((format!("policy:{path},blas=1"), format!("net policy · {label}"), format!("the net's raw policy, no search ({path})")));
+    }
+    v
+}
+
+/// A short name for a spec: its label when the page offers it, else the spec.
+pub fn label_of(spec: &str) -> String {
+    offered().into_iter().find(|(k, _, _)| k == spec).map(|(_, l, _)| l).unwrap_or_else(|| spec.to_string())
+}
+
+/// `crate::agent` specs (search, nets, heuristics), parsed once per spec: a
+/// net is read from disk only the first time.
+pub fn parse_spec(spec: &str) -> Result<crate::agent::AgentSpec, String> {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    static CACHE: std::sync::OnceLock<Mutex<HashMap<String, crate::agent::AgentSpec>>> = std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(a) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(spec) {
+        return Ok(a.clone());
+    }
+    let a = crate::agent::AgentSpec::parse(spec, crate::mcts::Utility::default())?;
+    cache.lock().unwrap_or_else(|e| e.into_inner()).insert(spec.to_string(), a.clone());
+    Ok(a)
+}
+
+fn is_engine_spec(spec: &str) -> bool {
+    spec.starts_with("mcts:") || spec.starts_with("policy:") || spec.starts_with("greedy")
+}
+
+/// Any `crate::agent` spec (MCTS with rollouts or a net, a net's raw policy,
+/// the greedy heuristics) as a GUI agent. Search determinizes from the
+/// mover's view; the net encodes only what the mover can see.
+pub struct SpecAgent {
+    player: crate::agent::Player,
+    name: String,
+}
+
+impl Agent for SpecAgent {
+    fn name(&self) -> String {
+        self.name.clone()
+    }
+    fn choose(&mut self, s: &GameState, _seat: Seat, legal: &[Step]) -> usize {
+        if legal.len() == 1 {
+            return 0;
+        }
+        let st = self.player.act(s);
+        legal.iter().position(|&x| x == st).unwrap_or(0)
+    }
+}
 
 /// Build the agent named by `spec`. `Ok(None)` is a human seat.
 pub fn make(spec: &str, seed: u64) -> Result<Option<Box<dyn Agent>>, String> {
     let spec = spec.trim();
+    if is_engine_spec(spec) {
+        let a = parse_spec(spec)?;
+        return Ok(Some(Box::new(SpecAgent { player: a.player(seed), name: label_of(spec) })));
+    }
     let (kind, arg) = match spec.split_once(':') {
         Some((k, a)) => (k, Some(a)),
         None => (spec, None),
@@ -49,7 +125,7 @@ pub fn make(spec: &str, seed: u64) -> Result<Option<Box<dyn Agent>>, String> {
         "" | "human" | "you" => None,
         "random" => Some(Box::new(RandomAgent::new(seed))),
         "flatmc" => Some(Box::new(FlatMc::new(num(16)?.max(1), seed))),
-        _ => return Err(format!("unknown agent {spec:?} (try: human, random, flatmc:N)")),
+        _ => return Err(format!("unknown agent {spec:?} (try: human, random, flatmc:N, greedy3, mcts:SIMS:rollout, mcts:SIMS:NET.safetensors, policy:NET.safetensors)")),
     })
 }
 

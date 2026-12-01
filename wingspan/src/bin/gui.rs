@@ -26,8 +26,13 @@ OPTIONS
   --port N      [8790]
   --open        open the page in the default browser
   --seats SPECS comma-separated agent per seat, 2-5 of them
-                (human, random, flatmc:N)  [random,random,random,random]
+                (human, random, flatmc:N, greedy3, mcts:..., policy:...;
+                separate with | when a spec has options)  [random,random,random,random]
   --seed N      [random]
+  --sets S      card sets of the first game: all | core   [all]
+  --nets DIRS   comma-separated files or folders searched for trained nets
+                (*.safetensors; the newest 40) to offer as opponents and
+                advisors   [data/experiments,data/runs,data/bench]
 
   Seats, seed and player count can all be changed from the page.
 ";
@@ -133,8 +138,58 @@ fn random_seed() -> u64 {
     (t.as_nanos() as u64) % 1_000_000
 }
 
+/// Seat specs: separated by `|` when there is one (agent specs with options
+/// contain commas), else by commas.
 fn parse_specs(s: &str) -> Vec<String> {
-    s.split(',').map(|x| x.trim().to_string()).collect()
+    let sep = if s.contains('|') { '|' } else { ',' };
+    s.split(sep).map(|x| x.trim().to_string()).collect()
+}
+
+fn respond_err(s: &mut TcpStream, e: String) {
+    respond(s, 400, "application/json", J::obj().set("error", e).to_string().as_bytes());
+}
+
+/// Trained nets under `roots` (files or folders, searched 8 levels deep):
+/// (label, path), newest first, at most 40. The label is the path below the
+/// root, without a trailing `net.safetensors`.
+fn find_nets(roots: &[String]) -> Vec<(String, String)> {
+    fn walk(dir: &Path, depth: u32, out: &mut Vec<(std::time::SystemTime, std::path::PathBuf)>) {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                if depth < 8 {
+                    walk(&p, depth + 1, out);
+                }
+            } else if p.extension().map_or(false, |x| x == "safetensors") {
+                let t = e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+                out.push((t, p));
+            }
+        }
+    }
+    let mut found = Vec::new();
+    for r in roots {
+        let root = Path::new(r);
+        let mut v = Vec::new();
+        if root.is_file() {
+            let t = root.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+            v.push((t, root.to_path_buf()));
+        } else {
+            walk(root, 0, &mut v);
+        }
+        for (t, p) in v {
+            let base = if root.is_file() { root.parent().unwrap_or(root) } else { root };
+            let rel = p.strip_prefix(base).unwrap_or(&p).to_string_lossy().into_owned();
+            let rel = rel.strip_suffix("/net.safetensors").or_else(|| rel.strip_suffix(".safetensors")).unwrap_or(&rel).to_string();
+            let top = root.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
+            let label = if root.is_file() { rel } else { format!("{top}/{rel}") };
+            let abs = std::fs::canonicalize(&p).unwrap_or(p);
+            found.push((t, label, abs.to_string_lossy().into_owned()));
+        }
+    }
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.dedup_by(|a, b| a.2 == b.2);
+    found.into_iter().take(40).map(|(_, l, p)| (l, p)).collect()
 }
 
 fn handle(mut s: TcpStream, g: Shared) {
@@ -149,10 +204,22 @@ fn handle(mut s: TcpStream, g: Shared) {
         }
         ("GET", "/api/cards") => Ok(cards_json()),
         ("GET", "/api/state") => Ok(lock(&g).snapshot(reveal)),
+        ("GET", "/api/advice") => {
+            let spec = q("spec").unwrap_or_default();
+            let sims = num("sims", 400).clamp(1, 20_000) as u32;
+            match lock(&g).advise(&spec, sims, reveal) {
+                Ok(j) => Ok(j),
+                Err(e) => Err((400, e)),
+            }
+        }
         ("POST", "/api/new") => {
             let specs = parse_specs(&q("seats").unwrap_or_else(|| "human,random,random,random".into()));
             let seed = q("seed").and_then(|v| v.parse().ok()).unwrap_or_else(random_seed);
-            match Session::new(&specs, seed) {
+            let sets = match wingspan::agent::parse_sets(&q("sets").unwrap_or_else(|| "all".into())) {
+                Ok(m) => m,
+                Err(e) => return respond_err(&mut s, e),
+            };
+            match Session::with_sets(&specs, seed, sets) {
                 Ok(ses) => {
                     let mut l = lock(&g);
                     *l = ses;
@@ -213,7 +280,19 @@ fn main() {
     let port: u16 = get("--port").and_then(|v| v.parse().ok()).unwrap_or(8790);
     let seed: u64 = get("--seed").and_then(|v| v.parse().ok()).unwrap_or_else(random_seed);
     let specs = parse_specs(&get("--seats").unwrap_or_else(|| "random,random,random,random".into()));
-    let ses = Session::new(&specs, seed).unwrap_or_else(|e| {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+    let roots: Vec<String> = match get("--nets") {
+        Some(v) => v.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect(),
+        None => ["experiments", "runs", "bench"].iter().map(|d| data.join(d).to_string_lossy().into_owned()).collect(),
+    };
+    let nets = find_nets(&roots);
+    println!("gui: {} trained nets found", nets.len());
+    wingspan::ui::agent::set_nets(nets);
+    let sets = wingspan::agent::parse_sets(&get("--sets").unwrap_or_else(|| "all".into())).unwrap_or_else(|e| {
+        eprintln!("gui: {e}");
+        std::process::exit(2)
+    });
+    let ses = Session::with_sets(&specs, seed, sets).unwrap_or_else(|e| {
         eprintln!("gui: {e}");
         std::process::exit(2)
     });
