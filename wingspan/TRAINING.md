@@ -175,6 +175,19 @@ byte for byte. A flag is passed only when its key is set. When any is set,
 | `policy_target` | `""` | I5 | `--policy-target visits\|improved` |
 | `net_opts` | `""` | speed / Tier 2 | appended to every net agent spec (self-play, value-only, gate, opponent `prev`): e.g. `blas=1,fastdet=1` (faster evals and determinization) or search keepers such as `qnorm=1`. The rollout bootstrap and anchor are unchanged |
 
+**Training-device keys.** Same storage rule as the self-play keys (kept out
+of `config.json` and the ledger's `config` unless set; the flag is passed to
+`train.py` only when set), so a run that sets neither trains exactly as
+before.
+
+| key | default | effect |
+|---|---|---|
+| `device` | `cpu` | `mps`: `train.py --device mps`, training on the Apple GPU. Batches are still built in numpy and card dropout drawn from the CPU torch RNG, so the batches and masks match a cpu run; all files written (`train_state.pt`, `best.pt`, `final.pt`) hold CPU tensors, so resume works across devices and `export.py`/parity are unchanged. Not bit-identical to cpu (float rounding; fused AdamW). `train_threads` still sets the CPU threads used for batch work. |
+| `train_prefetch` | `0` | N > 0: `train.py --prefetch N`, the next batches are built in a background thread and the records read with N threads; the same batches in the same order (bit-identical on cpu, resume included). Use with `device=mps` (e.g. 8), where reading the records is the bottleneck. |
+
+`tools/ab_train.py --device mps [--prefetch N]` passes the same flags to every
+arm's `train.py` run.
+
 Value-only dirs are named `g*`, like other replay dirs, so `train_forever`'s
 pruning counts them in the window.
 
