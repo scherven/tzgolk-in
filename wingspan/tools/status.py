@@ -5,8 +5,10 @@ Bars are computed, not typed:
 - milestones: tools/milestones.txt
 - rules covered by tests: rule ids (e.g. 4.3) in RULES-CORE.md that some test
   under tests/ cites as "§4.3"
-- powers: per-bird markers in src/data/powers.rs ("@power <name>", "@reviewed")
-- fuzz: fuzz-last.txt written by the fuzz binary
+- powers: names in the per-set tables of src/data/powers.rs, names cited in
+  tests/powers*.rs, and names in tools/reviewed-powers.txt
+- fuzz: fuzz-last.txt (core) and fuzz-last-<set>.txt written by the fuzz binary
+- expansions: RULES-<SET>.md rule ids "EU-1.2" cited in tests as "§EU-1.2"
 """
 import datetime, glob, json, os, re
 
@@ -45,13 +47,40 @@ cited = {r for r in rule_ids if re.search(r"§" + re.escape(r) + r"(?!\d)", test
 # and names listed in tools/reviewed-powers.txt (added only after an
 # independent agent review found the encoding correct).
 powers = read("src/data/powers.rs")
-table = powers[powers.find("Some(match name {"):]
-encoded = set(re.findall(r'"([^"]+)"', table))
+def table_names(fn):
+    start = powers.find(f"pub fn {fn}(")
+    end = powers.find("\npub fn ", start + 1)
+    body = powers[start:end if end >= 0 else len(powers)]
+    body = body[body.find("Some(match name {"):]
+    return set(re.findall(r'"([^"]+)"', body))
+encoded = table_names("core_power")
 ptests = read("tests/powers.rs")
 tested = {n for n in encoded if f'"{n}"' in ptests}
 reviewed = {l.split("#")[0].strip() for l in read("tools/reviewed-powers.txt").splitlines()} & encoded
 core_powered = 180
 fuzz = read("fuzz-last.txt").strip() or "not run yet"
+
+# Expansions: (title, rules doc, rule prefix, power table fn, power tests, bird count, fuzz file)
+EXPANSIONS = [
+    ("European", "RULES-EUROPEAN.md", "EU", "european_power", "tests/powers_european.rs", 81, "fuzz-last-european.txt"),
+]
+reviewed_all = {l.split("#")[0].strip() for l in read("tools/reviewed-powers.txt").splitlines()}
+exp_sections = []
+for title, doc, pre, fn, ptest, count, ffile in EXPANSIONS:
+    espec = read(doc)
+    eids = sorted(set(re.findall(r"^(?:#+ )?(" + pre + r"-\d+\.\d+) ", espec, re.M)),
+                  key=lambda r: tuple(map(int, r.split("-")[1].split("."))))
+    ecited = {r for r in eids if re.search("§" + re.escape(r) + r"(?!\d)", tests)}
+    enc = table_names(fn)
+    et = read(ptest)
+    etested = {n for n in enc if f'"{n}"' in et}
+    erev = reviewed_all & enc
+    exp_sections.append((title, [
+        (f"{title} rules covered by tests", len(ecited), len(eids)),
+        (f"{title} birds encoded", len(enc), count),
+        (f"{title} birds with a power test", len(etested), count),
+        (f"{title} birds agent-reviewed", len(erev), count),
+    ], read(ffile).strip() or "not run yet", [r for r in eids if r not in ecited]))
 
 areas = [
     ("Milestones", m_done, len(miles)),
@@ -80,7 +109,13 @@ out = ["# Wingspan engine — status", "",
        f"**Core engine** {bar(round(phase1 * 100), 100)}", "",
        "| Area | Progress |", "|---|---|"]
 out += [f"| {a} | {bar(int(d) if d == int(d) else d, t)} |" for a, d, t in areas]
-out += ["", f"**Last fuzz run:** {fuzz}", "", "## Milestones", ""]
+out += ["", f"**Last fuzz run:** {fuzz}", ""]
+for title, rows, efuzz, uncited in exp_sections:
+    out += [f"**{title} expansion**", "", "| Area | Progress |", "|---|---|"]
+    out += [f"| {a} | {bar(d, t)} |" for a, d, t in rows]
+    out += ["", f"**Last {title} fuzz run:** {efuzz}  ",
+            f"_{title} rules not yet cited by any test:_ " + (", ".join(f"§{r}" for r in uncited) or "none"), ""]
+out += ["## Milestones", ""]
 for title, items in sections:
     done = sum(1 for s, _ in items if s == "x")
     out.append(f"### {title} — {done}/{len(items)}")
