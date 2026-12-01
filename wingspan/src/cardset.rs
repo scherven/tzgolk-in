@@ -67,11 +67,7 @@ impl CardSet {
         for (wi, &w) in self.0.iter().enumerate() {
             let n = w.count_ones();
             if k < n {
-                let mut w = w;
-                for _ in 0..k {
-                    w &= w - 1;
-                }
-                return CardId((wi * 64 + w.trailing_zeros() as usize) as u16);
+                return CardId((wi * 64 + select64(w, k) as usize) as u16);
             }
             k -= n;
         }
@@ -140,5 +136,49 @@ impl BonusSet {
                 Some(BonusId(b as u8))
             }
         })
+    }
+}
+
+/// The position of the `k`-th (from 0) set bit of `w`, lowest first
+/// (`k < w.count_ones()`).
+#[inline]
+fn select64(mut w: u64, mut k: u32) -> u32 {
+    let mut base = 0;
+    for half in [32u32, 16, 8] {
+        let low = w & ((1u64 << half) - 1);
+        let n = low.count_ones();
+        if k >= n {
+            k -= n;
+            w >>= half;
+            base += half;
+        } else {
+            w = low;
+        }
+    }
+    for _ in 0..k {
+        w &= w - 1;
+    }
+    base + w.trailing_zeros()
+}
+
+#[cfg(test)]
+mod select_tests {
+    use super::*;
+
+    #[test]
+    fn nth_matches_iter() {
+        let mut x = 0x9e3779b97f4a7c15u64;
+        for _ in 0..2000 {
+            let mut s = CardSet::EMPTY;
+            for w in s.0.iter_mut() {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                *w = x & (x >> 3);
+            }
+            for (k, c) in s.iter().enumerate() {
+                assert_eq!(s.nth(k as u32), c);
+            }
+        }
     }
 }
