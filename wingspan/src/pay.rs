@@ -129,13 +129,61 @@ pub fn can_pay_w(cost: &Cost, supply: &Payment, food_types: u8, wild: u8) -> boo
     if cost.is_free() {
         return true;
     }
+    if wild == 0 {
+        return can_pay_counts(cost, supply, food_types);
+    }
     let us = units(cost, food_types);
     let mut cur = [0u8; N_FOOD];
-    if wild == 0 {
-        any::<false>(&us, supply, food_types, 0, &mut cur)
-    } else {
-        any::<true>(&us, supply, food_types, wild, &mut cur)
+    any::<true>(&us, supply, food_types, wild, &mut cur)
+}
+
+/// `can_pay` (no Ptarmigan tokens) by counting, the same answer as the
+/// search over `units`:
+/// - a "/" cost is one unit: one token of a shown food (or [nectar] when it
+///   is wild), else 2-for-1 when a token in play cannot pay it alone;
+/// - otherwise each unit of food f is paid with an f token first (an
+///   exchange argument: an f token used anywhere else can trade places with
+///   whatever paid that unit). Each unit left over takes a wild [nectar] or
+///   two other tokens; each [wild] unit one token of a type in play.
+///   [nectar] goes to left-over units first (it saves 2 tokens there, 1 on
+///   a [wild] unit), and then what remains must cover the rest.
+fn can_pay_counts(cost: &Cost, supply: &Payment, types: u8) -> bool {
+    let nb = types & NECTAR_BIT;
+    let pair = types & !NECTAR_BIT;
+    if cost.either {
+        let mut mask = nb;
+        for f in 0..N_FOOD {
+            if cost.food[f] > 0 {
+                mask |= 1 << f;
+            }
+        }
+        if (0..N_FOOD).any(|f| mask >> f & 1 == 1 && supply[f] > 0) {
+            return true;
+        }
+        if mask & types == types {
+            return false;
+        }
+        let r: u32 = (0..N_FOOD).filter(|&f| pair >> f & 1 == 1).map(|f| supply[f] as u32).sum();
+        return r >= 2;
     }
+    let mut deficit = 0u32;
+    let mut rest = 0u32;
+    let mut nectar = 0u32;
+    for f in 0..N_FOOD {
+        let need = cost.food[f];
+        let own = need.min(supply[f]);
+        deficit += (need - own) as u32;
+        let left = (supply[f] - own) as u32;
+        if pair >> f & 1 == 1 {
+            rest += left;
+        } else if f == 5 && nb != 0 {
+            nectar = left;
+        }
+    }
+    let wild = cost.wild as u32;
+    let kd = deficit.min(nectar);
+    let kw = wild.min(nectar - kd);
+    2 * (deficit - kd) + (wild - kw) <= rest
 }
 
 /// Depth-first search for one payment of the units `us` (as `minimal`
@@ -492,5 +540,47 @@ mod tests {
             }
         }
         assert!(n > min_cases, "{n} cases");
+    }
+
+    /// The counting test agrees with the search on larger supplies.
+    #[test]
+    fn counts_match_search() {
+        use crate::data::BIRDS;
+        let mut costs: Vec<Cost> = BIRDS.iter().map(|b| b.cost).collect();
+        for c in costs.clone() {
+            for f in 0..N_FOOD {
+                if c.food[f] > 0 {
+                    let mut w = c;
+                    w.food[f] -= 1;
+                    costs.push(w);
+                }
+            }
+        }
+        costs.push(cost([0, 0, 0, 0, 0, 1], 0, true));
+        costs.push(cost([1, 1, 0, 0, 0, 1], 2, false));
+        costs.push(cost([0, 0, 0, 0, 0, 2], 1, false));
+        costs.push(cost([2, 0, 0, 0, 0, 0], 3, false));
+        costs.sort_by_key(|c| (c.food, c.wild, c.either));
+        costs.dedup_by_key(|c| (c.food, c.wild, c.either));
+        for c in &costs {
+            if c.is_free() {
+                continue;
+            }
+            let us_core = units(c, CORE);
+            let us_oc = units(c, OC);
+            for code in 0..6u32.pow(6) {
+                let mut sup = [0u8; N_FOOD];
+                let mut x = code;
+                for f in 0..N_FOOD {
+                    sup[f] = (x % 6) as u8;
+                    x /= 6;
+                }
+                for (types, us) in [(CORE, &us_core), (OC, &us_oc)] {
+                    let mut cur = [0u8; N_FOOD];
+                    let want = any::<false>(us, &sup, types, 0, &mut cur);
+                    assert_eq!(can_pay_counts(c, &sup, types), want, "{c:?} {sup:?} {types:b}");
+                }
+            }
+        }
     }
 }
