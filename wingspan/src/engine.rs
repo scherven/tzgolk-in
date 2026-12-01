@@ -47,6 +47,7 @@ pub fn new_game(cfg: Config) -> GameState {
         pink_spent: 0,
         seen: CardSet::EMPTY,
         bonus_seen: BonusSet::EMPTY,
+        setup_food: [0; N_FOOD],
     };
     let mut bonus_deck = BonusSet::EMPTY;
     for i in 0..N_BONUS {
@@ -135,11 +136,11 @@ fn decision_mover(s: &GameState, f: &Frame) -> Option<Seat> {
         | Frame::TakeDice { p, .. }
         | Frame::FoodBonus { p }
         | Frame::LayEggs { p, .. }
-        | Frame::EggBonus { p }
+        | Frame::EggBonus { p, .. }
         | Frame::DrawCards { p, .. }
         | Frame::CardBonus { p }
         | Frame::OfferBrown { p, .. } => p,
-        Frame::ChooseAction | Frame::EndTurnDiscard => s.active,
+        Frame::ChooseAction | Frame::EndTurnDiscard { .. } => s.active,
         Frame::Power(pf) => return power::mover(s, &pf),
         _ => return None,
     })
@@ -173,10 +174,6 @@ fn playable(s: &GameState, p: Seat, card: CardId, src: PlaySrc) -> bool {
         PlaySrc::Action => HABITATS.iter().any(|&h| can_play_into(s, p, card, h)),
         PlaySrc::Extra(h) => can_play_into(s, p, card, h),
     }
-}
-
-fn any_playable(s: &GameState, p: Seat, src: PlaySrc) -> bool {
-    s.player(p).hand.iter().any(|c| playable(s, p, c, src))
 }
 
 /// Eggs on `p`'s birds in slots with index >= `from`.
@@ -239,34 +236,49 @@ fn take_from_deck(s: &mut GameState, c: CardId) {
 // ---------------------------------------------------------------------------
 
 pub fn legal_steps(s: &GameState) -> Steps {
+    let out = legal_steps_unchecked(s);
+    debug_assert!(!out.is_empty(), "decision with no legal steps: {:?}", s.stack.top());
+    out
+}
+
+fn legal_steps_unchecked(s: &GameState) -> Steps {
     let mut out = Steps::new();
     let f = *s.stack.top().expect("no frame");
     match f {
         Frame::SetupDiscardBird { p, min_id } => {
-            for c in s.player(p).hand.iter().filter(|c| c.0 >= min_id) {
+            let pl = s.player(p);
+            // `seen` marks the discards already chosen (applied at SetupDone).
+            for c in pl.hand.minus(&pl.seen).iter().filter(|c| c.0 >= min_id) {
                 out.push(Step::Card(c));
             }
             out.push(Step::Stop);
         }
         Frame::SetupDiscardFood { p, left, min } => {
             let pl = s.player(p);
+            let have: SmallVec<[u8; N_FOOD]> = (0..N_FOOD).map(|i| pl.food[i] - pl.setup_food[i]).collect();
             // Types go non-decreasing (discards commute), so a type is legal
             // only if enough tokens of it and later types remain to finish.
             for fi in min as usize..N_FOOD {
-                let rest: u32 = pl.food[fi..].iter().map(|&k| k as u32).sum();
-                if pl.food[fi] > 0 && rest >= left as u32 {
+                let rest: u32 = have[fi..].iter().map(|&k| k as u32).sum();
+                if have[fi] > 0 && rest >= left as u32 {
                     out.push(Step::Food(Food::from_index(fi)));
                 }
             }
         }
         Frame::SetupKeepBonus { p } => {
-            for b in s.player(p).bonus.iter() {
+            let pl = s.player(p);
+            for b in BonusSet(pl.bonus.0 & !pl.bonus_seen.0).iter() {
                 out.push(Step::Bonus(b));
             }
         }
         Frame::ChooseAction => {
-            if any_playable(s, s.active, PlaySrc::Action) {
-                out.push(Step::Action(ActionKind::PlayBird as u8));
+            // Playing a bird is chosen by naming the bird: the choice of
+            // action and of card is one decision (it also keeps a determinized
+            // opponent from having "chosen to play" with no playable bird).
+            for c in s.player(s.active).hand.iter() {
+                if playable(s, s.active, c, PlaySrc::Action) {
+                    out.push(Step::Card(c));
+                }
             }
             out.push(Step::Action(ActionKind::GainFood as u8));
             out.push(Step::Action(ActionKind::LayEggs as u8));
@@ -315,7 +327,7 @@ pub fn legal_steps(s: &GameState) -> Steps {
                 }
             }
         }
-        Frame::TakeDice { .. } => {
+        Frame::TakeDice { stop, .. } => {
             for face in FACES {
                 if s.feeder[face as usize] == 0 {
                     continue;
@@ -330,7 +342,9 @@ pub fn legal_steps(s: &GameState) -> Steps {
             if s.feeder_uniform() {
                 out.push(Step::Reset);
             }
-            out.push(Step::Stop);
+            if stop {
+                out.push(Step::Stop);
+            }
         }
         Frame::FoodBonus { p } => {
             for c in s.player(p).hand.iter() {
@@ -338,7 +352,7 @@ pub fn legal_steps(s: &GameState) -> Steps {
             }
             out.push(Step::Stop);
         }
-        Frame::LayEggs { p, min_slot, .. } => {
+        Frame::LayEggs { p, min_slot, stop, .. } => {
             let pl = s.player(p);
             for i in min_slot..15 {
                 let (h, c) = slot_of(i);
@@ -349,13 +363,18 @@ pub fn legal_steps(s: &GameState) -> Steps {
                     }
                 }
             }
-            out.push(Step::Stop);
+            if stop || out.is_empty() {
+                out.push(Step::Stop);
+            }
         }
-        Frame::EggBonus { p } => {
+        Frame::EggBonus { p, min_slot } => {
             let pl = s.player(p);
-            // Only worth offering if an egg can actually be laid; paying food
-            // for an egg that would be lost is legal but strictly dominated.
-            let room = pl.birds().any(|(_, _, sl)| sl.eggs < bird(CardId(sl.bird)).egg_limit);
+            // Only worth offering if an egg can actually be laid (in canonical
+            // order); paying food for a lost egg is legal but strictly dominated.
+            let room = (min_slot..15).any(|i| {
+                let (h, c) = slot_of(i);
+                c < pl.birds_in(h) && pl.slot(h, c).eggs < bird(CardId(pl.slot(h, c).bird)).egg_limit
+            });
             if room {
                 for fi in 0..N_FOOD {
                     if pl.food[fi] > 0 {
@@ -365,9 +384,16 @@ pub fn legal_steps(s: &GameState) -> Steps {
             }
             out.push(Step::Stop);
         }
-        Frame::DrawCards { min_id, stop, .. } => {
-            for c in s.tray_cards() {
-                if c.0 >= min_id {
+        Frame::DrawCards { left, min_id, stop, .. } => {
+            let pool = s.deck.len() + s.discard.len();
+            let tray: SmallVec<[CardId; 3]> = s.tray_cards().collect();
+            // A forced draw must not strand itself: after taking tray card t
+            // (only higher ids remain takeable from the tray), enough cards
+            // must be left to finish, as far as cards exist at all.
+            let need = (left as u32).min(tray.iter().filter(|c| c.0 >= min_id).count() as u32 + pool).saturating_sub(1);
+            for &c in &tray {
+                let above = tray.iter().filter(|d| d.0 > c.0).count() as u32;
+                if c.0 >= min_id && (stop || above + pool >= need) {
                     out.push(Step::Card(c));
                 }
             }
@@ -394,15 +420,20 @@ pub fn legal_steps(s: &GameState) -> Steps {
             out.push(Step::Yes);
             out.push(Step::No);
         }
-        Frame::EndTurnDiscard => {
-            for c in s.player(s.active).hand.iter() {
-                out.push(Step::Card(c));
+        Frame::EndTurnDiscard { min_id } => {
+            // Ascending ids (discards commute), but never strand the rest:
+            // after discarding c, enough higher cards must remain.
+            let hand = s.player(s.active).hand;
+            let need = (s.eot_discards as u32).min(hand.iter().filter(|c| c.0 >= min_id).count() as u32).saturating_sub(1);
+            for c in hand.iter().filter(|c| c.0 >= min_id) {
+                if hand.iter().filter(|d| d.0 > c.0).count() as u32 >= need {
+                    out.push(Step::Card(c));
+                }
             }
         }
         Frame::Power(pf) => power::legal(s, &pf, &mut out),
         _ => panic!("legal_steps on non-decision frame {f:?}"),
     }
-    debug_assert!(!out.is_empty(), "decision with no legal steps: {f:?}");
     out
 }
 
@@ -415,21 +446,21 @@ pub fn apply_step(s: &mut GameState, step: Step) {
     let f = s.stack.pop().expect("no frame");
     match (f, step) {
         (Frame::SetupDiscardBird { p, .. }, Step::Card(c)) => {
-            let pl = s.player_mut(p);
-            pl.hand.remove(c);
-            pl.seen.insert(c);
-            s.limbo.insert(c); // revealed together at SetupDone (RULES-CORE §2.5)
+            // Marked, not moved: applied at SetupDone with everyone else's
+            // choices (simultaneous, RULES-CORE §2.5).
+            s.player_mut(p).seen.insert(c);
             s.stack.push(Frame::SetupDiscardBird { p, min_id: c.0 + 1 });
         }
         (Frame::SetupDiscardBird { p, .. }, Step::Stop) => {
-            let kept = s.player(p).hand.len() as u8;
+            let pl = s.player(p);
+            let kept = pl.hand.minus(&pl.seen).len() as u8;
             s.stack.push(Frame::SetupKeepBonus { p });
             if kept > 0 {
                 s.stack.push(Frame::SetupDiscardFood { p, left: kept, min: 0 });
             }
         }
         (Frame::SetupDiscardFood { p, left, .. }, Step::Food(fd)) => {
-            s.player_mut(p).food[fd as usize] -= 1;
+            s.player_mut(p).setup_food[fd as usize] += 1;
             if left > 1 {
                 s.stack.push(Frame::SetupDiscardFood { p, left: left - 1, min: fd as u8 });
             }
@@ -437,9 +468,7 @@ pub fn apply_step(s: &mut GameState, step: Step) {
         (Frame::SetupKeepBonus { p }, Step::Bonus(keep)) => {
             for b in s.player(p).bonus.iter().collect::<SmallVec<[BonusId; 4]>>() {
                 if b != keep {
-                    s.player_mut(p).bonus.remove(b);
-                    s.player_mut(p).bonus_seen.insert(b);
-                    s.bonus_limbo.insert(b);
+                    s.player_mut(p).bonus_seen.insert(b); // discarded at SetupDone
                 }
             }
         }
@@ -447,6 +476,12 @@ pub fn apply_step(s: &mut GameState, step: Step) {
             let p = s.active;
             s.player_mut(p).cubes -= 1;
             start_action(s, p, ACTIONS[a as usize]);
+        }
+        (Frame::ChooseAction, Step::Card(c)) => {
+            let p = s.active;
+            s.player_mut(p).cubes -= 1;
+            s.player_mut(p).hand_public.insert(c); // revealed as it is played
+            s.stack.push(Frame::PlayHabitat { p, card: c.0, src: PlaySrc::Action });
         }
         (Frame::PlayPick { p, src }, Step::Card(c)) => {
             // Choosing a bird to play reveals it (it is on its way to the mat).
@@ -478,39 +513,53 @@ pub fn apply_step(s: &mut GameState, step: Step) {
                 s.stack.push(Frame::PlayFood { p, card, h, paid, min: fi as u8, src });
             }
         }
-        (Frame::TakeDice { p, left, action }, Step::Die(face, fd)) => {
+        (Frame::TakeDice { p, left, action, stop }, Step::Die(face, fd)) => {
             s.feeder[face as usize] -= 1;
             s.player_mut(p).food[fd as usize] += 1;
             if action && fd == Food::Rodent {
                 s.action_rodent = true;
             }
             if left > 1 {
-                s.stack.push(Frame::TakeDice { p, left: left - 1, action });
+                s.stack.push(Frame::TakeDice { p, left: left - 1, action, stop });
             }
             if s.feeder_count() == 0 {
                 s.stack.push(Frame::RollFeeder); // refill immediately (§6.2)
             }
         }
-        (Frame::TakeDice { p, left, action }, Step::Reset) => {
-            s.stack.push(Frame::TakeDice { p, left, action });
+        (Frame::TakeDice { p, left, action, stop }, Step::Reset) => {
+            s.stack.push(Frame::TakeDice { p, left, action, stop });
             s.stack.push(Frame::RollFeeder);
         }
-        (Frame::TakeDice { .. }, Step::Stop) => {}
-        (Frame::FoodBonus { p }, Step::Card(c)) => {
-            discard_from_hand(s, p, c);
-            s.stack.push(Frame::TakeDice { p, left: 1, action: true });
-        }
-        (Frame::FoodBonus { .. }, Step::Stop) => {}
-        (Frame::LayEggs { p, left, .. }, Step::Slot(h, c)) => {
-            s.player_mut(p).slot_mut(h, c as usize).eggs += 1;
-            if left > 1 {
-                s.stack.push(Frame::LayEggs { p, left: left - 1, min_slot: slot_index(h, c as usize) });
+        (Frame::TakeDice { .. }, Step::Stop) => {
+            // Stopping early and then paying a card for another die is
+            // strictly worse than taking that die for free: drop the bonus.
+            if matches!(s.stack.top(), Some(Frame::FoodBonus { .. })) {
+                s.stack.pop();
             }
         }
-        (Frame::LayEggs { .. }, Step::Stop) => {}
-        (Frame::EggBonus { p }, Step::Food(fd)) => {
+        (Frame::FoodBonus { p }, Step::Card(c)) => {
+            discard_from_hand(s, p, c);
+            s.stack.push(Frame::TakeDice { p, left: 1, action: true, stop: false });
+        }
+        (Frame::FoodBonus { .. }, Step::Stop) => {}
+        (Frame::LayEggs { p, left, stop, .. }, Step::Slot(h, c)) => {
+            s.player_mut(p).slot_mut(h, c as usize).eggs += 1;
+            let here = slot_index(h, c as usize);
+            if left > 1 {
+                s.stack.push(Frame::LayEggs { p, left: left - 1, min_slot: here, stop });
+            } else if let Some(Frame::EggBonus { min_slot, .. }) = s.stack.top_mut() {
+                *min_slot = here; // the bonus egg continues the canonical order
+            }
+        }
+        (Frame::LayEggs { .. }, Step::Stop) => {
+            // Stopping early, then paying food for an egg: strictly worse.
+            if matches!(s.stack.top(), Some(Frame::EggBonus { .. })) {
+                s.stack.pop();
+            }
+        }
+        (Frame::EggBonus { p, min_slot }, Step::Food(fd)) => {
             s.player_mut(p).food[fd as usize] -= 1;
-            s.stack.push(Frame::LayEggs { p, left: 1, min_slot: 0 });
+            s.stack.push(Frame::LayEggs { p, left: 1, min_slot, stop: false });
         }
         (Frame::EggBonus { .. }, Step::Stop) => {}
         (Frame::DrawCards { p, left, eot, stop, .. }, Step::Card(c)) => {
@@ -535,18 +584,26 @@ pub fn apply_step(s: &mut GameState, step: Step) {
             }
             s.stack.push(Frame::DrawDeck { dest: DrawDest::Hand(p) });
         }
-        (Frame::DrawCards { .. }, Step::Stop) => {}
+        (Frame::DrawCards { .. }, Step::Stop) => {
+            // Stopping early, then paying an egg for a card: strictly worse.
+            if matches!(s.stack.top(), Some(Frame::CardBonus { .. })) {
+                s.stack.pop();
+            }
+        }
         (Frame::CardBonus { p }, Step::Slot(h, c)) => {
             s.player_mut(p).slot_mut(h, c as usize).eggs -= 1;
-            s.stack.push(Frame::DrawCards { p, left: 1, min_id: 0, eot: false, stop: true });
+            s.stack.push(Frame::DrawCards { p, left: 1, min_id: 0, eot: false, stop: false });
         }
         (Frame::CardBonus { .. }, Step::Stop) => {}
         (Frame::OfferBrown { p, h, col }, Step::Yes) => power::push_brown(s, p, h, col as usize),
         (Frame::OfferBrown { .. }, Step::No) => {}
-        (Frame::EndTurnDiscard, Step::Card(c)) => {
+        (Frame::EndTurnDiscard { .. }, Step::Card(c)) => {
             let p = s.active;
             discard_from_hand(s, p, c);
             s.eot_discards -= 1;
+            if s.eot_discards > 0 && !s.player(p).hand.is_empty() {
+                s.stack.push(Frame::EndTurnDiscard { min_id: c.0 + 1 });
+            }
         }
         (Frame::Power(pf), st) => power::apply(s, pf, st),
         (f, st) => panic!("step {st:?} does not apply to {f:?}"),
@@ -566,16 +623,16 @@ fn start_action(s: &mut GameState, p: Seat, a: ActionKind) {
             if MAT_BONUS[c] {
                 s.stack.push(Frame::FoodBonus { p });
             }
-            s.stack.push(Frame::TakeDice { p, left: MAT_GAIN[0][c], action: true });
+            s.stack.push(Frame::TakeDice { p, left: MAT_GAIN[0][c], action: true, stop: true });
         }
         ActionKind::LayEggs => {
             let c = pl.birds_in(Habitat::Grassland);
             s.stack.push(Frame::ActivateRow { p, h: Habitat::Grassland, col: c as i8 - 1 });
             s.stack.push(Frame::PinkAfterAction { action: a });
             if MAT_BONUS[c] {
-                s.stack.push(Frame::EggBonus { p });
+                s.stack.push(Frame::EggBonus { p, min_slot: 0 });
             }
-            s.stack.push(Frame::LayEggs { p, left: MAT_GAIN[1][c], min_slot: 0 });
+            s.stack.push(Frame::LayEggs { p, left: MAT_GAIN[1][c], min_slot: 0, stop: true });
         }
         ActionKind::DrawCards => {
             let c = pl.birds_in(Habitat::Wetland);
@@ -814,14 +871,21 @@ pub fn settle(s: &mut GameState) {
         match f {
             Frame::SetupDone => {
                 s.stack.pop();
-                s.discard = s.discard.union(&s.limbo);
-                s.limbo = CardSet::EMPTY;
-                s.bonus_discard.0 |= s.bonus_limbo.0;
-                s.bonus_limbo = BonusSet::EMPTY;
-                for p in 0..MAX_PLAYERS {
-                    // Everything held aside is public now.
-                    s.players[p].seen = s.players[p].seen.minus(&s.discard);
-                    s.players[p].bonus_seen = BonusSet::EMPTY;
+                // Apply every player's setup choices at once (simultaneous reveal).
+                for p in 0..s.n() as usize {
+                    let pl = &mut s.players[p];
+                    let gone = pl.hand.intersect(&pl.seen);
+                    pl.hand = pl.hand.minus(&gone);
+                    pl.seen = CardSet::EMPTY;
+                    for i in 0..N_FOOD {
+                        pl.food[i] -= pl.setup_food[i];
+                    }
+                    pl.setup_food = [0; N_FOOD];
+                    let bgone = pl.bonus.0 & pl.bonus_seen.0;
+                    pl.bonus.0 &= !bgone;
+                    pl.bonus_seen = BonusSet::EMPTY;
+                    s.discard = s.discard.union(&gone);
+                    s.bonus_discard.0 |= bgone;
                 }
                 start_round(s);
             }
@@ -830,6 +894,7 @@ pub fn settle(s: &mut GameState) {
                 let p = s.active;
                 s.player_mut(p).pink_spent = 0;
                 s.eot_discards = 0;
+                s.action_rodent = false;
                 s.stack.push(Frame::EndTurn);
                 s.stack.push(Frame::ChooseAction);
             }
@@ -874,7 +939,7 @@ pub fn settle(s: &mut GameState) {
                     if s.player(p).hand.is_empty() {
                         s.eot_discards = 0; // obligation lapses (§4.7)
                     } else {
-                        s.stack.push(Frame::EndTurnDiscard);
+                        s.stack.push(Frame::EndTurnDiscard { min_id: 0 });
                         return;
                     }
                 }
@@ -918,6 +983,10 @@ pub fn settle(s: &mut GameState) {
                     s.stack.push(Frame::DrawDeck { dest: DrawDest::Tray(k) });
                 }
             }
+            // A draw with nothing left to draw does nothing.
+            Frame::DrawCards { .. } if legal_steps_unchecked(s).is_empty() => {
+                s.stack.pop();
+            }
             // Chance node with nothing to draw: resolve it here.
             Frame::DrawDeck { .. } if draw_pool(s).is_empty() => {
                 s.stack.pop();
@@ -931,7 +1000,7 @@ pub fn settle(s: &mut GameState) {
                 }
             }
             // Mandatory discard with an empty hand lapses.
-            Frame::EndTurnDiscard if s.player(s.active).hand.is_empty() => {
+            Frame::EndTurnDiscard { .. } if s.player(s.active).hand.is_empty() => {
                 s.stack.pop();
                 s.eot_discards = 0;
             }

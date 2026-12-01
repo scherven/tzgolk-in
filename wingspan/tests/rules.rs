@@ -51,8 +51,9 @@ fn setup_first_player_then_keeps_in_order() {
     }
 }
 
-/// §2.5 keep k birds, discard k food, keep 1 bonus; setup discards stay hidden
-/// (limbo) until every player has chosen, then go to the public discard pile.
+/// §2.5 keep k birds, discard k food, keep 1 bonus. The choices are
+/// simultaneous: nothing visible changes (hand size, food, bonus count) until
+/// every player has chosen; then all discards go to the public piles at once.
 #[test]
 fn setup_keep_and_reveal() {
     let mut s = run_setup_chance(3, 2);
@@ -61,18 +62,18 @@ fn setup_keep_and_reveal() {
     step(&mut s, Step::Card(hand[0]));
     step(&mut s, Step::Card(hand[3]));
     step(&mut s, Step::Stop);
-    assert!(s.limbo.contains(hand[0]) && s.limbo.contains(hand[3]));
-    assert!(!s.discard.contains(hand[0]));
     // 3 birds kept: exactly 3 food discards are asked for.
     for _ in 0..3 {
         assert!(matches!(top(&s), Frame::SetupDiscardFood { .. }));
         let f = steps(&s)[0];
         step(&mut s, f);
     }
-    assert_eq!(s.player(first).total_food(), 2);
     let b = steps(&s)[0];
     step(&mut s, b);
-    assert_eq!(s.player(first).bonus.len(), 1);
+    // Nothing visible has changed yet.
+    let pl = s.player(first);
+    assert_eq!((pl.hand.len(), pl.total_food(), pl.bonus.len()), (5, 5, 2));
+    assert!(!s.discard.contains(hand[0]));
     // Second player keeps everything (5 food discards).
     step(&mut s, Step::Stop);
     for _ in 0..5 {
@@ -81,7 +82,8 @@ fn setup_keep_and_reveal() {
     }
     let b = steps(&s)[0];
     step(&mut s, b);
-    assert!(s.limbo.is_empty());
+    let pl = s.player(first);
+    assert_eq!((pl.hand.len(), pl.total_food(), pl.bonus.len()), (3, 2, 1));
     assert!(s.discard.contains(hand[0]) && s.discard.contains(hand[3]));
     assert_eq!(s.bonus_discard.len(), 2);
     assert!(matches!(top(&s), Frame::ChooseAction));
@@ -207,7 +209,6 @@ fn play_egg_cost_and_row_limit() {
     assert!(!engine::can_play_into(&s, Seat(p), osprey, Habitat::Wetland));
     put(&mut s, p, Habitat::Forest, "Hooded Warbler", 1);
     assert!(engine::can_play_into(&s, Seat(p), osprey, Habitat::Wetland));
-    step(&mut s, PLAY);
     step(&mut s, Step::Card(osprey));
     step(&mut s, Step::Habitat(Habitat::Wetland));
     // Pay the egg, then the fish.
@@ -238,7 +239,6 @@ fn play_two_for_one() {
     let osprey = give(&mut s, p, "Osprey");
     s.players[p as usize].food = [0, 2, 0, 0, 0, 0];
     assert!(engine::can_play_into(&s, Seat(p), osprey, Habitat::Wetland));
-    step(&mut s, PLAY);
     step(&mut s, Step::Card(osprey));
     step(&mut s, Step::Habitat(Habitat::Wetland));
     step(&mut s, Step::Food(Food::Seed));
@@ -256,7 +256,6 @@ fn play_free_bird() {
     clear_hand(&mut s, p);
     let tv = give(&mut s, p, "Turkey Vulture");
     s.players[p as usize].food = [0; 6];
-    step(&mut s, PLAY);
     step(&mut s, Step::Card(tv));
     step(&mut s, Step::Habitat(Habitat::Forest));
     assert_eq!(s.player(Seat(p)).birds_in(Habitat::Forest), 1);
@@ -270,7 +269,7 @@ fn play_action_needs_a_playable_bird() {
     clear_hand(&mut s, p);
     give(&mut s, p, "Osprey");
     s.players[p as usize].food = [0; 6];
-    assert!(!steps(&s).contains(&PLAY));
+    assert!(!steps(&s).iter().any(|st| matches!(st, Step::Card(_))), "no bird can be played");
     assert!(steps(&s).contains(&FOOD) && steps(&s).contains(&EGGS) && steps(&s).contains(&DRAW));
 }
 

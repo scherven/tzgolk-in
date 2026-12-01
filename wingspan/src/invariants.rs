@@ -36,7 +36,6 @@ pub fn validate(s: &GameState) -> Result<(), String> {
         ensure!(pl.hand_public.minus(&pl.hand).is_empty(), "p{p} public card not in hand");
         place(pl.hand, "hand", &mut seen)?;
         let mut mat = CardSet::EMPTY;
-        let mut tucked = 0u32;
         for h in HABITATS {
             let len = pl.birds_in(h);
             ensure!(len <= ROW_LEN, "row too long");
@@ -48,14 +47,13 @@ pub fn validate(s: &GameState) -> Result<(), String> {
                     ensure!(sl.eggs <= b.egg_limit, "p{p} {} over egg limit", b.name);
                     ensure!(!mat.contains(CardId(sl.bird)), "bird twice on mat");
                     mat.insert(CardId(sl.bird));
-                    tucked += sl.tucked as u32;
                 } else {
                     ensure!(*sl == MatSlot::EMPTY, "p{p} junk after row end in {h:?}");
                 }
             }
         }
         place(mat, "mat", &mut seen)?;
-        let _ = tucked;
+        ensure!(pl.setup_food.iter().zip(pl.food.iter()).all(|(a, b)| a <= b), "p{p} setup food discards exceed food");
     }
     ensure!(seen == GameState::all_birds_in_game(&s.cfg), "cards lost or invented: {:?}",
         GameState::all_birds_in_game(&s.cfg).minus(&seen));
@@ -74,6 +72,10 @@ pub fn validate(s: &GameState) -> Result<(), String> {
         bonus |= other;
     }
     ensure!(bonus == (1u128 << N_BONUS) - 1, "bonus cards lost");
+
+    // limbo holds only the Oystercatcher draft pool, while it is being drafted.
+    let drafting = s.stack.iter().any(|f| matches!(f, crate::frame::Frame::Power(crate::power::PFrame::PoolDraw { .. } | crate::power::PFrame::PoolPick { .. })));
+    ensure!(s.limbo.is_empty() || drafting, "limbo not empty outside the draft");
 
     // Birdfeeder: never empty while anyone could take from it (§6.2).
     ensure!(s.feeder_count() <= 5, "too many dice");

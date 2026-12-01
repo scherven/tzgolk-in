@@ -27,3 +27,60 @@ fn random_playouts_keep_invariants() {
         }
     }
 }
+
+/// Draw-heavy play at 5 players exhausts deck, discard and tray, which random
+/// play never does: forced draws must then fizzle cleanly (audit bug 1).
+#[test]
+fn draw_heavy_playouts_exhaust_the_deck() {
+    use wingspan::frame::Step;
+    let mut exhausted = 0;
+    for seed in 0..40u64 {
+        let mut rng = SmallRng::seed_from_u64(seed);
+        let mut s = engine::new_game(Config::core(5));
+        // Play setup, then deal all but a handful of the deck into hands, as
+        // if the game had been draw-heavy so far.
+        while !matches!(s.stack.top(), Some(wingspan::frame::Frame::ChooseAction)) {
+            match engine::node(&s) {
+                Node::Chance => {
+                    let o = engine::sample_chance(&s, &mut rng);
+                    engine::apply_chance(&mut s, o)
+                }
+                _ => {
+                    let ls = engine::legal_steps(&s);
+                    engine::apply_step(&mut s, ls[rng.gen_range(0..ls.len())]);
+                }
+            }
+        }
+        let keep = (seed % 6) as u32;
+        let extra: Vec<_> = s.deck.iter().skip(keep as usize).collect();
+        for (i, c) in extra.into_iter().enumerate() {
+            s.deck.remove(c);
+            s.players[i % 5].hand.insert(c);
+        }
+        loop {
+            invariants::validate(&s).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
+            if s.deck.is_empty() && s.discard.is_empty() {
+                exhausted += 1;
+            }
+            match engine::node(&s) {
+                Node::Terminal => break,
+                Node::Chance => {
+                    let o = engine::sample_chance(&s, &mut rng);
+                    engine::apply_chance(&mut s, o)
+                }
+                Node::Decision(_) => {
+                    let ls = engine::legal_steps(&s);
+                    // Prefer drawing, taking cards, and never discarding by choice.
+                    let pick = ls
+                        .iter()
+                        .copied()
+                        .find(|st| *st == Step::Action(3) || *st == Step::Deck || *st == Step::Yes)
+                        .or_else(|| ls.iter().copied().find(|st| matches!(st, Step::Card(_)) && rng.gen_bool(0.5)))
+                        .unwrap_or(ls[rng.gen_range(0..ls.len())]);
+                    engine::apply_step(&mut s, pick);
+                }
+            }
+        }
+    }
+    assert!(exhausted > 0, "the deck was never exhausted; the test is not exercising the edge");
+}

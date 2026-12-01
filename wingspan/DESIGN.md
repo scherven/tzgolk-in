@@ -137,6 +137,40 @@ fn observation(&GameState, observer: Seat) -> Obs   // for the net: no hidden in
   draw reveals a card). Each forced ordering is listed in code with a test that
   the set of reachable states is unchanged.
 
+### 3.1 Canonical orders and pruned paths (as implemented)
+
+Forced canonical orders: equivalent sequences reach the same state by one path only.
+Each one checks completability, so a canonical prefix can never strand the rest.
+- Setup: bird discards ascending by id; food discards in non-decreasing type.
+- Paying for a bird: egg removals in slot order; food tokens in non-decreasing
+  type, restricted to prefixes of a minimal payment.
+- Lay-eggs action: eggs in non-decreasing slot order. The bonus egg continues
+  after the last main egg.
+- Draws: consecutive tray picks go in ascending id. A deck draw resets the
+  order, because it reveals information.
+- End-of-turn discards: ascending id.
+- Not ordered: dice taken from the feeder. A reset can become available
+  between takes, so the order matters.
+
+Pruned paths: legal, but strictly worse than another legal path with the same
+effect on every other player.
+- A mat bonus after stopping the main gain early. Pay a card for a die you
+  could have taken free; pay food for an egg you could have laid free; pay an
+  egg for a card you could have drawn free.
+- Stopping after paying for a mat bonus.
+- Paying the egg bonus or card bonus when nothing can be laid or drawn.
+- A payment that contains another valid payment (over-paying).
+- Stopping inside a power after `OfferBrown`/`OfferPink` said yes. The "no" at
+  the offer is the decline.
+
+Play a bird: the action is chosen by naming the bird (`Step::Card` at
+`ChooseAction`). Naming it reveals the card. This also guarantees that a
+determinized opponent who "chose to play" still has a playable bird.
+
+Setup is simultaneous: chosen discards are only marked (`Player::seen`,
+`setup_food`, `bonus_seen`). Every player's choices apply together at
+`SetupDone`, so later seats learn nothing from earlier ones.
+
 ## 4. Powers
 
 - A closed `Power` enum of ~40–60 parametrised effects covers core, for example:

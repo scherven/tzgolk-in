@@ -354,7 +354,7 @@ fn draw_then_discard_at_end_of_turn() {
             step(&mut s, Step::Card(t));
         }
         assert_eq!(s.eot_discards, 1, "{name}");
-        drive_until(&mut s, |s| matches!(top(s), Frame::EndTurnDiscard));
+        drive_until(&mut s, |s| matches!(top(s), Frame::EndTurnDiscard { .. }));
         let c = steps(&s)[0];
         step(&mut s, c);
         assert_eq!(s.players[p as usize].hand.len(), before + n - 1, "{name}");
@@ -656,7 +656,6 @@ fn play(s: &mut GameState, p: u8, name: &str, h: Habitat) {
         f[Food::Seed as usize] += cost.wild;
     }
     s.players[p as usize].food = f;
-    step(s, PLAY);
     step(s, Step::Card(c));
     step(s, Step::Habitat(h));
     while matches!(top(s), Frame::PlayFood { .. } | Frame::PlayEggs { .. }) {
@@ -892,4 +891,21 @@ fn no_power_birds() {
         let (mut s, _, h) = at_offer(name, 36);
         assert!(!offered(&mut s, h), "{name}");
     }
+}
+
+/// Audit bug 1: a forced draw with nothing anywhere to draw fizzles instead of
+/// leaving a decision with no legal steps.
+#[test]
+fn forced_draw_with_no_cards_fizzles() {
+    let (mut s, p, h) = at_offer("American Bittern", 40);
+    // Empty the deck, discard pile and tray (cards go out of play as tucks).
+    let all: Vec<CardId> = s.deck.union(&s.discard).iter().chain(s.tray_cards()).collect();
+    for c in all {
+        detach(&mut s, c);
+        s.tucked.insert(c);
+        s.players[p as usize].mat[h as usize][0].tucked += 1;
+    }
+    activate(&mut s, h);
+    wingspan::invariants::validate(&s).unwrap();
+    assert!(!matches!(top(&s), Frame::DrawCards { .. }), "{:?}", top(&s));
 }

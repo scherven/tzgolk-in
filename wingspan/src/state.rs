@@ -78,6 +78,9 @@ pub struct Player {
     /// Bonus cards held aside that only this player has seen (setup discard
     /// before the reveal, draw-2-keep-1 in progress).
     pub bonus_seen: BonusSet,
+    /// Setup food discards chosen but not yet applied: setup choices are
+    /// simultaneous, so nothing changes visibly until SetupDone (RULES-CORE §2.5).
+    pub setup_food: [u8; N_FOOD],
 }
 
 impl Player {

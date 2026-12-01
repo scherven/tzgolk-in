@@ -88,13 +88,16 @@ pub enum Frame {
     PlaceBird { p: Seat, card: u16, h: Habitat, src: PlaySrc },
 
     /// Decision (p): take one die from the feeder, reset it, or Stop.
-    TakeDice { p: Seat, left: u8, action: bool },
+    /// `stop`: may stop early (not after paying for the bonus die).
+    TakeDice { p: Seat, left: u8, action: bool, stop: bool },
     /// Decision (p): discard a bird from hand for one more die, or Skip.
     FoodBonus { p: Seat },
     /// Decision (p): lay an egg (slot index >= `min_slot`), or Stop.
-    LayEggs { p: Seat, left: u8, min_slot: u8 },
+    /// `stop`: may stop early (not after paying for the bonus egg).
+    LayEggs { p: Seat, left: u8, min_slot: u8, stop: bool },
     /// Decision (p): pay one food for one more egg, or Skip.
-    EggBonus { p: Seat },
+    /// `min_slot` continues the main lay's canonical order (RULES-CORE §4.5).
+    EggBonus { p: Seat, min_slot: u8 },
     /// Decision (p): take a tray card (id >= `min_id`), draw from the deck, or Stop.
     /// Consecutive tray picks go in ascending id (they commute); a deck draw
     /// resets `min_id` because it reveals information.
@@ -115,7 +118,8 @@ pub enum Frame {
     PinkAfterPlay { h: Habitat },
 
     /// Decision (active): discard a card for an end-of-turn obligation.
-    EndTurnDiscard,
+    /// Discards in ascending id order (they commute).
+    EndTurnDiscard { min_id: u16 },
     /// Auto: end-of-turn obligations, tray refill, next turn or round end.
     EndTurn,
     /// Auto: end-of-round steps (RULES-CORE §3.3).

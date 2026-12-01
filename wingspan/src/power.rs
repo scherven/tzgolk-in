@@ -96,7 +96,7 @@ pub enum PFrame {
     /// Decision: keep one of the bonus cards held aside.
     BonusKeep { p: Seat },
     /// Decision: use the pink power at `slot` of `q`?
-    OfferPink { q: Seat, slot: u8 },
+    OfferPink { q: Seat, slot: u8, trig: PinkTrigger },
     /// Auto: a pink power with nothing to choose.
     PinkAuto { q: Seat, slot: u8 },
 }
@@ -367,7 +367,7 @@ pub fn push_when_played(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
 // Pink windows (RULES-CORE §5.6)
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum PinkTrigger {
     LayAction,
     FoodAction,
@@ -408,7 +408,7 @@ pub fn open_pinks(s: &mut GameState, t: PinkTrigger) {
             }
             match pink_matches(s, q, slot, t) {
                 Some(true) => frames.push(Frame::Power(PFrame::PinkAuto { q, slot })),
-                Some(false) => frames.push(Frame::Power(PFrame::OfferPink { q, slot })),
+                Some(false) => frames.push(Frame::Power(PFrame::OfferPink { q, slot, trig: t })),
                 None => {}
             }
         }
@@ -716,7 +716,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
             s.bonus_limbo = Default::default();
             s.player_mut(p).bonus_seen = Default::default();
         }
-        (PFrame::OfferPink { q, slot }, Step::Yes) => start_pink(s, q, slot),
+        (PFrame::OfferPink { q, slot, .. }, Step::Yes) => start_pink(s, q, slot),
         (PFrame::OfferPink { .. }, Step::No) => {}
         (pf, st) => panic!("step {st:?} does not apply to {pf:?}"),
     }
@@ -776,6 +776,13 @@ pub fn settle(s: &mut GameState, pf: PFrame) -> bool {
         PFrame::PinkAuto { q, slot } => {
             s.stack.pop();
             start_pink(s, q, slot);
+            true
+        }
+        // Re-check a pink when its turn comes: an earlier pink of the same
+        // player may have used up what it needed. Not offering it keeps it
+        // unspent (Q5).
+        PFrame::OfferPink { q, slot, trig } if pink_matches(s, q, slot, trig).is_none() => {
+            s.stack.pop();
             true
         }
         PFrame::GainAll { p, food } if !s.feeder_uniform() => {

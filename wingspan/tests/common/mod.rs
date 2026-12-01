@@ -107,7 +107,6 @@ pub fn top(s: &GameState) -> Frame {
     *s.stack.top().expect("empty stack")
 }
 
-pub const PLAY: Step = Step::Action(0);
 pub const FOOD: Step = Step::Action(1);
 pub const EGGS: Step = Step::Action(2);
 pub const DRAW: Step = Step::Action(3);

@@ -15,15 +15,10 @@
 //! back into the hidden positions.
 
 use crate::cardset::{BonusSet, CardSet};
-use crate::frame::Frame;
 use crate::ids::*;
 use crate::state::*;
 use rand::seq::SliceRandom;
 use rand::Rng;
-
-fn in_setup(s: &GameState) -> bool {
-    s.stack.iter().any(|f| matches!(f, Frame::SetupDone))
-}
 
 /// Bird cards whose location `o` does not know.
 pub fn hidden_birds(s: &GameState, o: Seat) -> CardSet {
@@ -34,9 +29,6 @@ pub fn hidden_birds(s: &GameState, o: Seat) -> CardSet {
         hidden = hidden.union(&pl.hand.minus(&pl.hand_public));
     }
     hidden = hidden.union(&s.tucked.minus(&s.tucked_public).minus(&me.seen));
-    if in_setup(s) {
-        hidden = hidden.union(&s.limbo.minus(&me.seen));
-    }
     hidden
 }
 
