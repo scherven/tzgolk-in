@@ -377,3 +377,290 @@ pub struct Scratch {
     u: Vec<f32>,
     z: Vec<f32>,
 }
+
+// ---------------------------------------------------------------------------
+// Batched inference (IMPROVEMENT-PLAN I7)
+// ---------------------------------------------------------------------------
+//
+// `evaluate_batch` computes what `evaluate` computes, for many positions at
+// once. The sparse parts stay per item and are the *same* code as the scalar
+// path (encode, the dense/card stem as row sums, the legal policy rows as dot
+// products); the dense W×W layers and the value/score heads become one GEMM per
+// layer over the whole batch, through Accelerate's `cblas_sgemm` on macOS (AMX)
+// and a portable loop elsewhere. Results match `evaluate` to float rounding
+// (GEMM sums in a different order); `tests/nn_batch.rs` holds it to 1e-5.
+//
+// How a search would use it. `evaluate` is called once per leaf, so a single
+// `Search` produces batches of 1 and gains nothing. Two ways to make batches:
+//
+// 1. Many games per thread (output-identical up to float rounding): each
+//    thread steps G independent searches as resumable state machines. Each
+//    runs until it needs a leaf evaluation and parks it; when all G are parked
+//    the thread calls `evaluate_batch` once and resumes each with its result.
+//    Only a parity check is needed, no arena. Wants from `Search`:
+//    `fn advance(&mut self) -> Pending` returning `NeedEval { state, mover,
+//    legal }` or `Done(step)`, and `fn supply(&mut self, Eval)` to resume.
+// 2. Leaf batching inside one search: descend K times before evaluating,
+//    adding a virtual loss to every node on each path so the K descents
+//    diverge; evaluate the K leaves in one call; expand and back up each,
+//    removing the virtual loss. Changes play (later descents see stale
+//    statistics), so it needs an arena (Tier 2), and K stays small (8-16).
+//
+// Throughput: `bench --nn` (single-threaded evals/s per batch size).
+
+#[cfg(target_os = "macos")]
+mod accelerate {
+    //! Apple's BLAS, linked as a framework: one `extern` block against a
+    //! stable C ABI, no build script (as `rs/src/net.rs`).
+    #[link(name = "Accelerate", kind = "framework")]
+    extern "C" {
+        #[allow(clippy::too_many_arguments)]
+        pub fn cblas_sgemm(
+            order: i32,
+            transa: i32,
+            transb: i32,
+            m: i32,
+            n: i32,
+            k: i32,
+            alpha: f32,
+            a: *const f32,
+            lda: i32,
+            b: *const f32,
+            ldb: i32,
+            beta: f32,
+            c: *mut f32,
+            ldc: i32,
+        );
+    }
+    pub const ROW_MAJOR: i32 = 101;
+    pub const NO_TRANS: i32 = 111;
+    pub const TRANS: i32 = 112;
+}
+
+/// `Y[m×n] = X[m×k] · Wᵀ + b`, with `W` as `[n][k]` row-major (a `Linear`).
+fn linear_batch(l: &Linear, m: usize, x: &[f32], y: &mut Vec<f32>) {
+    let (k, n) = (l.n_in, l.n_out);
+    assert!(x.len() >= m * k && l.w.len() == n * k);
+    y.clear();
+    for _ in 0..m {
+        y.extend_from_slice(&l.b);
+    }
+    if m == 0 {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    // SAFETY: X is m×k (stride k), W is n×k (stride k), Y is m×n (stride n),
+    // all in bounds by the assert above and y.len() == m*n.
+    unsafe {
+        accelerate::cblas_sgemm(
+            accelerate::ROW_MAJOR,
+            accelerate::NO_TRANS,
+            accelerate::TRANS,
+            m as i32,
+            n as i32,
+            k as i32,
+            1.0,
+            x.as_ptr(),
+            k as i32,
+            l.w.as_ptr(),
+            k as i32,
+            1.0,
+            y.as_mut_ptr(),
+            n as i32,
+        );
+    }
+    #[cfg(not(target_os = "macos"))]
+    for r in 0..m {
+        let xr = &x[r * k..(r + 1) * k];
+        for o in 0..n {
+            y[r * n + o] += dot(&l.w[o * k..(o + 1) * k], xr);
+        }
+    }
+}
+
+/// `layer_norm` into a preallocated row (same arithmetic).
+fn layer_norm_row(n: &Norm, x: &[f32], y: &mut [f32]) {
+    let w = x.len() as f32;
+    let mean = x.iter().sum::<f32>() / w;
+    let var = x.iter().map(|v| (v - mean) * (v - mean)).sum::<f32>() / w;
+    let inv = 1.0 / (var + 1e-5).sqrt();
+    for i in 0..x.len() {
+        y[i] = (x[i] - mean) * inv * n.g[i] + n.b[i];
+    }
+}
+
+fn relu_all(v: &mut [f32]) {
+    for x in v.iter_mut() {
+        *x = x.max(0.0);
+    }
+}
+
+/// Buffers for `Net::evaluate_batch`, reused across calls (one per thread).
+#[derive(Default)]
+pub struct BatchScratch {
+    h: Vec<f32>,
+    t: Vec<f32>,
+    u: Vec<f32>,
+    z: Vec<f32>,
+    v: Vec<f32>,
+    ids: Vec<u16>,
+}
+
+impl Net {
+    /// A randomly initialised net of the given shape, for tests and benches
+    /// (`Net::load` is the only way real weights get in). Deterministic in
+    /// `seed`; weights ~U(±1/√fan_in) so activations stay O(1).
+    pub fn random(width: usize, nblocks: usize, head: usize, seed: u64) -> Net {
+        use rand::{Rng, SeedableRng};
+        let mut rng = rand::rngs::SmallRng::seed_from_u64(seed);
+        let mut vec = |n: usize, a: f32| -> Vec<f32> { (0..n).map(|_| rng.gen_range(-a..a)).collect() };
+        let lin = |vec: &mut dyn FnMut(usize, f32) -> Vec<f32>, n_in: usize, n_out: usize| Linear {
+            w: vec(n_in * n_out, 1.0 / (n_in as f32).sqrt()),
+            b: vec(n_out, 0.1),
+            n_in,
+            n_out,
+        };
+        let norm = |vec: &mut dyn FnMut(usize, f32) -> Vec<f32>| Norm {
+            g: vec(width, 0.2).into_iter().map(|x| 1.0 + x).collect(),
+            b: vec(width, 0.1),
+        };
+        let dense = lin(&mut vec, D_DENSE, width);
+        let mut blocks = Vec::new();
+        for _ in 0..nblocks {
+            let ln = norm(&mut vec);
+            let fc1 = lin(&mut vec, width, width);
+            let fc2 = lin(&mut vec, width, width);
+            blocks.push(Block { ln, fc1, fc2 });
+        }
+        let ln_f = norm(&mut vec);
+        let policy = lin(&mut vec, width, N_STEP_IDS);
+        let v1 = lin(&mut vec, width, head);
+        let v2 = lin(&mut vec, head, MAX_PLAYERS);
+        let s1 = lin(&mut vec, width, head);
+        let s2 = lin(&mut vec, head, MAX_PLAYERS);
+        let cards = vec(N_CARD_ROWS * width, 0.1);
+        let mut dense_t = vec![0.0f32; D_DENSE * width];
+        for o in 0..width {
+            for i in 0..D_DENSE {
+                dense_t[i * width + o] = dense.w[o * D_DENSE + i];
+            }
+        }
+        Net {
+            width,
+            label: format!("random-w{width}-b{nblocks}-s{seed}"),
+            scale: encode::scales(),
+            dense_t,
+            dense_b: dense.b,
+            cards,
+            blocks,
+            ln_f,
+            policy,
+            v1,
+            v2,
+            s1,
+            s2,
+        }
+    }
+
+    /// `evaluate` for each `(state, mover, legal)`, in one batched forward
+    /// pass. Matches `evaluate` per item to float rounding.
+    pub fn evaluate_batch(&self, items: &[(&crate::GameState, Seat, &[Step])], sc: &mut BatchScratch) -> Vec<Eval> {
+        let obs: Vec<Obs> = items.iter().map(|&(s, m, _)| encode::encode(s, m)).collect();
+        let refs: Vec<(&Obs, u8, Seat, &[Step])> =
+            items.iter().zip(&obs).map(|(&(s, m, l), o)| (o, s.n(), m, l)).collect();
+        self.evaluate_obs_batch(&refs, sc)
+    }
+
+    /// `evaluate_obs` for each `(obs, n_players, mover, legal)`, batched.
+    pub fn evaluate_obs_batch(&self, items: &[(&Obs, u8, Seat, &[Step])], sc: &mut BatchScratch) -> Vec<Eval> {
+        let w = self.width;
+        let m = items.len();
+        // Stem: per item, the same sparse row sums as `trunk`.
+        sc.h.clear();
+        sc.h.resize(m * w, 0.0);
+        for (r, &(o, ..)) in items.iter().enumerate() {
+            let h = &mut sc.h[r * w..(r + 1) * w];
+            h.copy_from_slice(&self.dense_b);
+            for (i, &x) in o.dense.iter().enumerate() {
+                if x != 0 {
+                    axpy(h, x as f32 * self.scale[i], &self.dense_t[i * w..(i + 1) * w]);
+                }
+            }
+            for &c in &o.cards {
+                if c != CARD_PAD {
+                    let c = c as usize;
+                    axpy(h, 1.0, &self.cards[c * w..(c + 1) * w]);
+                }
+            }
+        }
+        relu_all(&mut sc.h);
+        // Residual blocks: one GEMM per layer over the batch.
+        sc.z.clear();
+        sc.z.resize(m * w, 0.0);
+        for b in &self.blocks {
+            for r in 0..m {
+                layer_norm_row(&b.ln, &sc.h[r * w..(r + 1) * w], &mut sc.z[r * w..(r + 1) * w]);
+            }
+            linear_batch(&b.fc1, m, &sc.z, &mut sc.u);
+            relu_all(&mut sc.u);
+            linear_batch(&b.fc2, m, &sc.u, &mut sc.t);
+            for (hi, ti) in sc.h.iter_mut().zip(&sc.t) {
+                *hi += ti;
+            }
+        }
+        for r in 0..m {
+            layer_norm_row(&self.ln_f, &sc.h[r * w..(r + 1) * w], &mut sc.z[r * w..(r + 1) * w]);
+        }
+        relu_all(&mut sc.z);
+        // Value and score heads, batched: outputs are [m][MAX_PLAYERS].
+        linear_batch(&self.v1, m, &sc.z, &mut sc.u);
+        relu_all(&mut sc.u);
+        linear_batch(&self.v2, m, &sc.u, &mut sc.v);
+        linear_batch(&self.s1, m, &sc.z, &mut sc.u);
+        relu_all(&mut sc.u);
+        linear_batch(&self.s2, m, &sc.u, &mut sc.t);
+        let mut out = Vec::with_capacity(m);
+        for (r, &(_, n, mover, legal)) in items.iter().enumerate() {
+            let z = &sc.z[r * w..(r + 1) * w];
+            // Policy: only the legal rows, as in `evaluate_ids`.
+            sc.ids.clear();
+            sc.ids.extend(legal.iter().map(|&st| encode::rel_action_id(st, mover, n)));
+            let mut priors: Vec<f32> = sc
+                .ids
+                .iter()
+                .map(|&id| {
+                    let id = id as usize;
+                    dot(&self.policy.w[id * w..(id + 1) * w], z) + self.policy.b[id]
+                })
+                .collect();
+            let mx = priors.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+            let mut sum = 0.0;
+            for l in priors.iter_mut() {
+                *l = (*l - mx).exp();
+                sum += *l;
+            }
+            for l in priors.iter_mut() {
+                *l /= sum;
+            }
+            let nn = n as usize;
+            let vt = &sc.v[r * MAX_PLAYERS..r * MAX_PLAYERS + nn];
+            let st = &sc.t[r * MAX_PLAYERS..r * MAX_PLAYERS + nn];
+            let vm = vt.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+            let mut rv = [0.0f32; MAX_PLAYERS];
+            let mut vs = 0.0;
+            for i in 0..nn {
+                rv[i] = (vt[i] - vm).exp();
+                vs += rv[i];
+            }
+            let mut value = [0.0f32; MAX_PLAYERS];
+            let mut score = [0.0f32; MAX_PLAYERS];
+            for i in 0..nn {
+                let a = encode::abs(i, mover, n);
+                value[a] = rv[i] / vs;
+                score[a] = st[i] * 100.0;
+            }
+            out.push(Eval { priors, value, score });
+        }
+        out
+    }
+}
