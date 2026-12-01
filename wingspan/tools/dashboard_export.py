@@ -37,6 +37,10 @@ REFERENCES = [
 def label(agent: str) -> str:
     if agent == "random":
         return "random"
+    if agent == "greedy3":
+        return "greedy3 (ε 0)"
+    if agent.startswith("greedy3:"):
+        return f"greedy3 (ε {agent.split(':', 1)[1]})"
     if agent == "greedy2":
         return "food-aware (ε 0)"
     if agent.startswith("greedy2:"):
