@@ -24,7 +24,8 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LOG = ROOT / "data" / "experiments" / "log.jsonl"
+# WINGSPAN_EXPLOG overrides the path (tests write to a scratch log).
+LOG = Path(os.environ.get("WINGSPAN_EXPLOG", ROOT / "data" / "experiments" / "log.jsonl"))
 
 
 def sha256(p: Path) -> str | None:
