@@ -121,3 +121,59 @@ fn engine_agents_and_advice() {
     while g.agent_step() {}
     assert_eq!(engine::node(&g.s), Node::Terminal);
 }
+
+/// Every decision of a thousand random all-expansion games (2-5 players)
+/// gets a readable prompt and readable button labels: no engine `Debug` text
+/// (the fallback arms of `describe` stay for future frames, but every frame
+/// the engine reaches today has its own wording), and no bare "Stop / skip".
+/// Bare Yes/No is allowed where the prompt is a plain yes/no question.
+/// Card powers in the card table are readable too.
+#[test]
+fn every_decision_has_readable_text() {
+    use rand::rngs::SmallRng;
+    use rand::{Rng, SeedableRng};
+    let sets = wingspan::agent::parse_sets("all").unwrap();
+    let debugish = ["{ ", "Seat(", "Promo(", "Hum(", "Power(", "Some(", "None"];
+    let mut bad: Vec<String> = Vec::new();
+    let mut decisions = 0u64;
+    for g in 0..1000u64 {
+        let mut rng = SmallRng::seed_from_u64(1_000 + g);
+        let mut s = engine::new_game(wingspan::agent::game_config(2 + (g % 4) as u8, sets));
+        loop {
+            match engine::node(&s) {
+                Node::Terminal => break,
+                Node::Chance => {
+                    let o = engine::sample_chance(&s, &mut rng);
+                    engine::apply_chance(&mut s, o);
+                }
+                Node::Decision(m) => {
+                    decisions += 1;
+                    let f = *s.stack.top().unwrap();
+                    let dbg = format!("{f:?}");
+                    let p = describe::prompt(&s);
+                    if p == dbg || debugish.iter().any(|d| p.contains(d)) {
+                        bad.push(format!("prompt {p:?} for {dbg}"));
+                    }
+                    let ls = engine::legal_steps(&s);
+                    for &st in &ls {
+                        let l = describe::step_label(&s, m, st);
+                        let sd = format!("{st:?}");
+                        if l == sd || l == "Stop / skip" || debugish.iter().any(|d| l.contains(d)) {
+                            bad.push(format!("label {l:?} for {sd} in {dbg}"));
+                        }
+                    }
+                    if bad.len() > 20 {
+                        panic!("unreadable text:\n{}", bad.join("\n"));
+                    }
+                    engine::apply_step(&mut s, ls[rng.gen_range(0..ls.len())]);
+                }
+            }
+        }
+    }
+    assert!(decisions > 100_000, "{decisions}");
+    assert!(bad.is_empty(), "unreadable text:\n{}", bad.join("\n"));
+    for i in 0..wingspan::data::BIRDS.len() {
+        let t = describe::power_text(wingspan::ids::CardId(i as u16));
+        assert!(t == "None" || !debugish.iter().any(|d| t.contains(d)), "power text of card {i}: {t}");
+    }
+}

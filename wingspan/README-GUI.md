@@ -78,6 +78,9 @@ decision needs **Reveal all** (it would use that seat's private cards).
 - `src/ui/describe.rs` — text for frames, steps, chance outcomes, goals,
   powers. Every match has a `Debug` fallback, so new frames/steps/powers from
   later engine work render without changes here (just less nicely).
+  `tests/gui.rs` (`every_decision_has_readable_text`) fails when a frame the
+  engine reaches falls back to `Debug`; `cargo run --release --example
+  describe_survey -- 3000` lists what falls back or is labelled generically.
 - `src/ui/agent.rs` — the `Agent` trait (`choose(&state, seat, &legal) ->
   index`), `RandomAgent`, `FlatMc` (flat Monte Carlo over determinized random
   playouts), and `make(spec)`. **To add an agent** (e.g. MCTS): implement
@@ -87,7 +90,8 @@ decision needs **Reveal all** (it would use that seat's private cards).
 - `src/bin/gui.rs` — the HTTP server.
 - `web/gui.html` — the page.
 - `tests/gui.rs` — headless: whole games through the session, snapshots at
-  every step, play-mode privacy, undo, the flat-MC agent.
+  every step, play-mode privacy, undo, the flat-MC agent, readable text for
+  every decision.
 
 The only change to existing engine files is `pub mod ui;` in `src/lib.rs`.
 
@@ -107,9 +111,10 @@ The only change to existing engine files is `pub mod ui;` in `src/lib.rs`.
 
 ## Not done / known gaps
 
-- Powers are shown as the engine's encoding (e.g. `GainFeeder { mask:
-  seed, may_cache: true }`), not card text (the data has no card text, by
-  design).
+- Powers are shown as a short description written for the encoding
+  (`describe::power_desc`, e.g. "gain 1 seed die from the birdfeeder; you may
+  cache it here"), not the printed card text (the data has no card text, by
+  design); the colour/timing comes from the card's colour.
 - No game record save/load, no replay scrubber (undo goes back step by step).
 - Agents run inside the request; a slow agent (big `flatmc:N`) blocks the page
   until it answers. Fine for the built-in agents.
