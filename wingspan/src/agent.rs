@@ -13,12 +13,17 @@
 //!         greedy=EPS  playouts use the I4 heuristic instead of uniform steps
 //!         greedy2=EPS playouts use the food-aware heuristic
 //!         greedy3=EPS playouts use greedy3
+//!         qnorm=1     min-max normalised child values in PUCT (I5)
+//!         gumbel=M    Gumbel top-M root with sequential halving (I5);
+//!                     cvisit=50 cscale=1.0 set its σ
+//!         f6=1        renormalise priors when a determinization adds steps (F6)
+//!         reuse=1     keep the tree between the player's own decisions (I7)
 //! ```
 
 use crate::engine;
 use crate::frame::Step;
 use crate::ids::*;
-use crate::mcts::{NetEval, Playout, RolloutEval, Search, SearchConfig, SearchResult, UniformEval, Utility};
+use crate::mcts::{Evaluator, Event, NetEval, Playout, RolloutEval, Search, SearchConfig, SearchResult, Tree, UniformEval, Utility};
 use crate::nn::{Net, Scratch};
 use crate::state::GameState;
 use rand::rngs::SmallRng;
@@ -71,6 +76,17 @@ impl AgentSpec {
                 "greedy" => playout = Playout::Greedy(x),
                 "greedy2" => playout = Playout::Greedy2(x),
                 "greedy3" => playout = Playout::Greedy3(x),
+                "qnorm" => cfg.qnorm = x != 0.0,
+                "gumbel" => {
+                    if x < 0.0 || x.fract() != 0.0 {
+                        return Err(format!("gumbel=M needs a whole M >= 0, got {kv:?}"));
+                    }
+                    cfg.gumbel_m = x as u32
+                }
+                "cvisit" => cfg.c_visit = x,
+                "cscale" => cfg.c_scale = x,
+                "f6" => cfg.f6 = x != 0.0,
+                "reuse" => cfg.reuse = x != 0.0,
                 _ => return Err(format!("unknown option {k:?} in {spec:?}")),
             }
         }
@@ -114,7 +130,14 @@ impl AgentSpec {
     }
 
     pub fn player(&self, seed: u64) -> Player {
-        Player { spec: self.clone(), rng: SmallRng::seed_from_u64(seed), scratch: Scratch::default() }
+        Player {
+            spec: self.clone(),
+            rng: SmallRng::seed_from_u64(seed),
+            scratch: Scratch::default(),
+            tree: None,
+            log: Vec::new(),
+            reuse_hits: 0,
+        }
     }
 }
 
@@ -123,6 +146,37 @@ pub struct Player {
     pub spec: AgentSpec,
     pub rng: SmallRng,
     scratch: Scratch,
+    /// `reuse=1`: the tree of this player's last search, and every event
+    /// since (fed by `observe`; `play_game` does it).
+    tree: Option<Tree>,
+    log: Vec<Event>,
+    /// `reuse=1`: searches that continued the previous tree.
+    pub reuse_hits: u32,
+}
+
+/// One search; with `reuse=1`, continuing `tree` along `log` when it matches.
+fn go<E: Evaluator>(
+    cfg: SearchConfig,
+    ev: &mut E,
+    rng: &mut SmallRng,
+    s: &GameState,
+    tree: &mut Option<Tree>,
+    log: &mut Vec<Event>,
+    hits: &mut u32,
+) -> SearchResult {
+    if !cfg.reuse {
+        return Search::new(cfg, ev, rng).run(s);
+    }
+    let me = match engine::node(s) {
+        engine::Node::Decision(m) => m,
+        _ => panic!("search at a non-decision node"),
+    };
+    let mut search = Search::new(cfg, ev, rng);
+    let res = search.run_from(s, tree.take().map(|t| (t, &log[..])));
+    *hits += (res.reused > 0) as u32;
+    *tree = Some(search.take_tree(me));
+    log.clear();
+    res
 }
 
 impl Player {
@@ -134,23 +188,39 @@ impl Player {
         cfg.root_noise = noise;
         let seed = self.rng.gen();
         let mut rng = SmallRng::seed_from_u64(seed);
+        let (tree, log, hits) = (&mut self.tree, &mut self.log, &mut self.reuse_hits);
         match &self.spec.kind {
             Kind::Random | Kind::Greedy(_) | Kind::Greedy2(_) | Kind::Greedy3(_) | Kind::Policy(_) => None,
             Kind::MctsRollout => {
                 let mut ev =
                     RolloutEval { rng: SmallRng::seed_from_u64(self.rng.gen()), util: cfg.util, policy: self.spec.playout };
-                Some(Search::new(cfg, &mut ev, &mut rng).run(s))
+                Some(go(cfg, &mut ev, &mut rng, s, tree, log, hits))
             }
-            Kind::MctsUniform => Some(Search::new(cfg, &mut UniformEval, &mut rng).run(s)),
+            Kind::MctsUniform => Some(go(cfg, &mut UniformEval, &mut rng, s, tree, log, hits)),
             Kind::MctsNet(net) => {
                 let mut ev = NetEval::new(net.clone());
                 ev.mix = self.spec.mix;
                 ev.policy = self.spec.playout;
                 ev.util = cfg.util;
                 ev.rng = SmallRng::seed_from_u64(self.rng.gen());
-                Some(Search::new(cfg, &mut ev, &mut rng).run(s))
+                Some(go(cfg, &mut ev, &mut rng, s, tree, log, hits))
             }
         }
+    }
+
+    /// Record an event of the game (every decision, by any seat, and every
+    /// chance outcome, in order) for `reuse=1`; a no-op otherwise. A player
+    /// that is never told (e.g. self-play's own loop) never reuses.
+    pub fn observe(&mut self, e: Event) {
+        if self.spec.cfg.reuse {
+            self.log.push(e);
+        }
+    }
+
+    /// Drop the kept tree and event log (`reuse=1`), e.g. between games.
+    pub fn reset_tree(&mut self) {
+        self.tree = None;
+        self.log.clear();
     }
 
     pub fn default_sims(&self) -> u32 {
@@ -188,15 +258,25 @@ impl Player {
 /// Play one game with one `Player` per seat; returns the final state.
 pub fn play_game(players: &mut [Player], cfg: crate::Config, rng: &mut SmallRng) -> GameState {
     let mut s = engine::new_game(cfg);
+    // reuse=1 players are told every event (`observe` is a no-op for others).
+    let tell = players.iter().any(|p| p.spec.cfg.reuse);
     loop {
         match engine::node(&s) {
             engine::Node::Terminal => return s,
             engine::Node::Chance => {
                 let o = engine::sample_chance(&s, rng);
+                if tell {
+                    let frame = *s.stack.top().unwrap();
+                    players.iter_mut().for_each(|p| p.observe(Event::Chance { frame, outcome: o }));
+                }
                 engine::apply_chance(&mut s, o);
             }
             engine::Node::Decision(m) => {
                 let st = players[m.idx()].act(&s);
+                if tell {
+                    let sig = crate::mcts::state_signature(&s);
+                    players.iter_mut().for_each(|p| p.observe(Event::Decision { sig, step: st }));
+                }
                 engine::apply_step(&mut s, st);
             }
         }
