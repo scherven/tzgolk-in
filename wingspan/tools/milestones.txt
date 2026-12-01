@@ -21,7 +21,7 @@
 [~] Agent review of power encodings (bird by bird)
 [~] determinize(observer) + observation, with leak tests
 [~] Independent agent code review of the core engine
-[ ] Benchmarks (playouts/s, state size, copy cost)
+[x] Benchmarks (playouts/s, state size, copy cost)
 ## Phase 2 - expansions (each: rules doc, review, implement, tests, review)
 [ ] European
 [ ] Oceania
