@@ -15,6 +15,7 @@ pub mod pay;
 pub mod power;
 pub mod score;
 pub mod state;
+pub mod ui;
 
 pub use engine::{apply_chance, apply_step, chance_outcomes, legal_steps, new_game, node, sample_chance, Node};
 pub use frame::{Outcome, Step};

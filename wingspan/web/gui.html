@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wingspan GUI</title>
+<style>
+:root {
+  --bg: #f4f1ea; --panel: #fffdf8; --ink: #2b2a27; --muted: #77736b; --line: #ddd6c8;
+  --accent: #2f6f5e; --legal: #ff9f1c; --hl: #ffd166;
+  --p0: #c0392b; --p1: #2e6fbf; --p2: #2e9a52; --p3: #c99700; --p4: #8e44ad;
+  --brown: #8b5a2b; --white: #b8b3a7; --pink: #d96b8f; --teal: #2a9d8f; --yellow: #d4a017; --nopower: #999;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+header { position: sticky; top: 0; z-index: 5; background: #24443b; color: #f4f1ea; padding: 6px 12px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; letter-spacing: .3px; }
+header .grp { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+header select, header input, header button { font: inherit; padding: 3px 6px; border-radius: 4px; border: 1px solid #5d7d73; background: #f4f1ea; color: var(--ink); }
+header button { background: #e8e1d0; cursor: pointer; }
+header button:hover { background: #fff; }
+header button.on { background: var(--legal); }
+header label { display: flex; gap: 4px; align-items: center; }
+#status { padding: 6px 12px; background: #e9e3d6; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 4px 18px; }
+#status b { font-weight: 600; }
+#err { color: #b00020; font-weight: 600; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; grid-template-areas: "players decision" "players board" "players side"; grid-template-rows: auto auto 1fr; gap: 0 12px; padding: 12px; align-items: start; }
+#players { grid-area: players; } #decision { grid-area: decision; } #board { grid-area: board; } #side { grid-area: side; }
+@media (max-width: 1100px) { main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "decision" "board" "players" "side"; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 12px; }
+.panel h2 { font-size: 13px; margin: 0 0 6px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); font-weight: 600; }
+.player { border-left: 6px solid var(--pc); }
+.player.active { box-shadow: 0 0 0 2px var(--pc) inset; }
+.player.mover .phead .who::after { content: " • deciding"; color: var(--legal); font-weight: 700; }
+.phead { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin-bottom: 6px; }
+.phead .who { font-size: 15px; font-weight: 700; color: var(--pc); }
+.phead .spec { color: var(--muted); }
+.phead .total { margin-left: auto; font-size: 15px; font-weight: 700; }
+.foods { display: inline-flex; gap: 4px; }
+.chip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 5px; border-radius: 10px; background: #efe9dc; border: 1px solid var(--line); white-space: nowrap; }
+.chip.zero { opacity: .35; }
+.mat { display: grid; grid-template-columns: 92px repeat(5, minmax(0, 1fr)); gap: 4px; }
+.rowh { border-radius: 6px; padding: 4px; font-weight: 600; display: flex; flex-direction: column; justify-content: center; gap: 2px; font-size: 12px; }
+.rowh small { font-weight: 400; color: var(--muted); }
+.rowh.h0 { background: #dbe8d3; } .rowh.h1 { background: #f1e8c6; } .rowh.h2 { background: #d4e4ee; }
+.slot { min-height: 74px; border: 1px dashed var(--line); border-radius: 6px; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 11px; }
+.card { position: relative; border: 1px solid var(--line); border-top: 5px solid var(--cc); border-radius: 6px; background: #fff; padding: 3px 5px 4px; font-size: 11px; min-width: 0; }
+.card .nm { font-weight: 700; font-size: 11.5px; padding-right: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .vp { position: absolute; right: 4px; top: 2px; font-weight: 700; color: var(--accent); }
+.card .ln { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .st { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.card .st span { white-space: nowrap; }
+.card .pw { color: #555; font-size: 10px; margin-top: 2px; max-height: 2.6em; overflow: hidden; }
+.card.spent { opacity: .75; }
+.card.pub { box-shadow: 0 0 0 1px #8ab inset; }
+.card.discarding { opacity: .45; text-decoration: line-through; }
+.hand { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.hand .card { width: 150px; }
+.hidden-card { width: 34px; height: 48px; border-radius: 5px; background: repeating-linear-gradient(45deg, #9bb5a9, #9bb5a9 4px, #86a497 4px, #86a497 8px); border: 1px solid #6f8f82; }
+.sub { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sub .lbl { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
+.bonus { border: 1px solid #c9b98f; background: #fbf4df; border-radius: 6px; padding: 2px 6px; }
+.legal { outline: 3px solid var(--legal); outline-offset: 1px; cursor: pointer; }
+.legal:hover, .hl { outline: 3px solid #e85d04 !important; background: var(--hl) !important; }
+.steps { display: flex; flex-direction: column; gap: 4px; max-height: 340px; overflow: auto; }
+.steps button { text-align: left; font: inherit; padding: 4px 8px; border-radius: 5px; border: 1px solid var(--line); background: #fff; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+.steps button:hover { background: var(--hl); }
+.steps button .dbg { color: var(--muted); font-size: 10.5px; font-family: ui-monospace, Menlo, monospace; }
+.steps.locked button { cursor: default; opacity: .7; }
+.prompt { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.frame { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; color: var(--muted); word-break: break-all; margin: 4px 0; }
+.feeder { display: flex; gap: 6px; flex-wrap: wrap; padding: 4px; border-radius: 6px; }
+.die { width: 38px; height: 38px; border-radius: 7px; border: 2px solid #7a6a4f; background: #fffaf0; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+.die.dual { padding: 0; overflow: hidden; }
+.die.dual span { flex: 1; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 15px; }
+.die.dual span + span { border-left: 1px solid #c9b98f; }
+.die.out { opacity: .25; border-style: dashed; }
+.tray { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.kv { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
+.kv .pile { padding: 3px 8px; border-radius: 5px; border: 1px solid var(--line); background: #f6f2e8; }
+table { border-collapse: collapse; width: 100%; }
+td, th { padding: 2px 5px; border-bottom: 1px solid var(--line); text-align: right; }
+td:first-child, th:first-child { text-align: left; }
+tr.cur td { background: #fff2cc; }
+th.p { color: var(--pc); }
+#log { max-height: 360px; overflow: auto; font-size: 12px; }
+#log div { padding: 1px 0; border-bottom: 1px dotted #eee6d6; }
+#log .n { color: var(--muted); font-size: 10px; display: inline-block; width: 38px; }
+#log .chance { color: var(--muted); font-style: italic; }
+details summary { cursor: pointer; color: var(--muted); }
+.stack { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; color: #555; white-space: pre-wrap; word-break: break-all; }
+.result { font-size: 15px; font-weight: 700; }
+.muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Wingspan</h1>
+  <div class="grp">
+    <label>Players <select id="nplayers"><option>2</option><option>3</option><option selected>4</option><option>5</option></select></label>
+    <span id="seatsel" class="grp"></span>
+    <label>Seed <input id="seed" size="7" placeholder="random"></label>
+    <button id="btnNewPlay" title="New game: seat 1 is you, others as chosen">New game</button>
+    <button id="btnNewWatch" title="New game with every seat an agent (you watch)">Watch agents</button>
+  </div>
+  <div class="grp">
+    <button id="btnStep" title="One agent decision (S)">Step</button>
+    <button id="btnAuto" title="Agents move by themselves (A)">Auto</button>
+    <label title="Delay between agent steps">Delay <input id="speed" type="range" min="0" max="1500" step="50" value="350"></label>
+    <button id="btnRun" title="Run agents until a human decision or the end">Run</button>
+    <button id="btnUndo" title="Undo one step (U); in play mode, back to your last decision">Undo</button>
+    <label title="Show hidden information even in play mode"><input id="reveal" type="checkbox"> Reveal all</label>
+  </div>
+</header>
+<div id="status"></div>
+<main>
+  <div id="players"></div>
+  <div class="panel" id="decision"></div>
+  <div class="panel" id="board"></div>
+  <div id="side">
+    <div class="panel"><h2>Goals</h2><div id="goals"></div></div>
+    <div class="panel"><h2>Score</h2><div id="scores"></div></div>
+    <div class="panel"><h2>Log</h2><div id="log"></div></div>
+    <div class="panel" id="stackp"></div>
+  </div>
+</main>
+<script>
+"use strict";
+const FOOD_ICON = ["🐛", "🌰", "🐟", "🍒", "🐭", "🌸"];
+const HAB_ICON = ["🌲", "🌾", "💧"];
+const HAB_NAME = ["Forest", "Grassland", "Wetland"];
+const ROW_ACTION = [1, 2, 3]; // forest = gain food, grassland = lay eggs, wetland = draw cards
+const COLORS = { Brown: "var(--brown)", White: "var(--white)", Pink: "var(--pink)", Teal: "var(--teal)", Yellow: "var(--yellow)", NoPower: "var(--nopower)" };
+const NEST = { Platform: "platform", Bowl: "bowl", Cavity: "cavity", Ground: "ground", Wild: "★ nest", NoNest: "no nest" };
+let CARDS = null, ST = null, busy = false, auto = false, timer = null, lastLogN = -1;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pc = (p) => `var(--p${p})`;
+
+async function api(method, path, params = {}) {
+  const q = new URLSearchParams(params);
+  if ($("reveal").checked) q.set("reveal", "1");
+  const r = await fetch(`${path}?${q}`, { method });
+  const j = await r.json();
+  if (j.error) throw new Error(j.error);
+  return j;
+}
+
+async function act(method, path, params) {
+  if (busy) return null;
+  busy = true;
+  try {
+    const j = await api(method, path, params);
+    ST = j; $("err") && ($("err").textContent = "");
+    render();
+    return j;
+  } catch (e) {
+    showErr(e.message);
+    return null;
+  } finally {
+    busy = false;
+    schedule();
+  }
+}
+function showErr(m) { const e = $("err"); if (e) e.textContent = m; else alert(m); }
+
+// ---- seat selection --------------------------------------------------------
+function seatSelects() {
+  const n = +$("nplayers").value;
+  const box = $("seatsel");
+  const prev = [...box.querySelectorAll("select")].map((s) => s.value);
+  box.innerHTML = "";
+  for (let p = 0; p < n; p++) {
+    const sel = document.createElement("select");
+    sel.title = `Seat P${p + 1}`;
+    for (const a of CARDS.agents) {
+      const o = document.createElement("option");
+      o.value = a.spec; o.textContent = `P${p + 1}: ${a.spec}`; o.title = a.desc;
+      sel.appendChild(o);
+    }
+    sel.value = prev[p] || (p === 0 ? "human" : "random");
+    sel.style.borderLeft = `5px solid ${pc(p)}`;
+    box.appendChild(sel);
+  }
+}
+function chosenSeats() { return [...$("seatsel").querySelectorAll("select")].map((s) => s.value); }
+function newGame(watch) {
+  let seats = chosenSeats();
+  if (watch) seats = seats.map((s) => (s === "human" ? "random" : s));
+  else if (!seats.includes("human")) seats[0] = "human";
+  const params = { seats: seats.join(",") };
+  if ($("seed").value.trim()) params.seed = $("seed").value.trim();
+  lastLogN = -1;
+  setAuto(!watch);
+  act("POST", "/api/new", params).then(() => seatSelectsFromState());
+}
+function seatSelectsFromState() {
+  if (!ST) return;
+  $("nplayers").value = ST.n; seatSelects();
+  [...$("seatsel").querySelectorAll("select")].forEach((s, p) => { if (ST.players[p]) s.value = ST.players[p].spec; });
+}
+
+// ---- autoplay --------------------------------------------------------------
+function setAuto(on) { auto = on; $("btnAuto").classList.toggle("on", on); schedule(); }
+function schedule() {
+  clearTimeout(timer);
+  if (!auto || !ST || busy) return;
+  const d = ST.decision;
+  if (d.kind !== "decision" || d.human) return;
+  timer = setTimeout(() => act("POST", "/api/step"), +$("speed").value);
+}
+
+// ---- rendering helpers -----------------------------------------------------
+function bird(id) { return CARDS.birds[id]; }
+function costText(c) {
+  const parts = [];
+  c.food.forEach((k, f) => { for (let i = 0; i < k; i++) parts.push(FOOD_ICON[f]); });
+  for (let i = 0; i < c.wild; i++) parts.push("⭐");
+  if (!parts.length) return "free";
+  return parts.join(c.either ? "/" : "");
+}
+function birdTitle(b) {
+  return `${b.name} (${b.set})\n${b.points} VP · ${NEST[b.nest] || b.nest} · egg limit ${b.egg_limit} · ${b.wingspan} cm\n` +
+    `habitats: ${b.habitats.map((h) => HAB_NAME[h]).join(", ")}\ncost: ${costText(b.cost)}\n` +
+    `${b.color} power: ${b.power}${b.predator ? "\npredator" : ""}${b.flocking ? "\nflocking" : ""}`;
+}
+// A bird card. `slot`: the mat slot object (eggs, cached, tucked) when on a mat.
+function cardHTML(id, opts = {}) {
+  const b = bird(id);
+  if (!b) return `<div class="card">card #${id}</div>`;
+  const cls = ["card"];
+  if (opts.cls) cls.push(opts.cls);
+  let st = "";
+  if (opts.slot) {
+    const s = opts.slot;
+    const cached = s.cached.map((k, f) => (k ? `${FOOD_ICON[f]}${k}` : "")).filter(Boolean).join(" ");
+    st = `<div class="st"><span title="eggs / egg limit">🥚 ${s.eggs}/${s.limit}</span>` +
+      (cached ? `<span title="cached food">${cached}</span>` : "") +
+      (s.tucked ? `<span title="tucked cards">🂠 ${s.tucked}</span>` : "") + `</div>`;
+    if (s.pink_spent) cls.push("spent");
+  } else {
+    st = `<div class="ln">${costText(b.cost)} · ${b.habitats.map((h) => HAB_ICON[h]).join("")} · ${NEST[b.nest] || b.nest} 🥚${b.egg_limit} · ${b.wingspan}cm</div>`;
+  }
+  const t = opts.t ? ` data-t="${opts.t}"` : "";
+  return `<div class="${cls.join(" ")}" style="--cc:${COLORS[b.color] || "#999"}" title="${esc(birdTitle(b))}"${t}>` +
+    `<div class="nm">${esc(b.name)}</div><div class="vp">${b.points}</div>${st}` +
+    `<div class="pw">${esc(b.power === "None" ? "" : b.power)}</div></div>`;
+}
+function foodChips(food, p) {
+  return food.slice(0, 5).map((k, f) =>
+    `<span class="chip ${k ? "" : "zero"}" data-t="food:${p}:${f}" title="${CARDS.foods[f]}">${FOOD_ICON[f]} ${k}</span>`).join("") +
+    (food[5] ? `<span class="chip" data-t="food:${p}:5" title="nectar">${FOOD_ICON[5]} ${food[5]}</span>` : "");
+}
+
+// ---- render ----------------------------------------------------------------
+function render() {
+  if (!ST || !CARDS) return;
+  const d = ST.decision;
+  const n = ST.n;
+  // status line
+  const turn = Math.floor(ST.turns_this_round / n) + 1;
+  const view = ST.viewer === null ? (ST.mode === "watch" ? "watching (all hidden information shown)" : "all revealed") : `you are P${ST.viewer + 1}`;
+  $("status").innerHTML =
+    `<span>Round <b>${Math.min(ST.round + 1, 4)}</b>/4${ST.in_setup ? " (setup)" : ""}</span>` +
+    `<span>Turn <b>${turn}</b> · turns taken this round ${ST.turns_this_round}</span>` +
+    `<span>Active <b style="color:${pc(ST.active)}">P${ST.active + 1}</b></span>` +
+    `<span>First player P${ST.first + 1}</span>` +
+    `<span>Seed ${ST.seed}</span><span>${ST.mode} mode — ${view}</span>` +
+    `<span>steps ${ST.steps_applied} · undo depth ${ST.history}</span><span id="err"></span>`;
+
+  // players
+  $("players").innerHTML = ST.players.map((pl) => playerHTML(pl, d)).join("");
+
+  // decision
+  let dh = `<h2>Decision</h2>`;
+  if (ST.result) {
+    const best = Math.max(...ST.result.win_share);
+    dh += `<div class="result">Game over — ` + ST.result.scores.map((s, p) =>
+      `<span style="color:${pc(p)}">P${p + 1} ${s}${ST.result.win_share[p] === best ? " 🏆" : ""}</span>`).join(" · ") + `</div>`;
+  } else if (d.kind === "decision") {
+    dh += `<div class="prompt"><span style="color:${pc(d.seat)}">P${d.seat + 1}</span> — ${esc(d.prompt)}</div>`;
+    if (d.steps) {
+      const mine = d.human;
+      dh += `<div class="muted">${mine ? "Click a highlighted thing on the board or a button:" : "Agent to move — Step/Auto, or click a step to choose for it:"}</div>`;
+      dh += `<div class="steps" id="steps">` + d.steps.map((s) =>
+        `<button data-i="${s.i}" data-tg="${s.target || ""}"><span>${esc(s.label)}</span><span class="dbg">${esc(s.debug)}</span></button>`).join("") + `</div>`;
+      dh += `<div class="frame">${esc(d.frame || "")}</div>`;
+    }
+  } else {
+    dh += `<div class="prompt">${esc(d.prompt || d.kind)}</div>`;
+  }
+  $("decision").innerHTML = dh;
+
+  // board
+  let bh = `<h2>Birdfeeder</h2><div class="feeder" data-t="feeder" title="the birdfeeder">`;
+  ST.feeder.forEach((k, face) => {
+    for (let i = 0; i < k; i++) {
+      if (face === 5) bh += `<div class="die dual" title="invertebrate/seed"><span data-t="die:5:0">${FOOD_ICON[0]}</span><span data-t="die:5:1">${FOOD_ICON[1]}</span></div>`;
+      else bh += `<div class="die" data-t="die:${face}:${face}" title="${CARDS.faces[face]}">${FOOD_ICON[face]}</div>`;
+    }
+  });
+  const inside = ST.feeder.reduce((a, b) => a + b, 0);
+  for (let i = inside; i < 5; i++) bh += `<div class="die out" title="outside the feeder"></div>`;
+  bh += `</div><h2 style="margin-top:8px">Tray</h2><div class="tray">` +
+    ST.tray.map((c) => (c === null ? `<div class="slot">empty</div>` : cardHTML(c, { t: `card:${c}` }))).join("") + `</div>`;
+  if (ST.pool.length) bh += `<h2 style="margin-top:8px">Pool / aside</h2><div class="hand">${ST.pool.map((c) => cardHTML(c, { t: `card:${c}` })).join("")}</div>`;
+  bh += `<div class="kv"><span class="pile" data-t="deck" title="bird deck">Deck <b>${ST.deck}</b></span>` +
+    `<span class="pile" title="${esc(ST.discard_cards.map((c) => bird(c).name).join(", "))}">Discard <b>${ST.discard}</b></span>` +
+    `<span class="pile">Bonus deck <b>${ST.bonus_deck}</b></span>` +
+    (ST.eot_discards ? `<span class="pile">End-of-turn discards <b>${ST.eot_discards}</b></span>` : "") + `</div>`;
+  $("board").innerHTML = bh;
+
+  // goals
+  let gh = `<table><tr><th>Round · goal (${ST.goal_side})</th>` + ST.players.map((p) => `<th class="p" style="--pc:${pc(p.seat)}">P${p.seat + 1}</th>`).join("") + `</tr>`;
+  for (const g of ST.goals) {
+    gh += `<tr class="${g.current ? "cur" : ""}" title="${esc(g.debug)}"><td>${g.round + 1}. ${esc(g.text)}${g.scored ? " ✓" : g.current ? " (now)" : ""}</td>` +
+      g.counts.map((c, p) => `<td>${c}<span class="muted"> → ${g.points[p]}</span></td>`).join("") + `</tr>`;
+  }
+  $("goals").innerHTML = gh + `</table><div class="muted">count → points (scored, or if the round ended now)</div>`;
+
+  // scores
+  const rows = [["birds", "Birds"], ["bonus", "Bonus cards"], ["goals", "Goals"], ["eggs", "Eggs"], ["cached", "Cached food"], ["tucked", "Tucked cards"], ["total", "Total"]];
+  let sh = `<table><tr><th></th>` + ST.players.map((p) => `<th class="p" style="--pc:${pc(p.seat)}">P${p.seat + 1}</th>`).join("") + `</tr>`;
+  for (const [k, lbl] of rows) {
+    sh += `<tr><td>${k === "total" ? "<b>" + lbl + "</b>" : lbl}</td>` + ST.players.map((p) =>
+      `<td>${k === "total" ? "<b>" + p.score.total + (p.score.partial ? "+?" : "") + "</b>" : (k === "bonus" && p.score.partial ? p.score.bonus + "+?" : p.score[k])}</td>`).join("") + `</tr>`;
+  }
+  $("scores").innerHTML = sh + `</table>`;
+
+  // log
+  const lg = $("log");
+  const atBottom = lg.scrollTop + lg.clientHeight >= lg.scrollHeight - 30;
+  lg.innerHTML = ST.log.map((e) =>
+    `<div class="${e.seat === null ? "chance" : ""}"><span class="n">${e.n}</span>` +
+    (e.seat === null ? "" : `<b style="color:${pc(e.seat)}">●</b> `) + `${esc(e.text)}</div>`).join("");
+  if (atBottom || lastLogN === -1) lg.scrollTop = lg.scrollHeight;
+  lastLogN = ST.steps_applied;
+
+  // stack (watch mode only)
+  $("stackp").innerHTML = ST.stack.length ? `<details><summary>Frame stack (${ST.stack.length}, top first)</summary><div class="stack">${ST.stack.map(esc).join("\n")}</div></details>` : "";
+  $("stackp").style.display = ST.stack.length ? "" : "none";
+
+  markLegal();
+  $("btnUndo").disabled = ST.history === 0;
+}
+
+function playerHTML(pl, d) {
+  const p = pl.seat;
+  const isMover = d.kind === "decision" && d.seat === p;
+  let h = `<div class="panel player ${ST.active === p ? "active" : ""} ${isMover ? "mover" : ""}" style="--pc:${pc(p)}">`;
+  h += `<div class="phead" data-t="seat:${p}"><span class="who">P${p + 1}</span><span class="spec">${esc(pl.spec)}${ST.first === p ? " · first player" : ""}</span>` +
+    `<span class="foods">${foodChips(pl.food, p)}</span><span title="action cubes left this round">🟦 ${pl.cubes}</span>` +
+    `<span title="cards in hand">🂠 ${pl.hand_size}</span>` +
+    (pl.setup_food.some((x) => x) ? `<span class="muted">discarding ${pl.setup_food.map((k, f) => (k ? FOOD_ICON[f] + k : "")).join(" ")}</span>` : "") +
+    `<span class="total">${pl.score.total}${pl.score.partial ? "+?" : ""} VP</span></div>`;
+  h += `<div class="mat">`;
+  for (let r = 0; r < 3; r++) {
+    const row = pl.mat[r];
+    h += `<div class="rowh h${r}" data-t="hab:${p}:${r} act:${p}:${ROW_ACTION[r]}" title="${HAB_NAME[r]}: ${CARDS.actions[ROW_ACTION[r]]}">${HAB_ICON[r]} ${HAB_NAME[r]}<small>${CARDS.actions[ROW_ACTION[r]]}</small></div>`;
+    for (let c = 0; c < 5; c++) {
+      if (c < row.length) h += cardHTML(row[c].card, { slot: row[c], t: `slot:${p}:${r}:${c}` });
+      else h += `<div class="slot" ${c === row.length ? `data-t="hab:${p}:${r}"` : ""}>${c === row.length ? "egg cost " + [0, 1, 1, 2, 2][c] : ""}</div>`;
+    }
+  }
+  h += `</div>`;
+  // hand
+  const hidden = pl.hand_size - pl.hand.length;
+  h += `<div class="sub"><span class="lbl">Hand (${pl.hand_size})</span></div><div class="hand">` +
+    pl.hand.map((c) => cardHTML(c.card, { t: `card:${c.card}`, cls: (c.discarding ? "discarding" : "") + (c.public && ST.viewer !== null ? " pub" : "") })).join("") +
+    Array.from({ length: hidden }, () => `<div class="hidden-card" title="hidden card"></div>`).join("") + `</div>`;
+  // bonus
+  h += `<div class="sub"><span class="lbl">Bonus</span>` +
+    pl.bonus.map((b) => `<span class="bonus" data-t="bonus:${b.id}" title="${esc(b.rule)}">${esc(b.name)} <span class="muted">${b.count} → ${b.points} VP</span></span>`).join("") +
+    (pl.bonus_hidden ? `<span class="muted">${pl.bonus_hidden} hidden</span>` : "") +
+    (!pl.bonus_size ? `<span class="muted">none</span>` : "") + `</div>`;
+  h += `</div>`;
+  return h;
+}
+
+function markLegal() {
+  const d = ST.decision;
+  if (!d.steps) return;
+  for (const s of d.steps) {
+    if (!s.target) continue;
+    document.querySelectorAll(`[data-t~="${s.target}"]`).forEach((el) => {
+      // the innermost element wins for nested targets (die halves inside the feeder)
+      el.classList.add("legal");
+      el.dataset.step = s.i;
+    });
+  }
+}
+
+// ---- events ----------------------------------------------------------------
+document.addEventListener("click", (ev) => {
+  const btn = ev.target.closest("#steps button");
+  if (btn) { act("POST", "/api/apply", { i: btn.dataset.i }); return; }
+  const el = ev.target.closest(".legal[data-step]");
+  if (el) { ev.stopPropagation(); act("POST", "/api/apply", { i: el.dataset.step }); }
+});
+document.addEventListener("mouseover", (ev) => {
+  document.querySelectorAll(".hl").forEach((e) => e.classList.remove("hl"));
+  const btn = ev.target.closest("#steps button");
+  if (btn && btn.dataset.tg) document.querySelectorAll(`[data-t~="${btn.dataset.tg}"]`).forEach((e) => e.classList.add("hl"));
+});
+document.addEventListener("keydown", (ev) => {
+  if (ev.target.tagName === "INPUT" || ev.target.tagName === "SELECT") return;
+  if (ev.key === "s") act("POST", "/api/step");
+  else if (ev.key === "a") setAuto(!auto);
+  else if (ev.key === "u") undo();
+  else if (/^[1-9]$/.test(ev.key) && ST && ST.decision.steps && ST.decision.human) {
+    const i = +ev.key - 1;
+    if (i < ST.decision.steps.length) act("POST", "/api/apply", { i });
+  }
+});
+function undo() { act("POST", "/api/undo", ST && ST.mode === "play" ? { to: "human" } : {}); }
+$("btnStep").onclick = () => act("POST", "/api/step");
+$("btnAuto").onclick = () => setAuto(!auto);
+$("btnRun").onclick = () => act("POST", "/api/run");
+$("btnUndo").onclick = undo;
+$("btnNewPlay").onclick = () => newGame(false);
+$("btnNewWatch").onclick = () => newGame(true);
+$("nplayers").onchange = seatSelects;
+$("reveal").onchange = () => act("GET", "/api/state");
+$("speed").oninput = schedule;
+
+(async () => {
+  CARDS = await (await fetch("/api/cards")).json();
+  ST = await api("GET", "/api/state");
+  seatSelectsFromState();
+  setAuto(ST.mode === "play");
+  render();
+})();
+</script>
+</body>
+</html>

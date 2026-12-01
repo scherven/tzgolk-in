@@ -1,0 +1,95 @@
+# Wingspan GUI
+
+A browser front end for the engine: watch agents play, or play a seat against
+them. Same approach as `rs/`'s Tzolk'in Lab: a small Rust server on
+`127.0.0.1` (plain `std::net`, no new dependencies) serving one HTML page
+(`web/gui.html`, vanilla JS) and a JSON API.
+
+## Run
+
+```
+cd wingspan
+cargo run --release --bin gui -- --open
+# or: cargo run --release --bin gui -- --port 8790 --seats human,random,flatmc:8 --seed 5
+```
+
+Then open <http://127.0.0.1:8790>. `--help` lists the options. The page is
+read from disk on every load, so `web/gui.html` can be edited with the server
+running (a copy is also compiled in).
+
+## Using it
+
+- **Watch agents** starts a game where every seat is an agent; **New game**
+  makes seat P1 you (and keeps the other seats' dropdowns). Pick 2-5 players,
+  an agent per seat, and optionally a seed.
+- **Step** (key `s`) makes one agent decision; **Auto** (key `a`) lets agents
+  move by themselves at the **Delay** set by the slider; **Run** plays agents
+  until a human decision or the end; **Undo** (key `u`) takes back one step
+  (in play mode: back to your last decision, agents' replies included).
+- On your decision, the legal steps are highlighted on the board (orange
+  outline): click a hand card to play it, a row header to take that row's
+  action or to play into that habitat, a die to take it (the
+  invertebrate/seed die has two halves), a mat bird to lay/remove an egg, a
+  food token to pay it, the tray or Deck to draw. Every step is also a button
+  in the Decision panel (keys `1`-`9`), with the engine's `Debug` text
+  beside the label; hovering a button highlights its board target. In watch
+  mode you can also click a step to choose it for the agent.
+- Play mode shows the board through your seat's eyes (`determinize::view`):
+  opponents' private hand cards are card backs, their hidden bonus cards are
+  counted and their bonus points shown as `+?`, and the log shows "(a hidden
+  choice)" / "draws a card" for what you could not see. **Reveal all** turns
+  this off. Watch mode shows everything, including the frame stack.
+- Shown: each mat (birds with points, eggs/limit, cached food, tucked cards,
+  power encoding; hover a card for its full stats), food, action cubes,
+  hands, bonus cards (current count → points), birdfeeder, tray, deck /
+  discard / bonus-deck counts, round / turn / active / first player, the four
+  goals with each player's count and points (scored, or "if the round ended
+  now"), the score breakdown, and a log of every step and chance event.
+
+## Code
+
+- `src/ui/session.rs` — one game: seats, log (with private/public text),
+  undo, and `snapshot()` → the JSON the page draws.
+- `src/ui/describe.rs` — text for frames, steps, chance outcomes, goals,
+  powers. Every match has a `Debug` fallback, so new frames/steps/powers from
+  later engine work render without changes here (just less nicely).
+- `src/ui/agent.rs` — the `Agent` trait (`choose(&state, seat, &legal) ->
+  index`), `RandomAgent`, `FlatMc` (flat Monte Carlo over determinized random
+  playouts), and `make(spec)`. **To add an agent** (e.g. MCTS): implement
+  `Agent`, add an arm to `make` and a line to `SPECS` (the page's dropdowns).
+- `src/ui/json.rs` — a tiny JSON writer (no serde).
+- `src/bin/gui.rs` — the HTTP server.
+- `web/gui.html` — the page.
+- `tests/gui.rs` — headless: whole games through the session, snapshots at
+  every step, play-mode privacy, undo, the flat-MC agent.
+
+The only change to existing engine files is `pub mod ui;` in `src/lib.rs`.
+
+### API (all JSON; parameters in the query string; add `reveal=1` to see everything)
+
+| | |
+|---|---|
+| `GET /api/cards` | static bird / bonus tables, food / habitat names, agent specs |
+| `GET /api/state` | the snapshot |
+| `POST /api/new?seats=human,random,flatmc:8&seed=N` | new game (2-5 seats) |
+| `POST /api/apply?i=K` | apply legal step K of the pending decision |
+| `POST /api/step` | the agent on move takes one step (no-op at a human decision) |
+| `POST /api/run[?max=N]` | agents move until a human decision or the end |
+| `POST /api/undo[?to=human]` | undo one step / back to the last human decision |
+| `POST /api/seat?p=I&spec=S` | change seat I's agent mid-game |
+
+## Not done / known gaps
+
+- Powers are shown as the engine's encoding (e.g. `GainFeeder { mask:
+  seed, may_cache: true }`), not card text (the data has no card text, by
+  design).
+- No game record save/load, no replay scrubber (undo goes back step by step).
+- Agents run inside the request; a slow agent (big `flatmc:N`) blocks the page
+  until it answers. Fine for the built-in agents.
+- If the engine panics on a step, that request fails and the session may be
+  left mid-step; start a new game.
+- Expansion birds render from the data table already; sideways birds that
+  cover two mat spaces are drawn as one ordinary slot until the snapshot
+  learns about them.
+- Changing a seat's agent mid-game is in the API (`/api/seat`) but not on
+  the page; the seat dropdowns apply to the next new game.
