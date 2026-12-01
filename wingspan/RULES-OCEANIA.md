@@ -249,8 +249,11 @@ exactly with no 2-for-1, Q11 declines).
   others): Masked Lapwing's WHEN PLAYED power is offered yes/no (its reset
   rerolls the shared feeder); Red Wattlebird's [nectar] is offered when
   another player has an unused Spangled Drongo that the gain would open;
-  Welcome Swallow's deck tucks are offered when another player has an unused
-  "another player tucks" pink (European Goldfinch, Snow Bunting). Spangled
+  Welcome Swallow's deck tucks are always offered (revised): like European
+  Goldfinch's (RULES-EUROPEAN [DECISION] E18) they shrink the shared deck and
+  may open another player's "another player tucks" pink. Masked Lapwing may
+  take a [nectar] dual die for its other food only while another player has
+  an unused Spangled Drongo (gaining [nectar] would open it). Spangled
   Drongo's own [nectar] is offered under the same rule, which never applies
   in practice (the deck has one Drongo). Australasian Pipit (yellow) needs no
   offer: no pink fires during the game end, and the yellow pick is its
@@ -290,6 +293,8 @@ OC-7.1 **Food powers** (OE p.5–6):
   as food is gained; no reroll during the power (N:Masked Lapwing; B:20220824).
   **[DECISION] O10**: the player takes dice one at a time, each adding at
   least one new type, and may stop; a refill (feeder emptied) ends the power.
+  The [nectar] half of a dual die may be declined when a Spangled Drongo
+  would fire (O28, `Step::Die(face, other food)`).
 - Lesser Frigatebird: every player, in turn order from you (G20260605), may
   discard 1 egg from one of their wetland birds to gain 1 [wild].
 - Spangled Drongo (pink): when another player gains [nectar] in any way, gain

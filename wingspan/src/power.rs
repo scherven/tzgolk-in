@@ -604,7 +604,7 @@ pub fn spend(s: &mut GameState, p: Seat, f: Food, row: Habitat) {
         if f == Food::Nectar {
             pl.spent_nectar[row as usize] += 1;
         }
-        if f == Food::Seed && spendable_seed(s, p) > 0 && seed_source_matters(s) {
+        if f == Food::Seed && spendable_seed(s, p) > 0 && seed_source_matters(s, p) {
             push(s, PFrame::SeedSource { p });
         }
         return;
@@ -628,13 +628,54 @@ fn take_cached_seed(s: &mut GameState, p: Seat) {
 }
 
 /// Can paying [seed] from a spendable cache rather than the supply be the
-/// better choice ([DECISION] E4)? The cache costs 1 point and keeps 1 supply
-/// token. Points outrank the tie-break, and a smaller supply is never worse
-/// otherwise (steals, Nutcracker convert supply at no gain), so only a
-/// "food in supply" goal still to be scored can make the cache better.
-fn seed_source_matters(s: &GameState) -> bool {
+/// better choice for `p` ([DECISION] E4, revised)? The cache costs 1 point
+/// and keeps 1 supply token. Points outrank the tie-break, and a smaller
+/// supply is otherwise never worse (steals; Nutcracker / Zebra Dove style
+/// "spend from the supply" effects at best convert the token back into the
+/// point), except when:
+/// - a "food in supply" goal is still to be scored;
+/// - Asia is in the game: Winter Feeder scores food in the supply at game end
+///   (B:Winter Feeder 20250524, cached [seed] does not count);
+/// - the cache may later be discarded: a Common Buzzard family bird played
+///   on top of `p`'s caching bird (§EU-7.1) or a Southern Cassowary replacing
+///   it (§OC-7.9). Such a card counts while it is not known to be out of
+///   reach (on a mat or publicly tucked) and can live in the habitat of one
+///   of `p`'s caching birds. Public information only, so the legal steps do
+///   not depend on what `p` cannot see.
+fn seed_source_matters(s: &GameState, p: Seat) -> bool {
     let r = s.round as usize;
-    r < 4 && s.goals[r..].contains(&Goal::FoodInSupply)
+    if r < 4 && s.goals[r..].contains(&Goal::FoodInSupply) {
+        return true;
+    }
+    if s.cfg.asia() {
+        return true;
+    }
+    let habitats = s
+        .player(p)
+        .birds()
+        .filter(|(_, _, sl)| is_spendable(sl.bird) && sl.cached[Food::Seed as usize] > 0)
+        .fold(0u8, |m, (h, _, _)| m | 1 << h as u8);
+    cache_discarders().iter().any(|&cd| {
+        let b = bird(cd);
+        let reach = if power_of(cd) == Power::ReplaceForest { 1 << Habitat::Forest as u8 } else { b.habitats };
+        s.cfg.has_set(b.set)
+            && reach & habitats != 0
+            && !s.tucked_public.contains(cd)
+            && !s.seats().any(|q| s.player(q).birds().any(|(_, _, sl)| sl.bird == cd.0))
+    })
+}
+
+/// Birds whose play discards one of the player's own birds with its cache:
+/// Common Buzzard family (`PlayOnTop`, §EU-7.1), Southern Cassowary
+/// (`ReplaceForest`, §OC-7.9).
+fn cache_discarders() -> &'static [CardId] {
+    static IDS: OnceLock<Vec<CardId>> = OnceLock::new();
+    IDS.get_or_init(|| {
+        (0..N_BIRDS as u16)
+            .map(CardId)
+            .filter(|&c| matches!(power_of(c), Power::PlayOnTop | Power::ReplaceForest))
+            .collect()
+    })
 }
 
 /// Can one more egg on one of `p`'s birds lower `p`'s score ([DECISION]
@@ -855,8 +896,10 @@ fn repeat_targets(s: &GameState, p: Seat, h: Habitat, c: usize, predator: bool) 
 
 /// The payment steps of a "pay X, then play another bird in `h`" power after
 /// which some bird in hand can still be played there (§EU-7.7). Paying for a
-/// play that cannot happen is legal but strictly dominated, so it is pruned
-/// (except an egg when an egg can hurt, E17).
+/// play that cannot happen is legal but strictly dominated, so it is pruned,
+/// except for payments with value of their own (`payment_stands_alone`):
+/// [nectar] (it scores on the spent-nectar space, §OC-2.3) and an egg while
+/// an egg can hurt (E17). [DECISION] E15.
 fn pay_options(s: &GameState, p: Seat, pay: PlayPayment, h: Habitat) -> SmallVec<[Step; 16]> {
     let mut out = SmallVec::new();
     let can_after = |t: &GameState| {
@@ -868,7 +911,7 @@ fn pay_options(s: &GameState, p: Seat, pay: PlayPayment, h: Habitat) -> SmallVec
                 if avail(s, p, f) > 0 {
                     let mut t = *s;
                     spend(&mut t, p, f, h);
-                    if can_after(&t) {
+                    if f == Food::Nectar || can_after(&t) {
                         out.push(Step::Food(f));
                     }
                 }
@@ -899,6 +942,19 @@ fn pay_options(s: &GameState, p: Seat, pay: PlayPayment, h: Habitat) -> SmallVec
         }
     }
     out
+}
+
+/// Does a "pay X, then play another bird" payment `st` by `p` have value even
+/// if no bird is then played ([DECISION] E15)? [nectar]: it goes to the
+/// spent-nectar space and counts for the nectar majority (RULES-OCEANIA
+/// §OC-2.3). An egg while an egg can hurt (E17). Such a payment is never
+/// pruned and may be followed by Stop.
+fn payment_stands_alone(s: &GameState, p: Seat, st: Step) -> bool {
+    match st {
+        Step::Food(f) => f == Food::Nectar,
+        Step::Slot(..) => egg_can_hurt(s, p),
+        _ => false,
+    }
 }
 
 /// Is the round-end (teal) power of the bird at (p, h, c) usable now (§EU-2.1)?
@@ -1365,20 +1421,6 @@ pub(super) fn other_drongo(s: &GameState, q: Seat) -> bool {
         let pl = s.player(o);
         pl.birds().any(|(h, c, sl)| power_of(CardId(sl.bird)) == Power::PinkNectar && pl.pink_spent >> slot_index(h, c) & 1 == 0)
     })
-}
-
-/// Has a player other than `q` and the active player an unused "another
-/// player tucks a card" pink (European Goldfinch, Snow Bunting) that a tuck
-/// by `q` would open?
-pub(super) fn other_tuck_pink(s: &GameState, q: Seat) -> bool {
-    euro(s)
-        && s.seats().filter(|&o| o != q && o != s.active).any(|o| {
-            let pl = s.player(o);
-            pl.birds().any(|(h, c, sl)| {
-                matches!(power_of(CardId(sl.bird)), Power::PinkTuckDeck | Power::PinkTuckHandDrawEot)
-                    && pl.pink_spent >> slot_index(h, c) & 1 == 0
-            })
-        })
 }
 
 /// Open pink windows, in turn order starting to the active player's left,
@@ -2144,6 +2186,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
             }
         }
         (PFrame::PayForPlay { p, h, .. }, st) => {
+            let alone = payment_stands_alone(s, p, st);
             match st {
                 Step::Food(f) => spend(s, p, f, h),
                 Step::Card(cd) => {
@@ -2155,8 +2198,11 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
                 Step::Slot(bh, bc) => s.player_mut(p).slot_mut(bh, bc as usize).eggs -= 1,
                 _ => panic!("bad payment {st:?}"),
             }
-            // Paid: Stop only if no bird can be played after all (E15, E17).
-            s.stack.push(Frame::PlayPick { p, src: PlaySrc::Paid(h, 0) });
+            // Paid: Stop only if no bird can be played after all, unless the
+            // payment was worth making on its own (E15, E17): then the play
+            // is an ordinary optional one.
+            let src = if alone { PlaySrc::Extra(h) } else { PlaySrc::Paid(h, 0) };
+            s.stack.push(Frame::PlayPick { p, src });
         }
         (PFrame::Sideways { p, h, c }, Step::Yes) => s.player_mut(p).slot_mut(h, c as usize).wide = true,
         (PFrame::Sideways { .. }, Step::No) => {}

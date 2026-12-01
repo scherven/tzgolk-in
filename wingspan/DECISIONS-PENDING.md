@@ -48,6 +48,25 @@ ruling; G<id> = wingsearch general.json; N:<bird> = the bird's appendix note.
   back and a cached [seed] goes). Without such a goal, payments are as before.
 - Not modelled: a steal's victim gains a die, so a larger supply could in
   theory attract a steal the player wants. Treated as negligible.
+- Revised again (review): the cache's point is not safe, and the supply can
+  score. `seed_source_matters(s, p)` is now also true
+  - with Asia in the game: Winter Feeder scores food in the supply at game
+    end, and cached [seed] does not count (B:Winter Feeder 20250524). Not
+    narrowed to holders of the card (bonus cards can still be drawn);
+  - while a bird that can discard the cache is not known to be out of reach:
+    Common Buzzard family (played on top of the caching bird, its cached food
+    is discarded, §EU-7.1) if it can live in the caching bird's habitat;
+    Southern Cassowary (replaces a forest bird, §OC-7.9) if the caching bird
+    is in the forest. Out of reach = on any mat or publicly tucked. Only
+    public information is used, so legal steps never depend on hidden cards
+    (determinization-safe); a card in the discard pile still counts (it can
+    be reshuffled).
+- Options considered: keep the narrow condition and log the gap (cheaper,
+  but wrong whenever the player later covers the caching bird); offer always
+  (simplest, but offers a dead choice once all such birds are placed).
+  Chosen: the widened condition. Cost: one more yes/no per such seed
+  payment; bench throughput unchanged within noise. Changes the European
+  fuzz totals (intended).
 
 ### E5. Order of end-of-turn effects (§EU-3.4, §EU-3.5)
 - The active player's own obligations (keep 1 of the held-aside cards, then
@@ -117,10 +136,23 @@ ruling; G<id> = wingsearch general.json; N:<bird> = the bird's appendix note.
   Revised (review): an egg payment (Short-Toed Treecreeper) is not pruned
   while an egg can hurt (E17), because discarding an egg can be worth it on
   its own under a "birds with no eggs" goal. The play then offers only Stop.
+  Revised again (review 2): a [nectar] payment to Common Moorhen is never
+  pruned when Oceania is in the game: spent nectar goes to the spent-nectar
+  space of the wetland (§OC-2.3) and counts for the nectar majority, so it
+  has value with no bird to play.
 - Stop after the payment of a pay-then-play power (Moorhen family,
   Magpie-Lark): pruned unless no bird can be played (review; `PlaySrc::Paid`).
   Stopping after paying is dominated by not paying, which the brown offer
-  already allows.
+  already allows. Revised (review 2): not dominated after a payment with
+  value of its own (`payment_stands_alone`: [nectar]; an egg while an egg
+  can hurt). The play is then an ordinary optional one (`PlaySrc::Extra`),
+  Stop always offered.
+- Other "pay, then play another bird" powers checked for the nectar case:
+  Goldcrest (a card) and Short-Toed Treecreeper (an egg) cannot pay nectar;
+  Magpie-Lark (Oceania, yellow) pays forest eggs at the game end, where no
+  egg can hurt (E17); Small Minivet / Trumpeter Finch (Asia) and the core
+  "play an additional bird" powers have no payment. Only Common Moorhen is
+  affected.
 - Discarding food for a round-end tuck (Common Swift family) when no card is
   left to tuck for it.
 - Thekla's Lark with no room on itself.
@@ -263,6 +295,17 @@ ruling; G<id> = wingsearch general.json; N:<bird> = the bird's appendix note.
   instead of going to the discard pile; this matters only if the deck later
   runs out and the discard pile is reshuffled. A replaced sideways bird
   leaves the Cassowary sideways (as for §EU-7.1 play-on-top).
+- Re-checked (review 2): the Cassowary is not a sideways bird, and no source
+  covers replacing one. Options: (a) it takes the replaced bird's place
+  whole, sideways, covering both spaces (current); (b) it covers one space
+  and the second becomes an empty space between birds. Chosen: (a). The card
+  puts it "in its place", and the closest official rulings say a bird put in
+  a sideways bird's place goes sideways and covers both spaces (B:Common
+  Buzzard 03b, B:Grey Heron 20200218). (b) would leave a hole the rules never
+  otherwise create (the leftmost empty space would be mid-row, changing
+  action strength and the next bird's column), which the engine cannot
+  represent. So it counts for both columns, like a covering Buzzard. Tested
+  (`cassowary_replacing_a_sideways_bird`).
 
 ### O22. Eggs other players lay through your power (§OC-7) — revised
 - Brolga ("they lay 1"), Princess Stephanie's Astrapia ("you both lay 1"),
@@ -306,9 +349,23 @@ ruling; G<id> = wingsearch general.json; N:<bird> = the bird's appendix note.
   Chosen: offered when another player (not the active one) has an unused
   Drongo, otherwise automatic as before.
 - Welcome Swallow (white): its deck tucks open European tuck pinks (European
-  Goldfinch, Snow Bunting). Chosen: offered when another player has such an
-  unused pink, otherwise automatic. Australasian Pipit is yellow: no pink
-  fires at the game end, and the yellow pick is already its decline.
+  Goldfinch, Snow Bunting). First chosen: offered when another player has
+  such an unused pink, otherwise automatic. Revised (review 2), for
+  consistency with E18 (European Goldfinch is offered because its tuck also
+  shrinks the deck): always offered (unless copied, A6). Shrinking the shared
+  deck can affect others (when it runs out, the discard pile is reshuffled),
+  so Q11's "can affect any player's score" holds. The alternative (treat
+  deck shrinkage as negligible and offer Goldfinch only when a tuck pink
+  could fire) was rejected as less faithful to Q11. Every other automatic
+  deck tuck was checked: all sit inside a power that is already offered
+  (brown offers, pinks, teal / yellow picks, counted discards). Australasian
+  Pipit is yellow: the yellow pick is already its decline.
+- Masked Lapwing (review 2): gaining [nectar] opens another player's
+  Spangled Drongo, so while another player (not the active one) has an
+  unused Drongo, a [nectar] dual die may be taken for its other food only
+  (`Step::Die(face, other)`; `Die(face, Nectar)` takes both). Offered only
+  when both foods are new to the power (taking the die for nothing is not a
+  gain).
 - Spangled Drongo (pink, review item 4): its [nectar] could open another
   Drongo. It is offered under the same condition, which never holds in
   practice because the deck has one Drongo.
@@ -360,6 +417,8 @@ ruling; G<id> = wingsearch general.json; N:<bird> = the bird's appendix note.
 - Its deck tuck opens other players' tuck windows and shrinks the deck, so
   declining can affect others (Q11). Chosen: `OfferPink` (yes/no), no longer
   automatic.
+- Review 2: the same rule ("shrinks the deck" affects others) now applies to
+  Welcome Swallow's deck tucks, which are always offered (O28 revised).
 
 ### E19. Tuck windows and already-queued pinks (§EU-3.4, E7 addendum)
 - The tuck windows open at the next power boundary. That boundary can be an

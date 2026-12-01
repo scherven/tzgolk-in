@@ -144,6 +144,8 @@ fn pay_through(s: &mut GameState, h: Habitat) {
                 step(s, st);
             }
             Frame::PlayCards { .. } => step(s, Step::Stop),
+            // E4: keep paying [seed] from the supply first.
+            Frame::Power(PFrame::SeedSource { .. }) => step(s, Step::No),
             _ => return,
         }
     }
@@ -1241,16 +1243,38 @@ fn treecreeper_egg_alone_under_no_eggs_goal() {
     activate(&mut s, h);
     assert_eq!(steps(&s), vec![Step::Slot(h, 0)]);
     step(&mut s, Step::Slot(h, 0));
-    assert!(matches!(top(&s), Frame::PlayPick { src: PlaySrc::Paid(Habitat::Forest, 0), .. }));
+    assert!(matches!(top(&s), Frame::PlayPick { src: PlaySrc::Extra(Habitat::Forest), .. }));
     assert_eq!(steps(&s), vec![Step::Stop]);
     assert_eq!(s.players[p as usize].slot(h, 0).eggs, 0);
 }
 
-/// E4: with a "food in supply" goal to come, a [seed] paid while both the
-/// supply and a Coal Tit cache hold one may come from either.
+/// E15 (revised): while an egg can hurt, the Treecreeper's egg payment has
+/// value on its own, so Stop is offered after it even with a playable bird.
+#[test]
+fn treecreeper_stop_after_egg_when_an_egg_can_hurt() {
+    for hurt in [false, true] {
+        let (mut s, p, h) = at_offer("Short-Toed Treecreeper", 39);
+        set_hand(&mut s, p, &["Hooded Warbler"]);
+        s.players[p as usize].mat[h as usize][0].eggs = 2;
+        s.players[p as usize].food = [2, 0, 0, 0, 0, 0];
+        if hurt {
+            s.goals[3] = Goal::BirdsNoEggs;
+        }
+        activate(&mut s, h);
+        step(&mut s, Step::Slot(h, 0));
+        let ls = steps(&s);
+        assert!(ls.contains(&Step::Card(card("Hooded Warbler"))), "hurt {hurt}");
+        assert_eq!(ls.contains(&Step::Stop), hurt, "hurt {hurt}: {ls:?}");
+    }
+}
+
+/// E4 (revised): a [seed] paid while both the supply and a Coal Tit cache
+/// hold one may come from either whenever the source can matter: a "food in
+/// supply" goal to come, or a bird that could later discard the cache
+/// (Common Buzzard family on top, §EU-7.1) still in reach.
 #[test]
 fn seed_source_choice() {
-    for goal in [false, true] {
+    for (goal, buzzards_out) in [(false, true), (true, true), (false, false)] {
         let (mut s, p, h) = at_offer("Thekla's Lark", 48);
         put(&mut s, p, Habitat::Forest, "Coal Tit", 0);
         s.players[p as usize].mat[Habitat::Forest as usize][0].cached[Food::Seed as usize] = 1;
@@ -1258,15 +1282,52 @@ fn seed_source_choice() {
         if goal {
             s.goals[3] = Goal::FoodInSupply;
         }
+        if buzzards_out {
+            let q = seat_after(&s, p);
+            for name in ["Common Buzzard", "Red Kite", "Eurasian Hobby", "Montagu's Harrier"] {
+                put(&mut s, q, Habitat::Grassland, name, 0);
+            }
+        }
+        let choice = goal || !buzzards_out;
         activate(&mut s, h);
-        if goal {
-            assert!(matches!(top(&s), Frame::Power(PFrame::SeedSource { .. })));
+        assert_eq!(matches!(top(&s), Frame::Power(PFrame::SeedSource { .. })), choice, "goal {goal} out {buzzards_out}");
+        if choice {
             assert_eq!(steps(&s), vec![Step::Yes, Step::No]);
             step(&mut s, Step::Yes);
         }
         let pl = &s.players[p as usize];
         let (supply, cache) = (pl.food[Food::Seed as usize], pl.slot(Habitat::Forest, 0).cached[Food::Seed as usize]);
-        assert_eq!((supply, cache), if goal { (1, 0) } else { (0, 1) }, "goal {goal}");
+        assert_eq!((supply, cache), if choice { (1, 0) } else { (0, 1) }, "goal {goal} out {buzzards_out}");
         assert_eq!(pl.slot(h, 0).eggs, 2);
+    }
+}
+
+/// E4 (revised): a Common Buzzard family bird that cannot live in the
+/// caching bird's habitat does not count; with Asia in the game (Winter
+/// Feeder scores the supply) the choice is always offered.
+#[test]
+fn seed_source_habitat_and_asia() {
+    for asia in [false, true] {
+        let mut s = if asia {
+            let cfg = wingspan::Config::with_sets(3, &[wingspan::data::Set::European, wingspan::data::Set::Asia]);
+            let mut s = to_first_turn_cfg(cfg, 48);
+            s.goals = NEUTRAL_GOALS;
+            s
+        } else {
+            eu(48)
+        };
+        let p = s.active.0;
+        let h = home("Thekla's Lark");
+        put(&mut s, p, h, "Thekla's Lark", 0);
+        put(&mut s, p, Habitat::Forest, "Coal Tit", 0);
+        s.players[p as usize].mat[Habitat::Forest as usize][0].cached[Food::Seed as usize] = 1;
+        s.players[p as usize].food = [0, 1, 0, 0, 0, 0];
+        // Montagu's Harrier (grassland only) cannot cover a forest Coal Tit.
+        let q = seat_after(&s, p);
+        for name in ["Common Buzzard", "Red Kite", "Eurasian Hobby"] {
+            put(&mut s, q, Habitat::Grassland, name, 0);
+        }
+        activate(&mut s, h);
+        assert_eq!(matches!(top(&s), Frame::Power(PFrame::SeedSource { .. })), asia, "asia {asia}");
     }
 }

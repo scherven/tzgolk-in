@@ -26,7 +26,8 @@ pub enum PlaySrc {
     /// (Common Moorhen family, §EU-7.7; Magpie-Lark, §OC-7.10), egg cost
     /// reduced by the second field (255: ignore it). Stop is offered only
     /// when no bird can be played: stopping after paying is dominated by not
-    /// paying (DESIGN §3.1).
+    /// paying (DESIGN §3.1). A payment with value of its own ([nectar], an
+    /// egg that can hurt; [DECISION] E15) is followed by `Extra` instead.
     Paid(Habitat, u8),
     /// "Play another bird in [habitat]; you may ignore 1 [food] or 1 egg in
     /// its cost" before the choice of which (Small Minivet, Trumpeter Finch,

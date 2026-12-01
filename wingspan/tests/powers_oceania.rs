@@ -910,6 +910,9 @@ fn tuck_each_in_row() {
     let p = s.active.0;
     put(&mut s, p, Habitat::Wetland, "Mallard", 1);
     play(&mut s, p, "Welcome Swallow", Habitat::Wetland);
+    // Offered (it shrinks the shared deck, [DECISION] O28 revised).
+    assert!(matches!(top(&s), Frame::Power(PFrame::OfferWhite { .. })), "{:?}", top(&s));
+    step(&mut s, Step::Yes);
     chances(&mut s);
     assert_eq!((slot(&s, p, Habitat::Wetland, 0).tucked, slot(&s, p, Habitat::Wetland, 1).tucked), (1, 1));
 
@@ -1463,10 +1466,11 @@ fn nectar_offers_when_a_drongo_would_fire() {
     // deck has one: its pink stays automatic in practice (`spangled_drongo`).
 }
 
-/// Welcome Swallow's deck tucks are offered only when another player's tuck
-/// pink (European Goldfinch) would fire.
+/// Welcome Swallow's deck tucks are always offered: like European
+/// Goldfinch's (E18) they shrink the shared deck, and they may open another
+/// player's tuck pink ([DECISION] O28 revised). Declining tucks nothing.
 #[test]
-fn tuck_each_offered_when_a_tuck_pink_would_fire() {
+fn tuck_each_offered() {
     for goldfinch in [false, true] {
         let mut s = eu_oc(62);
         let p = s.active.0;
@@ -1476,7 +1480,12 @@ fn tuck_each_offered_when_a_tuck_pink_would_fire() {
         }
         put(&mut s, p, Habitat::Wetland, "Mallard", 1);
         play(&mut s, p, "Welcome Swallow", Habitat::Wetland);
-        assert_eq!(matches!(top(&s), Frame::Power(PFrame::OfferWhite { .. })), goldfinch, "{:?}", top(&s));
+        assert!(matches!(top(&s), Frame::Power(PFrame::OfferWhite { .. })), "{:?}", top(&s));
+        let deck = s.deck.len();
+        step(&mut s, Step::No);
+        chances(&mut s);
+        assert_eq!(s.deck.len(), deck);
+        assert_eq!(slot(&s, p, Habitat::Wetland, 0).tucked, 0);
     }
 }
 
@@ -1495,4 +1504,108 @@ fn coucal_offered_when_an_egg_can_hurt() {
     step(&mut s, Step::No);
     drive_until(&mut s, turn_over);
     assert_eq!(slot(&s, q, Habitat::Grassland, 0).eggs, 0);
+}
+
+/// E15 (revised) with Oceania: [nectar] paid to Common Moorhen scores on the
+/// spent-nectar space (§OC-2.3), so it is offered with no bird to play, and
+/// Stop is offered after it even when a bird could be played.
+#[test]
+fn moorhen_nectar_payment() {
+    // No bird in hand: only the nectar payment is offered.
+    let mut s = eu_oc(64);
+    let p = s.active.0;
+    put(&mut s, p, Habitat::Wetland, "Common Moorhen", 0);
+    clear_hand(&mut s, p);
+    s.players[p as usize].food = [0; N_FOOD];
+    s.players[p as usize].food[Food::Fish as usize] = 1;
+    let mut t = s;
+    assert!(!offered(&mut t, Habitat::Wetland), "fish alone: nothing to play, pruned");
+    s.players[p as usize].food[Food::Nectar as usize] = 1;
+    activate(&mut s, Habitat::Wetland);
+    assert_eq!(steps(&s), vec![Step::Food(Food::Nectar)]);
+    step(&mut s, Step::Food(Food::Nectar));
+    assert!(matches!(top(&s), Frame::PlayPick { src: PlaySrc::Extra(Habitat::Wetland), .. }));
+    assert_eq!(steps(&s), vec![Step::Stop]);
+    assert_eq!(s.players[p as usize].spent_nectar[Habitat::Wetland as usize], 1);
+
+    // A playable Mallard: Stop after nectar, but not after fish.
+    for f in [Food::Nectar, Food::Fish] {
+        let mut s = eu_oc(64);
+        let p = s.active.0;
+        put(&mut s, p, Habitat::Wetland, "Common Moorhen", 1);
+        set_hand(&mut s, p, &["Mallard"]);
+        s.players[p as usize].food = [0; N_FOOD];
+        s.players[p as usize].food[Food::Fish as usize] = 1;
+        s.players[p as usize].food[Food::Nectar as usize] = 1;
+        afford(&mut s, p, "Mallard");
+        activate(&mut s, Habitat::Wetland);
+        step(&mut s, Step::Food(f));
+        let ls = steps(&s);
+        assert!(ls.contains(&Step::Card(card("Mallard"))), "{f:?}");
+        assert_eq!(ls.contains(&Step::Stop), f == Food::Nectar, "{f:?}: {ls:?}");
+    }
+}
+
+/// [DECISION] O28 (Q11): when another player's unused Spangled Drongo would
+/// fire, Masked Lapwing may take a [nectar] dual die for its other food only.
+#[test]
+fn masked_lapwing_declines_nectar_for_a_drongo() {
+    for drongo in [false, true] {
+        let mut s = oc(9);
+        let p = s.active.0;
+        let q = seat_after(&s, p);
+        if drongo {
+            put(&mut s, q, Habitat::Forest, "Spangled Drongo", 0);
+        }
+        s.players[p as usize].food = [0; N_FOOD];
+        let c = give(&mut s, p, "Masked Lapwing");
+        afford(&mut s, p, "Masked Lapwing");
+        step(&mut s, Step::Card(c));
+        pay_through(&mut s, Habitat::Grassland);
+        step(&mut s, Step::Yes);
+        engine::apply_chance(&mut s, Outcome::Dice([1, 0, 0, 0, 0, 1, 1, 2]));
+        let ls = steps(&s);
+        assert_eq!(ls.contains(&Step::Die(Face::NectarSeed, Food::Seed)), drongo, "{ls:?}");
+        assert_eq!(ls.contains(&Step::Die(Face::NectarFruit, Food::Fruit)), drongo, "{ls:?}");
+        if drongo {
+            let qn = nectar(&s, q);
+            step(&mut s, Step::Die(Face::NectarSeed, Food::Seed));
+            assert_eq!(food(&s, p)[Food::Seed as usize], 1);
+            assert_eq!(nectar(&s, p), 0, "nectar declined");
+            // Nectar is still new: the nectar/fruit die still offers both ways.
+            let ls = steps(&s);
+            assert!(ls.contains(&Step::Die(Face::NectarFruit, Food::Nectar)), "{ls:?}");
+            assert!(ls.contains(&Step::Die(Face::NectarFruit, Food::Fruit)), "{ls:?}");
+            step(&mut s, Step::Stop);
+            drive_until(&mut s, turn_over);
+            assert_eq!(nectar(&s, q), qn, "no Drongo trigger");
+        }
+    }
+}
+
+/// [DECISION] O21: a Southern Cassowary that replaces a sideways bird takes
+/// its place sideways (both spaces), as a bird played on top of one does
+/// (B:Common Buzzard 03b, B:Grey Heron 20200218); the row keeps its spaces.
+#[test]
+fn cassowary_replacing_a_sideways_bird() {
+    let mut s = eu_oc(65);
+    let p = s.active.0;
+    put_wide(&mut s, p, Habitat::Forest, "Common Blackbird", 1);
+    put(&mut s, p, Habitat::Forest, "Hooded Warbler", 0);
+    assert_eq!(s.players[p as usize].spaces_in(Habitat::Forest), 3);
+    s.players[p as usize].food = [0; N_FOOD];
+    let c = give(&mut s, p, "Southern Cassowary");
+    afford(&mut s, p, "Southern Cassowary");
+    step(&mut s, Step::Card(c));
+    step(&mut s, Step::Slot(Habitat::Forest, 0));
+    while matches!(top(&s), Frame::PlayFood { .. }) {
+        let st = steps(&s)[0];
+        step(&mut s, st);
+    }
+    let pl = &s.players[p as usize];
+    assert_eq!(pl.slot(Habitat::Forest, 0).bird, c.0);
+    assert!(pl.slot(Habitat::Forest, 0).wide);
+    assert_eq!(pl.spaces_in(Habitat::Forest), 3);
+    assert_eq!(pl.slot(Habitat::Forest, 1).bird, card("Hooded Warbler").0);
+    wingspan::invariants::validate(&s).unwrap();
 }

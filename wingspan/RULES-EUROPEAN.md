@@ -120,10 +120,16 @@ EU-3.2 **Spendable caches** (Coal Tit, Eurasian Nuthatch; EE p.5):
   spendable cache hold one, the cache costs 1 point and keeps 1 supply token.
   Points outrank the tie-break, and a smaller supply is otherwise never worse
   (steals take from the supply; Eurasian Nutcracker only moves supply seed
-  into caches), so the supply is used, except while a "food in supply" goal
-  is still to be scored (this round or later): then the player chooses
-  (`PFrame::SeedSource`, asked right after the payment's power step). Cached
-  seed is spent when the supply has none.
+  into caches), so the supply is used, except when the source can matter:
+  then the player chooses (`PFrame::SeedSource`, asked right after the
+  payment's power step). It can matter (revised): while a "food in supply"
+  goal is still to be scored (this round or later); with Asia in the game
+  (Winter Feeder scores the supply, B:Winter Feeder 20250524); and while a
+  bird that could later discard the cache is not known to be out of reach
+  (a Common Buzzard family bird played on top of the caching bird, §EU-7.1,
+  or a Southern Cassowary replacing it, RULES-OCEANIA §OC-7.9; "out of reach"
+  = on a mat or publicly tucked). Cached seed is spent when the supply has
+  none.
 
 EU-3.3 **"A type you already gained this turn"** (European Robin; N:European
 Robin; B:European Robin 20200422): the active player's food types gained so
@@ -408,9 +414,12 @@ EU-7.7 **Other powers** (EE p.10):
   food and egg cost." The bird's WHEN PLAYED power resolves and "plays a bird"
   pinks trigger (B:Goldcrest 20200716a). Costs that leave no bird playable
   there are pruned (paying for a play that cannot happen is strictly
-  dominated), except an egg while an egg can hurt (§EU-3.7, [DECISION] E15).
+  dominated), except payments with value of their own: an egg while an egg
+  can hurt (§EU-3.7), and [nectar] with Oceania (it goes to the spent-nectar
+  space and counts for the majority, RULES-OCEANIA §OC-2.3) ([DECISION] E15).
   After paying, Stop is offered only if no bird can be played (stopping after
-  paying is dominated by not paying; `PlaySrc::Paid`).
+  paying is dominated by not paying; `PlaySrc::Paid`), except after such a
+  payment, when the play is an ordinary optional one (`PlaySrc::Extra`).
 - Yellowhammer, Moltoni's Warbler, White Wagtail (teal): if you used all 4
   types of actions this round (§EU-2.2), play another bird in any habitat,
   paying its normal cost. Its WHEN PLAYED power resolves; a teal power on it

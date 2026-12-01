@@ -324,9 +324,11 @@ pub(super) fn push_oceania_white(s: &mut GameState, p: Seat, h: Habitat, c: usiz
         // Rerolling the shared feeder affects everyone.
         Power::ResetGainEachType if copied => oceania_white_yes(s, p, h, c, pw),
         Power::ResetGainEachType => push(s, PFrame::OfferWhite { p, h, c: c as u8 }),
+        // The deck tucks shrink the shared deck and may open other players'
+        // tuck pinks: offered, as European Goldfinch (E18, O28 revised).
         Power::TuckDeckEachInRow { h: rh } => {
             if deck_nonempty(s) && s.player(p).birds_in(rh.unwrap_or(h)) > 0 {
-                if other_tuck_pink(s, p) && !copied {
+                if !copied {
                     push(s, PFrame::OfferWhite { p, h, c: c as u8 });
                 } else {
                     oceania_white_yes(s, p, h, c, pw);
@@ -630,7 +632,7 @@ pub(super) fn oceania_legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step
             }
             out.push(Step::Stop);
         }
-        PFrame::LapwingPick { got, .. } => {
+        PFrame::LapwingPick { p, got } => {
             let inplay = s.cfg.food_mask();
             for face in FACES {
                 if s.feeder[face as usize] == 0 {
@@ -640,6 +642,14 @@ pub(super) fn oceania_legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step
                 let new = |f: Food| inplay >> f as u8 & 1 == 1 && got >> f as u8 & 1 == 0;
                 if new(a) || b.is_some_and(new) {
                     out.push(Step::Die(face, a));
+                }
+                // [DECISION] O28 (Q11): gaining [nectar] opens another
+                // player's Spangled Drongo, so the nectar half of a dual die
+                // may be declined: `Die(face, other)` takes the other food only.
+                if let Some(o) = b {
+                    if a == Food::Nectar && new(a) && new(o) && other_drongo(s, p) {
+                        out.push(Step::Die(face, o));
+                    }
                 }
             }
             out.push(Step::Stop);
@@ -882,11 +892,14 @@ pub(super) fn oceania_apply(s: &mut GameState, pf: PFrame, step: Step) {
             }
         }
         (PFrame::CacheSome { .. }, Step::Stop) => {}
-        (PFrame::LapwingPick { p, mut got }, Step::Die(face, _)) => {
+        (PFrame::LapwingPick { p, mut got }, Step::Die(face, pick)) => {
             s.feeder[face as usize] -= 1;
             let inplay = s.cfg.food_mask();
             let (a, b) = face.foods();
-            for f in [Some(a), b].into_iter().flatten() {
+            // `pick` is the first food: take what is new; otherwise the other
+            // food alone (the [nectar] declined, O28).
+            let take = if pick == a { [Some(a), b] } else { [Some(pick), None] };
+            for f in take.into_iter().flatten() {
                 if inplay >> f as u8 & 1 == 1 && got >> f as u8 & 1 == 0 {
                     got |= 1 << f as u8;
                     gain(s, p, f, 1);
