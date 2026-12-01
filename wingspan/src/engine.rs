@@ -488,6 +488,43 @@ pub fn legal_steps(s: &GameState) -> Steps {
     out
 }
 
+/// The cards a `PlayPick` chooses from.
+fn play_pick_pool(s: &GameState, p: Seat, src: PlaySrc) -> CardSet {
+    match src {
+        PlaySrc::Tray => s.tray_cards().fold(CardSet::EMPTY, |mut m, c| {
+            m.insert(c);
+            m
+        }),
+        PlaySrc::Drawn(..) => s.drawn,
+        _ => s.player(p).hand,
+    }
+}
+
+/// True only if the decision on top surely has 2 or more legal steps, so
+/// `settle` need not list them (false: unknown, list them).
+fn surely_not_forced(s: &GameState) -> bool {
+    match s.stack.top() {
+        // GainFood, LayEggs and DrawCards are always offered.
+        Some(Frame::ChooseAction) | Some(Frame::OfferBrown { .. }) | Some(Frame::PlayIgnore { .. }) => true,
+        Some(&Frame::PlayPick { p, src }) => {
+            // Stop follows any playable card unless the play was paid for
+            // (see `legal_steps_unchecked`): then 2 playable cards are needed.
+            let need = if src.optional() && !matches!(src, PlaySrc::Paid(..)) { 1 } else { 2 };
+            let mut n = 0;
+            for c in play_pick_pool(s, p, src).iter() {
+                if playable(s, p, c, src) {
+                    n += 1;
+                    if n >= need {
+                        return true;
+                    }
+                }
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
 fn legal_steps_unchecked(s: &GameState) -> Steps {
     let mut out = Steps::new();
     let f = *s.stack.top().expect("no frame");
@@ -532,15 +569,7 @@ fn legal_steps_unchecked(s: &GameState) -> Steps {
             out.push(Step::Action(ActionKind::DrawCards as u8));
         }
         Frame::PlayPick { p, src } => {
-            let from = match src {
-                PlaySrc::Tray => s.tray_cards().fold(CardSet::EMPTY, |mut m, c| {
-                    m.insert(c);
-                    m
-                }),
-                PlaySrc::Drawn(..) => s.drawn,
-                _ => s.player(p).hand,
-            };
-            for c in from.iter() {
+            for c in play_pick_pool(s, p, src).iter() {
                 if playable(s, p, c, src) {
                     out.push(Step::Card(c));
                 }
@@ -1712,6 +1741,9 @@ pub fn settle(s: &mut GameState) {
         // Forced moves (Q13): one legal step, or one chance outcome.
         match node(s) {
             Node::Decision(_) => {
+                if surely_not_forced(s) {
+                    return;
+                }
                 let ls = legal_steps(s);
                 if ls.len() != 1 {
                     return;
