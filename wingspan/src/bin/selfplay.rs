@@ -121,11 +121,6 @@ fn parse_mode(a: &[String], full_prob: f32, util: Utility) -> Result<Mode, Strin
         Some("improved") => PolicyTarget::Improved,
         Some(v) => return Err(format!("bad --policy-target {v:?} (visits|improved)")),
     };
-    if policy_target == PolicyTarget::Improved {
-        // TODO: when mcts::SearchResult gains `improved_policy() -> Vec<f32>`
-        // (Gumbel completed-Q), record `record::pseudo_visits(&p, sims)`.
-        return Err("--policy-target improved requires mcts improved_policy (SearchResult::improved_policy), not in this build".into());
-    }
     Ok(Mode {
         value_only,
         full_by_kind,
@@ -637,9 +632,14 @@ fn root_top_prior(player: &Player, s: &GameState, m: Seat, res: &SearchResult, s
 fn policy_target(res: &SearchResult, m: Seat, n: u8, t: PolicyTarget) -> Vec<(u16, u32)> {
     match t {
         PolicyTarget::Visits => res.steps.iter().map(|&(st, v, _)| (rel_action_id(st, m, n), v)).collect(),
-        // Refused in parse_mode until SearchResult::improved_policy exists;
-        // then: zip res.steps with record::pseudo_visits(&res.improved_policy(), sims).
-        PolicyTarget::Improved => unreachable!("--policy-target improved requires mcts improved_policy"),
+        // Gumbel completed-Q target (IMPROVEMENT-PLAN I5) as pseudo visit
+        // counts summing to the search's root visits, so the record layout is
+        // unchanged.
+        PolicyTarget::Improved => {
+            let total: u32 = res.steps.iter().map(|x| x.1).sum::<u32>().max(1);
+            let pv = record::pseudo_visits(&res.improved_policy(), total);
+            res.steps.iter().zip(pv).map(|(&(st, _, _), v)| (rel_action_id(st, m, n), v)).collect()
+        }
     }
 }
 

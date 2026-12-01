@@ -161,10 +161,16 @@ fn opponent_seats_are_not_recorded() {
 }
 
 #[test]
-fn policy_target_improved_is_refused_until_mcts_has_it() {
-    let (ok, err) = run(&scratch("imp"), &["--games", "1", "--policy-target", "improved"]);
-    assert!(!ok);
-    assert!(err.contains("requires mcts improved_policy"), "{err}");
+fn policy_target_improved_records_policy_mass() {
+    let d = scratch("imp");
+    let (ok, err) = run(&d, &["--games", "2", "--policy-target", "improved"]);
+    assert!(ok, "{err}");
+    let recs = records(&d);
+    assert!(!recs.is_empty());
+    for r in &recs {
+        assert!(r.pol_n.iter().map(|&x| x as u32).sum::<u32>() > 0, "improved target has policy mass");
+    }
+    let _ = std::fs::remove_dir_all(&d);
     let (ok, _) = run(&scratch("bad"), &["--games", "1", "--policy-target", "nope"]);
     assert!(!ok);
 }
