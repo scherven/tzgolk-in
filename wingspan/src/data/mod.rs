@@ -292,3 +292,8 @@ pub const MAT_GAIN: [[u8; 6]; 3] = [
 pub const MAT_BONUS: [bool; 6] = [false, true, false, true, false, true];
 /// Egg cost to play a bird into column c (0..5).
 pub const EGG_COST: [u8; 5] = [0, 1, 1, 2, 2];
+
+/// Look a bird up by its printed name (test and tooling convenience).
+pub fn bird_by_name(name: &str) -> Option<CardId> {
+    BIRDS.iter().position(|b| b.name == name).map(|i| CardId(i as u16))
+}
