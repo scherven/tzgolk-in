@@ -38,14 +38,17 @@ parses the spec and then stops at the player count. An arm whose spec the
 binary rejects is skipped; the error text goes to the log, state.json and the
 experiment log (decision "skipped: option rejected by the binary").
 
-Resumable: calibrations are cached (GROUP/time.json), arena_exp resumes its
-games, state.json (data/experiments/tier2/state.json) records finished
-groups; Ctrl-C stops the running child, which saves; rerun to continue.
+Resumable: calibrations are cached (GROUP/time-HASH.json), arena_exp resumes
+its games, state.json (data/experiments/tier2/state.json) records finished
+arms; Ctrl-C stops the running child, which saves; rerun to continue. A rerun
+after a rebuild re-probes skipped arms and plays the ones now accepted
+(calibrated on their own; finished arms are not touched).
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shlex
@@ -106,18 +109,22 @@ class Q:
     def accepts(self, group: str, label: str, cand: str) -> bool:
         """Does the arena binary parse this spec? (Probe: --players 1 stops right after parsing.)"""
         key = f"{group}/{label}"
-        if key in self.st["skipped"]:
-            return False
         r = subprocess.run([str(self.bin / "arena"), "--candidate", cand, "--baseline", "random", "--players", "1",
                             "--blocks", "1", "--out", os.devnull], capture_output=True, text=True)
         err = (r.stderr or "").strip()
-        if r.returncode != 0 and "--players must be" in err:
+        if r.returncode == 0 or "--players must be" in err:
+            # Parsed (exit 0 would be unexpected, but the spec parsed too).
+            if key in self.st["skipped"]:
+                say(f"{group}: {label} is accepted by the binary now")
+                del self.st["skipped"][key]
+                self.save()
             return True
-        if r.returncode == 0:
-            return True   # unexpected, but the spec parsed
         say(f"{group}: skipping {label}: the binary rejects {cand!r}: {err}")
+        old = self.st["skipped"].get(key)
         self.st["skipped"][key] = {"candidate": cand, "error": err, "when": time.strftime("%F %T")}
         self.save()
+        if old and old.get("error") == err and old.get("candidate") == cand:
+            return False   # already logged
         explog.append({"id": f"{group}-{label}", "tier": "2", "hypothesis": "", "flag": cand, "baseline": "",
                        "metric": "", "result": None, "ci": None, "threshold": "",
                        "decision": "skipped: option rejected by the binary", "note": err,
@@ -128,21 +135,23 @@ class Q:
         """{label: equal-time sims} for candidates whose spec starts mcts:SIMS:."""
         gdir = self.out / group
         gdir.mkdir(parents=True, exist_ok=True)
-        tj = gdir / "time.json"
         agents = [base] + list(cands.values())
+        # One calibration file per agent set (a rerun that adds arms calibrates only those).
+        tag = hashlib.sha256(json.dumps(agents).encode()).hexdigest()[:8]
+        tj = gdir / f"time-{tag}.json"
         if tj.exists():
             d = json.loads(tj.read_text())
             if d.get("args", {}).get("agents") != agents:
                 tj.unlink()
         if not tj.exists():
             tmp = gdir / "time.json.tmp"
-            with open(gdir / "time.txt", "w") as f:
+            with open(gdir / f"time-{tag}.txt", "w") as f:
                 rc = self.run([self.bin / "calib", "time", "--agents", *agents, "--decisions", self.a.calib_decisions,
                                "--seed", 7, "--out", tmp], stdout=f)
             if rc is None:
                 return None
             if rc != 0 or not tmp.exists():
-                say(f"{group}: calib time failed (exit {rc}); see {gdir / 'time.txt'}")
+                say(f"{group}: calib time failed (exit {rc}); see {gdir / f'time-{tag}.txt'}")
                 return None
             os.replace(tmp, tj)
         d = json.loads(tj.read_text())
@@ -151,24 +160,28 @@ class Q:
         for label, c in cands.items():
             x = (by.get(c) or {}).get("sims_matching_first_agent")
             eq[label] = None if x is None else max(1, int(round(x)))
-        self.st["calib"][group] = {"baseline": base, "eq_sims": eq, "target_ms": d.get("target_ms")}
+        prev = (self.st["calib"].get(group) or {}).get("eq_sims", {})
+        self.st["calib"][group] = {"baseline": base, "eq_sims": {**prev, **eq}, "target_ms": d.get("target_ms")}
         self.save()
         return eq
 
     # ---------------------------------------------------------------- groups
 
     def group(self, name: str, base: str, arms: list, hyp: str) -> int:
-        """arms: [(label, sims, net, opts)]; candidate = spec(sims, net, **opts)."""
-        if name in self.st["done"]:
-            return 0
+        """arms: [(label, sims, net, opts)]; candidate = spec(sims, net, **opts).
+        Arms already finished (state.json done[name].arms) are not replayed; an
+        arm the binary rejected before and accepts now is played on a rerun."""
+        finished = (self.st["done"].get(name) or {}).get("arms", {})
         cands = {}
         for label, sims, net, opts in arms:
+            if label in finished:
+                continue
             c = spec(sims, net, **opts)
             if self.accepts(name, label, c):
                 cands[label] = (sims, net, opts, c)
         if not cands:
-            self.st["done"][name] = {"arms": {}, "note": "every arm skipped"}
-            self.save()
+            if not finished:
+                say(f"{name}: every arm skipped (the binary rejects them); rerun after a rebuild")
             return 0
         eq = self.calibrate(name, base, {k: v[3] for k, v in cands.items()})
         if eq is None:
@@ -193,18 +206,17 @@ class Q:
         rc = self.run(cmd)
         if rc is None:
             return 130
-        try:
-            summ = json.loads((gdir / "arena" / "summary.json").read_text())
-        except (OSError, ValueError):
-            say(f"{name}: no arena summary (exit {rc}); rerun to resume")
-            return 1
-        res = {}
+        res = dict(finished)
         for label, b in basis.items():
-            s = summ.get(b) or {}
+            try:
+                s = json.loads((gdir / "arena" / f"{b}.summary.json").read_text())
+            except (OSError, ValueError):
+                say(f"{name}: no arena summary for {b} (exit {rc}); rerun to resume")
+                return 1
             res[label] = {"decided_on": b, "decision": s.get("decision"), "utility": s.get("utility"),
                           "utility_ci95": s.get("utility_ci95"), "eq_sims": eq.get(label),
                           "candidate": s.get("candidate")}
-        self.st["done"][name] = {"baseline": base, "arms": res, "arena_summary": str(gdir / "arena" / "summary.json")}
+        self.st["done"][name] = {"baseline": base, "arms": res, "arena_dir": str(gdir / "arena")}
         self.save()
         say(f"{name}: " + ", ".join(f"{k} {v['decision']} (u {v['utility']})" for k, v in res.items()))
         return 0
