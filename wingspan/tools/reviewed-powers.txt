@@ -1,0 +1,2 @@
+# Core birds whose power encoding passed independent agent review.
+# One name per line; "# ..." comments allowed.

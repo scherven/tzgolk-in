@@ -15,12 +15,12 @@
 [x] Round end, goal scoring (green/blue), final scoring, tie-break
 [x] Invariant checker + fuzz binary + fuzz test
 [ ] Rule-by-rule tests for every numbered rule in RULES-CORE.md
-[ ] Power DSL and frames (brown/white/pink)
-[ ] Per-bird power table for all 180 core birds
-[ ] Per-bird power tests
-[ ] Agent review of power encodings (bird by bird)
+[x] Power DSL and frames (brown/white/pink)
+[x] Per-bird power table for all 180 core birds
+[x] Per-bird power tests
+[~] Agent review of power encodings (bird by bird)
 [ ] determinize(observer) + observation, with leak tests
-[ ] Independent agent code review of the core engine
+[~] Independent agent code review of the core engine
 [ ] Benchmarks (playouts/s, state size, copy cost)
 ## Phase 2 - expansions (each: rules doc, review, implement, tests, review)
 [ ] European

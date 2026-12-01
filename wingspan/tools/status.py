@@ -41,24 +41,24 @@ rule_ids = sorted(set(re.findall(r"^(?:#+ )?(\d+\.\d+) ", spec, re.M)), key=lamb
 tests = "".join(read(p) for p in glob.glob("tests/*.rs"))
 cited = {r for r in rule_ids if re.search(r"§" + re.escape(r) + r"(?!\d)", tests)}
 
-# Powers
+# Powers: names in the core_power table, names cited in tests/powers.rs,
+# and names listed in tools/reviewed-powers.txt (added only after an
+# independent agent review found the encoding correct).
 powers = read("src/data/powers.rs")
-encoded = set(re.findall(r"@power ([^\n]+)", powers))
-reviewed = set(re.findall(r"@reviewed ([^\n]+)", powers))
-core_powered = 174  # 180 core birds minus 6 with no power (master.json)
-try:
-    m = json.load(open("reference/wingsearch/master.json", encoding="utf-8"))
-    core_powered = sum(1 for b in m if b["Set"] == "core" and b["Color"])
-except OSError:
-    pass
-
+table = powers[powers.find("Some(match name {"):]
+encoded = set(re.findall(r'"([^"]+)"', table))
+ptests = read("tests/powers.rs")
+tested = {n for n in encoded if f'"{n}"' in ptests}
+reviewed = {l.split("#")[0].strip() for l in read("tools/reviewed-powers.txt").splitlines()} & encoded
+core_powered = 180
 fuzz = read("fuzz-last.txt").strip() or "not run yet"
 
 areas = [
     ("Milestones", m_done, len(miles)),
     ("Core rules covered by tests", len(cited), len(rule_ids)),
-    ("Core bird powers encoded", len([e for e in encoded]), core_powered),
-    ("Core bird powers agent-reviewed", len(reviewed), core_powered),
+    ("Core birds encoded (all 180, incl. 6 no-power)", len(encoded), core_powered),
+    ("Core birds with a power test", len(tested), core_powered),
+    ("Core birds agent-reviewed", len(reviewed), core_powered),
 ]
 overall = sum(d / t for _, d, t, in areas if t) / len(areas)
 
