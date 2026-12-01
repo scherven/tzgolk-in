@@ -935,3 +935,16 @@ fn oystercatcher_may_be_declined() {
     assert!(s.limbo.is_empty());
     assert_eq!(s.players[(p as usize + 1) % 3].hand.len(), hands[(p as usize + 1) % 3]);
 }
+
+/// Q14: a recipient who resets must then take a die if one qualifies.
+#[test]
+fn reset_then_must_take() {
+    let (mut s, p, h) = at_offer("Anna's Hummingbird", 42);
+    set_feeder(&mut s, &[Face::Fish, Face::Fish]);
+    activate(&mut s, h);
+    step(&mut s, Step::Seat(Seat(p)));
+    assert!(steps(&s).contains(&Step::Stop) && steps(&s).contains(&Step::Reset));
+    step(&mut s, Step::Reset);
+    engine::apply_chance(&mut s, Outcome::Dice([1, 1, 1, 1, 1, 0]));
+    assert!(!steps(&s).contains(&Step::Stop), "no decline after a reset");
+}

@@ -610,8 +610,11 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
                 s.stack.push(Frame::RollFeeder);
             }
         }
-        (f @ PFrame::FeederGain { .. }, Step::Reset) => {
-            push(s, f);
+        (PFrame::FeederGain { p, mask, cache_slot, .. }, Step::Reset) => {
+            // Q14: a reset is part of gaining food, so a recipient who resets
+            // must then take a die if one qualifies (Stop stays available only
+            // when none does, "if available").
+            push(s, PFrame::FeederGain { p, mask, cache_slot, decline: false });
             s.stack.push(Frame::RollFeeder);
         }
         (PFrame::FeederGain { .. }, Step::Stop) => {}

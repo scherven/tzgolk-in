@@ -239,6 +239,8 @@ action, a bird play, or a predator success.
 5.7 **"Player(s) with the fewest …"**: everyone tied for fewest benefits (G20210830c).
 - American Bittern and Common Loon: start with the active player and go clockwise (APX p.9).
 - Hermit Thrush: the active player picks who goes first, then turn order (APX p.6).
+  **[DECIDED Q14]** A recipient may decline only before resetting the feeder;
+  after a reset they must take a die if one qualifies.
   **[DECIDED Q12]** Each tied player may decline their die, as with the
   hummingbirds. This overrides the Thrush ruling 20221112 ("the whole power
   then resolves") in favour of G20221121b.
@@ -452,6 +454,7 @@ Decided by the user on 2026-11-30:
 - **Q11**: declines are offered where they affect others (§5.2a).
 - **Q12**: Hermit Thrush recipients may decline.
 - **Q13**: forced moves are auto-applied.
+- **Q14**: a recipient who resets the feeder must then take a die if one qualifies.
 
 Still open:
 
