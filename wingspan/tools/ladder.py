@@ -57,13 +57,16 @@ DEFAULTS = {
     "bootstrap_games": 4000, # gen-0 games (rollout MCTS)
     "beta": 0.3,             # utility = (1-beta)*win + beta*softmax(score/temp)
     "temp": 8.0,
-    "mix": 0.25,             # net agents: leaf value = (1-mix)*net + mix*random playout
+    "mix": 0.5,              # net agents: leaf value = (1-mix)*net + mix*random playout
     # Training.
     "width": 256,
     "blocks": 4,
     "steps": 3000,           # training steps per generation
     "batch": 512,
-    "lr": 1e-3,
+    "lr": 3e-4,
+    "wd": 1e-2,
+    "card_drop": 0.5,        # training regularizer: hide this share of card rows
+    "value_weight": 0.5,
     "window": 1_500_000,     # newest records trained on
     "train_threads": 8,
     # Arena.
@@ -292,7 +295,8 @@ def stage_train(run: Run, c: dict, g: int, py: str, log: Path) -> None:
     say(f"[2/5] train      {gid(g)} on {', '.join(d.name for d in dirs)}"
         + (f", warm start {prev.name}" if prev.exists() else ", fresh"))
     cmd = [py, TRAIN / "train.py", "--replay", *dirs, "--out", w, "--steps", c["steps"],
-           "--batch", c["batch"], "--lr", c["lr"], "--window", c["window"], "--width", c["width"],
+           "--batch", c["batch"], "--lr", c["lr"], "--wd", c["wd"],
+           "--card-drop", c["card_drop"], "--value-weight", c["value_weight"], "--window", c["window"], "--width", c["width"],
            "--blocks", c["blocks"], "--beta", c["beta"], "--temp", c["temp"],
            "--threads", c["train_threads"], "--seed", g]
     if prev.exists():

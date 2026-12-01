@@ -73,8 +73,12 @@ def utility_target(b: dict, beta: float, temp: float) -> torch.Tensor:
     return torch.from_numpy(u.astype(np.float32)), torch.from_numpy(seats)
 
 
-def losses(model, b: dict, beta: float, temp: float):
+def losses(model, b: dict, beta: float, temp: float, card_drop: float = 0.0, value_weight: float = 1.0):
     dense, cards = to_torch(b)
+    if card_drop > 0 and model.training:
+        # Regularizer: hide a random subset of card rows. A game's set of card
+        # identities is a fingerprint the value head otherwise memorizes.
+        cards = cards.masked_fill(torch.rand(cards.shape) < card_drop, model.n_card_rows)
     logits, vlog, spred = model(dense, cards)
     # Policy over the listed legal steps.
     pid = torch.from_numpy(b["pol_id"])
@@ -94,7 +98,7 @@ def losses(model, b: dict, beta: float, temp: float):
     # Score: auxiliary regression.
     st = torch.from_numpy(b["score"]) / 100.0
     sc = (((spred - st) ** 2) * seats).sum() / seats.sum()
-    total = pol + val + 0.25 * sc
+    total = pol + value_weight * val + 0.25 * sc
     stats = {"loss": total.item(), "policy": pol.item(), "policy_entropy": ent.item(),
              "policy_acc": acc.item(), "value": val.item(), "value_entropy": vent.item(),
              "score_mse": sc.item()}
@@ -110,6 +114,8 @@ def main():
     ap.add_argument("--batch", type=int, default=512)
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--wd", type=float, default=1e-4)
+    ap.add_argument("--card-drop", type=float, default=0.0)
+    ap.add_argument("--value-weight", type=float, default=1.0)
     ap.add_argument("--window", type=int, default=1_500_000)
     ap.add_argument("--width", type=int, default=256)
     ap.add_argument("--blocks", type=int, default=4)
@@ -196,7 +202,7 @@ def main():
                 g["lr"] = lr_at(step)
             model.train()
             b = win.sample(rng, a.batch)
-            loss, stats = losses(model, b, a.beta, a.temp)
+            loss, stats = losses(model, b, a.beta, a.temp, a.card_drop, a.value_weight)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
