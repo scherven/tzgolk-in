@@ -1,0 +1,492 @@
+//! Tree search for a stochastic, imperfect-information, multi-player game
+//! (TRAINING.md §2 explains the choices).
+//!
+//! - **PUCT** with the network's priors over the legal steps, max^n backup: a
+//!   value is a vector with one entry per seat, and each decision node selects
+//!   by the entry of the seat that moves there.
+//! - **Determinization per simulation** (single-observer information-set MCTS):
+//!   every simulation starts from a fresh `determinize(root, searcher)`, so the
+//!   searcher's statistics average over the opponents' hands and the deck
+//!   instead of over-fitting one guess. The root's legal steps depend only on
+//!   what the searcher sees, so they are the same in every determinization.
+//! - **Chance nodes are sampled**: each simulation samples the outcome from the
+//!   current (determinized) state. The tree branches on outcomes the searcher
+//!   can observe (dice, tray refills, its own draws); outcomes it cannot (an
+//!   opponent's private draw, a face-down tuck) do not branch, so the searcher's
+//!   own later nodes are keyed only on what it would actually know.
+//! - Nodes keep no state: a simulation re-applies the path's steps to its own
+//!   determinization. A node's children are keyed by (step, observed chance
+//!   outcomes, next mover and frame kind). Opponent nodes can see different
+//!   legal steps in different determinizations; a step met for the first time
+//!   after expansion gets a uniform prior.
+//! - Forced decisions never reach the search (`Config::auto_forced`).
+
+use crate::determinize::determinize;
+use crate::engine::{self, Node};
+use crate::frame::{DrawDest, Frame, Outcome, Step};
+use crate::ids::*;
+use crate::nn::{Net, Scratch};
+use crate::score;
+use crate::state::GameState;
+use rand::Rng;
+use smallvec::SmallVec;
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
+
+pub type Values = [f32; MAX_PLAYERS];
+
+// ---------------------------------------------------------------------------
+// Utility
+// ---------------------------------------------------------------------------
+
+/// What a seat is playing for, in [0, 1] and summing to 1 over the seats:
+/// `(1 - beta) * win_share + beta * softmax(score / temp)`. `beta = 0` is the
+/// pure win objective; a small `beta` gives early generations a denser signal
+/// (more points is better even when not winning).
+#[derive(Clone, Copy, Debug)]
+pub struct Utility {
+    pub beta: f32,
+    pub temp: f32,
+}
+
+impl Default for Utility {
+    fn default() -> Self {
+        Utility { beta: 0.3, temp: 8.0 }
+    }
+}
+
+impl Utility {
+    pub fn of_scores(&self, n: u8, scores: &[u32; MAX_PLAYERS], win: &[f32; MAX_PLAYERS]) -> Values {
+        let n = n as usize;
+        let mut out = [0.0; MAX_PLAYERS];
+        let m = (0..n).map(|p| scores[p]).max().unwrap_or(0) as f32;
+        let mut z = 0.0;
+        let mut soft = [0.0f32; MAX_PLAYERS];
+        for p in 0..n {
+            soft[p] = ((scores[p] as f32 - m) / self.temp).exp();
+            z += soft[p];
+        }
+        for p in 0..n {
+            out[p] = (1.0 - self.beta) * win[p] + self.beta * soft[p] / z;
+        }
+        out
+    }
+    pub fn terminal(&self, s: &GameState) -> Values {
+        self.of_scores(s.n(), &score::scores(s), &score::win_share(s))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Evaluators
+// ---------------------------------------------------------------------------
+
+pub trait Evaluator {
+    /// Priors over `legal` (same order, summing to 1) written to `priors`, and
+    /// the utility per absolute seat.
+    fn evaluate(&mut self, s: &GameState, mover: Seat, legal: &[Step], priors: &mut Vec<f32>) -> Values;
+    fn name(&self) -> String;
+}
+
+/// Uniform priors; the value is the utility of one uniformly random playout.
+/// The generation-0 evaluator, before any network exists.
+pub struct RolloutEval<R: Rng> {
+    pub rng: R,
+    pub util: Utility,
+}
+
+pub fn random_playout<R: Rng>(s: &mut GameState, rng: &mut R) {
+    loop {
+        match engine::node(s) {
+            Node::Terminal => return,
+            Node::Chance => {
+                let o = engine::sample_chance(s, rng);
+                engine::apply_chance(s, o);
+            }
+            Node::Decision(_) => {
+                let ls = engine::legal_steps(s);
+                engine::apply_step(s, ls[rng.gen_range(0..ls.len())]);
+            }
+        }
+    }
+}
+
+impl<R: Rng> Evaluator for RolloutEval<R> {
+    fn evaluate(&mut self, s: &GameState, _mover: Seat, legal: &[Step], priors: &mut Vec<f32>) -> Values {
+        priors.clear();
+        priors.resize(legal.len(), 1.0 / legal.len() as f32);
+        let mut t = *s;
+        random_playout(&mut t, &mut self.rng);
+        self.util.terminal(&t)
+    }
+    fn name(&self) -> String {
+        "rollout".into()
+    }
+}
+
+/// The network's priors and value head.
+pub struct NetEval {
+    pub net: Arc<Net>,
+    pub scratch: Scratch,
+}
+
+impl NetEval {
+    pub fn new(net: Arc<Net>) -> NetEval {
+        NetEval { net, scratch: Scratch::default() }
+    }
+}
+
+impl Evaluator for NetEval {
+    fn evaluate(&mut self, s: &GameState, mover: Seat, legal: &[Step], priors: &mut Vec<f32>) -> Values {
+        let e = self.net.evaluate(s, mover, legal, &mut self.scratch);
+        priors.clear();
+        priors.extend_from_slice(&e.priors);
+        e.value
+    }
+    fn name(&self) -> String {
+        format!("net:{}", self.net.label)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Tree
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug)]
+pub struct SearchConfig {
+    pub sims: u32,
+    pub c_puct: f32,
+    /// Unvisited children are valued at the parent's mean minus this.
+    pub fpu: f32,
+    pub dirichlet_alpha: f32,
+    pub dirichlet_eps: f32,
+    pub root_noise: bool,
+    /// Scores terminal nodes. Keep it equal to the evaluator's (`RolloutEval`)
+    /// and to the training target (`train.py --beta/--temp`).
+    pub util: Utility,
+}
+
+impl Default for SearchConfig {
+    fn default() -> Self {
+        SearchConfig { sims: 200, c_puct: 1.0, fpu: 0.05, dirichlet_alpha: 0.5, dirichlet_eps: 0.25, root_noise: false, util: Utility::default() }
+    }
+}
+
+struct Edge {
+    step: Step,
+    prior: f32,
+    n: u32,
+    w: Values,
+    kids: SmallVec<[(u64, u32); 2]>,
+}
+
+struct TNode {
+    terminal: bool,
+    expanded: bool,
+    n: u32,
+    wsum: Values,
+    edges: Vec<Edge>,
+}
+
+/// The result of one search.
+pub struct SearchResult {
+    /// Root steps with their visit counts and mean value for the searcher.
+    pub steps: Vec<(Step, u32, f32)>,
+    /// Mean root value (searcher's entry).
+    pub root_value: f32,
+}
+
+impl SearchResult {
+    pub fn best(&self) -> Step {
+        self.steps.iter().max_by(|a, b| a.1.cmp(&b.1).then(a.2.partial_cmp(&b.2).unwrap())).unwrap().0
+    }
+    /// Sample a step with probability proportional to visits^(1/temp).
+    pub fn sample<R: Rng>(&self, temp: f32, rng: &mut R) -> Step {
+        if temp <= 0.0 {
+            return self.best();
+        }
+        let ws: Vec<f64> = self.steps.iter().map(|s| (s.1 as f64).powf(1.0 / temp as f64)).collect();
+        let total: f64 = ws.iter().sum();
+        if total <= 0.0 {
+            return self.best();
+        }
+        let mut x = rng.gen::<f64>() * total;
+        for (i, w) in ws.iter().enumerate() {
+            if x < *w {
+                return self.steps[i].0;
+            }
+            x -= w;
+        }
+        self.steps.last().unwrap().0
+    }
+}
+
+/// FNV-1a, for hashing frame discriminants into child keys.
+struct Fnv(u64);
+impl Hasher for Fnv {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 ^= b as u64;
+            self.0 = self.0.wrapping_mul(0x100000001b3);
+        }
+    }
+}
+
+fn mix(h: u64, x: u64) -> u64 {
+    let mut z = (h ^ x).wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+fn outcome_key(o: Outcome) -> u64 {
+    match o {
+        Outcome::Card(c) => 1 << 40 | c.0 as u64,
+        Outcome::Bonus(b) => 2 << 40 | b.0 as u64,
+        Outcome::Dice(d) => 3 << 40 | d.iter().fold(0u64, |a, &k| a << 4 | k as u64),
+        Outcome::Goal(t, b) => 4 << 40 | (t as u64) << 1 | b as u64,
+        Outcome::Seat(s) => 5 << 40 | s.0 as u64,
+        Outcome::Flag(b) => 6 << 40 | b as u64,
+        Outcome::Nothing => 7 << 40,
+    }
+}
+
+/// Can the searcher `me` observe this chance outcome?
+fn observable(f: &Frame, me: Seat) -> bool {
+    match *f {
+        Frame::DrawDeck { dest: DrawDest::Hand(q) | DrawDest::Deal(q) } => q == me,
+        Frame::DrawDeck { dest: DrawDest::Tuck { .. } } => false,
+        Frame::DrawBonus { p, .. } => p == me,
+        _ => true,
+    }
+}
+
+/// Identity of the node a state is at: mover and frame kind.
+fn signature(s: &GameState) -> u64 {
+    let mut h = Fnv(0xcbf29ce484222325);
+    match engine::node(s) {
+        Node::Terminal => return 0xFFFF,
+        Node::Chance => unreachable!("signature at a chance node"),
+        Node::Decision(m) => m.0.hash(&mut h),
+    }
+    if let Some(f) = s.stack.top() {
+        std::mem::discriminant(f).hash(&mut h);
+        if let Frame::Power(pf) = f {
+            std::mem::discriminant(pf).hash(&mut h);
+        }
+    }
+    h.finish()
+}
+
+fn sample_gamma<R: Rng>(alpha: f64, rng: &mut R) -> f64 {
+    // Marsaglia-Tsang, with the alpha < 1 boost.
+    if alpha < 1.0 {
+        let u: f64 = rng.gen::<f64>().max(1e-300);
+        return sample_gamma(alpha + 1.0, rng) * u.powf(1.0 / alpha);
+    }
+    let d = alpha - 1.0 / 3.0;
+    let c = 1.0 / (9.0 * d).sqrt();
+    loop {
+        // Standard normal by Box-Muller.
+        let u1: f64 = rng.gen::<f64>().max(1e-300);
+        let u2: f64 = rng.gen();
+        let x = (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos();
+        let v = (1.0 + c * x).powi(3);
+        if v <= 0.0 {
+            continue;
+        }
+        let u: f64 = rng.gen();
+        if u.ln() < 0.5 * x * x + d - d * v + d * v.ln() {
+            return d * v;
+        }
+    }
+}
+
+pub struct Search<'a, E: Evaluator, R: Rng> {
+    pub cfg: SearchConfig,
+    pub eval: &'a mut E,
+    pub rng: &'a mut R,
+    nodes: Vec<TNode>,
+    priors: Vec<f32>,
+}
+
+impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
+    pub fn new(cfg: SearchConfig, eval: &'a mut E, rng: &'a mut R) -> Self {
+        Search { cfg, eval, rng, nodes: Vec::new(), priors: Vec::new() }
+    }
+
+    fn new_node(&mut self) -> u32 {
+        self.nodes.push(TNode { terminal: false, expanded: false, n: 0, wsum: [0.0; MAX_PLAYERS], edges: Vec::new() });
+        (self.nodes.len() - 1) as u32
+    }
+
+    /// Expand `ni` at state `s` (a decision for `mover`); returns its value.
+    fn expand(&mut self, ni: u32, s: &GameState, mover: Seat, legal: &[Step]) -> Values {
+        let v = self.eval.evaluate(s, mover, legal, &mut self.priors);
+        let node = &mut self.nodes[ni as usize];
+        node.expanded = true;
+        node.edges = legal
+            .iter()
+            .zip(self.priors.iter())
+            .map(|(&step, &p)| Edge { step, prior: p, n: 0, w: [0.0; MAX_PLAYERS], kids: SmallVec::new() })
+            .collect();
+        v
+    }
+
+    fn select(&self, ni: u32, mover: Seat, legal: &[Step]) -> usize {
+        let node = &self.nodes[ni as usize];
+        let m = mover.idx();
+        let parent_q = if node.n > 0 { node.wsum[m] / node.n as f32 } else { 0.0 };
+        let fpu = (parent_q - self.cfg.fpu).max(0.0);
+        let total: u32 = node.edges.iter().filter(|e| legal.contains(&e.step)).map(|e| e.n).sum();
+        let sq = ((total + 1) as f32).sqrt();
+        let mut best = usize::MAX;
+        let mut best_score = f32::NEG_INFINITY;
+        for (i, e) in node.edges.iter().enumerate() {
+            if !legal.contains(&e.step) {
+                continue;
+            }
+            let q = if e.n > 0 { e.w[m] / e.n as f32 } else { fpu };
+            let u = self.cfg.c_puct * e.prior * sq / (1.0 + e.n as f32);
+            if q + u > best_score {
+                best_score = q + u;
+                best = i;
+            }
+        }
+        best
+    }
+
+    /// Run the search from `root`, a decision for `me`.
+    pub fn run(&mut self, root: &GameState) -> SearchResult {
+        let me = match engine::node(root) {
+            Node::Decision(m) => m,
+            n => panic!("search from a non-decision node {n:?}"),
+        };
+        self.nodes.clear();
+        let root_legal = engine::legal_steps(root);
+        let r = self.new_node();
+        let det = determinize(root, me, self.rng);
+        let v = self.expand(r, &det, me, &root_legal);
+        {
+            let node = &mut self.nodes[0];
+            node.n = 1;
+            node.wsum = v;
+        }
+        if self.cfg.root_noise && root_legal.len() > 1 {
+            let k = root_legal.len();
+            let mut g: Vec<f64> = (0..k).map(|_| sample_gamma(self.cfg.dirichlet_alpha as f64, self.rng)).collect();
+            let sum: f64 = g.iter().sum::<f64>().max(1e-12);
+            for x in g.iter_mut() {
+                *x /= sum;
+            }
+            let eps = self.cfg.dirichlet_eps;
+            for (e, &x) in self.nodes[0].edges.iter_mut().zip(g.iter()) {
+                e.prior = (1.0 - eps) * e.prior + eps * x as f32;
+            }
+        }
+
+        let mut path: Vec<(u32, usize)> = Vec::with_capacity(64);
+        for _ in 1..self.cfg.sims.max(1) {
+            let mut s = determinize(root, me, self.rng);
+            let mut ni = 0u32;
+            path.clear();
+            let value: Values;
+            loop {
+                let node = &self.nodes[ni as usize];
+                if node.terminal {
+                    value = self.eval_terminal(&s);
+                    break;
+                }
+                let mover = match engine::node(&s) {
+                    Node::Decision(m) => m,
+                    Node::Terminal => {
+                        self.nodes[ni as usize].terminal = true;
+                        value = self.eval_terminal(&s);
+                        break;
+                    }
+                    Node::Chance => unreachable!(),
+                };
+                let legal = engine::legal_steps(&s);
+                if !self.nodes[ni as usize].expanded {
+                    value = self.expand(ni, &s, mover, &legal);
+                    break;
+                }
+                // Steps legal here but not seen when the node was expanded
+                // (another determinization): uniform prior.
+                if ni != 0 {
+                    let k = legal.len() as f32;
+                    let node = &mut self.nodes[ni as usize];
+                    for &st in &legal {
+                        if !node.edges.iter().any(|e| e.step == st) {
+                            node.edges.push(Edge { step: st, prior: 1.0 / k, n: 0, w: [0.0; MAX_PLAYERS], kids: SmallVec::new() });
+                        }
+                    }
+                }
+                let ei = self.select(ni, mover, &legal);
+                path.push((ni, ei));
+                let step = self.nodes[ni as usize].edges[ei].step;
+                engine::apply_step(&mut s, step);
+                let mut key = mix(0, step.index() as u64);
+                while engine::node(&s) == Node::Chance {
+                    let f = *s.stack.top().unwrap();
+                    let o = engine::sample_chance(&s, self.rng);
+                    if observable(&f, me) {
+                        key = mix(key, outcome_key(o));
+                    }
+                    engine::apply_chance(&mut s, o);
+                }
+                key = mix(key, signature(&s));
+                let found = self.nodes[ni as usize].edges[ei].kids.iter().find(|k| k.0 == key).map(|k| k.1);
+                ni = match found {
+                    Some(c) => c,
+                    None => {
+                        let c = self.new_node();
+                        self.nodes[ni as usize].edges[ei].kids.push((key, c));
+                        c
+                    }
+                };
+            }
+            // Backup.
+            {
+                let leaf = &mut self.nodes[ni as usize];
+                leaf.n += 1;
+                for p in 0..MAX_PLAYERS {
+                    leaf.wsum[p] += value[p];
+                }
+            }
+            for &(pn, ei) in path.iter() {
+                let node = &mut self.nodes[pn as usize];
+                node.n += 1;
+                for p in 0..MAX_PLAYERS {
+                    node.wsum[p] += value[p];
+                }
+                let e = &mut node.edges[ei];
+                e.n += 1;
+                for p in 0..MAX_PLAYERS {
+                    e.w[p] += value[p];
+                }
+            }
+        }
+
+        let root_node = &self.nodes[0];
+        let m = me.idx();
+        SearchResult {
+            steps: root_node
+                .edges
+                .iter()
+                .map(|e| (e.step, e.n, if e.n > 0 { e.w[m] / e.n as f32 } else { 0.0 }))
+                .collect(),
+            root_value: root_node.wsum[m] / root_node.n.max(1) as f32,
+        }
+    }
+
+    fn eval_terminal(&mut self, s: &GameState) -> Values {
+        self.cfg.util.terminal(s)
+    }
+
+    pub fn tree_size(&self) -> usize {
+        self.nodes.len()
+    }
+}

@@ -1,0 +1,191 @@
+//! Agents, named by a spec string (TRAINING.md §4):
+//!
+//! ```text
+//! random                         uniform over legal steps
+//! policy:PATH.safetensors        the network's argmax prior, no search
+//! mcts:SIMS:rollout[,opts]       search, uniform priors, random-playout values
+//! mcts:SIMS:PATH.safetensors[,opts]   search with the network
+//!   opts: c=1.0  fpu=0.05
+//! ```
+
+use crate::engine;
+use crate::frame::Step;
+use crate::ids::*;
+use crate::mcts::{NetEval, RolloutEval, Search, SearchConfig, SearchResult, Utility};
+use crate::nn::{Net, Scratch};
+use crate::state::GameState;
+use rand::rngs::SmallRng;
+use rand::{Rng, SeedableRng};
+use std::sync::Arc;
+
+#[derive(Clone)]
+pub enum Kind {
+    Random,
+    Policy(Arc<Net>),
+    MctsRollout,
+    MctsNet(Arc<Net>),
+}
+
+/// A parsed spec: shareable across threads (the net is behind an `Arc`).
+#[derive(Clone)]
+pub struct AgentSpec {
+    pub spec: String,
+    pub kind: Kind,
+    pub cfg: SearchConfig,
+}
+
+impl AgentSpec {
+    pub fn parse(spec: &str, util: Utility) -> Result<AgentSpec, String> {
+        let mut cfg = SearchConfig { util, ..SearchConfig::default() };
+        let (head, opts) = match spec.split_once(',') {
+            Some((h, o)) => (h, o),
+            None => (spec, ""),
+        };
+        for kv in opts.split(',').filter(|s| !s.is_empty()) {
+            let (k, v) = kv.split_once('=').ok_or(format!("bad option {kv:?} in {spec:?}"))?;
+            let x: f32 = v.parse().map_err(|_| format!("bad value {kv:?}"))?;
+            match k {
+                "c" => cfg.c_puct = x,
+                "fpu" => cfg.fpu = x,
+                _ => return Err(format!("unknown option {k:?} in {spec:?}")),
+            }
+        }
+        let load = |p: &str| -> Result<Arc<Net>, String> { Net::load(p).map(Arc::new).map_err(|e| format!("{p}: {e}")) };
+        let kind = if head == "random" {
+            Kind::Random
+        } else if let Some(p) = head.strip_prefix("policy:") {
+            Kind::Policy(load(p)?)
+        } else if let Some(rest) = head.strip_prefix("mcts:") {
+            let (sims, ev) = rest.split_once(':').ok_or(format!("mcts spec needs mcts:SIMS:EVAL, got {spec:?}"))?;
+            cfg.sims = sims.parse().map_err(|_| format!("bad sims in {spec:?}"))?;
+            if ev == "rollout" {
+                Kind::MctsRollout
+            } else {
+                Kind::MctsNet(load(ev)?)
+            }
+        } else {
+            return Err(format!("unknown agent spec {spec:?}"));
+        };
+        Ok(AgentSpec { spec: spec.to_string(), kind, cfg })
+    }
+
+    pub fn player(&self, seed: u64) -> Player {
+        Player { spec: self.clone(), rng: SmallRng::seed_from_u64(seed), scratch: Scratch::default() }
+    }
+}
+
+/// One seat's agent, owned by one thread.
+pub struct Player {
+    pub spec: AgentSpec,
+    pub rng: SmallRng,
+    scratch: Scratch,
+}
+
+impl Player {
+    /// Search the position (a decision for its mover) with `sims` simulations.
+    /// `None` for agents that do not search.
+    pub fn search(&mut self, s: &GameState, sims: u32, noise: bool) -> Option<SearchResult> {
+        let mut cfg = self.spec.cfg;
+        cfg.sims = sims;
+        cfg.root_noise = noise;
+        let seed = self.rng.gen();
+        let mut rng = SmallRng::seed_from_u64(seed);
+        match &self.spec.kind {
+            Kind::Random | Kind::Policy(_) => None,
+            Kind::MctsRollout => {
+                let mut ev = RolloutEval { rng: SmallRng::seed_from_u64(self.rng.gen()), util: cfg.util };
+                Some(Search::new(cfg, &mut ev, &mut rng).run(s))
+            }
+            Kind::MctsNet(net) => {
+                let mut ev = NetEval::new(net.clone());
+                Some(Search::new(cfg, &mut ev, &mut rng).run(s))
+            }
+        }
+    }
+
+    pub fn default_sims(&self) -> u32 {
+        self.spec.cfg.sims
+    }
+
+    /// Pick a step greedily (arena play).
+    pub fn act(&mut self, s: &GameState) -> Step {
+        let legal = engine::legal_steps(s);
+        if legal.len() == 1 {
+            return legal[0];
+        }
+        let mover = match engine::node(s) {
+            engine::Node::Decision(m) => m,
+            _ => panic!("act at a non-decision node"),
+        };
+        match &self.spec.kind {
+            Kind::Random => legal[self.rng.gen_range(0..legal.len())],
+            Kind::Policy(net) => {
+                let e = net.evaluate(s, mover, &legal, &mut self.scratch);
+                let i = (0..legal.len()).max_by(|&a, &b| e.priors[a].partial_cmp(&e.priors[b]).unwrap()).unwrap();
+                legal[i]
+            }
+            Kind::MctsRollout | Kind::MctsNet(_) => {
+                let sims = self.spec.cfg.sims;
+                self.search(s, sims, false).unwrap().best()
+            }
+        }
+    }
+}
+
+/// Play one game with one `Player` per seat; returns the final state.
+pub fn play_game(players: &mut [Player], cfg: crate::Config, rng: &mut SmallRng) -> GameState {
+    let mut s = engine::new_game(cfg);
+    loop {
+        match engine::node(&s) {
+            engine::Node::Terminal => return s,
+            engine::Node::Chance => {
+                let o = engine::sample_chance(&s, rng);
+                engine::apply_chance(&mut s, o);
+            }
+            engine::Node::Decision(m) => {
+                let st = players[m.idx()].act(&s);
+                engine::apply_step(&mut s, st);
+            }
+        }
+    }
+}
+
+/// Parse a `--sets` value: `core`, or `core+european+oceania`, or `all`.
+pub fn parse_sets(v: &str) -> Result<u16, String> {
+    use crate::data::Set;
+    let names: [(&str, Set); 11] = [
+        ("core", Set::Core),
+        ("european", Set::European),
+        ("oceania", Set::Oceania),
+        ("asia", Set::Asia),
+        ("americas", Set::Americas),
+        ("promo-us", Set::PromoUs),
+        ("promo-ca", Set::PromoCa),
+        ("promo-uk", Set::PromoUk),
+        ("promo-nz", Set::PromoNz),
+        ("promo-europe", Set::PromoEurope),
+        ("promo-asia", Set::PromoAsia),
+    ];
+    if v == "all" {
+        return Ok(names.iter().fold(0, |m, (_, s)| m | 1 << *s as u16));
+    }
+    let mut m = 0u16;
+    for part in v.split('+') {
+        let s = names.iter().find(|(n, _)| *n == part).ok_or(format!("unknown set {part:?}"))?.1;
+        m |= 1 << s as u16;
+    }
+    if m & 1 << Set::Core as u16 == 0 {
+        return Err("the core set is required".into());
+    }
+    Ok(m)
+}
+
+pub fn game_config(players: u8, sets: u16) -> crate::Config {
+    let mut c = crate::Config::core(players);
+    c.sets = sets;
+    c
+}
+
+pub fn n_seats_ok(n: u8) -> bool {
+    (2..=MAX_PLAYERS as u8).contains(&n)
+}
