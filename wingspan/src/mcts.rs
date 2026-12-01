@@ -124,6 +124,8 @@ pub enum Playout {
     Greedy(f32),
     /// `greedy2_step` (food-aware) with this exploration rate.
     Greedy2(f32),
+    /// `greedy3_step` (food-aware, row-aware) with this exploration rate.
+    Greedy3(f32),
 }
 
 /// The I4 heuristic, exactly as IMPROVEMENT-PLAN.md states it. With
@@ -202,10 +204,26 @@ fn argmax_by<R: Rng>(legal: &[Step], rng: &mut R, mut score: impl FnMut(Step) ->
 /// bird in hand that it cannot play now (or, if it can play every bird, the
 /// highest-point one). `either` costs ("/") count each of their foods as
 /// needed; wild icons are returned separately.
-fn food_need(s: &GameState, p: Seat) -> ([u8; N_FOOD], u8) {
+pub fn food_need(s: &GameState, p: Seat) -> ([u8; N_FOOD], u8) {
+    food_need_of(s, p, false)
+}
+
+/// Can `c` go into some row of `p`'s mat that is not full (ignoring cost)?
+pub fn placeable(s: &GameState, p: Seat, c: CardId) -> bool {
+    let pl = s.player(p);
+    let b = &crate::data::BIRDS[c.0 as usize];
+    HABITATS.iter().any(|&h| b.lives_in(h) && pl.spaces_in(h) < crate::state::ROW_LEN)
+}
+
+/// `food_need`, optionally choosing the target only among birds that still
+/// have an open row (`greedy3`).
+pub fn food_need_of(s: &GameState, p: Seat, placeable_only: bool) -> ([u8; N_FOOD], u8) {
     let pl = s.player(p);
     let mut target: Option<(u8, bool, CardId)> = None;
     for c in pl.hand.iter() {
+        if placeable_only && !placeable(s, p, c) {
+            continue;
+        }
         let b = &crate::data::BIRDS[c.0 as usize];
         let missing = (0..N_FOOD).any(|f| b.cost.food[f] > pl.food[f]) || b.cost.wild > 0;
         let key = (missing, b.points);
@@ -289,12 +307,81 @@ pub fn greedy2_step<R: Rng>(s: &GameState, legal: &[Step], eps: f32, rng: &mut R
     }
 }
 
+/// `greedy2` with the stall fixed (`heurdiag` found pure `greedy2` spending a
+/// quarter of its turns gaining food for birds whose habitat rows were full).
+/// Choosing the action: play the playable bird with the most points; else if a
+/// bird in hand has an open row and lacks food, gain food; else (every bird in
+/// hand is blocked by full rows, or has its food but not the eggs) lay eggs if
+/// any bird has room, else draw cards. Food choices target only birds with an
+/// open row. Every other decision as `greedy2_step`.
+pub fn greedy3_step<R: Rng>(s: &GameState, legal: &[Step], eps: f32, rng: &mut R) -> Step {
+    use crate::frame::ActionKind;
+    if legal.len() == 1 || rng.gen::<f32>() < eps {
+        return legal[rng.gen_range(0..legal.len())];
+    }
+    let mover = match engine::node(s) {
+        Node::Decision(m) => m,
+        _ => s.active,
+    };
+    match s.stack.top() {
+        Some(Frame::ChooseAction) => {
+            if legal.iter().any(|x| matches!(x, Step::Card(_))) {
+                return greedy_step(s, legal, 0.0, rng);
+            }
+            let pl = s.player(s.active);
+            let open: SmallVec<[CardId; 16]> = pl.hand.iter().filter(|&c| placeable(s, s.active, c)).collect();
+            let lacks_food = open.iter().any(|&c| {
+                let b = &crate::data::BIRDS[c.0 as usize];
+                let spare: u32 = pl.food.iter().map(|&x| x as u32).sum();
+                let need: u32 = if b.cost.either {
+                    (0..N_FOOD).all(|f| b.cost.food[f] == 0 || pl.food[f] == 0) as u32
+                } else {
+                    (0..N_FOOD).map(|f| b.cost.food[f].saturating_sub(pl.food[f]) as u32).sum()
+                };
+                let printed: u32 = if b.cost.either { 1 } else { b.cost.food.iter().map(|&x| x as u32).sum() };
+                need > 0 || printed + b.cost.wild as u32 > spare
+            });
+            let room = pl.birds().any(|(_, _, sl)| sl.eggs < crate::data::BIRDS[sl.bird as usize].egg_limit);
+            let act = |k: ActionKind| Step::Action(k as u8);
+            let want = if lacks_food {
+                act(ActionKind::GainFood)
+            } else if room && (s.round >= 2 || !open.is_empty()) {
+                act(ActionKind::LayEggs)
+            } else {
+                act(ActionKind::DrawCards)
+            };
+            if legal.contains(&want) {
+                want
+            } else {
+                legal[rng.gen_range(0..legal.len())]
+            }
+        }
+        Some(Frame::TakeDice { .. }) => {
+            let (need, wild) = food_need_of(s, mover, true);
+            argmax_by(legal, rng, |st| match st {
+                Step::Die(_, f) => 1 + (need[f as usize] > 0) as i32 * 2 + (wild > 0) as i32,
+                _ => 0,
+            })
+        }
+        Some(Frame::PlayFood { p, .. }) => {
+            let pl = s.player(*p);
+            let (need, _) = food_need_of(s, *p, true);
+            argmax_by(legal, rng, |st| match st {
+                Step::Food(f) => pl.food[f as usize] as i32 - need[f as usize] as i32,
+                _ => i32::MIN + 1,
+            })
+        }
+        _ => greedy2_step(s, legal, 0.0, rng),
+    }
+}
+
 /// Play to the end with `policy` at every decision.
 pub fn playout<R: Rng>(s: &mut GameState, rng: &mut R, policy: Playout) {
     let (eps, v2) = match policy {
         Playout::Random => return random_playout(s, rng),
-        Playout::Greedy(e) => (e, false),
-        Playout::Greedy2(e) => (e, true),
+        Playout::Greedy(e) => (e, 1u8),
+        Playout::Greedy2(e) => (e, 2u8),
+        Playout::Greedy3(e) => (e, 3u8),
     };
     loop {
         match engine::node(s) {
@@ -306,7 +393,11 @@ pub fn playout<R: Rng>(s: &mut GameState, rng: &mut R, policy: Playout) {
             Node::Decision(_) => {
                 let ls = engine::legal_steps(s);
                 assert!(!ls.is_empty(), "no legal step at a decision: stack {:?}", s.stack);
-                let st = if v2 { greedy2_step(s, &ls, eps, rng) } else { greedy_step(s, &ls, eps, rng) };
+                let st = match v2 {
+                    1 => greedy_step(s, &ls, eps, rng),
+                    2 => greedy2_step(s, &ls, eps, rng),
+                    _ => greedy3_step(s, &ls, eps, rng),
+                };
                 engine::apply_step(s, st);
             }
         }
