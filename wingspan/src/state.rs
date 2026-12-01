@@ -33,6 +33,15 @@ impl Config {
         assert!((2..=MAX_PLAYERS as u8).contains(&n_players), "2-5 players");
         Config { n_players, goal_side: GoalSide::Green, sets: 1 << Set::Core as u16, auto_forced: true }
     }
+    /// Core plus the given expansion sets (RULES-EUROPEAN §EU-1.1: every
+    /// expansion is a game option).
+    pub fn with_sets(n_players: u8, sets: &[Set]) -> Config {
+        let mut c = Config::core(n_players);
+        for &st in sets {
+            c.sets |= 1 << st as u16;
+        }
+        c
+    }
     pub fn has_set(&self, s: Set) -> bool {
         self.sets & (1 << s as u16) != 0
     }
@@ -45,10 +54,13 @@ pub struct MatSlot {
     pub eggs: u8,
     pub cached: [u8; N_FOOD],
     pub tucked: u8,
+    /// Placed sideways, covering this bird's space and the next one
+    /// (RULES-EUROPEAN §EU-4.1).
+    pub wide: bool,
 }
 
 impl MatSlot {
-    pub const EMPTY: MatSlot = MatSlot { bird: NO_BIRD, eggs: 0, cached: [0; N_FOOD], tucked: 0 };
+    pub const EMPTY: MatSlot = MatSlot { bird: NO_BIRD, eggs: 0, cached: [0; N_FOOD], tucked: 0, wide: false };
     pub fn card(&self) -> Option<CardId> {
         (self.bird != NO_BIRD).then_some(CardId(self.bird))
     }
@@ -70,6 +82,13 @@ pub struct Player {
     pub bonus: BonusSet,
     /// Action cubes left this round.
     pub cubes: u8,
+    /// Action cubes placed this round, by row: play a bird, forest (gain
+    /// food), grassland (lay eggs), wetland (draw cards). They stay until the
+    /// end of the round (RULES-EUROPEAN §EU-2.2).
+    pub cubes_on: [u8; 4],
+    /// Pink powers triggered during another player's turn whose effect
+    /// resolves at the end of that turn, by mat slot (§EU-3.4).
+    pub eot_pink: u16,
     /// End-of-round goal points scored in each round.
     pub goal_points: [u8; 4],
     /// Pink powers used since this player's last turn, by mat slot `h*5 + c`.
@@ -93,8 +112,32 @@ impl Player {
     pub fn slot_mut(&mut self, h: Habitat, c: usize) -> &mut MatSlot {
         &mut self.mat[h as usize][c]
     }
+    /// Birds in row `h` (a sideways bird counts once, §EU-4.1).
     pub fn birds_in(&self, h: Habitat) -> usize {
         self.row_len[h as usize] as usize
+    }
+    /// Spaces covered in row `h`: the column of the leftmost exposed space
+    /// (a sideways bird covers 2, RULES-EUROPEAN §EU-4.1).
+    pub fn spaces_in(&self, h: Habitat) -> usize {
+        let row = &self.mat[h as usize];
+        let n = self.row_len[h as usize] as usize;
+        n + row[..n].iter().filter(|s| s.wide).count()
+    }
+    /// The first space covered by bird `c` of row `h`.
+    pub fn space_of(&self, h: Habitat, c: usize) -> usize {
+        c + self.mat[h as usize][..c].iter().filter(|s| s.wide).count()
+    }
+    /// The bird (index in the row) covering space `col` of row `h`, if any.
+    pub fn bird_at_space(&self, h: Habitat, col: usize) -> Option<usize> {
+        let mut sp = 0;
+        for c in 0..self.birds_in(h) {
+            let w = 1 + self.mat[h as usize][c].wide as usize;
+            if col < sp + w {
+                return Some(c);
+            }
+            sp += w;
+        }
+        None
     }
     pub fn total_birds(&self) -> usize {
         self.row_len.iter().map(|&n| n as usize).sum()
@@ -145,8 +188,8 @@ pub struct GameState {
     pub feeder: [u8; N_FACES],
 
     pub goals: [Goal; 4],
-    /// Goal tiles already placed (setup only).
-    pub goal_tiles_used: u8,
+    /// Goal tiles already placed (setup only), bit = index into `GOAL_TILES`.
+    pub goal_tiles_used: u16,
 
     pub players: [Player; MAX_PLAYERS],
 
@@ -158,6 +201,28 @@ pub struct GameState {
     pub eot_discards: u8,
     /// Did the current gain-food *action* yield a rodent (Loggerhead Shrike)?
     pub action_rodent: bool,
+
+    /// Cards the active player drew with a "keep 1 at the end of your turn"
+    /// power: held aside, unusable this turn (RULES-EUROPEAN §EU-3.5).
+    pub aside: CardSet,
+    /// How many "keep 1" obligations those cards carry.
+    pub aside_keeps: u8,
+    /// Cards drawn by a "draw N, then keep/tuck 1 of them" power while the
+    /// choice is pending (Red Knot, Audouin's Gull), owned by `drawn_owner`.
+    pub drawn: CardSet,
+    pub drawn_owner: Seat,
+    /// The publicly known cards (taken from the tray) in `aside` and `drawn`.
+    pub held_public: CardSet,
+    /// Food types (bit = `Food`) the active player gained this turn
+    /// (European Robin, §EU-3.3).
+    pub turn_gained: u8,
+    /// Players (bit = seat) who tucked a card since the last pink window: the
+    /// "another player tucks" pinks open when the power that tucked finishes
+    /// (RULES-CORE §5.6, RULES-EUROPEAN §EU-3.4).
+    pub pending_tuck: u8,
+    /// Round-end powers are resolving: no turn is in progress, and pink
+    /// powers do not trigger (§EU-2.1).
+    pub round_end: bool,
 
     pub over: bool,
 }

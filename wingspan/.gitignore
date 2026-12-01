@@ -1,2 +1,2 @@
 target/
-fuzz-last.txt
+fuzz-last*.txt

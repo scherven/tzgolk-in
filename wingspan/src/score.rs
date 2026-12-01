@@ -1,29 +1,80 @@
 //! End-of-round goals (RULES-CORE §9) and final scoring (§8, §10).
 
-use crate::data::{self, bird, BonusCount, Goal, BONUS_CARDS, GREEN_POINTS};
+use crate::data::powers::Power;
+use crate::data::{self, bird, BonusCount, Goal, PowerColor, BONUS_CARDS, GREEN_POINTS};
 use crate::ids::*;
-use crate::state::{GameState, GoalSide, Player};
+use crate::power;
+use crate::state::{GameState, GoalSide, MatSlot, Player, ROW_LEN};
 
-/// A player's count for a goal (RULES-CORE §9.1).
+/// Does this bird count double toward bird-counting end-of-round goals
+/// (Cetti's Warbler family, RULES-EUROPEAN §EU-5.2)?
+fn weight(card: u16) -> u32 {
+    let b = bird(CardId(card));
+    if b.color == PowerColor::Teal && power::power_of(CardId(card)) == Power::CountsDouble {
+        2
+    } else {
+        1
+    }
+}
+
+/// The colour a bird shows for Behaviorist / Ethologist: no power counts as
+/// white (§EU-6.1, §EU-6.5).
+fn colour(card: u16) -> PowerColor {
+    match bird(CardId(card)).color {
+        PowerColor::NoPower => PowerColor::White,
+        c => c,
+    }
+}
+
+fn colour_bit(card: u16) -> u8 {
+    1 << colour(card) as u8
+}
+
+/// Birds counted for a goal that counts birds: a bird that counts double
+/// counts 2 (§EU-5.2).
+fn count_birds(pl: &Player, f: impl Fn(&MatSlot) -> bool) -> u32 {
+    pl.birds().filter(|(_, _, s)| f(s)).map(|(_, _, s)| weight(s.bird)).sum()
+}
+
+/// A player's count for a goal (RULES-CORE §9.1, RULES-EUROPEAN §EU-5).
 pub fn goal_count(pl: &Player, g: Goal) -> u32 {
     match g {
-        Goal::BirdsIn(h) => pl.birds_in(h) as u32,
+        Goal::BirdsIn(h) => (0..pl.birds_in(h)).map(|c| weight(pl.slot(h, c).bird)).sum(),
         Goal::EggsIn(h) => (0..pl.birds_in(h)).map(|c| pl.slot(h, c).eggs as u32).sum(),
         Goal::EggsInNest(n) => pl
             .birds()
             .filter(|(_, _, s)| bird(CardId(s.bird)).nest.matches(n))
             .map(|(_, _, s)| s.eggs as u32)
             .sum(),
-        Goal::NestBirdsWithEgg(n) => pl
-            .birds()
-            .filter(|(_, _, s)| s.eggs > 0 && bird(CardId(s.bird)).nest.matches(n))
-            .count() as u32,
+        Goal::NestBirdsWithEgg(n) => count_birds(pl, |s| s.eggs > 0 && bird(CardId(s.bird)).nest.matches(n)),
         Goal::EggSets => HABITATS
             .iter()
             .map(|&h| goal_count(pl, Goal::EggsIn(h)))
             .min()
             .unwrap(),
-        Goal::TotalBirds => pl.total_birds() as u32,
+        Goal::TotalBirds => count_birds(pl, |_| true),
+        // ---- European (§EU-5.1) ----
+        Goal::FoodInSupply => pl.total_food(),
+        Goal::CardsInHand => pl.hand.len(),
+        Goal::BirdsWorthOver4 => count_birds(pl, |s| bird(CardId(s.bird)).points > 4),
+        Goal::BirdsNoEggs => count_birds(pl, |s| s.eggs == 0),
+        Goal::BirdsInOneRow => HABITATS.iter().map(|&h| goal_count(pl, Goal::BirdsIn(h))).max().unwrap(),
+        Goal::FilledColumns => HABITATS.iter().map(|&h| pl.spaces_in(h) as u32).min().unwrap(),
+        Goal::BrownPowers => count_birds(pl, |s| bird(CardId(s.bird)).color == PowerColor::Brown),
+        Goal::WhiteOrNoPower => count_birds(pl, |s| colour(s.bird) == PowerColor::White),
+        Goal::BirdsWithTucked => count_birds(pl, |s| s.tucked > 0),
+        Goal::FoodCostOfPlayed => pl.birds().map(|(_, _, s)| food_cost_count(&bird(CardId(s.bird)).cost)).sum(),
+    }
+}
+
+/// Printed food cost as a number of food: "/" costs count 1 (§EU-5.1).
+pub fn food_cost_count(c: &data::Cost) -> u32 {
+    if c.is_free() {
+        0
+    } else if c.either {
+        1
+    } else {
+        c.food.iter().map(|&n| n as u32).sum::<u32>() + c.wild as u32
     }
 }
 
@@ -73,6 +124,24 @@ pub fn bonus_count(pl: &Player, b: BonusId) -> u32 {
         BonusCount::EggsAtLeast(k) => pl.birds().filter(|(_, _, s)| s.eggs >= k).count() as u32,
         BonusCount::FewestHabitat => HABITATS.iter().map(|&h| pl.birds_in(h) as u32).min().unwrap(),
         BonusCount::InHand => pl.hand.len(),
+        BonusCount::Tucked => pl.birds().filter(|(_, _, s)| s.tucked > 0).count() as u32,
+        BonusCount::ColourColumns => (0..ROW_LEN)
+            .filter(|&col| {
+                let mut bits = 0u8;
+                for h in HABITATS {
+                    match pl.bird_at_space(h, col) {
+                        Some(c) => bits |= colour_bit(pl.slot(h, c).bird),
+                        None => return false,
+                    }
+                }
+                bits.count_ones() == 3
+            })
+            .count() as u32,
+        BonusCount::ColoursInOneRow => HABITATS
+            .iter()
+            .map(|&h| (0..pl.birds_in(h)).fold(0u8, |m, c| m | colour_bit(pl.slot(h, c).bird)).count_ones())
+            .max()
+            .unwrap(),
     }
 }
 

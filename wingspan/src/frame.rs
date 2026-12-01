@@ -13,6 +13,30 @@ pub enum PlaySrc {
     Action,
     /// A WHEN PLAYED "play an additional bird in [habitat]" power. Optional.
     Extra(Habitat),
+    /// "Play another bird" in any habitat (Yellowhammer family, RULES-EUROPEAN
+    /// §EU-7.7). Optional.
+    Any,
+}
+
+/// Where cards drawn by a `DrawCards` frame go.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum DrawTo {
+    Hand,
+    /// Held aside until the end of the turn (Great Crested Grebe, §EU-3.5).
+    Aside,
+    /// Held for a "keep 1 of them" choice (Red Knot, §EU-7.8).
+    Drawn,
+}
+
+/// What a roll of the dice outside the feeder does (RULES-CORE §5.13).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum OutsideEffect {
+    /// Cache 1 of the food on the predator if any die shows it.
+    Cache1,
+    /// Lay 1 egg on the predator if any die shows it (Eleonora's Falcon).
+    LayEgg,
+    /// Gain one food per matching die and cache them (Northern Gannet).
+    CacheEach,
 }
 
 /// Who receives a card drawn from the deck.
@@ -30,6 +54,10 @@ pub enum DrawDest {
     Hunt { p: Seat, slot: u8, below: u16 },
     /// Face up into the shared draft pool (`GameState::limbo`, Oystercatcher).
     Pool,
+    /// Held aside by the active player (`GameState::aside`, §EU-3.5), privately.
+    Aside(Seat),
+    /// Held for a keep/tuck choice (`GameState::drawn`, §EU-7.8), privately.
+    Drawn(Seat),
 }
 
 /// Which basic action a pink window follows (RULES-CORE §5.6).
@@ -59,7 +87,7 @@ pub enum Frame {
     /// for a draw-2-keep-1 choice.
     DrawBonus { p: Seat, to_limbo: bool },
     /// Chance: roll the dice outside the feeder for the predator at `slot`.
-    RollOutside { p: Seat, slot: u8, food: Food },
+    RollOutside { p: Seat, slot: u8, food: Food, effect: OutsideEffect },
     /// Decision (p): discard a dealt bird (ids ascending, >= `min_id`), or Stop.
     SetupDiscardBird { p: Seat, min_id: u16 },
     /// Decision (p): discard `left` food tokens, types non-decreasing from `min`.
@@ -81,11 +109,20 @@ pub enum Frame {
     PlayHabitat { p: Seat, card: u16, src: PlaySrc },
     /// Decision (p): remove one egg (slot index >= `min_slot`) toward the egg cost.
     PlayEggs { p: Seat, card: u16, h: Habitat, left: u8, min_slot: u8, src: PlaySrc },
+    /// Decision (p): pay one more [rodent] of the cost with a card from hand
+    /// (id >= `min_id`), or Stop (Bonelli's Eagle family, §EU-7.2).
+    /// `used` cards are already paid (tucked when the bird is placed).
+    PlayCards { p: Seat, card: u16, h: Habitat, used: u8, min_id: u16, src: PlaySrc },
     /// Decision (p): pay the next food token, types non-decreasing from `min`.
     /// `paid` holds what has been paid so far (already removed from supply).
-    PlayFood { p: Seat, card: u16, h: Habitat, paid: [u8; N_FOOD], min: u8, src: PlaySrc },
+    /// `rodent_cards`: rodents of the cost already paid with cards.
+    PlayFood { p: Seat, card: u16, h: Habitat, paid: [u8; N_FOOD], min: u8, src: PlaySrc, rodent_cards: u8 },
     /// Auto: put `card` on the mat, then its WHEN PLAYED power and pink windows.
-    PlaceBird { p: Seat, card: u16, h: Habitat, src: PlaySrc },
+    /// `tuck`: cards paid for the cost, tucked behind it (§EU-7.2).
+    PlaceBird { p: Seat, card: u16, h: Habitat, src: PlaySrc, tuck: u8 },
+    /// Auto: play `card` on top of the bird at (h, c) instead of paying its
+    /// costs (Common Buzzard family, §EU-7.1).
+    PlaceOnTop { p: Seat, card: u16, h: Habitat, c: u8, src: PlaySrc },
 
     /// Decision (p): take one die from the feeder, reset it, or Stop.
     /// `stop`: may stop early (not after paying for the bonus die).
@@ -103,7 +140,7 @@ pub enum Frame {
     /// resets `min_id` because it reveals information.
     /// `eot`: the first card drawn creates an end-of-turn discard (Black Tern
     /// family). `stop`: may stop early (the action may; powers draw in full).
-    DrawCards { p: Seat, left: u8, min_id: u16, eot: bool, stop: bool },
+    DrawCards { p: Seat, left: u8, min_id: u16, eot: bool, stop: bool, to: DrawTo },
     /// Decision (p): discard an egg for one more card, or Skip.
     CardBonus { p: Seat },
 
@@ -117,13 +154,22 @@ pub enum Frame {
     /// Auto: open pink windows after the active player played a bird into `h`.
     PinkAfterPlay { h: Habitat },
 
+    /// Decision (active): keep one card held aside; the rest are discarded
+    /// (Great Crested Grebe family, §EU-3.5).
+    AsideKeep { min_id: u16 },
     /// Decision (active): discard a card for an end-of-turn obligation.
     /// Discards in ascending id order (they commute).
     EndTurnDiscard { min_id: u16 },
     /// Auto: end-of-turn obligations, tray refill, next turn or round end.
     EndTurn,
-    /// Auto: end-of-round steps (RULES-CORE §3.3).
+    /// Auto: end-of-round steps (RULES-CORE §3.3, RULES-EUROPEAN §EU-2.1):
+    /// opens the round-end (teal) powers, then `RoundEndScore`.
     RoundEnd,
+    /// Decision (p): resolve one of p's round-end powers not yet resolved
+    /// (`done`, by mat slot), or Stop (decline the rest).
+    TealPick { p: Seat, done: u16 },
+    /// Auto: score the goal, remove cubes, sweep the tray, rotate first player.
+    RoundEndScore,
 
     /// A power's own frame (decision or automatic): see `power::PFrame`.
     Power(crate::power::PFrame),
@@ -205,6 +251,8 @@ pub enum Outcome {
     Goal(u8, bool),
     Seat(Seat),
     Flag(bool),
+    /// How many dice showed the food (Northern Gannet).
+    Count(u8),
     /// The event cannot happen (e.g. no card left anywhere).
     Nothing,
 }
@@ -250,6 +298,10 @@ impl Stack {
     }
     pub fn iter(&self) -> impl Iterator<Item = &Frame> {
         self.frames[..self.len as usize].iter()
+    }
+    /// Frames from the top down, mutably.
+    pub fn iter_mut_from_top(&mut self) -> impl Iterator<Item = &mut Frame> {
+        self.frames[..self.len as usize].iter_mut().rev()
     }
 }
 

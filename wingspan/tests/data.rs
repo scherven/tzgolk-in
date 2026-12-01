@@ -25,7 +25,8 @@ fn core_deck() {
 /// §1.4 26 core bonus cards, no fan card.
 #[test]
 fn core_bonus_deck() {
-    assert_eq!(BONUS_CARDS.len(), 26);
+    assert_eq!(BONUS_CARDS.iter().filter(|b| b.set == Set::Core).count(), 26);
+    assert!(BONUS_CARDS[..26].iter().all(|b| b.set == Set::Core), "core bonus ids are 0..26");
     assert!(BONUS_CARDS.iter().all(|b| !b.name.contains("Fan")));
     let provisional: Vec<&str> = BONUS_CARDS.iter().filter(|b| b.vp_provisional).map(|b| b.name).collect();
     assert_eq!(provisional, ["Anatomist", "Backyard Birder", "Photographer"], "Q2 still open for exactly these");

@@ -17,9 +17,17 @@ pub fn card(name: &str) -> CardId {
 /// Play setup with a fixed policy (keep every bird, discard the lowest foods,
 /// keep the first bonus card) until the first player's first ChooseAction.
 pub fn to_first_turn(n: u8, seed: u64) -> GameState {
+    to_first_turn_cfg(Config::core(n), seed)
+}
+
+/// `to_first_turn` with the European expansion in the game.
+pub fn to_first_turn_eu(n: u8, seed: u64) -> GameState {
+    to_first_turn_cfg(Config::with_sets(n, &[wingspan::data::Set::European]), seed)
+}
+
+pub fn to_first_turn_cfg(mut cfg: Config, seed: u64) -> GameState {
     let mut rng = SmallRng::seed_from_u64(seed);
     // Scenario tests step through every decision, forced or not.
-    let mut cfg = Config::core(n);
     cfg.auto_forced = false;
     let mut s = engine::new_game(cfg);
     loop {
@@ -72,6 +80,13 @@ pub fn put(s: &mut GameState, p: u8, h: Habitat, name: &str, eggs: u8) -> usize 
     let col = pl.row_len[h as usize] as usize;
     pl.mat[h as usize][col] = MatSlot { bird: c.0, eggs, ..MatSlot::EMPTY };
     pl.row_len[h as usize] += 1;
+    col
+}
+
+/// Put a sideways bird on `p`'s mat at the end of row `h` (covers 2 spaces).
+pub fn put_wide(s: &mut GameState, p: u8, h: Habitat, name: &str, eggs: u8) -> usize {
+    let col = put(s, p, h, name, eggs);
+    s.players[p as usize].mat[h as usize][col].wide = true;
     col
 }
 

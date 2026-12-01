@@ -29,6 +29,14 @@ pub fn hidden_birds(s: &GameState, o: Seat) -> CardSet {
         hidden = hidden.union(&pl.hand.minus(&pl.hand_public));
     }
     hidden = hidden.union(&s.tucked.minus(&s.tucked_public).minus(&me.seen));
+    // Cards held aside or drawn for a choice (RULES-EUROPEAN §EU-3.5, §EU-7.8)
+    // are private to their holder unless taken from the tray.
+    if s.active != o {
+        hidden = hidden.union(&s.aside.minus(&s.held_public));
+    }
+    if s.drawn_owner != o {
+        hidden = hidden.union(&s.drawn.minus(&s.held_public));
+    }
     hidden
 }
 
@@ -47,6 +55,8 @@ enum Pos {
     Hand(Seat),
     Tucked,
     Limbo,
+    Aside,
+    Drawn,
 }
 
 /// A state consistent with everything `o` can see, with all hidden cards
@@ -64,6 +74,10 @@ pub fn determinize<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameState {
             Pos::Tucked
         } else if s.limbo.contains(c) {
             Pos::Limbo
+        } else if s.aside.contains(c) {
+            Pos::Aside
+        } else if s.drawn.contains(c) {
+            Pos::Drawn
         } else {
             Pos::Hand(s.seats().find(|&q| s.player(q).hand.contains(c)).expect("hidden card has a place"))
         };
@@ -75,6 +89,8 @@ pub fn determinize<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameState {
     t.deck = t.deck.minus(&hidden);
     t.tucked = t.tucked.minus(&hidden);
     t.limbo = t.limbo.minus(&hidden);
+    t.aside = t.aside.minus(&hidden);
+    t.drawn = t.drawn.minus(&hidden);
     for q in 0..MAX_PLAYERS {
         t.players[q].hand = t.players[q].hand.minus(&hidden);
         t.players[q].seen = t.players[q].seen.minus(&hidden);
@@ -84,6 +100,8 @@ pub fn determinize<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameState {
             Pos::Deck => t.deck.insert(new),
             Pos::Tucked => t.tucked.insert(new),
             Pos::Limbo => t.limbo.insert(new),
+            Pos::Aside => t.aside.insert(new),
+            Pos::Drawn => t.drawn.insert(new),
             Pos::Hand(q) => t.players[q.idx()].hand.insert(new),
         }
         // Whoever privately knew the old card at this position knows the new one.
@@ -139,6 +157,8 @@ pub fn view(s: &GameState, o: Seat) -> GameState {
     v.deck = v.deck.minus(&hidden);
     v.tucked = v.tucked.minus(&hidden);
     v.limbo = v.limbo.minus(&hidden);
+    v.aside = v.aside.minus(&hidden);
+    v.drawn = v.drawn.minus(&hidden);
     for q in 0..MAX_PLAYERS {
         v.players[q].hand = v.players[q].hand.minus(&hidden);
         v.players[q].seen = if q == o.idx() { v.players[q].seen } else { CardSet::EMPTY };

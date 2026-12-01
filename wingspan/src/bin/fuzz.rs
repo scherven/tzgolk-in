@@ -1,13 +1,29 @@
 //! Random playouts with invariant checks after every step.
 //!
-//!     cargo run --release --bin fuzz -- [--games N] [--players P] [--seed S]
+//!     cargo run --release --bin fuzz -- [--games N] [--players P] [--seed S] [--sets european]
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 use wingspan::engine::{self, Node};
+use wingspan::data::Set;
 use wingspan::{invariants, score, Config};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // --sets european[,..]: expansions to add to core (RULES-EUROPEAN §EU-1.1).
+    let sets: Vec<Set> = args
+        .iter()
+        .position(|a| a == "--sets")
+        .and_then(|i| args.get(i + 1))
+        .map(|v| {
+            v.split(',')
+                .filter(|x| !x.is_empty() && *x != "core")
+                .map(|x| match x {
+                    "european" => Set::European,
+                    other => panic!("unknown or unimplemented set {other}"),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     let get = |k: &str, d: u64| -> u64 {
         args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).map(|v| v.parse().unwrap()).unwrap_or(d)
     };
@@ -33,7 +49,7 @@ fn main() {
         let seed = seed0 + g;
         let n = if players == 0 { 2 + (g % 4) as u8 } else { players };
         let mut rng = SmallRng::seed_from_u64(seed);
-        let mut s = engine::new_game(Config::core(n));
+        let mut s = engine::new_game(Config::with_sets(n, &sets));
         loop {
             if let Err(e) = invariants::validate(&s) {
                 eprintln!("seed {seed} ({n}p) step {steps}: {e}\nstack: {:?}", s.stack);
@@ -64,8 +80,9 @@ fn main() {
     }
     bar(games);
     eprintln!();
+    let label = if sets.is_empty() { String::new() } else { format!("[sets: core+{}] ", sets.iter().map(|s| format!("{s:?}").to_lowercase()).collect::<Vec<_>>().join("+")) };
     let line = format!(
-        "{games} games ok: {steps} steps, {decisions} decisions, max width {max_width}, mean score {:.1}, {:.2?}",
+        "{label}{games} games ok: {steps} steps, {decisions} decisions, max width {max_width}, mean score {:.1}, {:.2?}",
         total_score as f64 / games as f64,
         t0.elapsed()
     );
@@ -74,5 +91,6 @@ fn main() {
         println!("  {v:>9}  {k}");
     }
     // Last result, read by tools/status.py for STATUS.md.
-    let _ = std::fs::write("fuzz-last.txt", format!("{line}\n"));
+    let file = if sets.is_empty() { "fuzz-last.txt".to_string() } else { format!("fuzz-last-{}.txt", sets.iter().map(|s| format!("{s:?}").to_lowercase()).collect::<Vec<_>>().join("-")) };
+    let _ = std::fs::write(file, format!("{line}\n"));
 }

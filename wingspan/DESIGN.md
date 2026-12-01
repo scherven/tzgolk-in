@@ -151,6 +151,15 @@ Each one checks completability, so a canonical prefix can never strand the rest.
 - End-of-turn discards: ascending id.
 - Not ordered: dice taken from the feeder. A reset can become available
   between takes, so the order matters.
+- European (RULES-EUROPEAN.md): cards paid for [rodent], cards kept from a
+  held-aside pile, cards tucked by Ruff / Hooded Crow / Chaffinch: ascending id.
+  Birds chosen by Chaffinch / Nutcracker / Lesser Whitethroat: column order.
+  Foods discarded by Common Swift family: non-decreasing type. Not ordered:
+  round-end (teal) powers (they interact).
+- European state: action cubes per row, sideways birds (`MatSlot::wide`; birds
+  stay indexed by position, `Player::spaces_in` gives columns), held-aside and
+  drawn-for-a-choice cards (`GameState::aside` / `drawn`, hidden zones handled
+  by `determinize`), tuck-pink bookkeeping (`pending_tuck`, `eot_pink`).
 
 Pruned paths: legal, but strictly worse than another legal path with the same
 effect on every other player.

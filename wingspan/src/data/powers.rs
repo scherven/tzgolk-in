@@ -27,6 +27,35 @@ pub enum TuckBenefit {
     LayThis,
     /// Gain 1 food of one type in the mask, from the supply.
     Gain(u8),
+    /// Draw 1 card at the end of the current player's turn (Snow Bunting,
+    /// RULES-EUROPEAN §EU-3.4).
+    DrawAtEndOfTurn,
+}
+
+/// Nest masks for `Power::PinkLayOnLayActionNests` (bit = `Nest as u8`).
+pub const fn nest_bit(n: Nest) -> u8 {
+    1 << n as u8
+}
+
+/// What "draw 1 new bonus card, then ..." does next (RULES-EUROPEAN §EU-7.8).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum BonusThen {
+    /// Draw 3 cards (tray or deck) and keep 1; discard the others.
+    Draw3Keep1,
+    /// Gain 1 die from the feeder.
+    Die,
+    /// Draw 1 card, or lay 1 egg on any bird.
+    CardOrEgg,
+    /// Gain 1 die, lay 1 egg on any bird, or draw 1 card.
+    DieEggOrCard,
+}
+
+/// The cost of a "discard X. If you do, play another bird" power (§EU-7.7).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum PlayPayment {
+    AnyFood,
+    Card,
+    Egg,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -107,6 +136,94 @@ pub enum Power {
     PinkPlayTuck { h: Habitat },
     /// Another player's predator succeeds: gain 1 die from the feeder.
     PinkPredator,
+
+    // ---- European (RULES-EUROPEAN §EU-7) ------------------------------------
+    /// Gain 1 [seed] from the supply and cache it here; seed cached here may be
+    /// spent at any time (Coal Tit, Eurasian Nuthatch, §EU-3.2).
+    CacheSpendable,
+    /// Reset the feeder; if you do, gain 1 die whose food is in `mask` (§EU-7.3).
+    ResetGain { mask: u8 },
+    /// Remove any 1 die from the feeder, then gain 1 [seed] from the supply.
+    RemoveDieGainSeed,
+    /// Steal 1 food in `mask` from another player's supply; cache it here
+    /// (`cache`) or keep it. The victim gains 1 die (§EU-3.1).
+    Steal { mask: u8, cache: bool },
+    /// Gain 1 food of a type you already gained this turn (§EU-3.3).
+    GainAlreadyGained,
+    /// Choose a food type; all players gain 1 of it from the supply.
+    AllGainChosen,
+    /// Choose 1-5 birds in your forest; cache 1 [seed] from your supply on each.
+    CacheOnForestBirds,
+    /// Discard 1 `food`; if you do, lay 2 eggs on this bird.
+    DiscardForLay2 { food: Food },
+    /// Lay 1 egg on each bird in this column, including this one.
+    LayColumn,
+    /// Roll the dice outside the feeder; if any show `food`, lay 1 egg here.
+    RollOutsideLay { food: Food },
+    /// Roll the dice outside the feeder; gain and cache 1 `food` per match.
+    RollOutsideEach { food: Food },
+    /// Discard the tray and refill it; if you do, draw 1 of the new cards.
+    TrayRefresh,
+    /// Take 1 tray card that can live in `h`.
+    TrayTakeLiving { h: Habitat },
+    /// Draw `n` cards; every other player draws 1 from the deck.
+    DrawOthersDeck { n: u8 },
+    /// Draw 1 card per empty space in this row, held aside; keep 1 at the end
+    /// of the turn (§EU-3.5).
+    DrawAsidePerEmpty,
+    /// Choose 1..=`max` birds in this habitat; tuck 1 card from hand behind
+    /// each; `draw`: if you tucked any, draw 1 card.
+    TuckBehindBirds { max: u8, draw: bool },
+    /// Choose 1 other player; per action cube on their `h`, tuck 1 card from
+    /// hand here, then draw as many (Greater Flamingo brown, Hooded Crow teal).
+    TuckPerCubes { h: Habitat },
+    /// Draw 2 from the deck; tuck 1 here and keep the other.
+    DeckDraw2Tuck1,
+    /// Pay `pay`; if you do, play another bird in `h` (§EU-7.7).
+    PayThenPlay { pay: PlayPayment, h: Habitat },
+    /// WHEN PLAYED alternative: play on top of one of your birds instead of
+    /// paying any costs (Common Buzzard family, §EU-7.1).
+    PlayOnTop,
+    /// WHEN PLAYED alternative: pay [rodent] of the cost with cards from
+    /// hand, tucked behind this bird (Bonelli's Eagle family, §EU-7.2).
+    PayRodentsWithCards,
+    /// Placed sideways over 2 spaces, paying the lower egg cost (§EU-4.1).
+    Sideways,
+    /// Draw 1 new bonus card, then the rest (§EU-7.8).
+    BonusThen(BonusThen),
+    /// ROUND END: lay 1 egg here per action cube on another player's `h`.
+    TealCubesLay { h: Habitat },
+    /// ROUND END: per action cube on another player's `h`, cache 1 food from
+    /// the supply on any of your birds.
+    TealCubesCache { h: Habitat },
+    /// ROUND END: cache 1 [rodent] here per predator of any 1 player.
+    TealCachePerPredator,
+    /// ROUND END: lay 1 egg here per other `nest` bird you have.
+    TealLayPerNest { nest: Nest },
+    /// ROUND END: choose a habitat with no eggs; lay 1 egg on each bird there.
+    TealLayHabitatNoEggs,
+    /// ROUND END: reset the feeder; if you do, gain all `food` in it.
+    TealResetGainAll { food: Food },
+    /// ROUND END: tuck up to `max` cards from hand here; draw 1 per card tucked.
+    TealTuckDraw { max: u8 },
+    /// ROUND END: discard up to 5 food in `mask`; tuck 1 card from the deck
+    /// here for each.
+    TealDiscardTuck { mask: u8 },
+    /// ROUND END: if you used all 4 actions this round, play another bird.
+    TealPlayIfAllActions,
+    /// ROUND END: counts double toward the end-of-round goal (§EU-5.2).
+    CountsDouble,
+    /// Another player takes the lay-eggs action: lay 1 egg on another bird
+    /// whose nest is in `nests` (Common Cuckoo).
+    PinkLayOnLayActionNests { nests: u8 },
+    /// Another player takes the gain-food action: at the end of their turn,
+    /// gain 1 die whose food is in `mask` (§EU-3.4).
+    PinkFoodActionEot { mask: u8 },
+    /// Another player tucks a card: tuck 1 card from the deck here.
+    PinkTuckDeck,
+    /// Another player tucks a card: tuck 1 card from hand here, then draw 1
+    /// card at the end of their turn.
+    PinkTuckHandDrawEot,
 }
 
 use Food::*;
@@ -227,6 +344,85 @@ pub fn core_power(name: &str) -> Option<Power> {
         "Belted Kingfisher" => PinkPlayGain { h: Wetland, food: Fish },
         "Horned Lark" => PinkPlayTuck { h: Grassland },
         "Black Vulture" | "Black-Billed Magpie" | "Turkey Vulture" => PinkPredator,
+
+        _ => return Option::None,
+    })
+}
+
+/// The encoding for a European bird, by printed name (RULES-EUROPEAN §EU-7).
+/// No card text is reproduced; each arm names the birds it covers.
+pub fn european_power(name: &str) -> Option<Power> {
+    Some(match name {
+        // ---- food (§EU-7.3) --------------------------------------------
+        "Coal Tit" | "Eurasian Nuthatch" => CacheSpendable,
+        "Black Woodpecker" => GainAllFeeder { food: Invertebrate },
+        "Bullfinch" => ResetGain { mask: SEED | FRUIT },
+        "Hawfinch" => ResetGain { mask: SEED },
+        "European Bee-Eater" => ResetGain { mask: INV },
+        "Great Tit" => ResetGain { mask: ANY_FOOD },
+        "Parrot Crossbill" => RemoveDieGainSeed,
+        "Black-Headed Gull" => Steal { mask: ANY_FOOD, cache: false },
+        "Common Kingfisher" => Steal { mask: FISH, cache: true },
+        "Eurasian Jay" => Steal { mask: SEED, cache: true },
+        "Red-Backed Shrike" => Steal { mask: INV, cache: true },
+        "Little Owl" => Steal { mask: RODENT, cache: true },
+        "European Robin" => GainAlreadyGained,
+        "Bluethroat" | "Common Nightingale" => AllGainChosen,
+        "White-Backed Woodpecker" => GainFeeder { mask: ANY_FOOD, may_cache: false },
+        "Eurasian Nutcracker" => CacheOnForestBirds,
+        "European Honey Buzzard" => TealResetGainAll { food: Invertebrate },
+        "Carrion Crow" | "Griffon Vulture" => TealCachePerPredator,
+        "Eurasian Magpie" => TealCubesCache { h: Grassland },
+        "Eurasian Tree Sparrow" => PinkFoodActionEot { mask: SEED },
+        "Eurasian Golden Oriole" => PinkFoodActionEot { mask: INV | FRUIT },
+
+        // ---- eggs (§EU-7.4) --------------------------------------------
+        "Dunnock" => TealCubesLay { h: Grassland },
+        "Thekla's Lark" => DiscardForLay2 { food: Seed },
+        "Common Goldeneye" => TealLayPerNest { nest: Nest::Cavity },
+        "Common Cuckoo" => PinkLayOnLayActionNests { nests: nest_bit(Nest::Bowl) | nest_bit(Nest::Ground) },
+        "Lesser Whitethroat" | "Black Redstart" => TealLayHabitatNoEggs,
+        "Red-Legged Partridge" => LayColumn,
+        "Eleonora's Falcon" => RollOutsideLay { food: Rodent },
+
+        // ---- cards (§EU-7.5) -------------------------------------------
+        "Black-Throated Diver" | "White-Throated Dipper" | "White Stork" => TrayRefresh,
+        "Common Little Bittern" => TrayTakeLiving { h: Grassland },
+        "Squacco Heron" => TrayTakeLiving { h: Wetland },
+        "Savi's Warbler" => DrawOthersDeck { n: 2 },
+        "Great Crested Grebe" | "Wilson's Storm Petrel" => DrawAsidePerEmpty,
+
+        // ---- flocking (§EU-7.6) ----------------------------------------
+        "Common Chaffinch" | "Common Chiffchaff" => TuckBehindBirds { max: 5, draw: false },
+        "Mute Swan" => TuckBehindBirds { max: 3, draw: true },
+        "Ruff" => TealTuckDraw { max: 3 },
+        "Hooded Crow" => TuckPerCubes { h: Grassland },
+        "Greater Flamingo" => TuckPerCubes { h: Wetland },
+        "Audouin's Gull" => DeckDraw2Tuck1,
+        "Common Swift" => TealDiscardTuck { mask: INV },
+        "House Sparrow" => TealDiscardTuck { mask: SEED },
+        "Common Starling" | "Eurasian Collared-Dove" => TealDiscardTuck { mask: ANY_FOOD },
+        "European Goldfinch" => PinkTuckDeck,
+        "Snow Bunting" => PinkTuckHandDrawEot,
+
+        // ---- hunting and fishing (§EU-7.1, §EU-7.2) ----------------------
+        "Bonelli's Eagle" | "Eastern Imperial Eagle" | "Eurasian Sparrowhawk" | "Northern Goshawk" => {
+            PayRodentsWithCards
+        }
+        "Common Buzzard" | "Red Kite" | "Eurasian Hobby" | "Montagu's Harrier" => PlayOnTop,
+        "Northern Gannet" => RollOutsideEach { food: Fish },
+
+        // ---- other (§EU-7.7, §EU-7.8) ----------------------------------
+        "Long-Tailed Tit" | "Common Blackbird" | "European Roller" | "Grey Heron" => Sideways,
+        "Eurasian Green Woodpecker" | "Greylag Goose" | "Cetti's Warbler" => CountsDouble,
+        "Common Moorhen" => PayThenPlay { pay: PlayPayment::AnyFood, h: Wetland },
+        "Goldcrest" => PayThenPlay { pay: PlayPayment::Card, h: Forest },
+        "Short-Toed Treecreeper" => PayThenPlay { pay: PlayPayment::Egg, h: Forest },
+        "Yellowhammer" | "Moltoni's Warbler" | "White Wagtail" => TealPlayIfAllActions,
+        "Red Knot" | "Black-Tailed Godwit" => BonusThen(BonusThen::Draw3Keep1),
+        "Corsican Nuthatch" => BonusThen(BonusThen::Die),
+        "Snowy Owl" | "Little Bustard" => BonusThen(BonusThen::CardOrEgg),
+        "European Turtle Dove" => BonusThen(BonusThen::DieEggOrCard),
 
         _ => return Option::None,
     })

@@ -1,13 +1,29 @@
 //! Random-playout throughput (no invariant checks), plus state size.
 //!
-//!     cargo run --release --bin bench -- [--games N] [--players P]
+//!     cargo run --release --bin bench -- [--games N] [--players P] [--sets european]
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 use wingspan::engine::{self, Node};
 use wingspan::Config;
+use wingspan::data::Set;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // --sets european[,..]: expansions to add to core (RULES-EUROPEAN §EU-1.1).
+    let sets: Vec<Set> = args
+        .iter()
+        .position(|a| a == "--sets")
+        .and_then(|i| args.get(i + 1))
+        .map(|v| {
+            v.split(',')
+                .filter(|x| !x.is_empty() && *x != "core")
+                .map(|x| match x {
+                    "european" => Set::European,
+                    other => panic!("unknown or unimplemented set {other}"),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     let get = |k: &str, d: u64| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).map(|v| v.parse().unwrap()).unwrap_or(d);
     let games = get("--games", 20000);
     let n = get("--players", 4) as u8;
@@ -15,7 +31,7 @@ fn main() {
     let (mut decisions, mut chances) = (0u64, 0u64);
     let t0 = std::time::Instant::now();
     for _ in 0..games {
-        let mut s = engine::new_game(Config::core(n));
+        let mut s = engine::new_game(Config::with_sets(n, &sets));
         loop {
             match engine::node(&s) {
                 Node::Terminal => break,

@@ -1,7 +1,7 @@
 //! State invariants, checked after every step by the fuzzer and the tests.
 
 use crate::cardset::CardSet;
-use crate::data::{bird, N_BONUS};
+use crate::data::{bird, BONUS_CARDS, N_BONUS};
 use crate::engine::{self, Node};
 use crate::ids::*;
 use crate::state::*;
@@ -25,6 +25,14 @@ pub fn validate(s: &GameState) -> Result<(), String> {
     place(s.discard, "discard", &mut seen)?;
     place(s.limbo, "limbo", &mut seen)?;
     place(s.tucked, "tucked", &mut seen)?;
+    place(s.aside, "aside", &mut seen)?;
+    place(s.drawn, "drawn", &mut seen)?;
+    ensure!(s.held_public.minus(&s.aside.union(&s.drawn)).is_empty(), "held_public card not held");
+    // Cards held aside exist only during the active player's turn (§EU-3.5);
+    // drawn cards only while their keep/tuck choice is pending (§EU-7.8).
+    let drawn_pick = s.stack.iter().any(|f| matches!(f, crate::frame::Frame::Power(crate::power::PFrame::DrawnPick { .. })));
+    ensure!(s.drawn.is_empty() || drawn_pick, "drawn cards with no pending choice");
+    ensure!(s.aside.is_empty() || !s.round_end, "cards held aside at round end");
     let mut tray = CardSet::EMPTY;
     for c in s.tray_cards() {
         ensure!(!tray.contains(c), "card twice in tray");
@@ -39,6 +47,7 @@ pub fn validate(s: &GameState) -> Result<(), String> {
         for h in HABITATS {
             let len = pl.birds_in(h);
             ensure!(len <= ROW_LEN, "row too long");
+            ensure!(pl.spaces_in(h) <= ROW_LEN, "p{p} row {h:?} covers {} spaces", pl.spaces_in(h));
             for c in 0..ROW_LEN {
                 let sl = pl.slot(h, c);
                 if c < len {
@@ -57,10 +66,21 @@ pub fn validate(s: &GameState) -> Result<(), String> {
     }
     ensure!(seen == GameState::all_birds_in_game(&s.cfg), "cards lost or invented: {:?}",
         GameState::all_birds_in_game(&s.cfg).minus(&seen));
-    // Tucked cards on mats match the tucked pile.
+    // Tucked cards on mats match the tucked pile (cards paid for a bird's
+    // [rodent] are tucked once the bird is placed, §EU-7.2).
+    let pending: u32 = s
+        .stack
+        .iter()
+        .map(|f| match *f {
+            crate::frame::Frame::PlayCards { used, .. } => used as u32,
+            crate::frame::Frame::PlaceBird { tuck, .. } => tuck as u32,
+            _ => 0,
+        })
+        .sum::<u32>();
     let tucked_on_mats: u32 = (0..n)
         .map(|p| s.players[p].birds().map(|(_, _, sl)| sl.tucked as u32).sum::<u32>())
-        .sum();
+        .sum::<u32>()
+        + pending;
     ensure!(tucked_on_mats == s.tucked.len(), "tucked count {tucked_on_mats} != pile {}", s.tucked.len());
 
     ensure!(s.tucked_public.minus(&s.tucked).is_empty(), "public tucked card not tucked");
@@ -71,7 +91,8 @@ pub fn validate(s: &GameState) -> Result<(), String> {
         ensure!(bonus & other == 0, "bonus card in two places");
         bonus |= other;
     }
-    ensure!(bonus == (1u128 << N_BONUS) - 1, "bonus cards lost");
+    let in_game = (0..N_BONUS).filter(|&i| s.cfg.has_set(BONUS_CARDS[i].set)).fold(0u128, |m, i| m | 1 << i);
+    ensure!(bonus == in_game, "bonus cards lost or invented");
 
     // limbo holds only the Oystercatcher draft pool, while it is being drafted.
     let drafting = s.stack.iter().any(|f| matches!(f, crate::frame::Frame::Power(crate::power::PFrame::PoolDraw { .. } | crate::power::PFrame::PoolPick { .. })));
@@ -90,6 +111,12 @@ pub fn validate(s: &GameState) -> Result<(), String> {
             cubes + taken == per * n as u32 || cubes + taken + 1 == per * n as u32,
             "cubes {cubes} + turns {taken} vs {}", per * n as u32
         );
+        // Every cube is either in hand or on an action row (§EU-2.2).
+        for p in 0..n {
+            let pl = &s.players[p];
+            let placed: u32 = pl.cubes_on.iter().map(|&k| k as u32).sum();
+            ensure!(pl.cubes as u32 + placed == per, "p{p} cubes {} + placed {placed} vs {per}", pl.cubes);
+        }
     }
 
     match engine::node(s) {

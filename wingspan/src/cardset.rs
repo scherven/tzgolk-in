@@ -13,6 +13,12 @@ pub struct CardSet([u64; WORDS]);
 impl CardSet {
     pub const EMPTY: CardSet = CardSet([0; WORDS]);
 
+    pub fn from_one(c: CardId) -> CardSet {
+        let mut s = CardSet::EMPTY;
+        s.insert(c);
+        s
+    }
+
     pub fn insert(&mut self, c: CardId) {
         let i = c.0 as usize;
         debug_assert!(i < N_BIRDS);

@@ -172,6 +172,12 @@ pub enum BonusCount {
     FewestHabitat,
     /// Bird cards in hand (Visionary Leader).
     InHand,
+    /// Birds with at least 1 tucked card (Citizen Scientist, RULES-EUROPEAN §EU-6.3).
+    Tucked,
+    /// Columns whose 3 birds show 3 different power colours (Behaviorist, §EU-6.1).
+    ColourColumns,
+    /// Distinct power colours in the best single habitat (Ethologist, §EU-6.5).
+    ColoursInOneRow,
 }
 
 /// How the count turns into points.
@@ -214,9 +220,12 @@ use BonusCount::*;
 use BonusFlag as F;
 use BonusVp::*;
 
-/// The 26 core bonus cards (bonus.json `Set == core`, excluding fan card 1031).
-/// VP tiers from bonus.json except where RULES-CORE §8.1 / Q2 flags a conflict.
-pub static BONUS_CARDS: [BonusDef; 26] = [
+/// Every bonus card, core first (ids 0..26 are the core cards forever).
+/// Core: bonus.json `Set == core`, excluding fan card 1031; VP tiers from
+/// bonus.json except where RULES-CORE §8.1 / Q2 flags a conflict.
+/// European (RULES-EUROPEAN §EU-6): bonus.json `Set == european`, excluding
+/// the two Automa-only cards; VP checked against the rulebook's card images.
+pub static BONUS_CARDS: [BonusDef; 31] = [
     BonusDef { name: "Anatomist", set: Set::Core, count: Flag(F::Anatomist), vp: Tiered(2, 3, 4, 7), vp_provisional: true },
     BonusDef { name: "Backyard Birder", set: Set::Core, count: Flag(F::BackyardBirder), vp: Tiered(5, 3, 7, 6), vp_provisional: true },
     BonusDef { name: "Bird Counter", set: Set::Core, count: Flag(F::BirdCounter), vp: PerBird(2), vp_provisional: false },
@@ -243,12 +252,20 @@ pub static BONUS_CARDS: [BonusDef; 26] = [
     BonusDef { name: "Viticulturalist", set: Set::Core, count: Flag(F::Viticulturalist), vp: Tiered(2, 3, 4, 7), vp_provisional: false },
     BonusDef { name: "Wetland Scientist", set: Set::Core, count: Flag(F::WetlandScientist), vp: Tiered(3, 3, 5, 7), vp_provisional: false },
     BonusDef { name: "Wildlife Gardener", set: Set::Core, count: Flag(F::WildlifeGardener), vp: Tiered(4, 4, 6, 7), vp_provisional: false },
+    // ---- European (§EU-6) ----
+    BonusDef { name: "Behaviorist", set: Set::European, count: ColourColumns, vp: PerBird(3), vp_provisional: false },
+    BonusDef { name: "Bird Bander", set: Set::European, count: Flag(F::BirdBander), vp: Tiered(4, 4, 6, 7), vp_provisional: false },
+    BonusDef { name: "Citizen Scientist", set: Set::European, count: Tucked, vp: Tiered(4, 3, 7, 6), vp_provisional: false },
+    BonusDef { name: "Diet Specialist", set: Set::European, count: Flag(F::DietSpecialist), vp: Tiered(2, 3, 4, 6), vp_provisional: false },
+    BonusDef { name: "Ethologist", set: Set::European, count: ColoursInOneRow, vp: PerBird(2), vp_provisional: false },
 ];
 
-pub const N_BONUS: usize = 26;
+pub const N_BONUS: usize = 31;
+/// The 26 core bonus cards are ids 0..26.
+pub const N_CORE_BONUS: usize = 26;
 
 // ---------------------------------------------------------------------------
-// End-of-round goals (core). RULES-CORE §9.
+// End-of-round goals. RULES-CORE §9, RULES-EUROPEAN §EU-5.
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -262,18 +279,45 @@ pub enum Goal {
     /// min over habitats of eggs in that habitat (G20190122).
     EggSets,
     TotalBirds,
+    // ---- European (§EU-5) ----
+    /// Food tokens in the personal supply (not cached food).
+    FoodInSupply,
+    /// Bird cards in hand.
+    CardsInHand,
+    /// Birds with printed points > 4.
+    BirdsWorthOver4,
+    /// Birds with no eggs.
+    BirdsNoEggs,
+    /// Birds in the habitat with the most birds.
+    BirdsInOneRow,
+    /// Columns whose 3 spaces are all covered.
+    FilledColumns,
+    /// Birds with a brown power.
+    BrownPowers,
+    /// Birds with a white power or no power.
+    WhiteOrNoPower,
+    /// Birds with >= 1 tucked card.
+    BirdsWithTucked,
+    /// Sum of the printed food cost of played birds ("/" costs count 1).
+    FoodCostOfPlayed,
 }
 
-/// The 8 core goal tiles as (side A, side B), paired as in goals.json.
-pub static CORE_GOAL_TILES: [(Goal, Goal); 8] = [
-    (Goal::BirdsIn(Habitat::Forest), Goal::EggsIn(Habitat::Forest)),
-    (Goal::BirdsIn(Habitat::Grassland), Goal::EggsIn(Habitat::Grassland)),
-    (Goal::BirdsIn(Habitat::Wetland), Goal::EggsIn(Habitat::Wetland)),
-    (Goal::NestBirdsWithEgg(Nest::Bowl), Goal::EggsInNest(Nest::Bowl)),
-    (Goal::NestBirdsWithEgg(Nest::Cavity), Goal::EggsInNest(Nest::Cavity)),
-    (Goal::NestBirdsWithEgg(Nest::Ground), Goal::EggsInNest(Nest::Ground)),
-    (Goal::NestBirdsWithEgg(Nest::Platform), Goal::EggsInNest(Nest::Platform)),
-    (Goal::EggSets, Goal::TotalBirds),
+/// Every goal tile as (set, side A, side B), paired as in goals.json.
+/// Core tiles are 0..8 forever.
+pub static GOAL_TILES: [(Set, Goal, Goal); 13] = [
+    (Set::Core, Goal::BirdsIn(Habitat::Forest), Goal::EggsIn(Habitat::Forest)),
+    (Set::Core, Goal::BirdsIn(Habitat::Grassland), Goal::EggsIn(Habitat::Grassland)),
+    (Set::Core, Goal::BirdsIn(Habitat::Wetland), Goal::EggsIn(Habitat::Wetland)),
+    (Set::Core, Goal::NestBirdsWithEgg(Nest::Bowl), Goal::EggsInNest(Nest::Bowl)),
+    (Set::Core, Goal::NestBirdsWithEgg(Nest::Cavity), Goal::EggsInNest(Nest::Cavity)),
+    (Set::Core, Goal::NestBirdsWithEgg(Nest::Ground), Goal::EggsInNest(Nest::Ground)),
+    (Set::Core, Goal::NestBirdsWithEgg(Nest::Platform), Goal::EggsInNest(Nest::Platform)),
+    (Set::Core, Goal::EggSets, Goal::TotalBirds),
+    (Set::European, Goal::BirdsInOneRow, Goal::FilledColumns),
+    (Set::European, Goal::BirdsNoEggs, Goal::BirdsWorthOver4),
+    (Set::European, Goal::BirdsWithTucked, Goal::FoodCostOfPlayed),
+    (Set::European, Goal::CardsInHand, Goal::FoodInSupply),
+    (Set::European, Goal::BrownPowers, Goal::WhiteOrNoPower),
 ];
 
 /// Green (majority) goal points by round: [1st, 2nd, 3rd] (RULES-CORE §9.2).
