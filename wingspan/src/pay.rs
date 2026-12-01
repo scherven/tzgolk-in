@@ -69,6 +69,49 @@ pub fn payments(cost: &Cost, supply: &Payment, food_types: u8) -> SmallVec<[Paym
 /// The payments are the minimal sums of one choice per unit (`minimal`),
 /// in ascending order.
 pub fn payments_w(cost: &Cost, supply: &Payment, food_types: u8, wild: u8) -> SmallVec<[Payment; 16]> {
+    // A pure function, asked again and again with the same arguments while
+    // a bird is paid for token by token (the supply plus the tokens paid so
+    // far stays the same): remember the last few answers.
+    let mut k = [0u8; 16];
+    k[..6].copy_from_slice(&cost.food);
+    k[6] = cost.wild;
+    // Bit 7: the entry is in use.
+    k[7] = 0x80 | cost.either as u8;
+    k[8..14].copy_from_slice(supply);
+    k[14] = food_types;
+    k[15] = wild;
+    let key = u128::from_le_bytes(k);
+    PAY_CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if let Some(i) = c.keys.iter().position(|&x| x == key) {
+            return c.vals[i].clone();
+        }
+        let v = payments_w_uncached(cost, supply, food_types, wild);
+        let i = c.next;
+        c.next = (i + 1) % PAY_CACHE_LEN;
+        c.keys[i] = key;
+        c.vals[i] = v.clone();
+        v
+    })
+}
+
+const PAY_CACHE_LEN: usize = 4;
+
+struct PayCache {
+    keys: [u128; PAY_CACHE_LEN],
+    vals: [SmallVec<[Payment; 16]>; PAY_CACHE_LEN],
+    next: usize,
+}
+
+thread_local! {
+    static PAY_CACHE: std::cell::RefCell<PayCache> = std::cell::RefCell::new(PayCache {
+        keys: [0; PAY_CACHE_LEN],
+        vals: Default::default(),
+        next: 0,
+    });
+}
+
+fn payments_w_uncached(cost: &Cost, supply: &Payment, food_types: u8, wild: u8) -> SmallVec<[Payment; 16]> {
     let us = units(cost, food_types);
     let mut out: SmallVec<[Payment; 16]> = SmallVec::new();
     out.extend(minimal(&us, supply, food_types, wild));
@@ -440,6 +483,7 @@ mod tests {
                     for wild in 0..3u8 {
                         let want = payments_w_ref(c, &sup, types, wild);
                         let got = payments_w(c, &sup, types, wild);
+                        assert_eq!(payments_w_uncached(c, &sup, types, wild).as_slice(), want.as_slice());
                         assert_eq!(got.as_slice(), want.as_slice(), "{c:?} {sup:?} {types:b} {wild}");
                         assert_eq!(can_pay_w(c, &sup, types, wild), c.is_free() || !want.is_empty());
                         n += 1;
