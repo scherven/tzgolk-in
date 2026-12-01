@@ -60,6 +60,7 @@ pub fn new_game(cfg: Config) -> GameState {
         discard: CardSet::EMPTY,
         limbo: CardSet::EMPTY,
         tucked: CardSet::EMPTY,
+        tucked_public: CardSet::EMPTY,
         tray: [NO_BIRD; 3],
         bonus_deck,
         bonus_discard: BonusSet::EMPTY,
@@ -83,7 +84,7 @@ pub fn new_game(cfg: Config) -> GameState {
     // Keep decisions are pushed by PickFirst once seat order is known.
     for p in (0..cfg.n_players).rev() {
         for _ in 0..2 {
-            s.stack.push(Frame::DrawBonus { p: Seat(p) });
+            s.stack.push(Frame::DrawBonus { p: Seat(p), to_limbo: false });
         }
         for _ in 0..5 {
             s.stack.push(Frame::DrawDeck { dest: DrawDest::Deal(Seat(p)) });
@@ -113,7 +114,8 @@ pub fn node(s: &GameState) -> Node {
             | Frame::PickFirst
             | Frame::RollFeeder
             | Frame::DrawDeck { .. }
-            | Frame::DrawBonus { .. } => Node::Chance,
+            | Frame::DrawBonus { .. }
+            | Frame::RollOutside { .. } => Node::Chance,
             f => Node::Decision(decision_mover(s, &f).expect("settle left an automatic frame on top")),
         },
     }
@@ -136,6 +138,7 @@ fn decision_mover(s: &GameState, f: &Frame) -> Option<Seat> {
         | Frame::CardBonus { p }
         | Frame::OfferBrown { p, .. } => p,
         Frame::ChooseAction | Frame::EndTurnDiscard => s.active,
+        Frame::Power(pf) => return power::mover(s, &pf),
         _ => return None,
     })
 }
@@ -360,7 +363,7 @@ pub fn legal_steps(s: &GameState) -> Steps {
             }
             out.push(Step::Stop);
         }
-        Frame::DrawCards { min_id, .. } => {
+        Frame::DrawCards { min_id, stop, .. } => {
             for c in s.tray_cards() {
                 if c.0 >= min_id {
                     out.push(Step::Card(c));
@@ -369,7 +372,9 @@ pub fn legal_steps(s: &GameState) -> Steps {
             if !draw_pool(s).is_empty() {
                 out.push(Step::Deck);
             }
-            out.push(Step::Stop);
+            if stop {
+                out.push(Step::Stop);
+            }
         }
         Frame::CardBonus { p } => {
             let pl = s.player(p);
@@ -392,6 +397,7 @@ pub fn legal_steps(s: &GameState) -> Steps {
                 out.push(Step::Card(c));
             }
         }
+        Frame::Power(pf) => power::legal(s, &pf, &mut out),
         _ => panic!("legal_steps on non-decision frame {f:?}"),
     }
     debug_assert!(!out.is_empty(), "decision with no legal steps: {f:?}");
@@ -499,26 +505,32 @@ pub fn apply_step(s: &mut GameState, step: Step) {
             s.stack.push(Frame::LayEggs { p, left: 1, min_slot: 0 });
         }
         (Frame::EggBonus { .. }, Step::Stop) => {}
-        (Frame::DrawCards { p, left, .. }, Step::Card(c)) => {
+        (Frame::DrawCards { p, left, eot, stop, .. }, Step::Card(c)) => {
             let k = s.tray.iter().position(|&b| b == c.0).expect("tray card");
             s.tray[k] = NO_BIRD;
             let pl = s.player_mut(p);
             pl.hand.insert(c);
             pl.hand_public.insert(c);
+            if eot {
+                s.eot_discards += 1; // "if you do" (RULES-CORE §4.7)
+            }
             if left > 1 {
-                s.stack.push(Frame::DrawCards { p, left: left - 1, min_id: c.0 + 1 });
+                s.stack.push(Frame::DrawCards { p, left: left - 1, min_id: c.0 + 1, eot: false, stop });
             }
         }
-        (Frame::DrawCards { p, left, .. }, Step::Deck) => {
+        (Frame::DrawCards { p, left, eot, stop, .. }, Step::Deck) => {
+            if eot {
+                s.eot_discards += 1;
+            }
             if left > 1 {
-                s.stack.push(Frame::DrawCards { p, left: left - 1, min_id: 0 });
+                s.stack.push(Frame::DrawCards { p, left: left - 1, min_id: 0, eot: false, stop });
             }
             s.stack.push(Frame::DrawDeck { dest: DrawDest::Hand(p) });
         }
         (Frame::DrawCards { .. }, Step::Stop) => {}
         (Frame::CardBonus { p }, Step::Slot(h, c)) => {
             s.player_mut(p).slot_mut(h, c as usize).eggs -= 1;
-            s.stack.push(Frame::DrawCards { p, left: 1, min_id: 0 });
+            s.stack.push(Frame::DrawCards { p, left: 1, min_id: 0, eot: false, stop: true });
         }
         (Frame::CardBonus { .. }, Step::Stop) => {}
         (Frame::OfferBrown { p, h, col }, Step::Yes) => power::push_brown(s, p, h, col as usize),
@@ -528,6 +540,7 @@ pub fn apply_step(s: &mut GameState, step: Step) {
             discard_from_hand(s, p, c);
             s.eot_discards -= 1;
         }
+        (Frame::Power(pf), st) => power::apply(s, pf, st),
         (f, st) => panic!("step {st:?} does not apply to {f:?}"),
     }
     settle(s);
@@ -563,7 +576,7 @@ fn start_action(s: &mut GameState, p: Seat, a: ActionKind) {
             if MAT_BONUS[c] {
                 s.stack.push(Frame::CardBonus { p });
             }
-            s.stack.push(Frame::DrawCards { p, left: MAT_GAIN[2][c], min_id: 0 });
+            s.stack.push(Frame::DrawCards { p, left: MAT_GAIN[2][c], min_id: 0, eot: false, stop: true });
         }
     }
 }
@@ -613,6 +626,12 @@ pub fn chance_outcomes(s: &GameState) -> Vec<(Outcome, f64)> {
             let p = 1.0 / pool.len() as f64;
             pool.iter().map(|b| (Outcome::Bonus(b), p)).collect()
         }
+        Frame::RollOutside { .. } => {
+            // Any of n dice showing one given face: 1 - (5/6)^n (§5.13).
+            let n = 5 - s.feeder_count();
+            let hit = 1.0 - (5.0f64 / 6.0).powi(n as i32);
+            vec![(Outcome::Flag(true), hit), (Outcome::Flag(false), 1.0 - hit)]
+        }
         f => panic!("chance_outcomes on {f:?}"),
     }
 }
@@ -645,6 +664,11 @@ pub fn dice_distribution(n: u8) -> Vec<(Outcome, f64)> {
 
 pub fn sample_chance<R: Rng>(s: &GameState, rng: &mut R) -> Outcome {
     match *s.stack.top().expect("no frame") {
+        Frame::RollOutside { .. } => {
+            let n = 5 - s.feeder_count();
+            let hit = (0..n).any(|_| rng.gen_range(0..6) == 0);
+            Outcome::Flag(hit)
+        }
         Frame::RollFeeder => {
             let mut counts = [0u8; N_FACES];
             for _ in 0..5 {
@@ -722,16 +746,45 @@ pub fn apply_chance(s: &mut GameState, o: Outcome) {
             match dest {
                 DrawDest::Hand(p) | DrawDest::Deal(p) => s.player_mut(p).hand.insert(c),
                 DrawDest::Tray(k) => s.tray[k as usize] = c.0,
+                DrawDest::Tuck { p, slot } => {
+                    let (h, col) = power::slot_of(slot);
+                    s.player_mut(p).slot_mut(h, col).tucked += 1;
+                    s.tucked.insert(c);
+                }
+                DrawDest::Hunt { p, slot, below } => {
+                    // Revealed to all (Q8). Success is decided by the card (Q5).
+                    if bird(c).wingspan < below {
+                        let (h, col) = power::slot_of(slot);
+                        s.player_mut(p).slot_mut(h, col).tucked += 1;
+                        s.tucked.insert(c);
+                        s.tucked_public.insert(c);
+                        power::predator_succeeded(s);
+                    } else {
+                        s.discard.insert(c);
+                    }
+                }
+                DrawDest::Pool => s.limbo.insert(c),
             }
         }
-        (Frame::DrawBonus { p }, Outcome::Bonus(b)) => {
+        (Frame::DrawBonus { p, to_limbo }, Outcome::Bonus(b)) => {
             if s.bonus_deck.is_empty() {
                 s.bonus_deck = s.bonus_discard;
                 s.bonus_discard = BonusSet::EMPTY;
             }
             assert!(s.bonus_deck.contains(b));
             s.bonus_deck.remove(b);
-            s.player_mut(p).bonus.insert(b);
+            if to_limbo {
+                s.bonus_limbo.insert(b);
+            } else {
+                s.player_mut(p).bonus.insert(b);
+            }
+        }
+        (Frame::RollOutside { p, slot, food }, Outcome::Flag(hit)) => {
+            if hit {
+                let (h, col) = power::slot_of(slot);
+                s.player_mut(p).slot_mut(h, col).cached[food as usize] += 1;
+                power::predator_succeeded(s);
+            }
         }
         (Frame::DrawDeck { .. } | Frame::DrawBonus { .. }, Outcome::Nothing) => {}
         (f, o) => panic!("outcome {o:?} does not apply to {f:?}"),
@@ -857,6 +910,11 @@ pub fn settle(s: &mut GameState) {
             }
             Frame::DrawBonus { .. } if bonus_pool(s).is_empty() => {
                 s.stack.pop();
+            }
+            Frame::Power(pf) => {
+                if !power::settle(s, pf) {
+                    return;
+                }
             }
             // Mandatory discard with an empty hand lapses.
             Frame::EndTurnDiscard if s.player(s.active).hand.is_empty() => {

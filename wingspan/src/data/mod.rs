@@ -2,6 +2,7 @@
 //! else here is hand-written and cites RULES-CORE.md.
 
 mod cards;
+pub mod powers;
 pub use cards::{BIRDS, BONUS_FLAG_NAMES, N_BIRDS, N_CORE_BIRDS};
 
 use crate::ids::{CardId, Food, Habitat};

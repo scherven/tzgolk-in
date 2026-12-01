@@ -65,6 +65,8 @@ pub fn validate(s: &GameState) -> Result<(), String> {
         .sum();
     ensure!(tucked_on_mats == s.tucked.len(), "tucked count {tucked_on_mats} != pile {}", s.tucked.len());
 
+    ensure!(s.tucked_public.minus(&s.tucked).is_empty(), "public tucked card not tucked");
+
     // Bonus cards.
     let mut bonus = s.bonus_deck.0;
     for other in [s.bonus_discard.0, s.bonus_limbo.0].into_iter().chain((0..n).map(|p| s.players[p].bonus.0)) {

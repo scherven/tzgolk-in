@@ -119,6 +119,9 @@ pub struct GameState {
     /// Cards tucked behind birds. Their identity never matters again
     /// (RULES-CORE §1.8); the set exists so card conservation can be checked.
     pub tucked: CardSet,
+    /// Tucked cards whose identity everyone saw (hunted cards, tucks of
+    /// publicly known hand cards). The rest are hidden (determinization).
+    pub tucked_public: CardSet,
     pub tray: [u16; 3],
 
     pub bonus_deck: BonusSet,

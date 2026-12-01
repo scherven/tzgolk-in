@@ -24,6 +24,12 @@ pub enum DrawDest {
     Tray(u8),
     /// Setup deal: into a hand, privately.
     Deal(Seat),
+    /// Tucked face down behind the bird at mat slot `slot` of `p` (hidden).
+    Tuck { p: Seat, slot: u8 },
+    /// Hunt: revealed (Q8); tucked behind `slot` if wingspan < `below`, else discarded.
+    Hunt { p: Seat, slot: u8, below: u16 },
+    /// Face up into the shared draft pool (`GameState::limbo`, Oystercatcher).
+    Pool,
 }
 
 /// Which basic action a pink window follows (RULES-CORE §5.6).
@@ -49,8 +55,11 @@ pub enum Frame {
     RollFeeder,
     /// Chance: draw one bird from the deck to `dest`.
     DrawDeck { dest: DrawDest },
-    /// Chance: deal one bonus card to `p` (private).
-    DrawBonus { p: Seat },
+    /// Chance: deal one bonus card to `p` (private); `to_limbo` holds it aside
+    /// for a draw-2-keep-1 choice.
+    DrawBonus { p: Seat, to_limbo: bool },
+    /// Chance: roll the dice outside the feeder for the predator at `slot`.
+    RollOutside { p: Seat, slot: u8, food: Food },
     /// Decision (p): discard a dealt bird (ids ascending, >= `min_id`), or Stop.
     SetupDiscardBird { p: Seat, min_id: u16 },
     /// Decision (p): discard `left` food tokens, types non-decreasing from `min`.
@@ -89,7 +98,9 @@ pub enum Frame {
     /// Decision (p): take a tray card (id >= `min_id`), draw from the deck, or Stop.
     /// Consecutive tray picks go in ascending id (they commute); a deck draw
     /// resets `min_id` because it reveals information.
-    DrawCards { p: Seat, left: u8, min_id: u16 },
+    /// `eot`: the first card drawn creates an end-of-turn discard (Black Tern
+    /// family). `stop`: may stop early (the action may; powers draw in full).
+    DrawCards { p: Seat, left: u8, min_id: u16, eot: bool, stop: bool },
     /// Decision (p): discard an egg for one more card, or Skip.
     CardBonus { p: Seat },
 
@@ -109,6 +120,9 @@ pub enum Frame {
     EndTurn,
     /// Auto: end-of-round steps (RULES-CORE §3.3).
     RoundEnd,
+
+    /// A power's own frame (decision or automatic): see `power::PFrame`.
+    Power(crate::power::PFrame),
 }
 
 /// A decision. Every variant maps to a fixed global id (`Step::index`).
@@ -186,6 +200,7 @@ pub enum Outcome {
     /// Goal placement: (tile index, side B?).
     Goal(u8, bool),
     Seat(Seat),
+    Flag(bool),
     /// The event cannot happen (e.g. no card left anywhere).
     Nothing,
 }

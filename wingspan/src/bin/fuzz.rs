@@ -18,6 +18,8 @@ fn main() {
     let mut decisions = 0u64;
     let mut max_width = 0usize;
     let mut total_score = 0u64;
+    let coverage = args.iter().any(|a| a == "--coverage");
+    let mut kinds: std::collections::BTreeMap<String, u64> = Default::default();
     let t0 = std::time::Instant::now();
     let bar = |done: u64| {
         let w = 40;
@@ -44,6 +46,11 @@ fn main() {
                     engine::apply_chance(&mut s, o);
                 }
                 Node::Decision(_) => {
+                    if coverage {
+                        let k = format!("{:?}", s.stack.top().unwrap());
+                        let k = k.split(|c: char| c == ' ' || c == '{' || c == '(').take(2).collect::<Vec<_>>().join(" ");
+                        *kinds.entry(k).or_default() += 1;
+                    }
                     let ls = engine::legal_steps(&s);
                     max_width = max_width.max(ls.len());
                     decisions += 1;
@@ -63,6 +70,9 @@ fn main() {
         t0.elapsed()
     );
     println!("{line}");
+    for (k, v) in &kinds {
+        println!("  {v:>9}  {k}");
+    }
     // Last result, read by tools/status.py for STATUS.md.
     let _ = std::fs::write("fuzz-last.txt", format!("{line}\n"));
 }
