@@ -63,6 +63,8 @@ fuzz = read("fuzz-last.txt").strip() or "not run yet"
 # Expansions: (title, rules doc, rule prefix, power table fn, power tests, bird count, fuzz file)
 EXPANSIONS = [
     ("European", "RULES-EUROPEAN.md", "EU", "european_power", "tests/powers_european.rs", 81, "fuzz-last-european.txt"),
+    ("Oceania", "RULES-OCEANIA.md", "OC", "oceania_power", "tests/powers_oceania.rs", 95,
+     ["fuzz-last-oceania.txt", "fuzz-last-european-oceania.txt"]),
 ]
 reviewed_all = {l.split("#")[0].strip() for l in read("tools/reviewed-powers.txt").splitlines()}
 exp_sections = []
@@ -80,7 +82,8 @@ for title, doc, pre, fn, ptest, count, ffile in EXPANSIONS:
         (f"{title} birds encoded", len(enc), count),
         (f"{title} birds with a power test", len(etested), count),
         (f"{title} birds agent-reviewed", len(erev), count),
-    ], read(ffile).strip() or "not run yet", [r for r in eids if r not in ecited]))
+    ], " / ".join(read(f).strip() or "not run yet" for f in ([ffile] if isinstance(ffile, str) else ffile)),
+        [r for r in eids if r not in ecited]))
 
 areas = [
     ("Milestones", m_done, len(miles)),

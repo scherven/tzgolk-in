@@ -24,7 +24,7 @@
 [x] Benchmarks (playouts/s, state size, copy cost)
 ## Phase 2 - expansions (each: rules doc, review, implement, tests, review)
 [~] European (implemented and tested: RULES-EUROPEAN.md, 81 birds, fuzzed; awaiting independent review)
-[ ] Oceania
+[~] Oceania (implemented and tested: RULES-OCEANIA.md, 95 birds, fuzzed alone and with European; awaiting independent review)
 [ ] Asia (birds/rules only, no Flock/Duet)
 [ ] Americas
 [ ] Promo packs
