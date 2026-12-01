@@ -14,13 +14,13 @@
 [x] Four actions with mat bonuses; birdfeeder reset/refill; tray/deck/reshuffle
 [x] Round end, goal scoring (green/blue), final scoring, tie-break
 [x] Invariant checker + fuzz binary + fuzz test
-[ ] Rule-by-rule tests for every numbered rule in RULES-CORE.md
+[~] Rule-by-rule tests for every numbered rule in RULES-CORE.md
 [x] Power DSL and frames (brown/white/pink)
 [x] Per-bird power table for all 180 core birds
 [x] Per-bird power tests
-[~] Agent review of power encodings (bird by bird)
-[~] determinize(observer) + observation, with leak tests
-[~] Independent agent code review of the core engine
+[x] Agent review of power encodings (bird by bird)
+[x] determinize(observer), with leak tests
+[x] Independent agent code review of the core engine (findings fixed)
 [x] Benchmarks (playouts/s, state size, copy cost)
 ## Phase 2 - expansions (each: rules doc, review, implement, tests, review)
 [ ] European
@@ -30,4 +30,5 @@
 [ ] Promo packs
 ## Phase 3 - training integration
 [ ] Extract generic Game trait from tzolkin (separate step, user sign-off)
+[ ] Observation encoder (what a seat sees) for the network
 [ ] Wingspan encoder + records + selfplay through the shared pipeline

@@ -118,6 +118,7 @@ fn food(s: &GameState, p: u8) -> [u8; N_FOOD] {
 // Brown: food
 // ---------------------------------------------------------------------------
 
+/// §5.1 / §5.5 brown powers are offered when their row is activated.
 /// §5.18 feeder gains: only dice giving a food in the mask; the dual face counts
 /// as invertebrate or seed. Redstart takes any die.
 #[test]
@@ -223,7 +224,7 @@ fn cache_from_supply() {
     }
 }
 
-/// §5.17 egg thieves: the egg comes from one of your *other* birds; gain n wild.
+/// §5.4 a power's cost must be payable; §5.17 egg thieves: the egg comes from one of your *other* birds; gain n wild.
 #[test]
 fn egg_for_wild() {
     for (name, n) in [("American Crow", 1u8), ("Black-Crowned Night-Heron", 1), ("Fish Crow", 1), ("Chihuahuan Raven", 2), ("Common Raven", 2)] {
@@ -251,6 +252,7 @@ fn egg_for_wild() {
 }
 
 /// Green Heron: trade 1 food for 1 of a different type.
+/// §5.20 Green Heron.
 #[test]
 fn trade() {
     let (mut s, p, h) = at_offer("Green Heron", 8);
@@ -322,6 +324,7 @@ fn all_players_lay() {
 // Brown: cards
 // ---------------------------------------------------------------------------
 
+/// §5.16 a power draw may take the tray or the deck.
 #[test]
 fn draw_cards_powers() {
     let (mut s, p, h) = at_offer("Mallard", 11);
@@ -436,6 +439,7 @@ fn discard_food_tuck_two_from_deck() {
     }
 }
 
+/// §5.15 tuck from hand, then the benefit; unusable with no card to tuck.
 #[test]
 fn tuck_then_benefit() {
     let draw = ["American Coot", "American Robin", "Barn Swallow", "House Finch", "Purple Martin", "Ring-Billed Gull", "Tree Swallow", "Violet-Green Swallow", "Yellow-Rumped Warbler"];
@@ -546,6 +550,7 @@ fn rolling_outside() {
             assert!((hit - (1.0 - (5.0f64 / 6.0).powi(3))).abs() < 1e-12, "{name}: 3 dice outside");
             engine::apply_chance(&mut s, Outcome::Flag(true));
             assert_eq!(s.players[p as usize].slot(h, 0).cached[fd as usize], 1, "{name}");
+            assert_eq!(s.feeder_count(), 2, "§6.4 rolled dice stay outside the feeder");
         }
     }
 }
@@ -554,6 +559,7 @@ fn rolling_outside() {
 // Brown: other
 // ---------------------------------------------------------------------------
 
+/// §5.10 movers; §5.5 right to left (the rightmost bird is offered first).
 #[test]
 fn movers() {
     for name in ["Bewick's Wren", "Blue Grosbeak", "Chimney Swift", "Common Nighthawk", "Lincoln's Sparrow", "Song Sparrow", "White-Crowned Sparrow", "Yellow-Breasted Chat"] {
@@ -577,7 +583,7 @@ fn movers() {
     }
 }
 
-/// §5.11 repeat: the target re-runs its own power on itself; never a repeater (Q6).
+/// §5.2 a power is offered yes/no; §5.11 repeat: the target re-runs its own power on itself; never a repeater (Q6).
 #[test]
 fn repeaters() {
     for name in ["Gray Catbird", "Northern Mockingbird"] {
@@ -729,6 +735,7 @@ fn bonus_draw_two_keep_one() {
         step(&mut s, b);
         assert_eq!(s.players[p as usize].bonus.len(), before + 1, "{name}");
         assert!(s.bonus_limbo.is_empty());
+        assert!(s.bonus_discard.len() >= 1, "§8.4 the other card is discarded");
     }
 }
 

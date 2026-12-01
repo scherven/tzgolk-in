@@ -25,8 +25,8 @@ fn run_setup_chance(seed: u64, n: u8) -> GameState {
     s
 }
 
-/// §2.4 deal: 5 birds, 2 bonus cards, 1 of each food; tray of 3; full feeder;
-/// §1.5 4 distinct goal tiles.
+/// §2.4 deal: 5 birds, 2 bonus cards, 1 of each food; §2.1 tray of 3 and a
+/// full feeder; §2.3 / §1.5 4 distinct goal tiles; §1.2 tray slots.
 #[test]
 fn setup_deal() {
     let s = run_setup_chance(7, 4);
@@ -136,7 +136,8 @@ fn round_structure() {
     }
 }
 
-/// §4.2 / §4.4 gain food: dice by column, card->food bonus on columns 1, 3, 5.
+/// §4.1 the cube goes on column = birds in the row; §4.2 / §4.4 gain food:
+/// dice by column, card->food bonus on columns 1, 3, 5.
 #[test]
 fn gain_food_mat_table() {
     for birds in 0..=5usize {
@@ -170,6 +171,7 @@ fn dual_face_one_token() {
     let before = s.player(p).total_food();
     step(&mut s, Step::Die(Face::InvertebrateSeed, Food::Seed));
     assert_eq!(s.player(p).total_food(), before + 1);
+    assert_eq!(s.feeder_count(), 1, "§6.1 taking a food removes its die");
 }
 
 /// §6.3 reset only when every die shows the same face (a single die counts,
@@ -399,7 +401,7 @@ fn green_goal_ties() {
     assert_eq!(&pts[..4], &[3, 3, 1, 0]);
 }
 
-/// §9.3 blue: 1 point per item, max 5.
+/// §9.3 blue: 1 point per item, max 5 (§2.2 goal side is a game option).
 #[test]
 fn blue_goal_cap() {
     let mut s = with_goal(2, Goal::EggsIn(Habitat::Forest), GoalSide::Blue);
@@ -495,4 +497,25 @@ fn forced_moves_are_auto_applied() {
             wingspan::invariants::validate(&s).unwrap();
         }
     }
+}
+
+/// §9.4 the round's goal is scored at round end against the mat as it stands;
+/// §7.1 the tray is swept to the discard pile and refilled.
+#[test]
+fn round_end_scores_goal_and_sweeps_tray() {
+    let mut s = to_first_turn(2, 30);
+    s.goals[0] = Goal::BirdsIn(Habitat::Forest);
+    put(&mut s, 0, Habitat::Forest, "Wild Turkey", 0);
+    let tray: Vec<CardId> = s.tray_cards().collect();
+    // Jump to round end.
+    while s.stack.pop().is_some() {}
+    s.stack.push(Frame::RoundEnd);
+    engine::settle(&mut s);
+    assert_eq!(s.players[0].goal_points[0], 4, "only player 0 has a forest bird: 1st place");
+    assert_eq!(s.players[1].goal_points[0], 0);
+    for c in tray {
+        assert!(s.discard.contains(c) || s.deck.contains(c), "swept tray card {c:?}");
+    }
+    assert!(matches!(top(&s), Frame::DrawDeck { dest: DrawDest::Tray(_) }), "refill");
+    assert_eq!(s.round, 1);
 }

@@ -174,3 +174,11 @@ Horned Lark
 Black Vulture
 Black-Billed Magpie
 Turkey Vulture
+# Review 2 (2026-11-30): re-verified after Q11-Q13.
+Anna's Hummingbird
+Ruby-Throated Hummingbird
+Hermit Thrush
+Lazuli Bunting
+Pileated Woodpecker
+Western Meadowlark
+American Oystercatcher
