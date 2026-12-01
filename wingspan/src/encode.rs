@@ -1175,7 +1175,7 @@ fn describe_power(pf: &PFrame, c: &mut Ctx) {
                 Decline::Always => 2,
             });
         }
-        PFrame::TuckHand { p, slot, then } => {
+        PFrame::TuckHand { p, slot, then, .. } => {
             c.kind = k(5);
             c.seat = Some(p);
             c.slot = some_slot(slot);

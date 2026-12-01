@@ -727,7 +727,7 @@ pub(super) fn push_promos_brown(s: &mut GameState, p: Seat, h: Habitat, c: usize
         Power::AdjBrown => px(s, XFrame::AdjPick { p, h, c: c as u8 }),
         Power::PrairieFalcon => px(s, XFrame::FalconPick { p, slot: me }),
         Power::DrawThenTuck => {
-            push(s, PFrame::TuckHand { p, slot: me, then: None });
+            push(s, PFrame::TuckHand { p, slot: me, then: None, depth: 0 });
             s.stack.push(Frame::DrawDeck { dest: DrawDest::Hand(p) });
         }
         Power::Tanager => px(s, XFrame::TanagerAsk { p }),
@@ -778,7 +778,7 @@ pub(super) fn push_promos_brown(s: &mut GameState, p: Seat, h: Habitat, c: usize
             s.drawn_owner = p;
             px(s, XFrame::PintailMore { p, left: 2 });
             s.stack.push(Frame::DrawDeck { dest: DrawDest::Drawn(p) });
-            push(s, PFrame::TuckHand { p, slot: me, then: None });
+            push(s, PFrame::TuckHand { p, slot: me, then: None, depth: 0 });
         }
         Power::RollOutsideGainCache { food } => {
             s.stack.push(Frame::RollOutside { p, slot: me, food, effect: OutsideEffect::GainCache })

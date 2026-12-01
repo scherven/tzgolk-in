@@ -328,7 +328,8 @@ def arena(run: Run, c: dict, cand: str, base: str, blocks: int, out: Path, log: 
     summ = out.with_suffix(".summary.json")
     if summ.exists():
         s = json.loads(summ.read_text())
-        if s.get("blocks_complete", 0) >= blocks and s.get("candidate") == cand and s.get("baseline") == base:
+        if (s.get("blocks_complete", 0) + s.get("blocks_failed", 0) >= blocks
+                and s.get("candidate") == cand and s.get("baseline") == base):
             return s
     rc = run_child([run.bin / "arena", "--candidate", cand, "--baseline", base, "--blocks", blocks,
                     "--players", c["players"], "--sets", c["sets"], "--threads", threads(c),
@@ -370,7 +371,11 @@ def stage_publish(run: Run, c: dict, g: int, net: Path, gate: dict, anchor: dict
         shutil.copy2(src, tmp)
         os.replace(tmp, dst)
     thr = 1.0 / c["players"] + c["gate_margin"]
-    accepted = gate["blocks_complete"] >= c["arena_blocks"] and gate["win_share"] >= thr
+    # A block with a failed game (an engine panic, logged by the arena) never
+    # completes; up to 10% of such blocks are tolerated.
+    nb = c["arena_blocks"]
+    complete = gate["blocks_complete"] + gate.get("blocks_failed", 0) >= nb and gate["blocks_complete"] >= 0.9 * nb
+    accepted = complete and gate["win_share"] >= thr
     losses = []
     lp = w / "loss.jsonl"
     if lp.exists():

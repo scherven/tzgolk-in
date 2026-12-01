@@ -1,6 +1,12 @@
 //! Random playouts with invariant checks after every step.
 //!
 //!     cargo run --release --bin fuzz -- [--games N] [--players P] [--seed S] [--sets european]
+//!                                       [--det K]
+//!
+//! `--det K`: also, at every K-th decision, determinize the state for every
+//! seat and play each determinization to the end at random, checking the
+//! invariants and that every decision has a legal step (what IS-MCTS does at
+//! every simulation). A failure prints the seed and exits 1.
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 use wingspan::engine::{self, Node};
@@ -44,6 +50,8 @@ fn main() {
     let mut max_width = 0usize;
     let mut total_score = 0u64;
     let coverage = args.iter().any(|a| a == "--coverage");
+    let det_every = get("--det", 0);
+    let mut det_playouts = 0u64;
     let mut kinds: std::collections::BTreeMap<String, u64> = Default::default();
     let t0 = std::time::Instant::now();
     let bar = |done: u64| {
@@ -76,7 +84,22 @@ fn main() {
                         let k = k.split(|c: char| c == ' ' || c == '{' || c == '(').take(if k.starts_with("Power(Promo") { 3 } else { 2 }).collect::<Vec<_>>().join(" ");
                         *kinds.entry(k).or_default() += 1;
                     }
+                    if det_every > 0 && decisions % det_every == 0 {
+                        for o in s.seats() {
+                            let mut drng = SmallRng::seed_from_u64(seed.wrapping_mul(1_000_003) ^ decisions ^ (o.0 as u64) << 56);
+                            let t = wingspan::determinize::determinize(&s, o, &mut drng);
+                            if let Err(e) = det_playout(t, &mut drng) {
+                                eprintln!("\nseed {seed} ({n}p) decision {decisions}, determinized for seat {}: {e}\nstack: {:?}", o.0, s.stack);
+                                std::process::exit(1);
+                            }
+                            det_playouts += 1;
+                        }
+                    }
                     let ls = engine::legal_steps(&s);
+                    if ls.is_empty() {
+                        eprintln!("seed {seed} ({n}p) step {steps}: no legal step\nstack: {:?}", s.stack);
+                        std::process::exit(1);
+                    }
                     max_width = max_width.max(ls.len());
                     decisions += 1;
                     let st = ls[rng.gen_range(0..ls.len())];
@@ -96,10 +119,45 @@ fn main() {
         t0.elapsed()
     );
     println!("{line}");
+    if det_every > 0 {
+        println!("  {det_playouts} determinized playouts ok");
+    }
     for (k, v) in &kinds {
         println!("  {v:>9}  {k}");
     }
     // Last result, read by tools/status.py for STATUS.md.
     let file = if sets.is_empty() { "fuzz-last.txt".to_string() } else { format!("fuzz-last-{}.txt", sets.iter().map(|s| format!("{s:?}").to_lowercase()).collect::<Vec<_>>().join("-")) };
-    let _ = std::fs::write(file, format!("{line}\n"));
+    if det_every == 0 {
+        let _ = std::fs::write(file, format!("{line}\n"));
+    }
+}
+
+/// Play a determinized state to the end at random, checking the invariants
+/// and that every decision has a legal step. Panics are caught and reported.
+fn det_playout(mut t: wingspan::state::GameState, rng: &mut SmallRng) -> Result<(), String> {
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<(), String> {
+        let mut k = 0u32;
+        loop {
+            invariants::validate(&t).map_err(|e| format!("playout step {k}: {e}\nstack: {:?}", t.stack))?;
+            match engine::node(&t) {
+                Node::Terminal => return Ok(()),
+                Node::Chance => {
+                    let o = engine::sample_chance(&t, rng);
+                    engine::apply_chance(&mut t, o);
+                }
+                Node::Decision(_) => {
+                    let ls = engine::legal_steps(&t);
+                    if ls.is_empty() {
+                        return Err(format!("playout step {k}: no legal step\nstack: {:?}", t.stack));
+                    }
+                    engine::apply_step(&mut t, ls[rng.gen_range(0..ls.len())]);
+                }
+            }
+            k += 1;
+        }
+    }));
+    match r {
+        Ok(x) => x,
+        Err(p) => Err(format!("panic: {}", p.downcast_ref::<String>().cloned().or(p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default())),
+    }
 }

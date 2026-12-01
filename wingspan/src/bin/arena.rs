@@ -87,6 +87,7 @@ fn run() -> Result<(), String> {
     for tid in 0..threads {
         let (todo, next, file, rows) = (todo.clone(), next.clone(), file.clone(), rows.clone());
         let (cand, base) = (cand.clone(), base.clone());
+        let failed = out.with_extension("failed.jsonl");
         hs.push(std::thread::spawn(move || loop {
             if record::stop_requested() {
                 return;
@@ -101,7 +102,27 @@ fn run() -> Result<(), String> {
                 (0..n).map(|q| if q == k { cand.player(pseed ^ 0xC) } else { base.player(pseed ^ q as u64) }).collect();
             // Same deal and dice stream for every seating of a block.
             let mut rng = SmallRng::seed_from_u64(seed.wrapping_mul(7919) ^ b as u64);
-            let s = agent::play_game(&mut players, agent::game_config(n, sets), &mut rng);
+            // A game that panics (an engine bug) is logged and skipped: its
+            // block stays incomplete and does not count (`summarize`).
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                agent::play_game(&mut players, agent::game_config(n, sets), &mut rng)
+            }));
+            let s = match r {
+                Ok(s) => s,
+                Err(e) => {
+                    let msg = e
+                        .downcast_ref::<String>()
+                        .cloned()
+                        .or_else(|| e.downcast_ref::<&str>().map(|x| x.to_string()))
+                        .unwrap_or_else(|| "panic".into());
+                    eprintln!("arena: block {b} seat {k} failed ({msg}); skipped");
+                    let v = serde_json::json!({"block": b, "seat": k, "seed": seed, "error": msg});
+                    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&failed) {
+                        let _ = writeln!(f, "{v}");
+                    }
+                    continue;
+                }
+            };
             let sc = score::scores(&s);
             let win = score::win_share(&s);
             let v = serde_json::json!({
@@ -130,7 +151,17 @@ fn run() -> Result<(), String> {
         let _ = h.join();
     }
     let rows = rows.lock().unwrap();
-    let summary = summarize(&rows, n, &cand.spec, &base.spec, blocks);
+    let mut summary = summarize(&rows, n, &cand.spec, &base.spec, blocks);
+    // Blocks with a game that failed (engine panic, logged in
+    // OUT.failed.jsonl): they never complete; the ladder discounts them.
+    let failed_blocks: std::collections::BTreeSet<u64> = std::fs::read_to_string(out.with_extension("failed.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter(|v| v["seed"].as_u64() == Some(seed))
+        .filter_map(|v| v["block"].as_u64())
+        .collect();
+    summary["blocks_failed"] = serde_json::json!(failed_blocks.len());
     println!("{}", serde_json::to_string_pretty(&summary).unwrap());
     let sp = out.with_extension("summary.json");
     record::atomic_write(&sp, &summary.to_string()).map_err(|e| e.to_string())?;

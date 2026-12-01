@@ -58,10 +58,10 @@ fn drive_until(s: &mut GameState, pred: impl Fn(&GameState) -> bool) {
                     Step::Stop
                 } else if ls.contains(&Step::No) {
                     Step::No
-                } else if ls.len() == 1 {
-                    ls[0]
                 } else {
-                    panic!("no way to decline at {:?}: {ls:?}", top(s))
+                    // Forced, or a choice inside the mandatory hummingbird
+                    // action ([DECISION] M4) and its benefit.
+                    ls[0]
                 };
                 step(s, st);
             }
@@ -97,7 +97,7 @@ fn is_offer(s: &GameState) -> bool {
 
 fn turn_over(s: &GameState) -> bool {
     matches!(top(s), Frame::ChooseAction | Frame::EndTurn | Frame::DrawDeck { dest: DrawDest::Tray(_) })
-        || matches!(top(s), Frame::Hum(HFrame::Attract { decline: true, .. } | HFrame::Return { decline: true, .. }))
+        || matches!(top(s), Frame::Hum(HFrame::Attract { .. } | HFrame::Return { .. }))
 }
 
 fn at_offer(name: &str, seed: u64) -> (GameState, u8, Habitat) {
@@ -463,10 +463,12 @@ fn crested_oropendola() {
     assert!(!offered(&mut s, h), "every token on START");
     let (mut s, p2, h) = at_offer("Crested Oropendola", 7);
     s.players[p2 as usize].track = [0, 2, 0, 0, 0];
+    s.players[p2 as usize].track_max = [0, 2, 0, 0, 0];
     activate(&mut s, h);
     assert_eq!(steps(&s), vec![Step::Group(1)]);
     step(&mut s, Step::Group(1));
     assert_eq!(s.players[p2 as usize].track[1], 1);
+    assert_eq!(s.players[p2 as usize].track_max[1], 2, "the space reached stays reached (fix 17)");
     chances(&mut s);
     assert_eq!(slot(&s, p2, h, 0).tucked, 2);
     let _ = p;
@@ -1217,6 +1219,21 @@ fn variable_seedeater() {
     step(&mut s, Step::Yes);
     assert_eq!(slot(&s, p, Habitat::Grassland, 1).eggs, 1);
     assert_eq!(food(&s, p)[1], 0);
+
+    // Review fix 21: no neighbour room. Paying 1 [seed] for nothing and
+    // then stopping is dominated by declining the power: using it pays both.
+    let mut s = americas(44);
+    let p = s.active.0;
+    let lim = bird(card("Wild Turkey")).egg_limit;
+    put(&mut s, p, Habitat::Grassland, "Wild Turkey", lim);
+    put(&mut s, p, Habitat::Grassland, "Variable Seedeater", 0);
+    s.players[p as usize].food = [0, 2, 0, 0, 0, 0];
+    step(&mut s, EGGS);
+    drive_until(&mut s, |s| matches!(top(s), Frame::OfferBrown { col: 1, .. }));
+    step(&mut s, Step::Yes);
+    assert!(!matches!(top(&s), Frame::Power(PFrame::PayForEgg { .. })), "{:?}", top(&s));
+    assert_eq!(slot(&s, p, Habitat::Grassland, 1).eggs, 1);
+    assert_eq!(food(&s, p)[1], 0);
 }
 
 /// §AM-6.5 Firewood-Gatherer: move up to 3 eggs in or out.
@@ -1297,6 +1314,23 @@ fn teal_eggs() {
     chances(&mut s);
     step(&mut s, Step::Yes);
     assert_eq!(slot(&s, 0, Habitat::Wetland, 1).eggs, 2);
+
+    // Review fix 18: stopping early (G20200404). With room for a harmless
+    // egg, Stop is dominated; with only cards left (they shrink the shared
+    // deck, Q11), it is offered.
+    let mut s = americas(48);
+    put(&mut s, 0, Habitat::Wetland, "Southern Lapwing", 0);
+    round_end(&mut s, 0);
+    teal_slot(&mut s, 0, Habitat::Wetland, 0);
+    assert!(matches!(top(&s), Frame::Power(PFrame::EggOrCard { .. })), "{:?}", top(&s));
+    assert_eq!(steps(&s), vec![Step::Yes, Step::No]);
+    let lim = bird(card("Southern Lapwing")).egg_limit;
+    s.players[0].mat[Habitat::Wetland as usize][0].eggs = lim;
+    assert_eq!(steps(&s), vec![Step::No, Step::Stop]);
+    let hand = s.players[0].hand.len();
+    step(&mut s, Step::Stop);
+    assert!(!matches!(top(&s), Frame::Power(PFrame::EggOrCard { .. })));
+    assert_eq!(s.players[0].hand.len(), hand);
 }
 
 /// §AM-6.5 game end: King Vulture ([rodent] in cost), Long-Wattled
@@ -1572,10 +1606,66 @@ fn row_action_hummingbird() {
     set_garden(&mut s, 0, &["Crimson Topaz"]);
     step(&mut s, EGGS);
     drive_until(&mut s, is_hum);
-    assert!(matches!(top(&s), Frame::Hum(HFrame::Return { h: Habitat::Grassland, decline: true, .. })));
+    // Mandatory ([DECISION] M4, revised).
+    assert!(matches!(top(&s), Frame::Hum(HFrame::Return { h: Habitat::Grassland, decline: false, .. })));
+    assert!(!steps(&s).contains(&Step::Stop));
     step(&mut s, Step::Garden(0));
     assert_eq!(steps(&s), vec![Step::Group(2), Step::Group(4)]);
     step(&mut s, Step::Group(4));
     assert_eq!(s.players[p as usize].track, [0, 0, 0, 0, 1]);
     let _ = HumDest::Garden(0);
+}
+
+/// [DECISION] O17/M26 loop guard: a Nanday Parakeet copied by a copy power
+/// (here Blue-Black Grassquit) copies at the copier's depth, so its copy may
+/// not copy another copy power (review fix 15).
+#[test]
+fn copied_nanday_cannot_copy_a_copy_power() {
+    let (mut s, p, h) = at_offer("Blue-Black Grassquit", 53);
+    let r = seat_before(&s, p);
+    put(&mut s, r, Habitat::Grassland, "Nanday Parakeet", 0);
+    put(&mut s, r, Habitat::Wetland, "Superb Lyrebird", 0);
+    put(&mut s, r, Habitat::Wetland, "Spotted Puffbird", 0);
+    set_hand(&mut s, p, &["Mallard"]);
+    activate(&mut s, h);
+    let seats = steps(&s);
+    assert!(seats.contains(&Step::Seat(Seat(r))), "{seats:?}");
+    step(&mut s, Step::Seat(Seat(r)));
+    step(&mut s, Step::Slot(Habitat::Grassland, 0)); // the Parakeet
+    assert!(matches!(top(&s), Frame::Power(PFrame::TuckHand { depth: 1, .. })), "{:?}", top(&s));
+    step(&mut s, Step::Card(card("Mallard")));
+    assert_eq!(steps(&s), vec![Step::Slot(Habitat::Wetland, 1)], "not the Lyrebird");
+
+    // Uncopied, the Parakeet may copy a copy power (O17: only copies of copies are barred).
+    let (mut s, p, h) = at_offer("Nanday Parakeet", 53);
+    let r = seat_before(&s, p);
+    put(&mut s, r, Habitat::Wetland, "Superb Lyrebird", 0);
+    put(&mut s, r, Habitat::Wetland, "Spotted Puffbird", 0);
+    put(&mut s, r, Habitat::Forest, "Acorn Woodpecker", 0); // for the Lyrebird to copy
+    set_hand(&mut s, p, &["Mallard"]);
+    activate(&mut s, h);
+    step(&mut s, Step::Card(card("Mallard")));
+    assert!(steps(&s).contains(&Step::Slot(Habitat::Wetland, 0)), "{:?}", steps(&s));
+}
+
+/// Review fix 20, [DECISION] M42: Great Curassow / Oilbird give other players
+/// food; with [nectar] in play and another player's unused Spangled Drongo,
+/// the power may be declined (Q11, as O28). Otherwise as before.
+#[test]
+fn curassow_declinable_with_drongo() {
+    for name in ["Great Curassow", "Oilbird"] {
+        let (mut s, p, h) = at_offer(name, 35);
+        assert!(s.cfg.foods().contains(&Food::Nectar), "Americas plays with nectar");
+        activate(&mut s, h);
+        assert!(!steps(&s).contains(&Step::Stop), "{name}: no Drongo, no decline");
+        let (mut s, p2, h) = at_offer(name, 35);
+        let q = seat_after(&s, p2);
+        put(&mut s, q, Habitat::Forest, "Spangled Drongo", 0);
+        activate(&mut s, h);
+        assert!(steps(&s).contains(&Step::Stop), "{name}");
+        let f = food(&s, q);
+        step(&mut s, Step::Stop);
+        assert_eq!(food(&s, q), f);
+        let _ = p;
+    }
 }

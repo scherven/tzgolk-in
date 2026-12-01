@@ -285,15 +285,15 @@ fn am_hummingbird_cards() {
 }
 
 /// §AM-2.2 a hummingbird action ends the three row actions (after the browns)
-/// but not play a bird; it may be declined.
+/// but not play a bird; it is taken whenever possible ([DECISION] M4, revised).
 #[test]
 fn am_row_action() {
     for a in [FOOD, EGGS, DRAW] {
         let mut s = americas(2);
         step(&mut s, a);
         decline_until(&mut s, |s| is_hum(s) || matches!(top(s), Frame::ChooseAction));
-        assert!(matches!(top(&s), Frame::Hum(HFrame::Attract { decline: true, .. })), "{a:?}");
-        assert!(steps(&s).contains(&Step::Stop));
+        assert!(matches!(top(&s), Frame::Hum(HFrame::Attract { decline: false, .. })), "{a:?}");
+        assert!(!steps(&s).contains(&Step::Stop));
     }
     let mut s = americas(2);
     let p = s.active.0;
@@ -313,7 +313,7 @@ fn am_attract() {
     set_garden(&mut s, 0, &["Snowcap", "Amethyst Woodstar"]);
     step(&mut s, DRAW);
     decline_until(&mut s, is_hum);
-    assert_eq!(steps(&s), vec![Step::Garden(0), Step::Deck, Step::Stop]);
+    assert_eq!(steps(&s), vec![Step::Garden(0), Step::Deck], "mandatory (M4)");
     let n = s.players[p as usize].food[Food::Nectar as usize];
     step(&mut s, Step::Garden(0));
     assert_eq!(s.players[p as usize].hum[Habitat::Wetland as usize], hid("Amethyst Woodstar"));
@@ -343,7 +343,7 @@ fn am_return_and_garden() {
     step(&mut s, DRAW);
     decline_until(&mut s, is_hum);
     // Garden 0, 1, 3, 4 are empty: only the first is offered (M8).
-    assert_eq!(steps(&s), vec![Step::Garden(0), Step::Garden(2), Step::Stop]);
+    assert_eq!(steps(&s), vec![Step::Garden(0), Step::Garden(2)], "mandatory (M4)");
     step(&mut s, Step::Garden(2));
     assert_eq!(steps(&s), vec![Step::Group(2), Step::Group(4)]);
     step(&mut s, Step::Group(2));
@@ -566,6 +566,7 @@ fn am_bonus_cards() {
     let mut s = americas(15);
     s.players[0].track_side = 0;
     s.players[0].track = [5, 8, 7, 6, 4]; // 4, 10, 8, 6, 3
+    s.players[0].track_max = s.players[0].track;
     let pl = &s.players[0];
     let pts = |name: &str| BONUS_CARDS[bonus_id(name).0 as usize].vp.score(score::bonus_count(pl, bonus_id(name)));
     assert_eq!(pts("Apiarist"), 3);
@@ -578,6 +579,11 @@ fn am_bonus_cards() {
     // Side 0: bee 0/4 (spaces 1, 5), brilliant 3/10 (4, 8), emerald 2/8 (3, 7),
     // mango 3/10 (4, 8), topaz 1/6 (2, 6).
     assert_eq!(pts("Hummingbird Counter"), 2 + 2 + 2 + 1 + 1);
+    // "Reached or exceeded": a token moved back down keeps what it reached
+    // (review fix 17; Crested Oropendola).
+    let mut t = s;
+    t.players[0].track = [0, 3, 7, 6, 4];
+    assert_eq!(score::bonus_count(&t.players[0], bonus_id("Hummingbird Counter")), 8);
     s.players[0].track = [6, 6, 6, 5, 6];
     assert_eq!(BONUS_CARDS[bonus_id("Ecolodge Owner").0 as usize].vp.score(score::bonus_count(&s.players[0], bonus_id("Ecolodge Owner"))), 6);
     // §AM-5.1 flags of the hummingbird cards.
@@ -619,4 +625,23 @@ fn am_engine_state() {
     assert!(ids.iter().all(|&i| (i as usize) < N_STEP_IDS));
     assert!(Step::Stop.index() < Step::Garden(0).index());
     let _ = PFrame::BonusDraft { owner: Seat(0), k: 0 };
+}
+
+/// Review fix 19: a "row" hummingbird attracted in the forest gives a die
+/// from the shared feeder, which may be declined (Q11; the hummingbird
+/// action itself is mandatory, [DECISION] M4).
+#[test]
+fn am_forest_row_benefit_is_declinable() {
+    let mut s = americas(3);
+    let p = s.active.0;
+    set_garden(&mut s, 0, &["Cinnamon Hummingbird"]);
+    step(&mut s, FOOD);
+    decline_until(&mut s, is_hum);
+    assert!(matches!(top(&s), Frame::Hum(HFrame::Attract { h: Habitat::Forest, decline: false, .. })), "{:?}", top(&s));
+    step(&mut s, Step::Garden(0));
+    assert!(matches!(top(&s), Frame::Power(wingspan::power::PFrame::FeederGain { decline: true, .. })), "{:?}", top(&s));
+    assert!(steps(&s).contains(&Step::Stop));
+    let f = s.players[p as usize].total_food();
+    step(&mut s, Step::Stop);
+    assert_eq!(s.players[p as usize].total_food(), f);
 }

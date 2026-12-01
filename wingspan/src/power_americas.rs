@@ -254,11 +254,11 @@ pub(super) fn push_americas_brown(s: &mut GameState, p: Seat, h: Habitat, c: usi
         Power::TuckForHum { attract } => {
             let mode = if attract { HumMode::Attract } else { HumMode::Return };
             s.stack.push(hum_frame(p, ALL_HABS, mode, ALL_GROUPS, false, 1));
-            push(s, PFrame::TuckHand { p, slot: me, then: None });
+            push(s, PFrame::TuckHand { p, slot: me, then: None, depth: 0 });
         }
         Power::TuckReturnRow => {
             s.stack.push(hum_frame(p, 1 << h as u8, HumMode::Return, ALL_GROUPS, false, 1));
-            push(s, PFrame::TuckHand { p, slot: me, then: None });
+            push(s, PFrame::TuckHand { p, slot: me, then: None, depth: 0 });
         }
         Power::ReturnIfIn { h: rh } => s.stack.push(hum_frame(p, 1 << rh as u8, HumMode::Return, ALL_GROUPS, false, 1)),
         Power::HumGroups { groups } => s.stack.push(hum_frame(p, ALL_HABS, HumMode::Any, groups, false, 1)),
@@ -311,6 +311,18 @@ pub(super) fn push_americas_brown(s: &mut GameState, p: Seat, h: Habitat, c: usi
             }
         }
         Power::Seedeater => {
+            let pl = s.player(p);
+            let nbr = [c.wrapping_sub(1), c + 1].iter().any(|&b| b < pl.birds_in(h) && room_at(pl, h, b) > 0);
+            if !nbr {
+                // No neighbour has room: the first [seed] buys nothing, so
+                // spending it and then declining the second is dominated by
+                // not using the power (DESIGN §3.1, review fix 21). Using it
+                // means both [seed] for the egg here (usable: 2 [seed], room).
+                spend(s, p, Food::Seed, h);
+                spend(s, p, Food::Seed, h);
+                lay_this(s, p, me);
+                return;
+            }
             spend(s, p, Food::Seed, h);
             push(s, PFrame::PayForEgg { p, slot: me });
             let pl = s.player(p);
@@ -342,7 +354,7 @@ pub(super) fn push_americas_brown(s: &mut GameState, p: Seat, h: Habitat, c: usi
         Power::TuckSmallCache { below } => push(s, PFrame::TuckSmall { p, slot: me, below }),
         Power::Grackle => push(s, PFrame::GrackleStart { p, slot: me }),
         Power::IbisTuckDraw => {
-            push(s, PFrame::TuckHand { p, slot: me, then: Some(TuckBenefit::Draw) });
+            push(s, PFrame::TuckHand { p, slot: me, then: Some(TuckBenefit::Draw), depth: 0 });
             if deck_nonempty(s) {
                 push(s, PFrame::IbisPrep { p, slot: me });
             }
@@ -579,7 +591,7 @@ pub(super) fn start_americas_pink(s: &mut GameState, q: Seat, slot: u8, pw: Powe
             super::add_cache(s, q, h, c, f, 1);
         }
         Power::PinkResetLay => lay_this(s, q, slot),
-        Power::PinkLayTuck => push(s, PFrame::TuckHand { p: q, slot, then: None }),
+        Power::PinkLayTuck => push(s, PFrame::TuckHand { p: q, slot, then: None, depth: 0 }),
         Power::PinkDrawBoth => {
             let a = s.active;
             push_in_order(s, &[Frame::DrawDeck { dest: DrawDest::Hand(q) }, Frame::DrawDeck { dest: DrawDest::Hand(a) }]);
@@ -763,9 +775,15 @@ pub(super) fn americas_legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Ste
                 out.push(Step::Card(cd));
             }
         }
-        PFrame::FoodPick { .. } => {
+        PFrame::FoodPick { p, .. } => {
             for &f in s.cfg.foods() {
                 out.push(Step::Food(f));
+            }
+            // Other players gain too; with [nectar] chosen that opens
+            // their opponents' Spangled Drongo: declinable then (Q11, as O28;
+            // [DECISION] M42).
+            if s.cfg.foods().contains(&Food::Nectar) && super::other_drongo(s, p) {
+                out.push(Step::Stop);
             }
         }
         PFrame::GiveForTwo { p, food } => {
@@ -819,11 +837,18 @@ pub(super) fn americas_legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Ste
         PFrame::EggOrCard { p, slot, left } => {
             if left > 0 {
                 let (h, c) = slot_of(slot);
-                if room_at(s.player(p), h, c) > 0 {
+                let egg = room_at(s.player(p), h, c) > 0;
+                if egg {
                     out.push(Step::Yes);
                 }
                 if deck_nonempty(s) {
                     out.push(Step::No);
+                }
+                // Stopping early (G20200404, [DECISION] M20 revised): cards
+                // shrink the shared deck (Q11) and an egg can hurt (E17).
+                // With a harmless egg available, stopping is dominated by it.
+                if !out.is_empty() && (!egg || super::egg_can_hurt(s, p)) {
+                    out.push(Step::Stop);
                 }
             }
         }
@@ -1066,6 +1091,7 @@ pub(super) fn americas_apply(s: &mut GameState, pf: PFrame, step: Step) {
                 }
             }
         }
+        (PFrame::FoodPick { .. }, Step::Stop) => {}
         (PFrame::GiveForTwo { p, food }, Step::Seat(q)) => {
             s.player_mut(p).food[food as usize] -= 1;
             gain(s, q, food, 1);
@@ -1134,6 +1160,7 @@ pub(super) fn americas_apply(s: &mut GameState, pf: PFrame, step: Step) {
             }
             bonus_draft_next(s, owner, k);
         }
+        (PFrame::EggOrCard { .. }, Step::Stop) => {}
         (PFrame::EggOrCard { p, slot, left }, st) => {
             if left > 1 {
                 push(s, PFrame::EggOrCard { p, slot, left: left - 1 });

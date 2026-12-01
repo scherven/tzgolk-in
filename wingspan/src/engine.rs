@@ -67,6 +67,7 @@ pub fn new_game(cfg: Config) -> GameState {
         copied: [NO_COPY; 2],
         hum: [NO_HUM; 3],
         track: [0; 5],
+        track_max: [0; 5],
         track_side: 0,
         hum_returned: 0,
         hornero: [NO_HORNERO; 3],
@@ -344,12 +345,24 @@ pub fn can_play_into_src(s: &GameState, p: Seat, card: CardId, h: Habitat, src: 
 
 /// Can `card` replace one of `p`'s birds in `h`, paying its food cost but no
 /// egg cost (Southern Cassowary, RULES-OCEANIA §OC-7.9)?
-fn can_replace(s: &GameState, p: Seat, card: CardId, h: Habitat) -> bool {
+fn can_replace(s: &GameState, p: Seat, card: CardId, h: Habitat, src: PlaySrc) -> bool {
     h == Habitat::Forest
         && bird(card).lives_in(h)
         && s.player(p).birds_in(h) > 0
         && power::power_of(card) == Power::ReplaceForest
-        && can_pay_food(s, p, card, PlaySrc::Action)
+        && can_pay_food(s, p, card, replace_src(src))
+}
+
+/// The source a replacing bird pays under: the play's own (a free drawn
+/// bird pays nothing, §PR-2.1), with "ignore 1 [food] or 1 egg" taken as
+/// the food, since a replacement has no egg cost (§OC-7.9, §AS-5.7). (No
+/// printed pair makes the food matter today: Small Minivet ignores [inv],
+/// which Southern Cassowary's cost does not show.)
+fn replace_src(src: PlaySrc) -> PlaySrc {
+    match src {
+        PlaySrc::Ignore(x, f) => PlaySrc::ExtraFood(x, f),
+        other => other,
+    }
 }
 
 /// Can `card` be played on top of one of `p`'s birds in `h` (Common Buzzard
@@ -544,7 +557,7 @@ fn legal_steps_unchecked(s: &GameState) -> Steps {
                 }
             }
             // In place of a forest bird, without the egg cost (§OC-7.9).
-            if src_allows(src, Habitat::Forest) && can_replace(s, p, CardId(card), Habitat::Forest) {
+            if src_allows(src, Habitat::Forest) && can_replace(s, p, CardId(card), Habitat::Forest, src) {
                 for c in 0..s.player(p).birds_in(Habitat::Forest) {
                     out.push(Step::Slot(Habitat::Forest, c as u8));
                 }
@@ -562,6 +575,9 @@ fn legal_steps_unchecked(s: &GameState) -> Steps {
             let card = CardId(card);
             let rodents = bird(card).cost.food[Food::Rodent as usize];
             let eff = power::eff_food(s, p);
+            // Rock Ptarmigan's tokens count, as in `can_pay_food` and
+            // `PlayFood` (RULES-PROMOS §PR-2.6).
+            let wild = power::ptarmigan_wild(s, p);
             let others: SmallVec<[CardId; 16]> =
                 s.player(p).hand.iter().filter(|&c| c != card && c.0 >= min_id).collect();
             if used < rodents {
@@ -569,12 +585,12 @@ fn legal_steps_unchecked(s: &GameState) -> Steps {
                     // Paying with c must leave a completable payment: the most
                     // cards that could still follow, then the food.
                     let more = ((others.len() - i - 1) as u8).min(rodents - used - 1);
-                    if pay::can_pay(&food_cost_src(card, used + 1 + more, src), &eff, s.cfg.food_mask()) {
+                    if pay::can_pay_w(&food_cost_src(card, used + 1 + more, src), &eff, s.cfg.food_mask(), wild) {
                         out.push(Step::Card(c));
                     }
                 }
             }
-            if pay::can_pay(&food_cost_src(card, used, src), &eff, s.cfg.food_mask()) {
+            if pay::can_pay_w(&food_cost_src(card, used, src), &eff, s.cfg.food_mask(), wild) {
                 out.push(Step::Stop);
             }
         }
@@ -868,7 +884,7 @@ fn apply_step_raw(s: &mut GameState, step: Step) {
                 | PlaySrc::Paid(h, _)
                 | PlaySrc::Ignore(h, _)
                 | PlaySrc::ExtraFood(h, _)
-                    if !can_play_on_top(s, p, c, h) && !can_replace(s, p, c, h) =>
+                    if !can_play_on_top(s, p, c, h) && !can_replace(s, p, c, h, src) =>
                 {
                     begin_payment(s, p, c, h, src)
                 }
@@ -880,8 +896,10 @@ fn apply_step_raw(s: &mut GameState, step: Step) {
         (Frame::PlayHabitat { p, card, src }, Step::Slot(h, c)) => {
             if power::power_of(CardId(card)) == Power::ReplaceForest {
                 // Pay the food cost only, then replace (§OC-7.9).
+                let src = replace_src(src);
                 s.stack.push(Frame::PlaceReplace { p, card, h, c, src });
-                if !bird(CardId(card)).cost.is_free() {
+                // A free play (a game-end power's drawn bird, §PR-2.1) pays nothing.
+                if !food_cost_src(CardId(card), 0, src).is_free() {
                     s.stack.push(Frame::PlayFood { p, card, h, paid: [0; N_FOOD], min: 0, src, rodent_cards: 0 });
                 }
             } else {

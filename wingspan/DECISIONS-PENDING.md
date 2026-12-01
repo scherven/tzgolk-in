@@ -722,6 +722,15 @@ notes; AE pp.9–10 are the only clarifications.
   hummingbird space counts for Rufous-Naped Wren / Southern Lapwing; G20200404
   lets a player take less of a benefit). Extra actions from [hummingbird]
   spaces are optional too ("take another hummingbird action" is a benefit).
+- **Revised (review fix 16)**: (a) mandatory. AE p.4 says the action is
+  taken ("you will take a hummingbird action ... attract or return"); Q11's
+  decline policy covers benefits, not the actions of a turn. The row-end
+  action is now taken whenever an attract or return is possible (no Stop);
+  with nothing to attract (empty garden and deck) it is skipped. Extra
+  actions from [hummingbird] track spaces stay optional (a benefit, as
+  before). The forest "row" benefit (a die from the shared feeder) may now be
+  declined (Q11, review fix 19); the other row benefits (egg: E17 when it
+  can hurt; card) are unchanged.
 
 ### M5. "Hummingbirds are birds" in the other sets' powers (§AM-2.7)
 - AE p.6: a hummingbird counts as a bird in its habitat for anything that
@@ -844,6 +853,11 @@ notes; AE pp.9–10 are the only clarifications.
 - Firewood-Gatherer's egg moves in non-decreasing slot order (they commute).
   Southern Lapwing's egg/card choices are free (a card drawn can inform the
   next choice).
+- **Revised (review fix 18)**: Southern Lapwing may stop early (G20200404:
+  a player may take less of a benefit). Stop is offered when only cards
+  remain possible (cards shrink the shared deck, Q11) or when an egg can hurt
+  (E17, `egg_can_hurt`); with room for a harmless egg here, stopping is
+  dominated by the egg and is not offered.
 
 ### M21. Yellow Warbler (§AM-6.3)
 - Offered yes/no (Q11). Every other player, from the owner's left, draws 2
@@ -875,6 +889,10 @@ notes; AE pp.9–10 are the only clarifications.
   the loop guards (Q6, O17): repeaters never target them, and a copy made by
   a copy power may not copy another copy power. Great Kiskadee's family is
   never a repeat/copy/Toco Toucan target (it would do nothing).
+- **Fixed (review fix 15)**: the Parakeet's copy now carries the depth the
+  Parakeet was activated at (`PFrame::TuckHand::depth`): a Parakeet copied by
+  a copy power (Grassquit, Lyrebird, Tūī, Myna, ...) copies at depth 1 and so
+  may not copy another copy power (O17). An uncopied Parakeet still may.
 
 ### M27. Toco Toucan (§AM-6.7)
 - "Activate any or all brown powers in this row, in any order": each bird's
@@ -936,6 +954,29 @@ notes; AE pp.9–10 are the only clarifications.
 - Only into an empty space: the Common Buzzard family (on top of a bird) and
   Southern Cassowary (in place of one) alternatives are not allowed. A
   sideways bird may be placed there if 2 spaces are free.
+
+### M42. Powers that give other players food, and Spangled Drongo (§AM-6.4, §AM-6.10; review fix 20)
+- Great Curassow and Oilbird give other players the chosen food. With
+  [nectar] chosen, that opens Spangled Drongo for players other than the
+  active one. Chosen (Q11, as O28 / Red Wattlebird): when another player (not
+  the active one) has an unused Drongo, the food choice also offers Stop
+  (no one gains); otherwise unchanged (no decline).
+- Savanna Hawk ([invertebrate]/[rodent]) and Neotropic Cormorant ([fish])
+  can never give [nectar], so no Drongo opens: unchanged (automatic).
+
+### M43. Hummingbird Counter after a token moves down (§AM-5; review fix 17)
+- "[hummingbird] spaces reached or exceeded": Crested Oropendola moves a
+  token down. Chosen: a space once reached stays counted (the card counts
+  what the token reached, not where it ends); `Player::track_max` keeps each
+  token's highest space. A token moved down and up again does not count a
+  space twice.
+
+### M44. Variable Seedeater with no neighbour room (§AM-6.5; review fix 21)
+- With no room on either neighbour, the first [seed] buys nothing; paying it
+  and declining the second is dominated by not using the power (DESIGN
+  §3.1). Chosen: in that case using the power pays both [seed] for the egg
+  here at once (the power is usable only with 2 [seed] and room here). With
+  a neighbour that has room, unchanged (yes/no for the second [seed]).
 
 
 ## Promo packs (RULES-PROMOS.md)

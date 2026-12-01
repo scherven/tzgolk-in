@@ -104,6 +104,9 @@ pub fn random_playout<R: Rng>(s: &mut GameState, rng: &mut R) {
             }
             Node::Decision(_) => {
                 let ls = engine::legal_steps(s);
+                // An engine bug, never a legal position: say where (self-play
+                // catches the panic and logs the game, `selfplay --replay`).
+                assert!(!ls.is_empty(), "no legal step at a decision: stack {:?}", s.stack);
                 engine::apply_step(s, ls[rng.gen_range(0..ls.len())]);
             }
         }
@@ -452,6 +455,7 @@ impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
         let fpu = (parent_q - self.cfg.fpu).max(0.0);
         let total: u32 = node.edges.iter().filter(|e| legal.contains(&e.step)).map(|e| e.n).sum();
         let sq = ((total + 1) as f32).sqrt();
+        assert!(!legal.is_empty(), "search: no legal step at a decision");
         let mut best = usize::MAX;
         let mut best_score = f32::NEG_INFINITY;
         for (i, e) in node.edges.iter().enumerate() {

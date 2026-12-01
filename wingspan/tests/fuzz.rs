@@ -289,3 +289,64 @@ fn random_playouts_keep_invariants_promos() {
         }
     }
 }
+
+/// What IS-MCTS does at every simulation, with every set: determinize a
+/// real state for each seat and play the determinization to the end. Every
+/// state on the way keeps the invariants and every decision has a legal
+/// step (a decision with none panicked self-play's random playouts). Also
+/// plays an MCTS game: its rollouts reach states random play rarely does.
+#[test]
+fn determinized_playouts_all_sets() {
+    use wingspan::determinize::determinize;
+    let sets: Vec<wingspan::data::Set> =
+        wingspan::agent::SET_NAMES.iter().map(|&(_, s)| s).filter(|&s| s != wingspan::data::Set::Core).collect();
+    let mut playouts = 0;
+    for seed in 0..6u64 {
+        let n = 2 + (seed % 4) as u8;
+        let mut rng = SmallRng::seed_from_u64(seed);
+        let mut s = engine::new_game(Config::with_sets(n, &sets));
+        let mut k = 0u32;
+        loop {
+            match engine::node(&s) {
+                Node::Terminal => break,
+                Node::Chance => {
+                    let o = engine::sample_chance(&s, &mut rng);
+                    engine::apply_chance(&mut s, o)
+                }
+                Node::Decision(_) => {
+                    k += 1;
+                    if k % 40 == 0 {
+                        for o in s.seats() {
+                            let mut t = determinize(&s, o, &mut rng);
+                            loop {
+                                invariants::validate(&t).unwrap_or_else(|e| panic!("seed {seed} decision {k} seat {}: {e}", o.0));
+                                match engine::node(&t) {
+                                    Node::Terminal => break,
+                                    Node::Chance => {
+                                        let x = engine::sample_chance(&t, &mut rng);
+                                        engine::apply_chance(&mut t, x)
+                                    }
+                                    Node::Decision(_) => {
+                                        let ls = engine::legal_steps(&t);
+                                        assert!(!ls.is_empty(), "seed {seed} decision {k} seat {}: no legal step {:?}", o.0, t.stack);
+                                        engine::apply_step(&mut t, ls[rng.gen_range(0..ls.len())]);
+                                    }
+                                }
+                            }
+                            playouts += 1;
+                        }
+                    }
+                    let ls = engine::legal_steps(&s);
+                    engine::apply_step(&mut s, ls[rng.gen_range(0..ls.len())]);
+                }
+            }
+        }
+    }
+    assert!(playouts > 50);
+    // One searched game (4 simulations, rollouts) with every set.
+    let spec = wingspan::agent::AgentSpec::parse("mcts:4:rollout", wingspan::mcts::Utility::default()).unwrap();
+    let mut players: Vec<_> = (0..4).map(|q| spec.player(q)).collect();
+    let mut rng = SmallRng::seed_from_u64(7);
+    let s = wingspan::agent::play_game(&mut players, wingspan::agent::game_config(4, wingspan::agent::implemented_sets()), &mut rng);
+    assert_eq!(engine::node(&s), Node::Terminal);
+}

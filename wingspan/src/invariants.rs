@@ -197,6 +197,10 @@ pub fn validate(s: &GameState) -> Result<(), String> {
                 }
             }
             ensure!(s.players[p].track.iter().all(|&t| t <= crate::data::TRACK_TOP), "p{p} track off the end");
+            ensure!(
+                s.players[p].track.iter().zip(s.players[p].track_max.iter()).all(|(&t, &m)| t <= m && m <= crate::data::TRACK_TOP),
+                "p{p} track above its maximum"
+            );
             ensure!((s.players[p].track_side as usize) < crate::data::TRACK_SIDES.len(), "p{p} track side");
             if let Some((col, k)) = (0..3).find_map(|h| s.players[p].hornero_at(Habitat::from_index(h))) {
                 ensure!(col < ROW_LEN && k > 0, "p{p} Hornero eggs {col}/{k}");

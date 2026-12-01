@@ -193,6 +193,9 @@ pub struct Player {
     /// Hummingbird track: space of the token of each group (0 = START,
     /// `data::TRACK_TOP` the last), §AM-3.
     pub track: [u8; 5],
+    /// The highest space each token has reached (Crested Oropendola moves
+    /// tokens down; Hummingbird Counter counts spaces "reached or exceeded").
+    pub track_max: [u8; 5],
     /// Which known track side this player has (`data::TRACK_SIDES`).
     pub track_side: u8,
     /// Hummingbirds this player returned this turn: they may not be attracted

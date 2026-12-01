@@ -208,7 +208,9 @@ pub enum PFrame {
     /// when the egg may be declined (Stop).
     LayNest { p: Seat, nests: u8, exclude: u8, second: bool, decline: Decline },
     /// Decision: tuck a card from hand behind `slot`, then the benefit.
-    TuckHand { p: Seat, slot: u8, then: Option<TuckBenefit> },
+    /// `depth`: the copy depth the power was activated at (a copied Nanday
+    /// Parakeet's copy may not copy a copy power, O17/M26).
+    TuckHand { p: Seat, slot: u8, then: Option<TuckBenefit>, depth: u8 },
     /// Decision: move the bird at (h, c) to another habitat.
     MoveBird { p: Seat, h: Habitat, c: u8 },
     /// Decision: which bird in `h` to repeat.
@@ -1444,7 +1446,7 @@ pub fn push_brown_power(s: &mut GameState, p: Seat, h: Habitat, c: usize, pw: Po
         Power::RepeatBrown => push(s, PFrame::RepeatPick { p, h, c: c as u8, predator: false }),
         Power::RepeatPredator => push(s, PFrame::RepeatPick { p, h, c: c as u8, predator: true }),
         Power::Trade => push(s, PFrame::TradeGive { p, h }),
-        Power::TuckThen(b) => push(s, PFrame::TuckHand { p, slot: me, then: Some(b) }),
+        Power::TuckThen(b) => push(s, PFrame::TuckHand { p, slot: me, then: Some(b), depth }),
         // ---- European ----
         Power::CacheSpendable => {
             note_gained(s, p, Food::Seed);
@@ -1930,7 +1932,7 @@ fn start_pink(s: &mut GameState, q: Seat, slot: u8) {
         ),
         Power::PinkShrike => add_cache(s, q, h, c, Food::Rodent, 1),
         Power::PinkPlayGain { food, .. } => gain(s, q, food, 1),
-        Power::PinkPlayTuck { .. } => push(s, PFrame::TuckHand { p: q, slot, then: None }),
+        Power::PinkPlayTuck { .. } => push(s, PFrame::TuckHand { p: q, slot, then: None, depth: 0 }),
         Power::PinkPredator => {
             push(s, fg(q, ANY_FOOD, false))
         }
@@ -1942,7 +1944,7 @@ fn start_pink(s: &mut GameState, q: Seat, slot: u8) {
         Power::PinkFoodActionEot { .. } => s.player_mut(q).eot_pink |= 1 << slot,
         Power::PinkTuckDeck => s.stack.push(Frame::DrawDeck { dest: DrawDest::Tuck { p: q, slot } }),
         Power::PinkTuckHandDrawEot => {
-            push(s, PFrame::TuckHand { p: q, slot, then: Some(TuckBenefit::DrawAtEndOfTurn) })
+            push(s, PFrame::TuckHand { p: q, slot, then: Some(TuckBenefit::DrawAtEndOfTurn), depth: 0 })
         }
         // ---- Oceania ----
         Power::PinkNectar => gain(s, q, Food::Nectar, 1),
@@ -2406,7 +2408,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
             s.player_mut(p).food[Food::Seed as usize] += 1;
         }
         (PFrame::SeedSource { .. }, Step::No) => {}
-        (PFrame::TuckHand { p, slot, then }, Step::Card(cd)) => {
+        (PFrame::TuckHand { p, slot, then, depth }, Step::Card(cd)) => {
             tuck_from_hand(s, p, slot, cd);
             match then {
                 None => {}
@@ -2432,7 +2434,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
                     // Nanday Parakeet (RULES-AMERICAS §AM-6.12): a copy power.
                     let (h, c) = slot_of(slot);
                     let q = neighbor(s, p, false);
-                    push(s, PFrame::CopyAt { p, h, c: c as u8, q, row: 3, depth: 0 });
+                    push(s, PFrame::CopyAt { p, h, c: c as u8, q, row: 3, depth });
                 }
                 Some(TuckBenefit::EachGains) => {
                     let all = (1u8 << s.n()) - 1;

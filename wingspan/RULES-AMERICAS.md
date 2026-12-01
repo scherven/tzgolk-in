@@ -103,10 +103,12 @@ own ids) and are always face up.
 AM-2.2 **The hummingbird action** (AE p.4). After a row action (gain food, lay
 eggs, draw cards; not play a bird) and its brown powers, the cube reaches the
 row's hummingbird space: if it is empty, **attract** a hummingbird to it; if
-it holds one, **return** it. **[DECISION] M4**: the action may be declined
-(Q11: attracting takes a hummingbird others may want, returning changes the
-garden; declining can matter, e.g. for Ecolodge Owner or a space that must
-stay empty). It comes before the end-of-turn effects (G20260520b).
+it holds one, **return** it. **[DECISION] M4** (revised): the action is
+taken whenever it is possible (AE p.4 "you will take a hummingbird action";
+Q11's declines are for benefits, not actions); with nothing to attract it is
+skipped. Benefits that give a die from the shared feeder may be declined
+(Q11). Extra actions from [hummingbird] track spaces stay optional (a
+benefit). It comes before the end-of-turn effects (G20260520b).
 
 AM-2.3 **Attract** (AE p.4): take the top hummingbird of a garden space or
 draw one from the deck (a chance event), place it on the empty space and
@@ -203,7 +205,7 @@ values are clamped to 0..5.
 |---|---|---|
 | Apiarist / Brilliant / Emerald / Mango / Topaz Specialist | point value of that group's token | 3–4: 3; 6–8: 4; 10: 6 |
 | Ecolodge Owner | highest minus lowest token value | 0–2: 6; 3: 3; 4+: 0 |
-| Hummingbird Counter | [hummingbird] spaces reached or passed (B:Hummingbird Counter 20260812) | 1 each |
+| Hummingbird Counter | [hummingbird] spaces reached or passed (B:Hummingbird Counter 20260812); "reached or exceeded": a token moved back down keeps what it reached (`Player::track_max`) | 1 each |
 | Hummingbird Gardener | tokens worth at least 4 points | 2 each |
 
 AM-5.1 Existing bonus cards count hummingbirds on the mat through their HB
@@ -351,7 +353,8 @@ AM-6.5 **Eggs.**
 - Monk Parakeet (white): 1 egg on each star-nest bird.
 - Least Seedsnipe (teal): 1 egg here per bird in your [wetland].
 - Southern Lapwing (teal): per empty space in your [forest], 1 egg here or 1
-  card from the deck, mixed freely (B:Southern Lapwing 20260214).
+  card from the deck, mixed freely (B:Southern Lapwing 20260214); the player
+  may stop early (G20200404, [DECISION] M20 revised).
 - Game end (yellow): King Vulture ([rodent] in cost), Long-Wattled
   Umbrellabird ([bowl] nest), Ocellated Turkey (no brown power), Spotted
   Nothura (egg limit ≥ 5), Vampire Ground-Finch ([wild] in cost): 1 egg on

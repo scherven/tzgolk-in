@@ -34,7 +34,8 @@ pub enum HFrame {
     /// grassland hummingbird and track side (§AM-1.3).
     Setup { k: u8 },
     /// Auto: the hummingbird action that ends a row action, on the space of
-    /// `h` (the habitat where the cube ended, §AM-2.2, §AM-6.6). Optional.
+    /// `h` (the habitat where the cube ended, §AM-2.2, §AM-6.6). Mandatory
+    /// when possible ([DECISION] M4).
     RowAction { p: Seat, h: Habitat },
     /// Decision: the habitat (Step::Habitat) of the space `p` acts on, as
     /// `mode` allows, with hummingbirds of `groups` only; Stop if `decline`.
@@ -146,10 +147,12 @@ pub fn track_points(pl: &Player) -> i32 {
     pl.track.iter().map(|&x| token_value(x)).sum()
 }
 
-/// [hummingbird] spaces `pl`'s tokens reached or passed (Hummingbird Counter).
+/// [hummingbird] spaces `pl`'s tokens ever reached or passed (Hummingbird
+/// Counter, "reached or exceeded": a token moved down by Crested Oropendola
+/// keeps what it reached, `Player::track_max`).
 pub fn icons_reached(pl: &Player) -> u32 {
     (0..N_HUM_GROUPS as u8)
-        .map(|g| (1..=pl.track[g as usize]).filter(|&x| track_icon(pl.track_side, g, x)).count() as u32)
+        .map(|g| (1..=pl.track_max[g as usize]).filter(|&x| track_icon(pl.track_side, g, x)).count() as u32)
         .sum()
 }
 
@@ -186,7 +189,8 @@ fn benefit(s: &mut GameState, p: Seat, h: Habitat, id: u8) {
         HumBenefit::Nectar => power::gain(s, p, Food::Nectar, 1),
         HumBenefit::Egg => lay(s),
         HumBenefit::Row => match h {
-            Habitat::Forest => s.stack.push(Frame::Power(power::fg(p, crate::data::powers::ANY_FOOD, false))),
+            // The die comes from the shared feeder: declinable (Q11, M4).
+            Habitat::Forest => s.stack.push(Frame::Power(power::fg(p, crate::data::powers::ANY_FOOD, true))),
             Habitat::Grassland => lay(s),
             Habitat::Wetland => draw(s),
         },
@@ -212,6 +216,8 @@ pub fn advance(s: &mut GameState, p: Seat, g: u8) {
     let side = pl.track_side;
     let pos = pl.track[g as usize] + 1;
     s.player_mut(p).track[g as usize] = pos;
+    let m = &mut s.player_mut(p).track_max[g as usize];
+    *m = (*m).max(pos);
     if track_icon(side, g, pos) {
         push(s, HFrame::Pick { p, habs: ALL_HABS, mode: HumMode::Any, groups: ALL_GROUPS, decline: true, left: 1 });
     }
@@ -434,10 +440,13 @@ pub fn settle(s: &mut GameState, f: HFrame) -> bool {
         }
         HFrame::RowAction { p, h } => {
             s.stack.pop();
+            // The action is taken whenever it can be ([DECISION] M4, revised:
+            // AE p.4 "you will take a hummingbird action"; Q11's declines
+            // are for benefits). Attracting with nothing to attract skips.
             if s.player(p).has_hum(h) {
-                push(s, HFrame::Return { p, h, decline: true });
+                push(s, HFrame::Return { p, h, decline: false });
             } else {
-                push(s, HFrame::Attract { p, h, groups: ALL_GROUPS, decline: true });
+                push(s, HFrame::Attract { p, h, groups: ALL_GROUPS, decline: false });
             }
             true
         }
