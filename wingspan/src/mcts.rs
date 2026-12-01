@@ -20,6 +20,24 @@
 //!   legal steps in different determinizations; a step met for the first time
 //!   after expansion gets a uniform prior.
 //! - Forced decisions never reach the search (`Config::auto_forced`).
+//!
+//! Options (`SearchConfig`, agent-spec flags; every default is the search
+//! above, unchanged):
+//! - `qnorm`: at every node the mover's visited child means are min-max
+//!   normalised to [0, 1] before the PUCT term (unvisited: the fpu value,
+//!   normalised and clamped); fewer than two distinct means: raw values.
+//! - `gumbel_m = M`: root only. g ~ Gumbel(0,1) per root step (no Dirichlet
+//!   noise); the top M by g + log prior enter sequential halving
+//!   (`halving_plan`) over the sims; the chosen step is the best survivor by
+//!   g + log prior + σ(completed Q), σ(q) = (c_visit + max N) · c_scale · q
+//!   with q on the utility's [0, 1] scale. Interior nodes stay PUCT (not the
+//!   paper's deterministic non-root selection). `SearchResult::improved_policy`
+//!   is softmax(log prior + σ(completed Q)).
+//! - `f6`: a step first seen after expansion still gets 1/k, then the node's
+//!   priors are all divided by their sum (mass back to 1).
+//! - `reuse` (`agent::Player`): `run_from` continues the previous tree when
+//!   the events since its root lead, by the same child keys as a simulation,
+//!   to an expanded node with exactly the new root's steps; else a fresh tree.
 
 use crate::determinize::determinize;
 use crate::engine::{self, Node};
@@ -495,11 +513,41 @@ pub struct SearchConfig {
     /// Scores terminal nodes. Keep it equal to the evaluator's (`RolloutEval`)
     /// and to the training target (`train.py --beta/--temp`).
     pub util: Utility,
+    /// I5 (`qnorm=1`): min-max normalise the mover's child means at each
+    /// node before adding the exploration term (MuZero). Off: raw means.
+    pub qnorm: bool,
+    /// I5 (`gumbel=M`): Gumbel top-M root with sequential halving
+    /// (Danihelka et al. 2022). 0 = off (PUCT root).
+    pub gumbel_m: u32,
+    /// σ(q) = (c_visit + max_b N(b)) · c_scale · q for the Gumbel root and
+    /// `SearchResult::improved_policy` (`cvisit=`, `cscale=`).
+    pub c_visit: f32,
+    pub c_scale: f32,
+    /// F6 (`f6=1`): renormalise a node's priors when a later determinization
+    /// adds steps (off: the new steps' 1/k is appended on top of mass 1).
+    pub f6: bool,
+    /// I7 (`reuse=1`): `agent::Player` keeps its tree between its own
+    /// decisions (`Search::run_from`). Read by the player, not by `run`.
+    pub reuse: bool,
 }
 
 impl Default for SearchConfig {
     fn default() -> Self {
-        SearchConfig { sims: 200, c_puct: 1.0, fpu: 0.05, dirichlet_alpha: 0.5, dirichlet_eps: 0.25, root_noise: false, util: Utility::default() }
+        SearchConfig {
+            sims: 200,
+            c_puct: 1.0,
+            fpu: 0.05,
+            dirichlet_alpha: 0.5,
+            dirichlet_eps: 0.25,
+            root_noise: false,
+            util: Utility::default(),
+            qnorm: false,
+            gumbel_m: 0,
+            c_visit: 50.0,
+            c_scale: 1.0,
+            f6: false,
+            reuse: false,
+        }
     }
 }
 
@@ -517,6 +565,15 @@ struct TNode {
     n: u32,
     wsum: Values,
     edges: Vec<Edge>,
+    /// The evaluator's value when the node was expanded (v̂ of the Gumbel
+    /// mixed value; never read by the default search).
+    v0: Values,
+}
+
+impl TNode {
+    fn empty() -> TNode {
+        TNode { terminal: false, expanded: false, n: 0, wsum: [0.0; MAX_PLAYERS], edges: Vec::new(), v0: [0.0; MAX_PLAYERS] }
+    }
 }
 
 /// The result of one search.
@@ -525,10 +582,152 @@ pub struct SearchResult {
     pub steps: Vec<(Step, u32, f32)>,
     /// Mean root value (searcher's entry).
     pub root_value: f32,
+    /// Root priors, aligned with `steps` (after Dirichlet noise, if any).
+    pub priors: Vec<f32>,
+    /// The evaluator's value of the root for the searcher (v̂ of the mixed
+    /// value approximation).
+    pub prior_value: f32,
+    /// The Gumbel root's chosen step (`gumbel=M`), else `None`.
+    pub gumbel: Option<Step>,
+    pub c_visit: f32,
+    pub c_scale: f32,
+    /// Root visits carried over from the previous tree (`reuse=1`); 0 if fresh.
+    pub reused: u32,
+}
+
+/// Completed Q over the root's steps (Danihelka et al. 2022, eq. 33): a
+/// visited step's mean value; an unvisited one gets the mixed value
+/// `(v̂ + ΣN · Σ_{N>0} π q / Σ_{N>0} π) / (1 + ΣN)`.
+pub fn completed_q(ns: &[u32], qs: &[f32], priors: &[f32], v_hat: f32) -> Vec<f32> {
+    let sum_n: u32 = ns.iter().sum();
+    let (mut pq, mut ps) = (0.0f32, 0.0f32);
+    for i in 0..ns.len() {
+        if ns[i] > 0 {
+            pq += priors[i] * qs[i];
+            ps += priors[i];
+        }
+    }
+    let vmix = if sum_n > 0 && ps > 0.0 { (v_hat + sum_n as f32 * pq / ps) / (1.0 + sum_n as f32) } else { v_hat };
+    (0..ns.len()).map(|i| if ns[i] > 0 { qs[i] } else { vmix }).collect()
+}
+
+/// σ(q) = (c_visit + max N) · c_scale · q, with q on the utility's [0, 1] scale.
+pub fn sigma(q: f32, max_n: u32, c_visit: f32, c_scale: f32) -> f32 {
+    (c_visit + max_n as f32) * c_scale * q
+}
+
+fn logit(p: f32) -> f32 {
+    p.max(1e-30).ln()
+}
+
+/// Sequential halving's plan for `m` considered actions and a budget of `n`
+/// simulations: one `(set size, visits in the phase)` per phase. Sizes go
+/// m, ceil(m/2), ... down to 2 (P = ceil(log2 m) phases); phase k gives each
+/// member max(1, floor(n / (P · size_k))) visits (round robin, best first),
+/// and the last phase takes whatever budget remains, so the visits sum to
+/// exactly `n` (phases are cut short when the one-visit minimum does not fit).
+/// m ≤ 1: one phase, every visit to the single action.
+pub fn halving_plan(m: usize, n: u32) -> Vec<(usize, u32)> {
+    if m <= 1 {
+        return vec![(1, n)];
+    }
+    let mut sizes = Vec::new();
+    let mut k = m;
+    while k > 1 {
+        sizes.push(k);
+        k = (k + 1) / 2;
+    }
+    let p = sizes.len() as u32;
+    let mut left = n;
+    let mut plan = Vec::with_capacity(sizes.len());
+    for (i, &sz) in sizes.iter().enumerate() {
+        let want = if i + 1 == sizes.len() { left } else { (n / (p * sz as u32)).max(1) * sz as u32 };
+        let t = want.min(left);
+        plan.push((sz, t));
+        left -= t;
+    }
+    plan
+}
+
+/// The Gumbel root's state: g + logit per root edge, the current candidate
+/// set (best first) and the position in the halving plan.
+struct GumbelRoot {
+    g_logit: Vec<f32>,
+    cand: Vec<usize>,
+    plan: Vec<(usize, u32)>,
+    phase: usize,
+    pos: u32,
+}
+
+/// MuZero's min-max bounds over the visited children's means; `None` with
+/// fewer than two distinct values (then the raw means are used, as MuZero's
+/// `MinMaxStats.normalize` does).
+pub fn qnorm_bounds(qs: impl Iterator<Item = f32>) -> Option<(f32, f32)> {
+    let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
+    for q in qs {
+        lo = lo.min(q);
+        hi = hi.max(q);
+    }
+    (hi - lo > 1e-6).then_some((lo, hi))
+}
+
+/// A value mapped through `qnorm_bounds`, clamped to [0, 1].
+pub fn qnorm_map(b: Option<(f32, f32)>, x: f32) -> f32 {
+    match b {
+        Some((lo, hi)) => ((x - lo) / (hi - lo)).clamp(0.0, 1.0),
+        None => x,
+    }
+}
+
+/// The q each child is selected with under `qnorm=1`: visited children
+/// (`Some(mean)`) min-max normalised; unvisited ones the parent's fpu value
+/// normalised the same way and clamped.
+pub fn normalise_q(qs: &[Option<f32>], fpu: f32) -> Vec<f32> {
+    let b = qnorm_bounds(qs.iter().flatten().copied());
+    qs.iter().map(|q| qnorm_map(b, q.unwrap_or(fpu))).collect()
+}
+
+/// One observed event between two of a player's decisions (`reuse=1`): a
+/// decision (the signature of the state it was taken in, and the step), or a
+/// chance outcome (with its frame, to decide what the searcher observes).
+#[derive(Clone, Copy, Debug)]
+pub enum Event {
+    Decision { sig: u64, step: Step },
+    Chance { frame: Frame, outcome: Outcome },
+}
+
+/// A search tree kept between decisions (`reuse=1`).
+pub struct Tree {
+    nodes: Vec<TNode>,
+    me: Seat,
+}
+
+/// The node signature of a decision state (for `Event::Decision`).
+pub fn state_signature(s: &GameState) -> u64 {
+    signature(s)
 }
 
 impl SearchResult {
+    /// softmax(logit(prior) + σ(completed Q)) over the root's steps.
+    pub fn improved_policy(&self) -> Vec<f32> {
+        let ns: Vec<u32> = self.steps.iter().map(|x| x.1).collect();
+        let qs: Vec<f32> = self.steps.iter().map(|x| x.2).collect();
+        let cq = completed_q(&ns, &qs, &self.priors, self.prior_value);
+        let max_n = ns.iter().copied().max().unwrap_or(0);
+        let z: Vec<f32> =
+            (0..ns.len()).map(|i| logit(self.priors[i]) + sigma(cq[i], max_n, self.c_visit, self.c_scale)).collect();
+        let m = z.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        let e: Vec<f32> = z.iter().map(|x| (x - m).exp()).collect();
+        let t: f32 = e.iter().sum();
+        e.iter().map(|x| x / t).collect()
+    }
+
+    /// The most visited step (ties: higher mean); with `gumbel=M`, the
+    /// Gumbel root's choice.
     pub fn best(&self) -> Step {
+        if let Some(g) = self.gumbel {
+            return g;
+        }
         self.steps.iter().max_by(|a, b| a.1.cmp(&b.1).then(a.2.partial_cmp(&b.2).unwrap())).unwrap().0
     }
     /// Sample a step with probability proportional to visits^(1/temp).
@@ -724,7 +923,7 @@ impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
     }
 
     fn new_node(&mut self) -> u32 {
-        self.nodes.push(TNode { terminal: false, expanded: false, n: 0, wsum: [0.0; MAX_PLAYERS], edges: Vec::new() });
+        self.nodes.push(TNode::empty());
         (self.nodes.len() - 1) as u32
     }
 
@@ -733,6 +932,7 @@ impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
         let v = self.eval.evaluate(s, mover, legal, &mut self.priors);
         let node = &mut self.nodes[ni as usize];
         node.expanded = true;
+        node.v0 = v;
         node.edges = legal
             .iter()
             .zip(self.priors.iter())
@@ -751,11 +951,18 @@ impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
         assert!(!legal.is_empty(), "search: no legal step at a decision");
         let mut best = usize::MAX;
         let mut best_score = f32::NEG_INFINITY;
+        // qnorm=1: min-max bounds over the visited legal children's means.
+        let bounds = if self.cfg.qnorm {
+            qnorm_bounds(node.edges.iter().filter(|e| e.n > 0 && legal.contains(&e.step)).map(|e| e.w[m] / e.n as f32))
+        } else {
+            None
+        };
         for (i, e) in node.edges.iter().enumerate() {
             if !legal.contains(&e.step) {
                 continue;
             }
             let q = if e.n > 0 { e.w[m] / e.n as f32 } else { fpu };
+            let q = if self.cfg.qnorm { qnorm_map(bounds, q) } else { q };
             let u = self.cfg.c_puct * e.prior * sq / (1.0 + e.n as f32);
             if q + u > best_score {
                 best_score = q + u;
@@ -767,21 +974,127 @@ impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
 
     /// Run the search from `root`, a decision for `me`.
     pub fn run(&mut self, root: &GameState) -> SearchResult {
+        self.run_from(root, None)
+    }
+
+    /// Move the tree out (for `run_from` at the searcher's next decision).
+    pub fn take_tree(&mut self, me: Seat) -> Tree {
+        Tree { nodes: std::mem::take(&mut self.nodes), me }
+    }
+
+    /// Largest prior mass (sum of edge priors) over the expanded nodes; a
+    /// diagnostic for F6.
+    pub fn max_prior_mass(&self) -> f32 {
+        self.nodes.iter().filter(|n| n.expanded).map(|n| n.edges.iter().map(|e| e.prior).sum::<f32>()).fold(0.0, f32::max)
+    }
+
+    /// Walk `prev` along the events since its root (`log`: the searcher's
+    /// own step there first, then every chance outcome and decision up to
+    /// `root`), keying children exactly as a simulation does (step, the
+    /// outcomes `me` observes, the next state's signature). On an exact
+    /// match to an expanded node whose steps are `root_legal`, that subtree
+    /// becomes the tree (root edges in `root_legal` order); else `false`.
+    fn adopt(&mut self, prev: Tree, log: &[Event], root: &GameState, me: Seat, root_legal: &[Step]) -> bool {
+        let mut src = prev.nodes;
+        if prev.me != me || src.is_empty() || log.is_empty() {
+            return false;
+        }
+        let mut ni = 0usize;
+        let mut i = 0;
+        while i < log.len() {
+            let Event::Decision { step, .. } = log[i] else { return false };
+            let node = &src[ni];
+            if !node.expanded || node.terminal {
+                return false;
+            }
+            let Some(ei) = node.edges.iter().position(|e| e.step == step) else { return false };
+            let mut key = mix(0, step.index() as u64);
+            i += 1;
+            while let Some(Event::Chance { frame, outcome }) = log.get(i) {
+                if observable(frame, me) {
+                    key = mix(key, outcome_key(*outcome));
+                }
+                i += 1;
+            }
+            let sig = match log.get(i) {
+                Some(Event::Decision { sig, .. }) => *sig,
+                _ => signature(root),
+            };
+            key = mix(key, sig);
+            match node.edges[ei].kids.iter().find(|k| k.0 == key) {
+                Some(k) => ni = k.1 as usize,
+                None => return false,
+            }
+        }
+        let node = &src[ni];
+        if !node.expanded
+            || node.terminal
+            || node.n == 0
+            || node.edges.len() != root_legal.len()
+            || !root_legal.iter().all(|st| node.edges.iter().any(|e| e.step == *st))
+        {
+            return false;
+        }
+        // Copy the subtree out breadth first, renumbering from 0.
+        let mut order = vec![ni];
+        let mut map = std::collections::HashMap::new();
+        map.insert(ni as u32, 0u32);
+        let mut j = 0;
+        while j < order.len() {
+            for e in &src[order[j]].edges {
+                for &(_, c) in &e.kids {
+                    map.insert(c, order.len() as u32);
+                    order.push(c as usize);
+                }
+            }
+            j += 1;
+        }
+        self.nodes.clear();
+        for &o in &order {
+            let mut n = std::mem::replace(&mut src[o], TNode::empty());
+            for e in n.edges.iter_mut() {
+                for k in e.kids.iter_mut() {
+                    k.1 = map[&k.1];
+                }
+            }
+            self.nodes.push(n);
+        }
+        self.nodes[0].edges.sort_by_key(|e| root_legal.iter().position(|s| *s == e.step));
+        true
+    }
+
+    /// `run`, optionally continuing `prev` (`reuse=1`; see `adopt`). With a
+    /// reused root no root evaluation is made and `sims` simulations are
+    /// added (a fresh search spends one of its `sims` on the root); with no
+    /// match this is exactly `run`.
+    pub fn run_from(&mut self, root: &GameState, prev: Option<(Tree, &[Event])>) -> SearchResult {
         let me = match engine::node(root) {
             Node::Decision(m) => m,
             n => panic!("search from a non-decision node {n:?}"),
         };
-        self.nodes.clear();
         let root_legal = engine::legal_steps(root);
-        let r = self.new_node();
-        let det = determinize(root, me, self.rng);
-        let v = self.expand(r, &det, me, &root_legal);
-        {
+        let reused = match prev {
+            Some((t, log)) => self.adopt(t, log, root, me, &root_legal),
+            None => false,
+        };
+        let n_sims;
+        let carried;
+        if reused {
+            carried = self.nodes[0].n;
+            n_sims = self.cfg.sims.max(1);
+        } else {
+            carried = 0;
+            n_sims = self.cfg.sims.max(1) - 1;
+            self.nodes.clear();
+            let r = self.new_node();
+            let det = determinize(root, me, self.rng);
+            let v = self.expand(r, &det, me, &root_legal);
             let node = &mut self.nodes[0];
             node.n = 1;
             node.wsum = v;
         }
-        if self.cfg.root_noise && root_legal.len() > 1 {
+        let gumbel_on = self.cfg.gumbel_m > 0;
+        if self.cfg.root_noise && !gumbel_on && root_legal.len() > 1 {
             let k = root_legal.len();
             let mut g: Vec<f64> = (0..k).map(|_| sample_gamma(self.cfg.dirichlet_alpha as f64, self.rng)).collect();
             let sum: f64 = g.iter().sum::<f64>().max(1e-12);
@@ -793,13 +1106,50 @@ impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
                 e.prior = (1.0 - eps) * e.prior + eps * x as f32;
             }
         }
+        // gumbel=M: g(a) ~ Gumbel(0, 1) per root step replaces the Dirichlet
+        // noise; the top M by g + logit(prior) enter sequential halving.
+        let mut gumbel = if gumbel_on {
+            let g_logit: Vec<f32> = self.nodes[0]
+                .edges
+                .iter()
+                .map(|e| {
+                    let u: f64 = self.rng.gen::<f64>().clamp(1e-12, 1.0 - 1e-12);
+                    -(-u.ln()).ln() as f32 + logit(e.prior)
+                })
+                .collect();
+            let mut cand: Vec<usize> = (0..g_logit.len()).collect();
+            cand.sort_by(|&a, &b| g_logit[b].partial_cmp(&g_logit[a]).unwrap().then(a.cmp(&b)));
+            let m = (self.cfg.gumbel_m as usize).min(cand.len());
+            cand.truncate(m);
+            let plan = halving_plan(m, n_sims);
+            Some(GumbelRoot { g_logit, cand, plan, phase: 0, pos: 0 })
+        } else {
+            None
+        };
 
         let mut path: Vec<(u32, usize)> = Vec::with_capacity(64);
-        for _ in 1..self.cfg.sims.max(1) {
+        for _ in 0..n_sims {
             let mut s = determinize(root, me, self.rng);
             let mut ni = 0u32;
             path.clear();
             let value: Values;
+            // The Gumbel root's step for this simulation, by the plan.
+            let mut forced_root = None;
+            if let Some(gr) = gumbel.as_mut() {
+                while gr.phase < gr.plan.len() && gr.pos >= gr.plan[gr.phase].1 {
+                    gr.phase += 1;
+                    gr.pos = 0;
+                    if gr.phase < gr.plan.len() {
+                        let keep = gr.plan[gr.phase].0;
+                        self.gumbel_rank(gr, me);
+                        gr.cand.truncate(keep);
+                    }
+                }
+                if gr.phase < gr.plan.len() {
+                    forced_root = Some(gr.cand[gr.pos as usize % gr.cand.len()]);
+                    gr.pos += 1;
+                }
+            }
             loop {
                 let node = &self.nodes[ni as usize];
                 if node.terminal {
@@ -825,13 +1175,27 @@ impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
                 if ni != 0 {
                     let k = legal.len() as f32;
                     let node = &mut self.nodes[ni as usize];
+                    let before = node.edges.len();
                     for &st in &legal {
                         if !node.edges.iter().any(|e| e.step == st) {
                             node.edges.push(Edge { step: st, prior: 1.0 / k, n: 0, w: [0.0; MAX_PLAYERS], kids: SmallVec::new() });
                         }
                     }
+                    // f6=1: rescale every prior of the node so the mass is
+                    // 1 again (old priors and the new 1/k shrink together).
+                    if self.cfg.f6 && node.edges.len() > before {
+                        let total: f32 = node.edges.iter().map(|e| e.prior).sum();
+                        if total > 0.0 {
+                            for e in node.edges.iter_mut() {
+                                e.prior /= total;
+                            }
+                        }
+                    }
                 }
-                let ei = self.select(ni, mover, &legal);
+                let ei = match forced_root {
+                    Some(r) if ni == 0 => r,
+                    _ => self.select(ni, mover, &legal),
+                };
                 path.push((ni, ei));
                 let step = self.nodes[ni as usize].edges[ei].step;
                 engine::apply_step(&mut s, step);
@@ -877,6 +1241,12 @@ impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
             }
         }
 
+        // The Gumbel choice: the best of the last candidate set by
+        // g + logit + σ(completed Q).
+        let gumbel_step = gumbel.as_mut().map(|gr| {
+            self.gumbel_rank(gr, me);
+            self.nodes[0].edges[gr.cand[0]].step
+        });
         let root_node = &self.nodes[0];
         let m = me.idx();
         SearchResult {
@@ -886,7 +1256,28 @@ impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
                 .map(|e| (e.step, e.n, if e.n > 0 { e.w[m] / e.n as f32 } else { 0.0 }))
                 .collect(),
             root_value: root_node.wsum[m] / root_node.n.max(1) as f32,
+            priors: root_node.edges.iter().map(|e| e.prior).collect(),
+            prior_value: root_node.v0[m],
+            gumbel: gumbel_step,
+            c_visit: self.cfg.c_visit,
+            c_scale: self.cfg.c_scale,
+            reused: carried,
         }
+    }
+
+    /// Sort the Gumbel candidates best first by g + logit + σ(completed Q).
+    fn gumbel_rank(&self, gr: &mut GumbelRoot, me: Seat) {
+        let m = me.idx();
+        let edges = &self.nodes[0].edges;
+        let ns: Vec<u32> = edges.iter().map(|e| e.n).collect();
+        let qs: Vec<f32> = edges.iter().map(|e| if e.n > 0 { e.w[m] / e.n as f32 } else { 0.0 }).collect();
+        let ps: Vec<f32> = edges.iter().map(|e| e.prior).collect();
+        let cq = completed_q(&ns, &qs, &ps, self.nodes[0].v0[m]);
+        let max_n = ns.iter().copied().max().unwrap_or(0);
+        let score = |i: usize| gr.g_logit[i] + sigma(cq[i], max_n, self.cfg.c_visit, self.cfg.c_scale);
+        let mut cand = std::mem::take(&mut gr.cand);
+        cand.sort_by(|&a, &b| score(b).partial_cmp(&score(a)).unwrap().then(a.cmp(&b)));
+        gr.cand = cand;
     }
 
     fn eval_terminal(&mut self, s: &GameState) -> Values {
