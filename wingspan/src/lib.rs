@@ -1,0 +1,20 @@
+//! Wingspan rules engine for self-play search.
+//!
+//! - Rules contract: `RULES-CORE.md` (every rule cited to the rulebook/appendix/rulings).
+//! - Engine design: `DESIGN.md`.
+//! - Progress: `STATUS.md`.
+
+pub mod cardset;
+pub mod data;
+pub mod engine;
+pub mod frame;
+pub mod ids;
+pub mod invariants;
+pub mod pay;
+pub mod power;
+pub mod score;
+pub mod state;
+
+pub use engine::{apply_chance, apply_step, chance_outcomes, legal_steps, new_game, node, sample_chance, Node};
+pub use frame::{Outcome, Step};
+pub use state::{Config, GameState};

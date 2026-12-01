@@ -1,0 +1,189 @@
+//! Food payment for playing a bird (RULES-CORE §4.3).
+//!
+//! A payment is a multiset of food tokens (`[u8; N_FOOD]`). The cost is split
+//! into units; each unit is paid by one allowed token, or by any 2 tokens
+//! (2-for-1). Only *minimal* payments are offered: a payment that contains
+//! another valid payment just throws food away, and food is never worth less
+//! than nothing (it breaks final ties, RULES-CORE §10.2).
+
+use crate::data::Cost;
+use crate::ids::N_FOOD;
+use smallvec::SmallVec;
+
+pub type Payment = [u8; N_FOOD];
+
+#[derive(Clone, Copy, Debug)]
+enum Unit {
+    /// Exactly this food type (or 2-for-1).
+    Food(usize),
+    /// Any one of the types in this mask (or 2-for-1). Wild = all five.
+    Any(u8),
+}
+
+fn units(cost: &Cost, food_types: u8) -> SmallVec<[Unit; 6]> {
+    let mut u = SmallVec::new();
+    if cost.either {
+        let mut mask = 0u8;
+        for f in 0..N_FOOD {
+            if cost.food[f] > 0 {
+                mask |= 1 << f;
+            }
+        }
+        u.push(Unit::Any(mask));
+    } else {
+        for f in 0..N_FOOD {
+            for _ in 0..cost.food[f] {
+                u.push(Unit::Food(f));
+            }
+        }
+        for _ in 0..cost.wild {
+            u.push(Unit::Any(food_types));
+        }
+    }
+    u
+}
+
+fn le(a: &Payment, b: &Payment) -> bool {
+    a.iter().zip(b.iter()).all(|(x, y)| x <= y)
+}
+
+/// Every minimal payment of `cost` from `supply`, deduplicated, in a fixed
+/// order. `food_types` is the mask of food types in play (core: 0b11111).
+pub fn payments(cost: &Cost, supply: &Payment, food_types: u8) -> SmallVec<[Payment; 16]> {
+    let us = units(cost, food_types);
+    let mut out: SmallVec<[Payment; 16]> = SmallVec::new();
+    let mut cur = [0u8; N_FOOD];
+    rec(&us, 0, supply, food_types, &mut cur, &mut out, false);
+    out.sort();
+    out.dedup();
+    // Keep only minimal payments.
+    let all = out.clone();
+    out.retain(|p| !all.iter().any(|q| q != p && le(q, p)));
+    out
+}
+
+/// Can `cost` be paid at all? Same search, stops at the first payment.
+pub fn can_pay(cost: &Cost, supply: &Payment, food_types: u8) -> bool {
+    if cost.is_free() {
+        return true;
+    }
+    let us = units(cost, food_types);
+    let mut out: SmallVec<[Payment; 16]> = SmallVec::new();
+    let mut cur = [0u8; N_FOOD];
+    rec(&us, 0, supply, food_types, &mut cur, &mut out, true)
+}
+
+fn rec(
+    us: &[Unit],
+    i: usize,
+    supply: &Payment,
+    types: u8,
+    cur: &mut Payment,
+    out: &mut SmallVec<[Payment; 16]>,
+    first_only: bool,
+) -> bool {
+    if i == us.len() {
+        out.push(*cur);
+        return true;
+    }
+    let take = |cur: &mut Payment, f: usize| -> bool {
+        if cur[f] < supply[f] {
+            cur[f] += 1;
+            true
+        } else {
+            false
+        }
+    };
+    // One allowed token.
+    let mask = match us[i] {
+        Unit::Food(f) => 1u8 << f,
+        Unit::Any(m) => m,
+    };
+    for f in 0..N_FOOD {
+        if mask >> f & 1 == 1 && take(cur, f) {
+            let done = rec(us, i + 1, supply, types, cur, out, first_only);
+            cur[f] -= 1;
+            if done && first_only {
+                return true;
+            }
+        }
+    }
+    // 2-for-1: any two tokens. Never useful for a unit any single in-play
+    // token could pay (a wild unit), so skip those.
+    if mask & types != types {
+        for f in 0..N_FOOD {
+            if types >> f & 1 == 0 {
+                continue;
+            }
+            for g in f..N_FOOD {
+                if types >> g & 1 == 0 {
+                    continue;
+                }
+                if !take(cur, f) {
+                    continue;
+                }
+                if take(cur, g) {
+                    let done = rec(us, i + 1, supply, types, cur, out, first_only);
+                    cur[g] -= 1;
+                    if done && first_only {
+                        cur[f] -= 1;
+                        return true;
+                    }
+                }
+                cur[f] -= 1;
+            }
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CORE: u8 = 0b11111;
+
+    fn cost(food: [u8; 6], wild: u8, either: bool) -> Cost {
+        Cost { food, wild, either, alt: false }
+    }
+
+    #[test]
+    fn exact_fish() {
+        let c = cost([0, 0, 1, 0, 0, 0], 0, false);
+        assert_eq!(payments(&c, &[0, 0, 1, 0, 0, 0], CORE).as_slice(), &[[0, 0, 1, 0, 0, 0]]);
+    }
+
+    #[test]
+    fn two_for_one_when_missing() {
+        // Need 1 fish, have 2 seed + 1 fruit: {2 seed} and {seed, fruit}.
+        let c = cost([0, 0, 1, 0, 0, 0], 0, false);
+        let p = payments(&c, &[0, 2, 0, 1, 0, 0], CORE);
+        assert_eq!(p.as_slice(), &[[0, 1, 0, 1, 0, 0], [0, 2, 0, 0, 0, 0]]);
+    }
+
+    #[test]
+    fn two_for_one_not_offered_when_dominated() {
+        // Have the fish: paying 2 others contains no fish, so it isn't a
+        // superset of {fish}; both are minimal and both are legal.
+        let c = cost([0, 0, 1, 0, 0, 0], 0, false);
+        let p = payments(&c, &[0, 2, 1, 0, 0, 0], CORE);
+        assert!(p.contains(&[0, 0, 1, 0, 0, 0]));
+        assert!(p.contains(&[0, 2, 0, 0, 0, 0]));
+    }
+
+    #[test]
+    fn either_cost() {
+        let c = cost([1, 0, 0, 1, 0, 0], 0, true);
+        let p = payments(&c, &[1, 0, 0, 1, 0, 0], CORE);
+        assert_eq!(p.as_slice(), &[[0, 0, 0, 1, 0, 0], [1, 0, 0, 0, 0, 0]]);
+    }
+
+    #[test]
+    fn wild_and_free() {
+        let c = cost([0; 6], 2, false);
+        assert!(!can_pay(&c, &[1, 0, 0, 0, 0, 0], CORE));
+        assert!(can_pay(&c, &[1, 1, 0, 0, 0, 0], CORE));
+        assert!(can_pay(&cost([0; 6], 0, false), &[0; 6], CORE));
+        assert_eq!(payments(&c, &[2, 1, 0, 0, 0, 0], CORE).len(), 2);
+    }
+}

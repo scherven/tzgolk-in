@@ -1,0 +1,294 @@
+//! Static card data. `cards.rs` is generated (tools/gen_cards.py); everything
+//! else here is hand-written and cites RULES-CORE.md.
+
+mod cards;
+pub use cards::{BIRDS, BONUS_FLAG_NAMES, N_BIRDS, N_CORE_BIRDS};
+
+use crate::ids::{CardId, Food, Habitat};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Set {
+    Core,
+    European,
+    Oceania,
+    Asia,
+    Americas,
+    PromoUs,
+    PromoCa,
+    PromoUk,
+    PromoNz,
+    PromoEurope,
+    PromoAsia,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Nest {
+    Platform,
+    Bowl,
+    Cavity,
+    Ground,
+    /// Star nest: wild for goals, bonuses and powers (RULES-CORE §5.17).
+    Wild,
+    NoNest,
+}
+
+impl Nest {
+    /// Does a bird with this nest count as `target` (star nests match all four)?
+    pub fn matches(self, target: Nest) -> bool {
+        self == target || (self == Nest::Wild && target != Nest::NoNest)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum PowerColor {
+    Brown,
+    White,
+    Pink,
+    Teal,
+    Yellow,
+    NoPower,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Beak {
+    Left,
+    Right,
+    Both,
+    LeftLeft,
+    NoBeak,
+}
+
+/// A bird's printed food cost.
+///
+/// `either == false`: pay every listed food (`food[f]` tokens of type f) plus
+/// `wild` tokens of any type. `either == true`: pay exactly one token of any type
+/// f with `food[f] > 0` (RULES-CORE §4.3). An all-zero cost is free.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub struct Cost {
+    pub food: [u8; 6],
+    pub wild: u8,
+    pub either: bool,
+    /// Expansion "*" alternative cost exists (not used in core).
+    pub alt: bool,
+}
+
+impl Cost {
+    pub fn is_free(&self) -> bool {
+        self.wild == 0 && self.food.iter().all(|&n| n == 0)
+    }
+    /// Does the printed cost contain this food icon (bonus cards: RULES-CORE §8.3)?
+    pub fn shows(&self, f: Food) -> bool {
+        self.food[f as usize] > 0
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct BirdDef {
+    /// wingsearch `id`, for provenance only.
+    pub ws_id: u32,
+    pub name: &'static str,
+    pub set: Set,
+    pub points: u8,
+    pub nest: Nest,
+    pub egg_limit: u8,
+    /// Centimetres. 0 = star (wild) wingspan (expansion flightless birds).
+    pub wingspan: u16,
+    /// Bit h set = can live in `Habitat` h.
+    pub habitats: u8,
+    pub cost: Cost,
+    pub color: PowerColor,
+    pub predator: bool,
+    pub flocking: bool,
+    pub bonus_power: bool,
+    pub beak: Beak,
+    pub swift_start: bool,
+    pub continents: u8,
+    /// Bit i set = qualifies for bonus card `BONUS_FLAG_NAMES[i]`.
+    pub bonus_mask: u32,
+}
+
+impl BirdDef {
+    pub fn lives_in(&self, h: Habitat) -> bool {
+        self.habitats & (1 << h as u8) != 0
+    }
+    pub fn n_habitats(&self) -> u32 {
+        self.habitats.count_ones()
+    }
+    pub fn has_bonus_flag(&self, flag: BonusFlag) -> bool {
+        self.bonus_mask & (1 << flag as u32) != 0
+    }
+}
+
+pub fn bird(id: CardId) -> &'static BirdDef {
+    &BIRDS[id.0 as usize]
+}
+
+/// Bit positions of `BirdDef::bonus_mask`. Must match `BONUS_FLAG_NAMES`
+/// (checked by `tests/data.rs`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u32)]
+pub enum BonusFlag {
+    Anatomist,
+    BackyardBirder,
+    BirdBander,
+    BirdCounter,
+    BirdFeeder,
+    Cartographer,
+    DietSpecialist,
+    EnclosureBuilder,
+    EndangeredSpeciesProtector,
+    Falconer,
+    FisheryManager,
+    FoodWebExpert,
+    Forester,
+    Historian,
+    LargeBirdSpecialist,
+    NestBoxBuilder,
+    OmnivoreExpert,
+    PasserineSpecialist,
+    Photographer,
+    PlatformBuilder,
+    PrairieManager,
+    Rodentologist,
+    SmallClutchSpecialist,
+    Viticulturalist,
+    WetlandScientist,
+    WildlifeGardener,
+}
+
+// ---------------------------------------------------------------------------
+// Bonus cards (core). RULES-CORE §8.
+// ---------------------------------------------------------------------------
+
+/// How a bonus card counts qualifying birds.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BonusCount {
+    /// Birds on the mat with this `bonus_mask` flag (master.json column).
+    Flag(BonusFlag),
+    /// Birds on the mat with at least this many eggs (Breeding Manager 4, Oologist 1).
+    EggsAtLeast(u8),
+    /// Birds in the habitat with the fewest birds (Ecologist).
+    FewestHabitat,
+    /// Bird cards in hand (Visionary Leader).
+    InHand,
+}
+
+/// How the count turns into points.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BonusVp {
+    PerBird(u8),
+    /// (min count for low tier, low points, min count for high tier, high points)
+    Tiered(u8, u8, u8, u8),
+}
+
+impl BonusVp {
+    pub fn score(self, count: u32) -> u32 {
+        match self {
+            BonusVp::PerBird(v) => count * v as u32,
+            BonusVp::Tiered(lo_n, lo, hi_n, hi) => {
+                if count >= hi_n as u32 {
+                    hi as u32
+                } else if count >= lo_n as u32 {
+                    lo as u32
+                } else {
+                    0
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct BonusDef {
+    pub name: &'static str,
+    pub set: Set,
+    pub count: BonusCount,
+    pub vp: BonusVp,
+    /// The VP value is provisional until the user reads the printed card
+    /// (RULES-CORE Q2).
+    pub vp_provisional: bool,
+}
+
+use BonusCount::*;
+use BonusFlag as F;
+use BonusVp::*;
+
+/// The 26 core bonus cards (bonus.json `Set == core`, excluding fan card 1031).
+/// VP tiers from bonus.json except where RULES-CORE §8.1 / Q2 flags a conflict.
+pub static BONUS_CARDS: [BonusDef; 26] = [
+    BonusDef { name: "Anatomist", set: Set::Core, count: Flag(F::Anatomist), vp: Tiered(2, 3, 4, 7), vp_provisional: true },
+    BonusDef { name: "Backyard Birder", set: Set::Core, count: Flag(F::BackyardBirder), vp: Tiered(5, 3, 7, 6), vp_provisional: true },
+    BonusDef { name: "Bird Counter", set: Set::Core, count: Flag(F::BirdCounter), vp: PerBird(2), vp_provisional: false },
+    BonusDef { name: "Bird Feeder", set: Set::Core, count: Flag(F::BirdFeeder), vp: Tiered(5, 3, 8, 7), vp_provisional: false },
+    BonusDef { name: "Breeding Manager", set: Set::Core, count: EggsAtLeast(4), vp: PerBird(1), vp_provisional: false },
+    BonusDef { name: "Cartographer", set: Set::Core, count: Flag(F::Cartographer), vp: Tiered(2, 3, 4, 7), vp_provisional: false },
+    BonusDef { name: "Ecologist", set: Set::Core, count: FewestHabitat, vp: PerBird(2), vp_provisional: false },
+    BonusDef { name: "Enclosure Builder", set: Set::Core, count: Flag(F::EnclosureBuilder), vp: Tiered(4, 4, 6, 7), vp_provisional: false },
+    BonusDef { name: "Falconer", set: Set::Core, count: Flag(F::Falconer), vp: PerBird(2), vp_provisional: false },
+    BonusDef { name: "Fishery Manager", set: Set::Core, count: Flag(F::FisheryManager), vp: Tiered(2, 3, 4, 8), vp_provisional: false },
+    BonusDef { name: "Food Web Expert", set: Set::Core, count: Flag(F::FoodWebExpert), vp: PerBird(2), vp_provisional: false },
+    BonusDef { name: "Forester", set: Set::Core, count: Flag(F::Forester), vp: Tiered(3, 4, 5, 8), vp_provisional: false },
+    BonusDef { name: "Historian", set: Set::Core, count: Flag(F::Historian), vp: PerBird(2), vp_provisional: false },
+    BonusDef { name: "Large Bird Specialist", set: Set::Core, count: Flag(F::LargeBirdSpecialist), vp: Tiered(4, 3, 6, 6), vp_provisional: false },
+    BonusDef { name: "Nest Box Builder", set: Set::Core, count: Flag(F::NestBoxBuilder), vp: Tiered(4, 4, 6, 7), vp_provisional: false },
+    BonusDef { name: "Omnivore Expert", set: Set::Core, count: Flag(F::OmnivoreExpert), vp: PerBird(2), vp_provisional: false },
+    BonusDef { name: "Oologist", set: Set::Core, count: EggsAtLeast(1), vp: Tiered(7, 3, 9, 6), vp_provisional: false },
+    BonusDef { name: "Passerine Specialist", set: Set::Core, count: Flag(F::PasserineSpecialist), vp: Tiered(4, 3, 6, 6), vp_provisional: false },
+    BonusDef { name: "Photographer", set: Set::Core, count: Flag(F::Photographer), vp: Tiered(4, 3, 6, 6), vp_provisional: true },
+    BonusDef { name: "Platform Builder", set: Set::Core, count: Flag(F::PlatformBuilder), vp: Tiered(4, 4, 6, 7), vp_provisional: false },
+    BonusDef { name: "Prairie Manager", set: Set::Core, count: Flag(F::PrairieManager), vp: Tiered(2, 3, 4, 8), vp_provisional: false },
+    BonusDef { name: "Rodentologist", set: Set::Core, count: Flag(F::Rodentologist), vp: PerBird(2), vp_provisional: false },
+    BonusDef { name: "Visionary Leader", set: Set::Core, count: InHand, vp: Tiered(5, 4, 8, 7), vp_provisional: false },
+    BonusDef { name: "Viticulturalist", set: Set::Core, count: Flag(F::Viticulturalist), vp: Tiered(2, 3, 4, 7), vp_provisional: false },
+    BonusDef { name: "Wetland Scientist", set: Set::Core, count: Flag(F::WetlandScientist), vp: Tiered(3, 3, 5, 7), vp_provisional: false },
+    BonusDef { name: "Wildlife Gardener", set: Set::Core, count: Flag(F::WildlifeGardener), vp: Tiered(4, 4, 6, 7), vp_provisional: false },
+];
+
+pub const N_BONUS: usize = 26;
+
+// ---------------------------------------------------------------------------
+// End-of-round goals (core). RULES-CORE §9.
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Goal {
+    BirdsIn(Habitat),
+    EggsIn(Habitat),
+    /// Eggs on birds whose nest matches (star counts).
+    EggsInNest(Nest),
+    /// Birds whose nest matches and that hold >= 1 egg (star counts).
+    NestBirdsWithEgg(Nest),
+    /// min over habitats of eggs in that habitat (G20190122).
+    EggSets,
+    TotalBirds,
+}
+
+/// The 8 core goal tiles as (side A, side B), paired as in goals.json.
+pub static CORE_GOAL_TILES: [(Goal, Goal); 8] = [
+    (Goal::BirdsIn(Habitat::Forest), Goal::EggsIn(Habitat::Forest)),
+    (Goal::BirdsIn(Habitat::Grassland), Goal::EggsIn(Habitat::Grassland)),
+    (Goal::BirdsIn(Habitat::Wetland), Goal::EggsIn(Habitat::Wetland)),
+    (Goal::NestBirdsWithEgg(Nest::Bowl), Goal::EggsInNest(Nest::Bowl)),
+    (Goal::NestBirdsWithEgg(Nest::Cavity), Goal::EggsInNest(Nest::Cavity)),
+    (Goal::NestBirdsWithEgg(Nest::Ground), Goal::EggsInNest(Nest::Ground)),
+    (Goal::NestBirdsWithEgg(Nest::Platform), Goal::EggsInNest(Nest::Platform)),
+    (Goal::EggSets, Goal::TotalBirds),
+];
+
+/// Green (majority) goal points by round: [1st, 2nd, 3rd] (RULES-CORE §9.2).
+pub const GREEN_POINTS: [[u8; 3]; 4] = [[4, 1, 0], [5, 2, 1], [6, 3, 2], [7, 4, 3]];
+
+// ---------------------------------------------------------------------------
+// Player mat (core). RULES-CORE §4.2, confirmed by the user (Q1).
+// ---------------------------------------------------------------------------
+
+/// Dice / eggs / cards gained by the action at column c (0..=5).
+pub const MAT_GAIN: [[u8; 6]; 3] = [
+    [1, 1, 2, 2, 3, 3], // forest: food dice
+    [2, 2, 3, 3, 4, 4], // grassland: eggs
+    [1, 1, 2, 2, 3, 3], // wetland: cards
+];
+/// Does column c offer the one-for-one bonus conversion?
+pub const MAT_BONUS: [bool; 6] = [false, true, false, true, false, true];
+/// Egg cost to play a bird into column c (0..5).
+pub const EGG_COST: [u8; 5] = [0, 1, 1, 2, 2];

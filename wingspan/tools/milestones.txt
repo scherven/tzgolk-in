@@ -1,0 +1,33 @@
+# One milestone per line: [x] done, [~] in progress, [ ] not started.
+# tools/status.py turns this into the checklist and bar in STATUS.md.
+## Phase 0 - spec and design
+[x] Critique of the Go wingospan codebase
+[x] Rulebooks + wingsearch data gathered (reference/, gitignored)
+[x] RULES-CORE.md rules spec, two independent reviews folded in
+[x] User decisions Q1, Q3-Q10 recorded
+[ ] Q2: bonus card VPs confirmed from printed cards (Photographer, Backyard Birder, Anatomist)
+[x] DESIGN.md engine design approved
+## Phase 1 - core engine
+[x] Card codegen (tools/gen_cards.py -> src/data/cards.rs, 707 birds)
+[x] Copy state, card locations, bitsets, frames, fixed action ids
+[x] Setup: goals, first player, feeder, tray, deals, keep decisions
+[x] Four actions with mat bonuses; birdfeeder reset/refill; tray/deck/reshuffle
+[x] Round end, goal scoring (green/blue), final scoring, tie-break
+[x] Invariant checker + fuzz binary + fuzz test
+[ ] Rule-by-rule tests for every numbered rule in RULES-CORE.md
+[ ] Power DSL and frames (brown/white/pink)
+[ ] Per-bird power table for all 180 core birds
+[ ] Per-bird power tests
+[ ] Agent review of power encodings (bird by bird)
+[ ] determinize(observer) + observation, with leak tests
+[ ] Independent agent code review of the core engine
+[ ] Benchmarks (playouts/s, state size, copy cost)
+## Phase 2 - expansions (each: rules doc, review, implement, tests, review)
+[ ] European
+[ ] Oceania
+[ ] Asia (birds/rules only, no Flock/Duet)
+[ ] Americas
+[ ] Promo packs
+## Phase 3 - training integration
+[ ] Extract generic Game trait from tzolkin (separate step, user sign-off)
+[ ] Wingspan encoder + records + selfplay through the shared pipeline

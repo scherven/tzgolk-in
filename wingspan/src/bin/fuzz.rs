@@ -1,0 +1,68 @@
+//! Random playouts with invariant checks after every step.
+//!
+//!     cargo run --release --bin fuzz -- [--games N] [--players P] [--seed S]
+use rand::rngs::SmallRng;
+use rand::{Rng, SeedableRng};
+use wingspan::engine::{self, Node};
+use wingspan::{invariants, score, Config};
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let get = |k: &str, d: u64| -> u64 {
+        args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).map(|v| v.parse().unwrap()).unwrap_or(d)
+    };
+    let games = get("--games", 1000);
+    let players = get("--players", 0) as u8; // 0 = cycle 2..5
+    let seed0 = get("--seed", 1);
+    let mut steps = 0u64;
+    let mut decisions = 0u64;
+    let mut max_width = 0usize;
+    let mut total_score = 0u64;
+    let t0 = std::time::Instant::now();
+    let bar = |done: u64| {
+        let w = 40;
+        let filled = (done * w / games.max(1)) as usize;
+        eprint!("\r[{}{}] {done}/{games} games", "#".repeat(filled), "-".repeat(w as usize - filled));
+    };
+    for g in 0..games {
+        if g % 100 == 0 {
+            bar(g);
+        }
+        let seed = seed0 + g;
+        let n = if players == 0 { 2 + (g % 4) as u8 } else { players };
+        let mut rng = SmallRng::seed_from_u64(seed);
+        let mut s = engine::new_game(Config::core(n));
+        loop {
+            if let Err(e) = invariants::validate(&s) {
+                eprintln!("seed {seed} ({n}p) step {steps}: {e}\nstack: {:?}", s.stack);
+                std::process::exit(1);
+            }
+            match engine::node(&s) {
+                Node::Terminal => break,
+                Node::Chance => {
+                    let o = engine::sample_chance(&s, &mut rng);
+                    engine::apply_chance(&mut s, o);
+                }
+                Node::Decision(_) => {
+                    let ls = engine::legal_steps(&s);
+                    max_width = max_width.max(ls.len());
+                    decisions += 1;
+                    let st = ls[rng.gen_range(0..ls.len())];
+                    engine::apply_step(&mut s, st);
+                }
+            }
+            steps += 1;
+        }
+        total_score += score::scores(&s).iter().take(n as usize).map(|&x| x as u64).sum::<u64>() / n as u64;
+    }
+    bar(games);
+    eprintln!();
+    let line = format!(
+        "{games} games ok: {steps} steps, {decisions} decisions, max width {max_width}, mean score {:.1}, {:.2?}",
+        total_score as f64 / games as f64,
+        t0.elapsed()
+    );
+    println!("{line}");
+    // Last result, read by tools/status.py for STATUS.md.
+    let _ = std::fs::write("fuzz-last.txt", format!("{line}\n"));
+}

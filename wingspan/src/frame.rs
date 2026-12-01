@@ -1,0 +1,241 @@
+//! Pending-work frames, decision steps and chance outcomes (DESIGN.md §2–3).
+//!
+//! The top frame of `GameState::stack` says what happens next: a decision for
+//! some seat, a chance event, or automatic bookkeeping that `engine::settle`
+//! performs without asking anyone.
+
+use crate::ids::*;
+
+/// Where a played bird comes from (RULES-CORE §4.3, §5.19).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum PlaySrc {
+    /// The play-a-bird action.
+    Action,
+    /// A WHEN PLAYED "play an additional bird in [habitat]" power. Optional.
+    Extra(Habitat),
+}
+
+/// Who receives a card drawn from the deck.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum DrawDest {
+    /// Into a hand, privately (deck draws are never seen by others).
+    Hand(Seat),
+    /// Face up into tray slot k.
+    Tray(u8),
+    /// Setup deal: into a hand, privately.
+    Deal(Seat),
+}
+
+/// Which basic action a pink window follows (RULES-CORE §5.6).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum ActionKind {
+    PlayBird,
+    GainFood,
+    LayEggs,
+    DrawCards,
+}
+
+pub const ACTIONS: [ActionKind; 4] =
+    [ActionKind::PlayBird, ActionKind::GainFood, ActionKind::LayEggs, ActionKind::DrawCards];
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Frame {
+    // ---- setup (RULES-CORE §2) -------------------------------------------
+    /// Chance: place the goal tile for round `round`, random tile and side.
+    PickGoal { round: u8 },
+    /// Chance: choose the first player (RULES-CORE §2.6, Q4: before dealing).
+    PickFirst,
+    /// Chance: roll all 5 dice into the feeder.
+    RollFeeder,
+    /// Chance: draw one bird from the deck to `dest`.
+    DrawDeck { dest: DrawDest },
+    /// Chance: deal one bonus card to `p` (private).
+    DrawBonus { p: Seat },
+    /// Decision (p): discard a dealt bird (ids ascending, >= `min_id`), or Stop.
+    SetupDiscardBird { p: Seat, min_id: u16 },
+    /// Decision (p): discard `left` food tokens, types non-decreasing from `min`.
+    SetupDiscardFood { p: Seat, left: u8, min: u8 },
+    /// Decision (p): keep one of the two dealt bonus cards.
+    SetupKeepBonus { p: Seat },
+    /// Auto: reveal setup discards, start round 1.
+    SetupDone,
+
+    // ---- turn ---------------------------------------------------------------
+    /// Auto: begin the active player's turn.
+    TurnStart,
+    /// Decision (active): one of the 4 actions.
+    ChooseAction,
+
+    /// Decision (p): which bird to play (or Stop if `src` is optional).
+    PlayPick { p: Seat, src: PlaySrc },
+    /// Decision (p): which habitat to play `card` into.
+    PlayHabitat { p: Seat, card: u16, src: PlaySrc },
+    /// Decision (p): remove one egg (slot index >= `min_slot`) toward the egg cost.
+    PlayEggs { p: Seat, card: u16, h: Habitat, left: u8, min_slot: u8, src: PlaySrc },
+    /// Decision (p): pay the next food token, types non-decreasing from `min`.
+    /// `paid` holds what has been paid so far (already removed from supply).
+    PlayFood { p: Seat, card: u16, h: Habitat, paid: [u8; N_FOOD], min: u8, src: PlaySrc },
+    /// Auto: put `card` on the mat, then its WHEN PLAYED power and pink windows.
+    PlaceBird { p: Seat, card: u16, h: Habitat, src: PlaySrc },
+
+    /// Decision (p): take one die from the feeder, reset it, or Stop.
+    TakeDice { p: Seat, left: u8, action: bool },
+    /// Decision (p): discard a bird from hand for one more die, or Skip.
+    FoodBonus { p: Seat },
+    /// Decision (p): lay an egg (slot index >= `min_slot`), or Stop.
+    LayEggs { p: Seat, left: u8, min_slot: u8 },
+    /// Decision (p): pay one food for one more egg, or Skip.
+    EggBonus { p: Seat },
+    /// Decision (p): take a tray card (id >= `min_id`), draw from the deck, or Stop.
+    /// Consecutive tray picks go in ascending id (they commute); a deck draw
+    /// resets `min_id` because it reveals information.
+    DrawCards { p: Seat, left: u8, min_id: u16 },
+    /// Decision (p): discard an egg for one more card, or Skip.
+    CardBonus { p: Seat },
+
+    /// Auto: offer brown powers in row `h` from column `col` leftwards.
+    ActivateRow { p: Seat, h: Habitat, col: i8 },
+    /// Decision (p): use the brown power at (h, col)?
+    OfferBrown { p: Seat, h: Habitat, col: u8 },
+
+    /// Auto: open pink windows for opponents after `action` by the active player.
+    PinkAfterAction { action: ActionKind },
+    /// Auto: open pink windows after the active player played a bird into `h`.
+    PinkAfterPlay { h: Habitat },
+
+    /// Decision (active): discard a card for an end-of-turn obligation.
+    EndTurnDiscard,
+    /// Auto: end-of-turn obligations, tray refill, next turn or round end.
+    EndTurn,
+    /// Auto: end-of-round steps (RULES-CORE §3.3).
+    RoundEnd,
+}
+
+/// A decision. Every variant maps to a fixed global id (`Step::index`).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
+pub enum Step {
+    Action(u8),
+    Card(CardId),
+    Bonus(BonusId),
+    Habitat(Habitat),
+    /// A mat slot of the mover: (habitat, column).
+    Slot(Habitat, u8),
+    Food(Food),
+    /// Take a die showing `Face`, gaining `Food` (differs only for the dual face).
+    Die(Face, Food),
+    /// Reroll the whole birdfeeder (RULES-CORE §6.3).
+    Reset,
+    /// Draw from the deck.
+    Deck,
+    Seat(Seat),
+    Yes,
+    No,
+    /// Stop / skip / decline.
+    Stop,
+}
+
+pub const N_CARD_IDS: usize = 768;
+pub const N_BONUS_IDS: usize = 128;
+
+impl Step {
+    /// Dense, fixed global action id (DESIGN.md §3).
+    pub fn index(self) -> u16 {
+        const CARD: usize = 0;
+        const BONUS: usize = CARD + N_CARD_IDS;
+        const ACT: usize = BONUS + N_BONUS_IDS;
+        const HAB: usize = ACT + 4;
+        const SLOT: usize = HAB + 3;
+        const FOOD: usize = SLOT + 15;
+        const DIE: usize = FOOD + N_FOOD;
+        const SEAT: usize = DIE + 7;
+        const CTRL: usize = SEAT + MAX_PLAYERS;
+        (match self {
+            Step::Card(c) => CARD + c.0 as usize,
+            Step::Bonus(b) => BONUS + b.0 as usize,
+            Step::Action(a) => ACT + a as usize,
+            Step::Habitat(h) => HAB + h as usize,
+            Step::Slot(h, c) => SLOT + h as usize * 5 + c as usize,
+            Step::Food(f) => FOOD + f as usize,
+            Step::Die(face, food) => {
+                DIE + match (face, food) {
+                    (Face::InvertebrateSeed, Food::Invertebrate) => 5,
+                    (Face::InvertebrateSeed, _) => 6,
+                    (f, _) => f as usize,
+                }
+            }
+            Step::Seat(s) => SEAT + s.idx(),
+            Step::Reset => CTRL,
+            Step::Deck => CTRL + 1,
+            Step::Yes => CTRL + 2,
+            Step::No => CTRL + 3,
+            Step::Stop => CTRL + 4,
+        }) as u16
+    }
+}
+
+/// Size of the fixed action space.
+pub const N_STEP_IDS: usize = N_CARD_IDS + N_BONUS_IDS + 4 + 3 + 15 + N_FOOD + 7 + MAX_PLAYERS + 5;
+
+/// The result of a chance event.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Outcome {
+    Card(CardId),
+    Bonus(BonusId),
+    /// Face counts of the dice rolled.
+    Dice([u8; N_FACES]),
+    /// Goal placement: (tile index, side B?).
+    Goal(u8, bool),
+    Seat(Seat),
+    /// The event cannot happen (e.g. no card left anywhere).
+    Nothing,
+}
+
+pub const STACK_CAP: usize = 48;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Stack {
+    frames: [Frame; STACK_CAP],
+    len: u8,
+}
+
+impl Stack {
+    pub const fn new() -> Stack {
+        Stack { frames: [Frame::EndTurn; STACK_CAP], len: 0 }
+    }
+    pub fn push(&mut self, f: Frame) {
+        assert!((self.len as usize) < STACK_CAP, "frame stack overflow");
+        self.frames[self.len as usize] = f;
+        self.len += 1;
+    }
+    pub fn pop(&mut self) -> Option<Frame> {
+        if self.len == 0 {
+            return None;
+        }
+        self.len -= 1;
+        let f = self.frames[self.len as usize];
+        // Clear the slot so derived Eq/Hash see only live frames.
+        self.frames[self.len as usize] = Frame::EndTurn;
+        Some(f)
+    }
+    pub fn top(&self) -> Option<&Frame> {
+        self.len.checked_sub(1).map(|i| &self.frames[i as usize])
+    }
+    pub fn top_mut(&mut self) -> Option<&mut Frame> {
+        self.len.checked_sub(1).map(move |i| &mut self.frames[i as usize])
+    }
+    pub fn len(&self) -> usize {
+        self.len as usize
+    }
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+    pub fn iter(&self) -> impl Iterator<Item = &Frame> {
+        self.frames[..self.len as usize].iter()
+    }
+}
+
+impl Default for Stack {
+    fn default() -> Self {
+        Stack::new()
+    }
+}

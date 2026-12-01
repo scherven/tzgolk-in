@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Generate src/data/cards.rs from the local wingsearch JSON (reference/, gitignored).
+
+Only numeric/structural card data is emitted: names, set, points, costs, habitats,
+nests, egg limits, wingspans, flags. No power, flavor, or rules text (licensing:
+see DESIGN.md §5). Power behaviour lives in hand-written src/data/powers.rs.
+
+Run:  python3 -I tools/gen_cards.py   (from wingspan/)
+Every assumption about the source is asserted; a surprise fails loudly.
+"""
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+SRC = os.path.join(ROOT, "reference", "wingsearch")
+OUT = os.path.join(ROOT, "src", "data", "cards.rs")
+
+# Order fixes the dense CardId: core first, so core ids are 0..180 forever.
+SETS = ["core", "european", "oceania", "asia", "americas",
+        "promoUS", "promoCA", "promoUK", "promoNZ", "promoEurope", "promoAsia"]
+SET_VARIANT = {"core": "Core", "european": "European", "oceania": "Oceania", "asia": "Asia",
+               "americas": "Americas", "promoUS": "PromoUs", "promoCA": "PromoCa",
+               "promoUK": "PromoUk", "promoNZ": "PromoNz", "promoEurope": "PromoEurope",
+               "promoAsia": "PromoAsia"}
+FOODS = ["Invertebrate", "Seed", "Fish", "Fruit", "Rodent", "Nectar"]
+HABITATS = ["Forest", "Grassland", "Wetland"]
+NESTS = {"platform": "Platform", "bowl": "Bowl", "cavity": "Cavity", "ground": "Ground",
+         "wild": "Wild", "none": "NoNest"}
+COLORS = {"brown": "Brown", "white": "White", "pink": "Pink", "teal": "Teal",
+          "yellow": "Yellow", None: "NoPower"}
+BEAKS = {"L": "Left", "R": "Right", "LR": "Both", "LL": "LeftLeft", "N": "NoBeak"}
+CONTINENTS = ["North America", "Central America", "South America", "Europe", "Asia",
+              "Africa", "Oceania"]
+# Bonus-card qualification columns. The order is the bit index in `bonus_mask`,
+# and must match `BonusFlag` in src/data/mod.rs (asserted by a Rust test via the
+# BONUS_FLAG_NAMES table emitted below).
+BONUS_COLS = ["Anatomist", "Backyard Birder", "Bird Bander", "Bird Counter", "Bird Feeder",
+              "Cartographer", "Diet Specialist", "Enclosure Builder",
+              "Endangered Species Protector", "Falconer", "Fishery Manager",
+              "Food Web Expert", "Forester", "Historian", "Large Bird Specialist",
+              "Nest Box Builder", "Omnivore Expert", "Passerine Specialist", "Photographer",
+              "Platform Builder", "Prairie Manager", "Rodentologist",
+              "Small Clutch Specialist", "Viticulturalist", "Wetland Scientist",
+              "Wildlife Gardener"]
+
+
+def x(v):
+    assert v in (None, "X"), v
+    return v == "X"
+
+
+def num(v):
+    if v is None:
+        return 0
+    assert float(v) == int(v), v
+    return int(v)
+
+
+def rust_str(s):
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def main():
+    birds = json.load(open(os.path.join(SRC, "master.json"), encoding="utf-8"))
+    cols = set(k for b in birds for k in b)
+    for c in BONUS_COLS + FOODS + HABITATS + CONTINENTS:
+        assert c in cols, f"missing column {c}"
+    unknown_sets = {b["Set"] for b in birds} - set(SETS)
+    assert not unknown_sets, unknown_sets
+    birds.sort(key=lambda b: (SETS.index(b["Set"]), b["Common name"]))
+    assert sum(b["Set"] == "core" for b in birds) == 180
+
+    rows = []
+    names = set()
+    for b in birds:
+        assert b["CardType"] == "Bird"
+        name = b["Common name"].replace("’", "'")
+        assert name not in names, name
+        names.add(name)
+        food = [num(b[f]) for f in FOODS]
+        wild = num(b["Wild (food)"])
+        # Seven Americas birds mark their one-of cost with "X" instead of "/";
+        # Total food cost == 1 confirms the meaning. Re-verify against the
+        # Americas cards when that expansion is implemented (STATUS.md).
+        assert b["/ (food cost)"] in (None, "/", "X")
+        assert b["/ (food cost)"] != "X" or b["Set"] == "americas", name
+        is_or = b["/ (food cost)"] in ("/", "X")
+        if is_or:
+            # "/" costs are one-of-the-listed foods; we rely on each count being 1.
+            assert all(v in (0, 1) for v in food) and sum(food) >= 2, (name, food, wild)
+        total = num(b["Total food cost"])
+        expect = 1 if is_or else sum(food) + wild
+        if sum(food) + wild == 0:
+            expect = 0
+        assert total == expect, (name, total, expect, food, wild)
+        hab = sum(1 << i for i, h in enumerate(HABITATS) if x(b[h]))
+        assert hab, name
+        ws = b["Wingspan"]
+        wingspan = 0 if ws == "*" else int(ws)
+        assert wingspan > 0 or ws == "*", name
+        cont = sum(1 << i for i, c in enumerate(CONTINENTS) if x(b[c]))
+        bonus = sum(1 << i for i, c in enumerate(BONUS_COLS) if x(b[c]))
+        points = num(b["Victory points"])
+        rows.append(
+            f"    BirdDef {{ ws_id: {b['id']}, name: {rust_str(name)}, set: Set::{SET_VARIANT[b['Set']]}, "
+            f"points: {points}, nest: Nest::{NESTS[b['Nest type']]}, egg_limit: {num(b['Egg limit'])}, "
+            f"wingspan: {wingspan}, habitats: {hab}, "
+            f"cost: Cost {{ food: {food}, wild: {wild}, either: {str(is_or).lower()}, "
+            f"alt: {str(b['* (food cost)'] is not None).lower()} }}, "
+            f"color: PowerColor::{COLORS[b['Color']]}, predator: {str(x(b['Predator'])).lower()}, "
+            f"flocking: {str(x(b['Flocking'])).lower()}, bonus_power: {str(x(b['Bonus card'])).lower()}, "
+            f"beak: Beak::{BEAKS[b['Beak direction']]}, swift_start: {str(x(b['Swift Start'])).lower()}, "
+            f"continents: {cont}, bonus_mask: {bonus} }},")
+
+    out = []
+    out.append("// @generated by tools/gen_cards.py from reference/wingsearch/master.json.")
+    out.append("// Do not edit by hand. Numeric/structural data only (DESIGN.md §5).")
+    out.append("use super::*;\n")
+    out.append(f"pub const N_BIRDS: usize = {len(rows)};")
+    out.append(f"pub const N_CORE_BIRDS: usize = 180;\n")
+    out.append("/// Column order of `BirdDef::bonus_mask` bits.")
+    out.append(f"pub const BONUS_FLAG_NAMES: [&str; {len(BONUS_COLS)}] = [")
+    out += [f"    {rust_str(c)}," for c in BONUS_COLS]
+    out.append("];\n")
+    out.append("pub static BIRDS: [BirdDef; N_BIRDS] = [")
+    out += rows
+    out.append("];")
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    with open(OUT, "w", encoding="utf-8") as f:
+        f.write("\n".join(out) + "\n")
+    print(f"wrote {OUT}: {len(rows)} birds", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

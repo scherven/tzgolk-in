@@ -1,0 +1,188 @@
+# Wingspan engine — design proposal
+
+Status: **§2–3 state model approved; §5 numeric-table licensing chosen; hands private (Q3). §3 action indexing approved** (2026-11-30). Rules live in `RULES-CORE.md`; this
+covers how the engine represents them. It is shaped to tzolkin's search contract
+so that a generic `Game` trait can be pulled out later (a separate step).
+
+## 0. Constraints carried over from tzolkin
+
+What tzolkin's MCTS / self-play / training needs (see `rs/src/tree.rs`,
+`rs/src/mcts.rs`, `rs/src/record.rs`):
+
+- A turn decomposes into **small sub-decisions**. `legal_steps(state) -> Vec<Step>` and
+  `apply_step(&mut state, &Step) -> Transition`.
+- `GameState: Copy + Eq + Hash`, with no heap. Nodes store a whole state.
+- The policy target is an index into a reproducible, ordered legal-step list.
+- Values are one per seat; the max^n backup is perspective-rotated.
+- **What tzolkin lacks, and Wingspan needs:** chance nodes, and hidden information
+  (determinization). The user decided the engine models both explicitly.
+
+## 1. Crate layout
+
+```
+tzgolk-in/wingspan/            crate `wingspan` (rlib + cdylib, like rs/)
+  reference/                   rulebooks + wingsearch JSON (gitignored)
+  tools/gen_cards.py           wingsearch JSON -> src/data/cards.rs (numeric only)
+  src/data/cards.rs            generated: every bird/bonus/goal, all sets
+  src/data/powers.rs           hand-written: bird id -> Power encoding (reviewed)
+  src/{ids,state,step,rules,power,feeder,score,chance,determinize,encode}.rs
+  tests/                       per-rule and per-bird tests, scripted games
+  src/bin/{fuzz,bench,tui}.rs
+```
+
+`rs/` (tzolkin) is not touched in this phase.
+
+## 2. Game state
+
+- **One `Copy` struct, fixed capacity, no heap.**
+  - `MAX_PLAYERS = 5`, with a runtime `n_players` of 2–5 (user decision).
+  - Arrays are sized for all expansions from day one. Card ids are `u16`; all
+    sets together are ~700 birds.
+  - Estimated size is ~2–3 KB. A copy costs ~50–100 ns, and tzolkin's
+    whole-state-per-node approach still works.
+- **Card locations, not ordered piles.** Each bird card has one location byte:
+  deck, tray slot, discard, hand(p), mat(p,row,col), tucked, or out of game.
+  - The deck has **no order**. Drawing from it is a chance event, uniform over
+    the deck's contents.
+  - This removes "clairvoyant deck order" entirely.
+  - A reshuffle becomes "discard → deck": a no-op in distribution terms, but it
+    is still applied at the right moment (§7.2), because the discard pile's
+    contents are public.
+- Per-player hand **knowledge**: each card in a hand is flagged *publicly known*
+  or *private*.
+  - Publicly known: taken from the tray, an Oystercatcher pick, a revealed hunt.
+  - Private: drawn from the deck, dealt at setup.
+  - This is what determinization resamples.
+- Bonus cards work the same way: a location per bonus card, plus the knowledge flag.
+- Birdfeeder: the faces of the dice in the feeder, plus the number of dice outside.
+- **Pending-work stack**: a fixed-capacity stack of `Frame`s inside the state
+  holds the rest of the turn. Examples:
+  - "activate forest row from col k"
+  - "pink window for seat q"
+  - "pay 1 egg then lay"
+  - "end-of-turn discards ×n"
+  - "Oystercatcher picks: seats remaining"
+
+  `apply_step` pops and pushes frames. This keeps every rule an explicit state
+  machine. There are no closures, so the state stays `Copy`, `Eq` and hashable.
+
+## 3. Decisions and chance
+
+```rust
+enum Node { Decision { mover: Seat }, Chance, Terminal }
+fn node(&GameState) -> Node
+fn legal_steps(&GameState) -> SmallVec<Step>          // Decision only
+fn apply_step(&mut GameState, Step)
+fn chance_outcomes(&GameState) -> SmallVec<(Outcome, f32)>   // exact distribution
+fn sample_chance(&GameState, &mut Rng) -> Outcome
+fn apply_chance(&mut GameState, Outcome)
+fn determinize(&GameState, observer: Seat, &mut Rng) -> GameState
+fn observation(&GameState, observer: Seat) -> Obs   // for the net: no hidden info
+```
+
+- **Mover is not always the turn holder.** Pinks, "all players" powers and
+  Oystercatcher picks hand decisions to other seats. This is the same idea as
+  tzolkin's `Phase::mover`.
+- **Chance outcomes:**
+  - a dice roll is a face multiset (≤ 252 outcomes);
+  - a deck draw is one card id (≤ deck size outcomes, uniform);
+  - goal tiles, sides and the first player are drawn at setup.
+- **Hidden information.** The true state knows every hand. `determinize(observer)`
+  resamples everything private to others:
+  - the private cards in opponents' hands are swapped with deck cards, preserving
+    counts and the publicly known cards;
+  - the same for bonus cards.
+
+  The search runs from a determinized root (IS-MCTS style). A sampled deck draw
+  is then drawn from the determinized deck, so it is consistent.
+- **Granularity.** One `Step` is one small choice:
+  - choose action;
+  - choose bird from hand;
+  - choose habitat;
+  - choose payment (enumerated as distinct food multisets after 2-for-1, deduped);
+  - choose egg source;
+  - lay an egg on a bird, or stop;
+  - take a die (face), reset the feeder, or stop;
+  - draw from tray slot k, the deck, or stop;
+  - activate or skip a power;
+  - power-specific choices.
+
+  No step has more than a few dozen options, and most have fewer than 10.
+- **Dense action index.** Every `Step` maps to a fixed global id below ~2048 (≈707 birds across all sets + ~100 bonus cards + slots/foods/seats/control),
+  `Step::index()`. Examples:
+  - "bird card #id" (choose from hand or from the tray)
+  - "slot (row, col)"
+  - "food type"
+  - "seat"
+  - "yes / no / stop"
+
+  A net can then use one fixed policy head over that space, masked to the legal
+  steps. This is simpler than tzolkin's pointer heads, and the per-node
+  legal-list index that tzolkin's records use still works too.
+  **Approved 2026-11-30.**
+- **Why Wingspan must decompose, when tzolkin could flatten.** A tzolkin
+  retrieval bundle is deterministic, so flattening it into one `Choice` loses
+  nothing. A Wingspan activation chain has chance events inside it (feeder
+  resets, outside rolls, hunts, deck draws). A flat move would commit to later
+  choices before the dice are seen, which is wrong, not just wide.
+- **Forced canonical ordering where order doesn't matter.** Wherever a sequence of
+  sub-decisions commutes, the generator allows only one ordering, so equivalent
+  paths don't split search visits or policy targets. Examples:
+  - eggs from one lay are placed in non-decreasing slot order;
+  - egg-cost payments are taken in slot order;
+  - payment is chosen as one deduplicated food multiset.
+
+  Order is *not* forced where information can arrive between steps: taking
+  dice (a reset may follow), and drawing from the tray versus the deck (a deck
+  draw reveals a card). Each forced ordering is listed in code with a test that
+  the set of reachable states is unchanged.
+
+## 4. Powers
+
+- A closed `Power` enum of ~40–60 parametrised effects covers core, for example:
+  - `GainFeeder { food: FoodSet, cache: CacheMode }`
+  - `TuckThen(Benefit)`
+  - `Hunt { below_cm }`
+  - `RollOutside(Food)`
+  - `AllPlayersLay { nest, bonus_second: bool }`
+  - `Move`
+  - `Repeat(RepeatKind)`
+  - `PlayAnother(Habitat)`
+  - …
+
+  Expansions extend the enum.
+- `powers.rs` holds the per-bird table. Each entry cites the power text and any
+  rulings that shaped it, as a comment.
+- An **agent review** checks it bird by bird against the power text and rulings.
+- A generated test asserts that every bird in the selected sets has an entry.
+- Each power runs as frames on the pending stack (§2). Each power has its own
+  unit test.
+
+## 5. Card data and licensing — decided: (a) numeric table only
+
+`tzgolk-in` is a **public** GitHub repo. The rulebooks are Stonemaier's and stay
+gitignored no matter what. The wingsearch JSON is GPL-3.0. Options for what gets
+committed:
+
+- (a) Commit a generated **numeric** table (names, points, costs, habitats,
+  nests, eggs, wingspans, bonus flags), with no power, flavor or rules text.
+  Power behaviour lives only in our own Rust encodings.
+- (b) Commit nothing derived. The table is generated at build time from local
+  `reference/`, so the crate only builds on machines that have it.
+- (c) Make the repo private, or move Wingspan to a private repo.
+
+## 6. Verification plan
+
+1. Rules tests: one test per numbered rule in RULES-CORE.md, named after it.
+2. Per-bird power tests, generated from a scenario harness.
+3. A fuzz binary: random and greedy playouts over millions of games, checking
+   invariants after every step:
+   - card conservation;
+   - egg limits;
+   - a cube count that matches turns taken;
+   - a feeder that is never empty;
+   - every legal step applies without panic;
+   - determinize preserves the observation.
+4. Independent agent reviews of each module against RULES-CORE.md, using fresh
+   reviewers that are given the code, not my conclusions.
+5. Expansions follow the same loop, one at a time, after core passes.

@@ -1,0 +1,15 @@
+[package]
+name = "wingspan"
+version = "0.1.0"
+edition = "2021"
+description = "Wingspan rules engine for self-play search (see RULES-CORE.md, DESIGN.md)"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+rand = { version = "0.8", default-features = false, features = ["std", "std_rng", "small_rng"] }
+smallvec = { version = "1", features = ["union", "const_generics"] }
+
+[profile.release]
+debug = true
