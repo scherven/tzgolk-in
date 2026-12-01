@@ -21,6 +21,34 @@
 //! root noise, recorded) with probability `--full-prob`, else a fast search
 //! of `--fast-sims` (no noise, not recorded). Moves are sampled in proportion
 //! to visits for the first `--temp-moves` decisions of the game, then greedy.
+//!
+//! Optional modes (IMPROVEMENT-PLAN.md); each is off by default, and with all
+//! of them off a game is byte-for-byte what it was before they existed. Their
+//! randomness comes from streams of their own (seeded from the game seed), so
+//! they never shift the default game's draws.
+//!
+//!   --value-only K        V1(b): record only K non-forced decisions per game,
+//!                         chosen uniformly (reservoir, from the game seed),
+//!                         with NO policy target: every legal step is listed
+//!                         with 0 visits and `sims` is 0. Use with e.g.
+//!                         `--full-prob 0 --fast-sims 16` for many cheap games.
+//!   --full-by-kind        I6: full search always on ChooseAction, PlayPick and
+//!                         bonus-card choices (a legal `Step::Bonus`); every
+//!                         other decision is full with `--full-prob-minor P`
+//!                         (default `--full-prob`).
+//!   --skip-confident X    I6: do not record a full search whose root prior's
+//!                         top probability exceeds X (net prior; uniform 1/k
+//!                         for rollout/uniform evaluators). The move is played.
+//!   --opponent SPEC --opponent-prob P
+//!                         Tier 3: each game, with probability P, 1 or 2 seats
+//!                         (uniform; at most players-1) are played by SPEC
+//!                         (`Player::act`); their decisions are not recorded.
+//!   --policy-target visits|improved
+//!                         `visits` (default) records root visit counts.
+//!                         `improved` needs `SearchResult::improved_policy`
+//!                         (Gumbel completed-Q), not in this build: refused.
+//!   --fixed-seed          (testing) thread seeds ignore the clock, so the same
+//!                         command with --threads 1 writes the same shards.
 
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
@@ -32,10 +60,126 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use wingspan::agent::{self, AgentSpec, Kind, Player};
 use wingspan::encode::{encode, rel_action_id};
 use wingspan::engine::{self, Node};
-use wingspan::mcts::Utility;
+use wingspan::frame::{Frame, Step};
+use wingspan::ids::Seat;
+use wingspan::mcts::{SearchResult, Utility};
+use wingspan::nn::Scratch;
 use wingspan::record::{self, Pending, ShardWriter};
 use wingspan::score;
 use wingspan::state::GameState;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum PolicyTarget {
+    Visits,
+    Improved,
+}
+
+/// The optional modes (see the header). `Mode::default()` is today's self-play.
+#[derive(Clone)]
+struct Mode {
+    value_only: Option<u32>,
+    full_by_kind: bool,
+    /// Full-search probability for decisions that are not a "major" kind
+    /// under `--full-by-kind` (unused otherwise).
+    full_prob_minor: f32,
+    skip_confident: Option<f32>,
+    opponent: Option<AgentSpec>,
+    opponent_prob: f32,
+    policy_target: PolicyTarget,
+    fixed_seed: bool,
+}
+
+/// Parse the optional modes from the command line (shared by runs and `--replay`).
+fn parse_mode(a: &[String], full_prob: f32, util: Utility) -> Result<Mode, String> {
+    let get = |k: &str| a.iter().position(|x| x == k).and_then(|i| a.get(i + 1)).cloned();
+    let has = |k: &str| a.iter().any(|x| x == k);
+    let f = |k: &str| -> Result<Option<f32>, String> {
+        get(k).map(|v| v.parse::<f32>().map_err(|_| format!("bad {k} {v:?}"))).transpose()
+    };
+    let value_only = match get("--value-only") {
+        None => None,
+        Some(v) => match v.parse::<u32>() {
+            Ok(k) if k >= 1 => Some(k),
+            _ => return Err(format!("bad --value-only {v:?} (records per game, >= 1)")),
+        },
+    };
+    let full_by_kind = has("--full-by-kind");
+    let full_prob_minor = f("--full-prob-minor")?.unwrap_or(full_prob);
+    if has("--full-prob-minor") && !full_by_kind {
+        return Err("--full-prob-minor needs --full-by-kind".into());
+    }
+    let skip_confident = f("--skip-confident")?;
+    let opponent = get("--opponent").map(|s| AgentSpec::parse(&s, util)).transpose()?;
+    let opponent_prob = match (opponent.is_some(), f("--opponent-prob")?) {
+        (true, Some(p)) if (0.0..=1.0).contains(&p) => p,
+        (true, _) => return Err("--opponent needs --opponent-prob P in [0, 1]".into()),
+        (false, Some(_)) => return Err("--opponent-prob needs --opponent SPEC".into()),
+        (false, None) => 0.0,
+    };
+    let policy_target = match get("--policy-target").as_deref() {
+        None | Some("visits") => PolicyTarget::Visits,
+        Some("improved") => PolicyTarget::Improved,
+        Some(v) => return Err(format!("bad --policy-target {v:?} (visits|improved)")),
+    };
+    if policy_target == PolicyTarget::Improved {
+        // TODO: when mcts::SearchResult gains `improved_policy() -> Vec<f32>`
+        // (Gumbel completed-Q), record `record::pseudo_visits(&p, sims)`.
+        return Err("--policy-target improved requires mcts improved_policy (SearchResult::improved_policy), not in this build".into());
+    }
+    Ok(Mode {
+        value_only,
+        full_by_kind,
+        full_prob_minor,
+        skip_confident,
+        opponent,
+        opponent_prob,
+        policy_target,
+        fixed_seed: has("--fixed-seed"),
+    })
+}
+
+impl Mode {
+    /// The run-json fragment recording the modes (always written, defaults included).
+    fn json(&self) -> String {
+        let opt = |x: Option<String>| x.unwrap_or_else(|| "null".into());
+        format!(
+            "\"value_only\":{},\"full_by_kind\":{},\"full_prob_minor\":{},\"skip_confident\":{},\"opponent\":{},\"opponent_prob\":{},\"policy_target\":{:?},\"fixed_seed\":{}",
+            opt(self.value_only.map(|k| k.to_string())),
+            self.full_by_kind,
+            self.full_prob_minor,
+            opt(self.skip_confident.map(|x| x.to_string())),
+            opt(self.opponent.as_ref().map(|o| format!("{:?}", o.spec))),
+            self.opponent_prob,
+            match self.policy_target {
+                PolicyTarget::Visits => "visits",
+                PolicyTarget::Improved => "improved",
+            },
+            self.fixed_seed
+        )
+    }
+}
+
+/// Per-thread state the optional modes need.
+struct Extra {
+    scratch: Scratch,
+    opponent: Option<Player>,
+}
+
+impl Extra {
+    fn new(mode: &Mode) -> Extra {
+        Extra { scratch: Scratch::default(), opponent: mode.opponent.as_ref().map(|o| o.player(0)) }
+    }
+}
+
+/// What one game produced besides its records.
+#[derive(Default, Clone, Copy)]
+struct GameStats {
+    decisions: u32,
+    /// Full searches not recorded by `--skip-confident`.
+    skipped: u32,
+    /// Seats played by `--opponent`.
+    opp_seats: u32,
+}
 
 struct Args {
     out: PathBuf,
@@ -49,6 +193,7 @@ struct Args {
     full_prob: f32,
     fast_sims: Option<u32>,
     util: Utility,
+    mode: Mode,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -61,6 +206,9 @@ fn parse_args() -> Result<Args, String> {
         }
     };
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let full_prob = num("--full-prob", 0.5)? as f32;
+    let util = Utility { beta: num("--beta", 0.3)? as f32, temp: num("--temp", 8.0)? as f32 };
+    let mode = parse_mode(&a, full_prob, util)?;
     Ok(Args {
         out: PathBuf::from(get("--out").ok_or("--out DIR required")?),
         games: num("--games", 100.0)? as u64,
@@ -70,9 +218,10 @@ fn parse_args() -> Result<Args, String> {
         sets: get("--sets").unwrap_or_else(|| "core".into()),
         seed: num("--seed", 0.0)? as u64,
         temp_moves: num("--temp-moves", 40.0)? as u32,
-        full_prob: num("--full-prob", 0.5)? as f32,
+        full_prob,
         fast_sims: get("--fast-sims").map(|v| v.parse().map_err(|_| "bad --fast-sims".to_string())).transpose()?,
-        util: Utility { beta: num("--beta", 0.3)? as f32, temp: num("--temp", 8.0)? as f32 },
+        util,
+        mode,
     })
 }
 
@@ -164,7 +313,7 @@ fn run(args: Args) -> Result<(), String> {
         args.sets
     );
     let run_json = format!(
-        "{{\"agent\":{:?},\"players\":{},\"sets\":{:?},\"temp_moves\":{},\"full_prob\":{},\"sims\":{},\"fast_sims\":{},\"beta\":{},\"temp\":{},\"started\":{}}}",
+        "{{\"agent\":{:?},\"players\":{},\"sets\":{:?},\"temp_moves\":{},\"full_prob\":{},\"sims\":{},\"fast_sims\":{},\"beta\":{},\"temp\":{},{},\"started\":{}}}",
         spec.spec,
         args.players,
         args.sets,
@@ -174,6 +323,7 @@ fn run(args: Args) -> Result<(), String> {
         fast_sims,
         args.util.beta,
         args.util.temp,
+        args.mode.json(),
         now_secs()
     );
     let _ = record::atomic_write(&args.out.join(format!("run-{}.json", now_secs())), &run_json);
@@ -188,6 +338,8 @@ fn run(args: Args) -> Result<(), String> {
     let decisions = Arc::new(AtomicU64::new(0));
     let errors = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     let fails = Arc::new(AtomicU64::new(0));
+    let skipped = Arc::new(AtomicU64::new(0));
+    let opp_games = Arc::new(AtomicU64::new(0));
     // A systematic bug fails many games: stop rather than burn the run.
     let max_fails = (want / 20).max(20);
     let tag = format!("{}-{}", now_secs(), std::process::id());
@@ -199,13 +351,17 @@ fn run(args: Args) -> Result<(), String> {
         let spec = spec.clone();
         let path = args.out.join(format!("shard-{tag}-{tid:02}.{}", record::SHARD_EXT));
         let cfg = agent::game_config(args.players, sets);
-        let seed = args.seed ^ (tid as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ now_secs().wrapping_mul(0x2545_F491_4F6C_DD1D);
+        let clock = if args.mode.fixed_seed { 0 } else { now_secs() };
+        let seed = args.seed ^ (tid as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ clock.wrapping_mul(0x2545_F491_4F6C_DD1D);
         let (temp_moves, full_prob) = (args.temp_moves, args.full_prob);
         let fails = fails.clone();
+        let (skipped, opp_games) = (skipped.clone(), opp_games.clone());
         let out_dir = args.out.clone();
+        let mode = args.mode.clone();
         handles.push(std::thread::spawn(move || {
             let mut rng = SmallRng::seed_from_u64(seed);
             let mut player = spec.player(rng.gen());
+            let mut extra = Extra::new(&mode);
             let mut writer: Option<ShardWriter> = None;
             loop {
                 // Claim a game only while some are left: a failed game gives
@@ -217,7 +373,7 @@ fn run(args: Args) -> Result<(), String> {
                 }
                 // Each game is a function of its seed alone (`--replay SEED`).
                 let game_seed: u64 = rng.gen();
-                let (s, pend, dec) = match play_one(game_seed, cfg, &mut player, fast_sims, temp_moves, full_prob) {
+                let (s, pend, st) = match play_one(game_seed, cfg, &mut player, fast_sims, temp_moves, full_prob, &mode, &mut extra) {
                     Ok(x) => x,
                     Err((msg, s)) => {
                         // One broken game must not take the generation down:
@@ -233,7 +389,11 @@ fn run(args: Args) -> Result<(), String> {
                         continue;
                     }
                 };
-                decisions.fetch_add(dec as u64, Ordering::Relaxed);
+                decisions.fetch_add(st.decisions as u64, Ordering::Relaxed);
+                skipped.fetch_add(st.skipped as u64, Ordering::Relaxed);
+                if st.opp_seats > 0 {
+                    opp_games.fetch_add(1, Ordering::Relaxed);
+                }
                 if pend.is_empty() {
                     // Nothing recorded (no full search): not a game of the
                     // total; give the claim back so the total is reached.
@@ -297,6 +457,12 @@ fn run(args: Args) -> Result<(), String> {
     if !errs.is_empty() {
         return Err(errs.join("; "));
     }
+    if args.mode.skip_confident.is_some() {
+        eprintln!("selfplay: --skip-confident left {} full searches unrecorded", skipped.load(Ordering::SeqCst));
+    }
+    if args.mode.opponent.is_some() {
+        eprintln!("selfplay: --opponent played in {} games (incl. any not counted)", opp_games.load(Ordering::SeqCst));
+    }
     let nf = fails.load(Ordering::SeqCst);
     if nf > 0 {
         eprintln!("selfplay: {nf} game(s) failed and were skipped; see {}/failed", args.out.display());
@@ -313,6 +479,7 @@ fn run(args: Args) -> Result<(), String> {
 /// Play one self-play game from `game_seed` (chance, move sampling and the
 /// searches are all seeded from it). A panic anywhere in the game is caught
 /// and returned with the state it happened at.
+#[allow(clippy::too_many_arguments)]
 fn play_one(
     game_seed: u64,
     cfg: wingspan::Config,
@@ -320,11 +487,36 @@ fn play_one(
     fast_sims: u32,
     temp_moves: u32,
     full_prob: f32,
-) -> Result<(GameState, Vec<Pending>, u32), (String, GameState)> {
+    mode: &Mode,
+    extra: &mut Extra,
+) -> Result<(GameState, Vec<Pending>, GameStats), (String, GameState)> {
     let mut rng = SmallRng::seed_from_u64(game_seed);
     player.rng = SmallRng::seed_from_u64(game_seed ^ 0x5EA2_C4ED_0F5E_ED00);
+    // The optional modes draw from streams of their own: with every mode off,
+    // `rng` and `player.rng` see exactly the draws they always did.
+    let mut side = SmallRng::seed_from_u64(game_seed ^ 0x51DE_57EA_0D00_0001);
     let mut s = engine::new_game(cfg);
     let mut pend: Vec<Pending> = Vec::new();
+    let mut st = GameStats::default();
+    // Seats played by the opponent (bit per seat).
+    let mut opp_mask = 0u32;
+    if let Some(opp) = extra.opponent.as_mut() {
+        opp.rng = SmallRng::seed_from_u64(game_seed ^ 0x0FF0_5EA7_0D00_0002);
+        if side.gen::<f32>() < mode.opponent_prob {
+            let n = cfg.n_players as usize;
+            let k = side.gen_range(1..=2usize).min(n - 1);
+            let mut seats: Vec<usize> = (0..n).collect();
+            for i in 0..k {
+                let j = side.gen_range(i..n);
+                seats.swap(i, j);
+                opp_mask |= 1 << seats[i];
+            }
+        }
+    }
+    st.opp_seats = opp_mask.count_ones();
+    // --value-only: a reservoir of (decision index, record) of size K.
+    let mut vo_seen = 0u32;
+    let mut vo: Vec<(u32, Pending)> = Vec::new();
     let mut dec = 0u32;
     let r = std::panic::catch_unwind(AssertUnwindSafe(|| loop {
         match engine::node(&s) {
@@ -334,28 +526,81 @@ fn play_one(
                 engine::apply_chance(&mut s, o);
             }
             Node::Decision(m) => {
-                let full = rng.gen::<f32>() < full_prob;
+                if opp_mask >> m.idx() & 1 == 1 {
+                    let step = extra.opponent.as_mut().unwrap().act(&s);
+                    engine::apply_step(&mut s, step);
+                    dec += 1;
+                    continue;
+                }
+                // With --full-by-kind a major decision has p = 1 (the draw is
+                // still made, so the stream stays aligned with the default).
+                let p = if !mode.full_by_kind {
+                    full_prob
+                } else if major_decision(&s) {
+                    1.0
+                } else {
+                    mode.full_prob_minor
+                };
+                let full = rng.gen::<f32>() < p;
                 let sims = if full { player.default_sims() } else { fast_sims };
                 let res = player.search(&s, sims, full).expect("searching agent");
                 let temp = if dec < temp_moves { 1.0 } else { 0.0 };
                 let step = res.sample(temp, &mut rng);
-                if full {
-                    pend.push(Pending {
-                        obs: encode(&s, m),
-                        n_players: s.n(),
-                        mover: m.0,
-                        sims: sims.min(65535) as u16,
-                        root_value: res.root_value,
-                        policy: res.steps.iter().map(|&(st, n, _)| (rel_action_id(st, m, s.n()), n)).collect(),
-                    });
+                if let Some(k) = mode.value_only {
+                    if res.steps.len() > 1 {
+                        vo_seen += 1;
+                        let slot = if (vo.len() as u32) < k {
+                            Some(vo.len())
+                        } else {
+                            let j = side.gen_range(0..vo_seen);
+                            (j < k).then_some(j as usize)
+                        };
+                        if let Some(slot) = slot {
+                            let rec = Pending {
+                                obs: encode(&s, m),
+                                n_players: s.n(),
+                                mover: m.0,
+                                sims: 0,
+                                root_value: res.root_value,
+                                policy: res.steps.iter().map(|&(st, _, _)| (rel_action_id(st, m, s.n()), 0)).collect(),
+                            };
+                            if slot == vo.len() {
+                                vo.push((dec, rec));
+                            } else {
+                                vo[slot] = (dec, rec);
+                            }
+                        }
+                    }
+                } else if full {
+                    let skip = match mode.skip_confident {
+                        Some(x) => root_top_prior(player, &s, m, &res, &mut extra.scratch) > x,
+                        None => false,
+                    };
+                    if skip {
+                        st.skipped += 1;
+                    } else {
+                        pend.push(Pending {
+                            obs: encode(&s, m),
+                            n_players: s.n(),
+                            mover: m.0,
+                            sims: sims.min(65535) as u16,
+                            root_value: res.root_value,
+                            policy: policy_target(&res, m, s.n(), mode.policy_target),
+                        });
+                    }
                 }
                 engine::apply_step(&mut s, step);
                 dec += 1;
             }
         }
     }));
+    st.decisions = dec;
+    if mode.value_only.is_some() {
+        vo.sort_by_key(|x| x.0);
+        pend = vo.into_iter().map(|x| x.1).collect();
+    }
     match r {
-        Ok(()) => Ok((s, pend, dec)),
+        Ok(()) => Ok((s, pend, st)),
         Err(e) => {
             let msg = e
                 .downcast_ref::<String>()
@@ -364,6 +609,37 @@ fn play_one(
                 .unwrap_or_else(|| "panic".into());
             Err((msg, s))
         }
+    }
+}
+
+/// `--full-by-kind`: decisions that always get a full search: the turn's
+/// action choice, which bird to play, and any bonus-card choice.
+fn major_decision(s: &GameState) -> bool {
+    match s.stack.top() {
+        Some(Frame::ChooseAction) | Some(Frame::PlayPick { .. }) | Some(Frame::SetupKeepBonus { .. }) => true,
+        _ => engine::legal_steps(s).iter().any(|st| matches!(st, Step::Bonus(_))),
+    }
+}
+
+/// The root prior's top probability (before root noise): the net's prior for
+/// a net evaluator, uniform otherwise (rollout/uniform evaluators).
+fn root_top_prior(player: &Player, s: &GameState, m: Seat, res: &SearchResult, scratch: &mut Scratch) -> f32 {
+    match &player.spec.kind {
+        Kind::MctsNet(net) => {
+            let legal: Vec<Step> = res.steps.iter().map(|x| x.0).collect();
+            net.evaluate(s, m, &legal, scratch).priors.iter().cloned().fold(0.0, f32::max)
+        }
+        _ => 1.0 / res.steps.len().max(1) as f32,
+    }
+}
+
+/// The recorded policy target: (relative action id, count) per legal step.
+fn policy_target(res: &SearchResult, m: Seat, n: u8, t: PolicyTarget) -> Vec<(u16, u32)> {
+    match t {
+        PolicyTarget::Visits => res.steps.iter().map(|&(st, v, _)| (rel_action_id(st, m, n), v)).collect(),
+        // Refused in parse_mode until SearchResult::improved_policy exists;
+        // then: zip res.steps with record::pseudo_visits(&res.improved_policy(), sims).
+        PolicyTarget::Improved => unreachable!("--policy-target improved requires mcts improved_policy"),
     }
 }
 
@@ -394,10 +670,22 @@ fn replay(seed: u64) -> Result<(), String> {
     let temp_moves = get("--temp-moves").map(|v| v.parse().unwrap_or(40)).unwrap_or(40);
     let full_prob = get("--full-prob").map(|v| v.parse().unwrap_or(0.5)).unwrap_or(0.5);
     let fast_sims = get("--fast-sims").and_then(|v| v.parse().ok()).unwrap_or((spec.cfg.sims / 4).max(8));
+    let mode = parse_mode(&raw, full_prob, util)?;
     let mut player = spec.player(0);
-    match play_one(seed, agent::game_config(players, sets), &mut player, fast_sims, temp_moves, full_prob) {
-        Ok((s, pend, dec)) => {
-            eprintln!("game {seed:#x}: ok, {dec} decisions, {} records, scores {:?}", pend.len(), &score::scores(&s)[..players as usize]);
+    let mut extra = Extra::new(&mode);
+    match play_one(seed, agent::game_config(players, sets), &mut player, fast_sims, temp_moves, full_prob, &mode, &mut extra) {
+        Ok((s, pend, st)) => {
+            eprintln!(
+                "game {seed:#x}: ok, {} decisions, {} records, scores {:?}",
+                st.decisions,
+                pend.len(),
+                &score::scores(&s)[..players as usize]
+            );
+            // `--dump FILE`: the game's record bytes (determinism checks).
+            if let Some(path) = get("--dump") {
+                let bytes = record::encode_game(seed, &pend, &score::win_share(&s), &score::scores(&s));
+                std::fs::write(&path, bytes).map_err(|e| format!("{path}: {e}"))?;
+            }
             Ok(())
         }
         Err((msg, s)) => Err(format!("game {seed:#x} failed: {msg}\nstack: {:?}", s.stack)),

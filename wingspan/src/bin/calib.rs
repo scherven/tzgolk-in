@@ -5,7 +5,15 @@
 //!               [--source-agent greedy3:0.1] [--sets all] [--players 4] [--seed 1] [--threads 2] [--out FILE.json]
 //! calib time --agents "mcts:200:rollout" "mcts:200:rollout,greedy3=0" ... [--decisions 300]
 //!               [--sets all] [--players 4] [--seed 1] [--threads 1] [--out FILE.json]
+//! calib cardcap --agent greedy3 [--games 200] [--sets all] [--players 4] [--seed 1] [--threads 2]
+//!               [--non-forced] [--out FILE.json]
 //! ```
+//!
+//! `cardcap` (Tier 0): plays `games` games with the agent in every seat and, at
+//! every decision (or only non-forced ones), encodes the mover's observation
+//! and counts `Obs::truncated` (encode cut its card section at CARD_CAP=384,
+//! discard pile first). Reports the share of decisions and of games truncated,
+//! by round, and the rows the section would need without the cap.
 //!
 //! `playout` (I4 calibration): plays `positions` games with the source agent in
 //! every seat, keeps one decision state per game chosen uniformly among its
@@ -72,7 +80,8 @@ fn main() {
     match cmd.as_str() {
         "playout" => cmd_playout(&a),
         "time" => cmd_time(&a),
-        _ => die("usage: calib playout ... | calib time ... (see the source header)"),
+        "cardcap" => cmd_cardcap(&a),
+        _ => die("usage: calib playout ... | calib time ... | calib cardcap ... (see the source header)"),
     }
 }
 
@@ -473,6 +482,172 @@ fn cmd_time(a: &Args) {
                  "seed": seed, "threads": threads, "state_source": "greedy3 self-play, one non-forced decision per game"},
         "target_ms": target,
         "agents": jrows,
+    });
+    write_out(a, &out);
+}
+
+// ---------------------------------------------------------------------------
+// cardcap (Tier 0): how often encode's card section hits CARD_CAP
+// ---------------------------------------------------------------------------
+
+/// Per-round tallies of encoded decisions.
+#[derive(Default, Clone)]
+struct CapTally {
+    decisions: u64,
+    truncated: u64,
+    /// Sum and max of the card rows the section would hold without the cap.
+    rows_sum: u64,
+    rows_max: u64,
+}
+
+impl CapTally {
+    fn add(&mut self, o: &CapTally) {
+        self.decisions += o.decisions;
+        self.truncated += o.truncated;
+        self.rows_sum += o.rows_sum;
+        self.rows_max = self.rows_max.max(o.rows_max);
+    }
+}
+
+/// Card rows `encode(s, me)` would hold without CARD_CAP. Exact when not
+/// truncated (`o.cards.len()`); when truncated, the kept non-discard rows plus
+/// the whole discard section (bird discard pile + hummingbird discards), which
+/// is the section encode cuts. (If the non-discard rows alone overflowed, the
+/// final cut also dropped some of them and this is a lower bound.)
+fn rows_uncapped(s: &GameState, o: &wingspan::encode::Obs) -> u64 {
+    use wingspan::encode::{HSEC_DISCARD, N_BIRD_SECS, N_BONUS_SECS, SEC_DISCARD};
+    use wingspan::frame::{N_BONUS_IDS, N_CARD_IDS};
+    if !o.truncated {
+        return o.cards.len() as u64;
+    }
+    let n_hum = wingspan::data::N_HUM;
+    let bird_lo = (SEC_DISCARD * N_CARD_IDS) as u16;
+    let bird_hi = ((SEC_DISCARD + 1) * N_CARD_IDS) as u16;
+    let hum_lo = (N_BIRD_SECS * N_CARD_IDS + N_BONUS_SECS * N_BONUS_IDS + HSEC_DISCARD * n_hum) as u16;
+    let hum_hi = hum_lo + n_hum as u16;
+    let kept_other = o.cards.iter().filter(|&&r| !((bird_lo..bird_hi).contains(&r) || (hum_lo..hum_hi).contains(&r))).count();
+    let hum = (0..n_hum).filter(|&i| s.hum_discard >> i & 1 == 1).count();
+    (kept_other + s.discard.len() as usize + hum) as u64
+}
+
+/// One game with `spec` in every seat; tally every decision's encoding by round.
+fn cardcap_game(spec: &AgentSpec, cfg: wingspan::Config, seed: u64, all: bool) -> (Vec<CapTally>, bool) {
+    let mut rng = SmallRng::seed_from_u64(seed);
+    let n = cfg.n_players;
+    let mut players: Vec<_> = (0..n).map(|q| spec.player(rng.gen::<u64>() ^ q as u64)).collect();
+    let mut s = engine::new_game(cfg);
+    let mut by_round = vec![CapTally::default(); 8];
+    let mut any = false;
+    loop {
+        match engine::node(&s) {
+            Node::Terminal => break,
+            Node::Chance => {
+                let o = engine::sample_chance(&s, &mut rng);
+                engine::apply_chance(&mut s, o);
+            }
+            Node::Decision(m) => {
+                if all || engine::legal_steps(&s).len() > 1 {
+                    let o = wingspan::encode::encode(&s, m);
+                    let rows = rows_uncapped(&s, &o);
+                    let t = &mut by_round[(s.round as usize).min(7)];
+                    t.decisions += 1;
+                    t.truncated += o.truncated as u64;
+                    t.rows_sum += rows;
+                    t.rows_max = t.rows_max.max(rows);
+                    any |= o.truncated;
+                }
+                let st = players[m.idx()].act(&s);
+                engine::apply_step(&mut s, st);
+            }
+        }
+    }
+    (by_round, any)
+}
+
+fn cmd_cardcap(a: &Args) {
+    use wingspan::encode::CARD_CAP;
+    let spec_s = a.get("--agent").unwrap_or_else(|| "greedy3".into());
+    let games: usize = a.num("--games", 200);
+    let sets_s = a.get("--sets").unwrap_or_else(|| "all".into());
+    let sets = agent::parse_sets(&sets_s).unwrap_or_else(|e| die(&e));
+    let n: u8 = a.num("--players", 4);
+    let seed: u64 = a.num("--seed", 1);
+    let threads: usize = a.num("--threads", 2).max(1);
+    // Selfplay records forced decisions too; --non-forced counts only the rest.
+    let all = !a.raw.iter().any(|x| x == "--non-forced");
+    let spec = AgentSpec::parse(&spec_s, Utility::default()).unwrap_or_else(|e| die(&e));
+    let cfg = agent::game_config(n, sets);
+    let next = AtomicUsize::new(0);
+    let acc: Mutex<(Vec<CapTally>, u64)> = Mutex::new((vec![CapTally::default(); 8], 0));
+    let t0 = Instant::now();
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                if i >= games {
+                    return;
+                }
+                let gs = seed.wrapping_mul(1_000_003).wrapping_add(i as u64);
+                let (t, any) = cardcap_game(&spec, cfg, gs, all);
+                let mut g = acc.lock().unwrap();
+                for (x, y) in g.0.iter_mut().zip(t.iter()) {
+                    x.add(y);
+                }
+                g.1 += any as u64;
+            });
+        }
+    });
+    let (by_round, games_trunc) = acc.into_inner().unwrap();
+    let mut tot = CapTally::default();
+    for t in &by_round {
+        tot.add(t);
+    }
+    let share = |a: u64, b: u64| if b == 0 { 0.0 } else { a as f64 / b as f64 };
+    println!(
+        "CARD_CAP ({CARD_CAP}) truncation: {games} games, {} ({n}p, sets {}), {} decisions{}, {:.0}s",
+        spec.spec,
+        agent::sets_name(sets),
+        tot.decisions,
+        if all { "" } else { " (non-forced)" },
+        t0.elapsed().as_secs_f64()
+    );
+    println!(
+        "  decisions truncated {} ({:.3}%)   games with any truncation {games_trunc} ({:.2}%)   max rows {}",
+        tot.truncated,
+        100.0 * share(tot.truncated, tot.decisions),
+        100.0 * share(games_trunc, games as u64),
+        tot.rows_max
+    );
+    println!("  {:<6} {:>10} {:>10} {:>8} {:>10} {:>9}", "round", "decisions", "truncated", "share%", "mean.rows", "max.rows");
+    let mut jr = Vec::new();
+    for (r, t) in by_round.iter().enumerate() {
+        if t.decisions == 0 {
+            continue;
+        }
+        println!(
+            "  {:<6} {:>10} {:>10} {:>8.3} {:>10.1} {:>9}",
+            r,
+            t.decisions,
+            t.truncated,
+            100.0 * share(t.truncated, t.decisions),
+            t.rows_sum as f64 / t.decisions as f64,
+            t.rows_max
+        );
+        jr.push(json!({"round": r, "decisions": t.decisions, "truncated": t.truncated,
+                       "share": share(t.truncated, t.decisions),
+                       "mean_rows": t.rows_sum as f64 / t.decisions as f64, "max_rows": t.rows_max}));
+    }
+    println!("  round = GameState::round, 0-based (0 includes setup; 4 = decisions after round 4 ends); rows = card rows without the cap.");
+    let out = json!({
+        "command": "cardcap",
+        "args": {"agent": spec.spec, "games": games, "sets": agent::sets_name(sets), "players": n,
+                 "seed": seed, "threads": threads, "decisions": if all { "all" } else { "non-forced" }},
+        "card_cap": CARD_CAP,
+        "decisions": tot.decisions, "truncated": tot.truncated, "share": share(tot.truncated, tot.decisions),
+        "games_truncated": games_trunc, "games_share": share(games_trunc, games as u64),
+        "max_rows": tot.rows_max,
+        "by_round": jr,
+        "method": "Obs::truncated from encode() at every decision; rows without the cap = kept non-discard rows + discard pile + hummingbird discards",
     });
     write_out(a, &out);
 }

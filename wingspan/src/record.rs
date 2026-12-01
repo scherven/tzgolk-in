@@ -99,6 +99,31 @@ pub fn encode_game(uid: u64, recs: &[Pending], win_abs: &[f32; 5], score_abs: &[
     out
 }
 
+/// A probability target (e.g. an improved policy) as pseudo visit counts that
+/// sum to `sims` (largest remainder; ties to the lower index), so it fits the
+/// record's u16 `pol_n` field unchanged. Negative/NaN entries count as 0; an
+/// all-zero input gives all-zero counts.
+pub fn pseudo_visits(probs: &[f32], sims: u32) -> Vec<u32> {
+    let p: Vec<f64> = probs.iter().map(|&x| if x.is_finite() && x > 0.0 { x as f64 } else { 0.0 }).collect();
+    let total: f64 = p.iter().sum();
+    if total <= 0.0 || probs.is_empty() {
+        return vec![0; probs.len()];
+    }
+    let exact: Vec<f64> = p.iter().map(|x| x / total * sims as f64).collect();
+    let mut out: Vec<u32> = exact.iter().map(|x| x.floor() as u32).collect();
+    let mut left = sims.saturating_sub(out.iter().sum::<u32>());
+    let mut order: Vec<usize> = (0..p.len()).collect();
+    order.sort_by(|&a, &b| (exact[b] - exact[b].floor()).partial_cmp(&(exact[a] - exact[a].floor())).unwrap().then(a.cmp(&b)));
+    for &i in order.iter().cycle() {
+        if left == 0 {
+            break;
+        }
+        out[i] += 1;
+        left -= 1;
+    }
+    out
+}
+
 fn u16_at(b: &[u8], o: usize) -> u16 {
     u16::from_le_bytes([b[o], b[o + 1]])
 }
