@@ -159,7 +159,9 @@ OC-3.3 **Canonical orders and pruned paths** (DESIGN.md §3.1):
   early; none when nothing can be laid or drawn);
 - **[DECISION] O6**: paying to reset a feeder whose dice all show one face is
   pruned (the free reset of RULES-CORE §6.3 does the same before the first
-  die), and so is resetting the tray with no card left to refill it.
+  die), and so is resetting the tray with no card left to refill it (the mat
+  reset and Australian Shelduck family's tray reset alike: with deck and
+  discard empty the reset only reshuffles the same cards back).
 
 ## OC-4. End of round and game end
 
@@ -236,10 +238,23 @@ Each family lists its birds; encodings are in `src/data/powers.rs`
 (`oceania_power`), run-time code in `src/power_oceania.rs`. All RULES-CORE §5
 rules apply (optional powers, partial gains, costs inside powers paid
 exactly with no 2-for-1, Q11 declines).
-- **[DECISION] O22**: eggs a power lets another player lay on their own birds
-  (Brolga, Princess Stephanie's Astrapia, Noisy Miner) are applied without a
-  decline, as Q11 rules for the core "all players lay" powers, although
-  B:Brolga 20221121 says the chosen player may decline.
+- **[DECISION] O22** (revised): eggs a power lets another player lay on
+  their own birds may always be declined where the card or a ruling grants
+  the choice: Brolga (B:Brolga 20221121, "may decline") and Noisy Miner
+  (printed "may lay"). Princess Stephanie's Astrapia ("you both lay 1") stays
+  as Q11 rules for the core "all players lay" powers: forced, except that
+  every power-driven egg may be declined while an egg can hurt
+  (RULES-EUROPEAN §EU-3.7, [DECISION] E17).
+- **[DECISION] O28** (Q11: offer a decline where using a power can affect
+  others): Masked Lapwing's WHEN PLAYED power is offered yes/no (its reset
+  rerolls the shared feeder); Red Wattlebird's [nectar] is offered when
+  another player has an unused Spangled Drongo that the gain would open;
+  Welcome Swallow's deck tucks are offered when another player has an unused
+  "another player tucks" pink (European Goldfinch, Snow Bunting). Spangled
+  Drongo's own [nectar] is offered under the same rule, which never applies
+  in practice (the deck has one Drongo). Australasian Pipit (yellow) needs no
+  offer: no pink fires during the game end, and the yellow pick is its
+  decline.
 - **[DECISION] O23**: "any number" discards are capped by what their effect
   can use (eggs: room on the bird; cards: cards left anywhere; tucks: cards
   in deck and discard; bonus cards: the bonus deck and discard), as paying
@@ -308,7 +323,8 @@ OC-7.2 **Card-drawing powers** (OE p.6):
 OC-7.3 **Egg powers** (OE p.7):
 - Horsfield's Bronze-Cuckoo (pink): another player's lay-eggs action; lay 1
   egg on one of your birds with wingspan under 30 cm (star counts).
-  Pheasant Coucal (pink): lay 1 egg on this bird (automatic).
+  Pheasant Coucal (pink): lay 1 egg on this bird (automatic; offered while an
+  egg can hurt, RULES-EUROPEAN §EU-3.7).
 - Princess Stephanie's Astrapia: choose 1 other player; you both lay 1 egg.
 - Horsfield's Bushlark: discard 1 [seed] to lay up to 2 eggs here.
   Peaceful Dove: discard any number of [seed], 1 egg here each. Stubble Quail
@@ -329,8 +345,10 @@ OC-7.3 **Egg powers** (OE p.7):
 OC-7.4 **Flocking powers** (OE p.8):
 - Galah: choose 1 other player; they reset the feeder and gain a [seed] if
   there is one; you tuck 2 from the deck either way (B:Galah 20240115).
-  **[DECISION] O13**: taking the die affects the other players (the feeder),
-  so the chosen player may decline it (Q11).
+  **[DECISION] O13** (re-examined): "gain a [seed], if there is one" makes the
+  gain conditional on a die, not compulsory; as for every feeder gain, taking
+  the die changes the feeder for the others, so the chosen player may decline
+  it (Q11). Kept.
 - Crimson Chat: discard 1 [wild] (nectar allowed, B:Crimson Chat 20250709) to
   tuck 1 from the deck. Cockatiel: discard 1 [seed] to tuck any tray card
   (N:Cockatiel).
@@ -357,8 +375,12 @@ OC-7.4 **Flocking powers** (OE p.8):
   (N:Australian Ibis). The discard pile is public, so the 2 drawn cards are
   known to everyone by elimination ([DECISION] O15).
 
-OC-7.5 **Hunting and fishing powers** (OE p.9). A predator succeeds when it
-tucks or caches (RULES-CORE Q5); pinks open when the power has finished.
+OC-7.5 **Hunting and fishing powers** (OE p.9). A predator succeeds when its
+power gains, tucks or caches what it hunted, as the power defines; a food
+gained from the feeder by a predator power is a success even when it is not
+cached (B:Laughing Kookaburra; B:Sacred Kingfisher 20241223). Results are
+automatic once the power runs (RULES-CORE Q5); pinks open when the power has
+finished.
 - Little Penguin: draw and discard 5 from the deck (face up); cache 1 [fish]
   per [fish] icon in their costs. Success if it cached any.
 - Rufous Owl: tuck a tray card with wingspan under 75 cm (star counts).

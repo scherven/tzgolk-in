@@ -144,6 +144,41 @@ pub fn validate(s: &GameState) -> Result<(), String> {
         }
     }
 
+    // Turn bookkeeping (RULES-EUROPEAN §EU-3.3–3.5, RULES-OCEANIA §OC-7.1).
+    use crate::frame::Frame;
+    use crate::power::PFrame;
+    let active = s.active.idx();
+    ensure!(s.players[active].eot_pink == 0 || s.round_end || s.over, "eot_pink set on the active player");
+    // A turn boundary: the next turn's first decision, nothing pending.
+    let boundary = s.stack.len() == 2
+        && matches!(s.stack.top(), Some(Frame::ChooseAction))
+        && matches!(s.stack.iter().next(), Some(Frame::EndTurn));
+    let outside_turn = s.round_end || s.over || boundary;
+    if outside_turn {
+        ensure!(s.pending_tuck == 0 && s.pending_nectar == 0, "pending tuck/nectar windows outside a turn");
+        ensure!((0..n).all(|p| s.players[p].eot_pink == 0), "end-of-turn pinks left outside a turn");
+        ensure!(s.turn_gained == 0, "turn_gained {:#b} outside a turn", s.turn_gained);
+        ensure!(s.aside.is_empty() && s.aside_keeps == 0, "held-aside cards or keeps outside a turn");
+        ensure!(s.eot_discards == 0, "end-of-turn discards outside a turn");
+    }
+    if boundary {
+        ensure!(s.drawn.is_empty() && s.held_public.is_empty(), "drawn cards at a turn boundary");
+    }
+    // Cards held aside carry at least one keep while the turn goes on.
+    ensure!(s.aside.is_empty() || s.aside_keeps > 0, "held-aside cards with no keep");
+    // `drawn` belongs to the player whose keep/tuck choice is pending.
+    for f in s.stack.iter() {
+        if let Frame::Power(
+            PFrame::DrawnPick { p, .. } | PFrame::DrawnChoose { p, .. } | PFrame::HandOrTuck { p, .. } | PFrame::GiveCard { p },
+        ) = *f
+        {
+            ensure!(s.drawn_owner == p, "drawn_owner {:?} but {:?} is pending", s.drawn_owner, f);
+        }
+        if let Frame::DrawDeck { dest: crate::frame::DrawDest::Drawn(p) } = *f {
+            ensure!(s.drawn_owner == p, "drawn_owner {:?} but {:?} is pending", s.drawn_owner, f);
+        }
+    }
+
     match engine::node(s) {
         Node::Decision(_) => {
             ensure!(s.feeder_count() > 0, "empty feeder at a decision");

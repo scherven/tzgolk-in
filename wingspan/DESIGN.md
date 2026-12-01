@@ -181,7 +181,14 @@ effect on every other player.
 - Paying the egg bonus or card bonus when nothing can be laid or drawn.
 - A payment that contains another valid payment (over-paying).
 - Stopping inside a power after `OfferBrown`/`OfferPink` said yes. The "no" at
-  the offer is the decline.
+  the offer is the decline. Likewise no Stop after a pay-then-play payment
+  (`PlaySrc::Paid`) unless no bird can be played.
+- European pay-then-play: payments after which no bird can be played (except
+  an egg while an egg can hurt, E17); Oceania tray reset with deck and discard
+  empty (O6).
+- Expansion choices offered only where they can matter: per-egg declines
+  (`LaySome`, `LayPick`, `LayNest` Stop) only while `egg_can_hurt` (E17); the
+  [seed] source (`SeedSource`) only while a food-in-supply goal remains (E4).
 
 Play a bird: the action is chosen by naming the bird (`Step::Card` at
 `ChooseAction`). Naming it reveals the card. This also guarantees that a

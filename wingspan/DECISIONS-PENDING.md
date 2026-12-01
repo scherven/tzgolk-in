@@ -32,13 +32,22 @@ ruling; G<id> = wingsearch general.json; N:<bird> = the bird's appendix note.
   including "gain ... and cache it" (Coal Tit, Northern Gannet) and the food
   received from Green Heron's trade.
 
-### E4. Spending [seed] cached on Coal Tit / Eurasian Nuthatch (§EU-3.2)
+### E4. Spending [seed] cached on Coal Tit / Eurasian Nuthatch (§EU-3.2) — revised
 - Options: (a) the player chooses supply or cache for every [seed] spent;
-  (b) supply first, cache only when the supply has none.
-- Chosen: (b). The two differ only by moving 1 point (cached) against 1
-  supply token (tie-break, food-in-supply goal), and the supply-first state
-  can still spend the cache later. A real choice would multiply every payment
-  decision. Flag for review if the food-in-supply goal edge matters.
+  (b) supply first, cache only when the supply has none; (c) supply first,
+  with a choice whenever both hold [seed] and the choice can matter.
+- First chosen: (b). Review: not dominance-safe, because of the food-in-supply
+  goal.
+- Now chosen: (c). Paying from the cache costs 1 point and keeps 1 supply
+  token. Points outrank the tie-break (most unused food). Otherwise a larger
+  supply is never better: steals take from the supply, and Eurasian
+  Nutcracker only moves supply [seed] into caches, which the cache already
+  is (it scores the same or less). So the choice is offered only while a
+  "food in supply" goal is still to be scored (`goals[round..]`), as a
+  `SeedSource` yes/no right after the payment (Yes: the supply token comes
+  back and a cached [seed] goes). Without such a goal, payments are as before.
+- Not modelled: a steal's victim gains a die, so a larger supply could in
+  theory attract a steal the player wants. Treated as negligible.
 
 ### E5. Order of end-of-turn effects (§EU-3.4, §EU-3.5)
 - The active player's own obligations (keep 1 of the held-aside cards, then
@@ -105,6 +114,13 @@ ruling; G<id> = wingsearch general.json; N:<bird> = the bird's appendix note.
 
 ### E15. Pruned (dominated) choices (§EU-7.4–7.7)
 - Paying for "play another bird" when no bird could then be played there.
+  Revised (review): an egg payment (Short-Toed Treecreeper) is not pruned
+  while an egg can hurt (E17), because discarding an egg can be worth it on
+  its own under a "birds with no eggs" goal. The play then offers only Stop.
+- Stop after the payment of a pay-then-play power (Moorhen family,
+  Magpie-Lark): pruned unless no bird can be played (review; `PlaySrc::Paid`).
+  Stopping after paying is dominated by not paying, which the brown offer
+  already allows.
 - Discarding food for a round-end tuck (Common Swift family) when no card is
   left to tuck for it.
 - Thekla's Lark with no room on itself.
@@ -158,6 +174,9 @@ ruling; G<id> = wingsearch general.json; N:<bird> = the bird's appendix note.
 - Paying a food to reset a feeder whose dice all show one face: the free
   reset of RULES-CORE §6.3 does the same before the first die → pruned.
 - Paying to reset the tray when no card is left to refill it → pruned.
+- Review: the same applies to the tray reset of Australian Shelduck family
+  (`TrayPrep`). With deck and discard empty, a reset only puts the same 3
+  cards back, so it is now pruned there too.
 
 ### O7. "/" costs on the food-cost goals (§OC-5.1)
 - OE p.11: a "/" cost "only counts as one food".
@@ -192,6 +211,13 @@ ruling; G<id> = wingsearch general.json; N:<bird> = the bird's appendix note.
 ### O13. Galah: may the chosen player decline the [seed]? (§OC-7.4)
 - Chosen: yes (Q11: taking a die changes the feeder for everyone). You tuck
   2 either way (B:Galah 20240115).
+- Re-examined (review): the card reads "they … gain a [seed], if there is
+  one". Options: (a) compulsory when a [seed] die is there; (b) declinable.
+  Kept (b). "If there is one" makes the gain conditional on a die being
+  there, not compulsory. Every power is optional for its user (RULES-CORE
+  §5.2), and a benefit given to another player may be taken in part
+  (§5.3). The core all-player feeder gains (hummingbirds, Hermit Thrush) let
+  each recipient decline under Q11/Q12 for the same reason.
 
 ### O14. Blyth's Hornbill is optional at the choice (§OC-7.4)
 - A WHEN PLAYED power with a cost (all eggs of a bird): offered with a Stop,
@@ -238,12 +264,16 @@ ruling; G<id> = wingsearch general.json; N:<bird> = the bird's appendix note.
   runs out and the discard pile is reshuffled. A replaced sideways bird
   leaves the Cassowary sideways (as for §EU-7.1 play-on-top).
 
-### O22. Eggs other players lay through your power (§OC-7)
-- Brolga ("they lay 1"), Princess Stephanie's Astrapia, Noisy Miner ("all
-  other players may lay 1"). B:Brolga 20221121 says the player may decline.
-- Chosen: no decline is offered (Q11: a self-only benefit); the player picks
-  the bird. Note: with the European "birds with no eggs" goal an egg can
-  hurt; flag if Q11 should be revisited.
+### O22. Eggs other players lay through your power (§OC-7) — revised
+- Brolga ("they lay 1"), Princess Stephanie's Astrapia ("you both lay 1"),
+  Noisy Miner ("all other players may lay 1"). B:Brolga 20221121 says the
+  player may decline.
+- First chosen: no decline (Q11: a self-only benefit).
+- Now chosen (review): Brolga's chosen player and Noisy Miner's other
+  players may always decline (Stop): the ruling and the printed "may" grant
+  the choice, and the card or ruling outranks the Q11 default. Astrapia stays
+  forced, except while an egg can hurt (E17), when every power-driven egg may
+  be declined.
 
 ### O23. Caps on "any number" discards (§OC-7)
 - Korimako, Peaceful Dove, Stubble Quail, Kelp Gull, Kea, Black Noddy,
@@ -268,3 +298,83 @@ ruling; G<id> = wingsearch general.json; N:<bird> = the bird's appendix note.
 - Its success opens "another player's predator succeeds" pinks for every
   player except its owner and the active player (B:Sacred Kingfisher
   20241223: not the active player's).
+
+### O28. Q11 offers for Oceania powers whose use affects others (§OC-7.1, §OC-7.4)
+- Masked Lapwing (white): its reset rerolls the shared feeder. Chosen:
+  offered yes/no (`OfferWhite`), like Oystercatcher.
+- Red Wattlebird (white): its [nectar] opens other players' Spangled Drongo.
+  Chosen: offered when another player (not the active one) has an unused
+  Drongo, otherwise automatic as before.
+- Welcome Swallow (white): its deck tucks open European tuck pinks (European
+  Goldfinch, Snow Bunting). Chosen: offered when another player has such an
+  unused pink, otherwise automatic. Australasian Pipit is yellow: no pink
+  fires at the game end, and the yellow pick is already its decline.
+- Spangled Drongo (pink, review item 4): its [nectar] could open another
+  Drongo. It is offered under the same condition, which never holds in
+  practice because the deck has one Drongo.
+- Options considered: always offer (simpler, but a decision with no effect
+  on anyone when no pink can fire); never offer (contradicts Q11).
+
+
+## Review fixes (European review, Oceania review)
+
+### E17. Power-driven eggs when an egg can hurt (RULES-EUROPEAN §EU-3.7)
+- Q11's premise "an egg on your own bird is never worse" is false while a
+  "birds with no eggs" goal is still to be scored. RULES-CORE §5.3 /
+  G20200404: a player may take part of a benefit.
+- Condition chosen (`power::egg_can_hurt`): European in play, before the
+  game end, and either a BirdsNoEggs goal in `goals[round..]` (the current
+  round's goal counts until its round end has scored), or a Lesser
+  Whitethroat / Black Redstart (round end: "a habitat with no eggs") on the
+  player's mat or in their hand. Not modelled: such a bird the player could
+  later take from the tray or deck. The condition is per player, not per
+  bird: an egg on a bird that already has eggs is also declinable (it can
+  still matter if eggs are later paid away).
+- Game-end (yellow) eggs never qualify: no goal is left to score.
+- When it holds, every power-driven egg may be declined egg by egg:
+  - `LayNest` eggs of "all players lay" (owner and opponents; the owner's
+    "no" to his own egg still lets the others lay), the owner's second egg,
+    the egg after a tuck, Turtle Dove / Snowy Owl egg options, Brolga,
+    Astrapia, Noisy Miner;
+  - eggs on several birds (Bobolink family, Red-Legged Partridge,
+    White-Breasted Woodswallow's row): `LayPick`, birds in slot order (they
+    commute);
+  - several eggs on one bird (Thekla's Lark, Horsfield's Bushlark, Dunnock,
+    Common Goldeneye, Noisy Miner's 2, Black-Shouldered Kite's 3,
+    Red-Winged Parrot's 2, Southern Cassowary's 4):
+    `LaySome`, one egg at a time;
+  - Eleonora's Falcon: after a successful roll (still a predator success);
+  - core LayThis-after-tuck (Yellow-Headed Blackbird family);
+  - Pheasant Coucal: offered (`OfferPink`) instead of automatic.
+- Laying none is not offered where the power's own yes/no or pick just asked
+  for this power (brown / pink / teal / yellow). It would repeat that "no".
+  It is offered for white powers, after a tuck or a roll, and for eggs given
+  through another player's power.
+- Unchanged: brown "lay 1 on this/any bird" (the offer is the decline),
+  "discard N for N eggs" (the count is chosen), the lay-eggs action (it
+  already may stop).
+- When the condition is false (always in core-only games), eggs are laid
+  without asking as before. Core fuzz totals are identical.
+
+### E18. European Goldfinch is offered (§EU-3.4)
+- Its deck tuck opens other players' tuck windows and shrinks the deck, so
+  declining can affect others (Q11). Chosen: `OfferPink` (yes/no), no longer
+  automatic.
+
+### E19. Tuck windows and already-queued pinks (§EU-3.4, E7 addendum)
+- The tuck windows open at the next power boundary. That boundary can be an
+  `OfferPink` / `PinkAuto` already queued for the same event: the "plays a
+  bird" pinks of a bird played on top or paid with cards, or predator pinks.
+  The tuck windows then resolve before those queued pinks. No source orders
+  pinks of different triggers of one event. Documented, not changed.
+
+### E20. Turn-bookkeeping invariants (`invariants.rs`)
+- Added, not a rules decision. At a turn boundary and outside turns (round
+  end, game end) these are all empty or zero: `pending_tuck`,
+  `pending_nectar`, `eot_pink`, `turn_gained`, `aside` / `aside_keeps`,
+  `eot_discards`; at a boundary `drawn` is empty too. `eot_pink` is never set
+  on the active player. Held-aside cards always carry a keep. `drawn_owner`
+  matches every pending drawn-card choice and `DrawDeck { Drawn(p) }`.
+- To make these hold, round end now clears `turn_gained` (nothing reads it
+  there), and EndTurn clears `aside_keeps` whose draws found no card.
+

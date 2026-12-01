@@ -192,6 +192,10 @@ counts as a success. A benefit cannot be declined after the reveal.
   - eggs on your own birds, including the "all players lay" eggs and the owner's optional second egg;
   - the other WHEN PLAYED powers.
 - Declining those is legal, but it is never better and changes nothing for anyone else.
+- Expansions: where an egg *can* be worse (a European "birds with no eggs" goal
+  still to come, or a Lesser Whitethroat family bird), power-driven eggs become
+  declinable egg by egg (RULES-EUROPEAN §EU-3.7, [DECISION] E17). Core-only
+  games are unaffected.
 
 5.2b **[DECIDED Q13]** A decision with exactly one legal step is applied
 automatically (engine option `auto_forced`, on by default).

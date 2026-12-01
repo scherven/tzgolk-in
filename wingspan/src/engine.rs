@@ -392,7 +392,8 @@ fn legal_steps_unchecked(s: &GameState) -> Steps {
                     out.push(Step::Card(c));
                 }
             }
-            if src.optional() {
+            // After paying for the play, Stop only when nothing can be played.
+            if src.optional() && !(matches!(src, PlaySrc::Paid(..)) && !out.is_empty()) {
                 out.push(Step::Stop);
             }
         }
@@ -701,7 +702,7 @@ fn apply_step_raw(s: &mut GameState, step: Step) {
             // Choosing a bird to play reveals it (it is on its way to the mat).
             s.player_mut(p).hand_public.insert(c);
             match src {
-                PlaySrc::Extra(h) | PlaySrc::ExtraDisc(h, _)
+                PlaySrc::Extra(h) | PlaySrc::ExtraDisc(h, _) | PlaySrc::Paid(h, _)
                     if !can_play_on_top(s, p, c, h) && !can_replace(s, p, c, h) =>
                 {
                     begin_payment(s, p, c, h, src)
@@ -1335,16 +1336,14 @@ fn apply_chance_raw(s: &mut GameState, o: Outcome) {
         (Frame::RollOutside { p, slot, food, effect }, Outcome::Flag(hit)) => {
             if hit {
                 let (h, col) = power::slot_of(slot);
-                let sl = s.player_mut(p).slot_mut(h, col);
-                match effect {
-                    OutsideEffect::LayEgg => {
-                        if sl.eggs < bird(CardId(sl.bird)).egg_limit {
-                            sl.eggs += 1;
-                        }
-                    }
-                    _ => sl.cached[food as usize] += 1,
-                }
                 power::predator_succeeded(s);
+                match effect {
+                    // The egg may be declined when an egg can hurt (E17); the
+                    // predator succeeded either way. It resolves before the
+                    // predator pinks, as before.
+                    OutsideEffect::LayEgg => power::offer_lay(s, p, slot, 1, true),
+                    _ => s.player_mut(p).slot_mut(h, col).cached[food as usize] += 1,
+                }
             }
         }
         (Frame::RollOutside { p, slot, food, .. }, Outcome::Count(k)) => {
@@ -1517,10 +1516,10 @@ fn settle_auto(s: &mut GameState) {
                 s.discard.insert(CardId(old.bird));
                 s.tucked_lost += old.tucked;
                 s.stack.push(Frame::PinkAfterPlay { h });
-                // "If you do": lay 4 eggs here and gain 2 [fruit].
-                let sl = s.player_mut(p).slot_mut(h, c as usize);
-                sl.eggs = 4.min(bird(cd).egg_limit);
+                // "If you do": lay 4 eggs here and gain 2 [fruit]; the eggs
+                // may be declined one by one when an egg can hurt (E17).
                 power::gain(s, p, Food::Fruit, 2);
+                power::offer_lay(s, p, slot_index(h, c as usize), 4, true);
             }
             Frame::ActivateRow { p, h, col } => {
                 s.stack.pop();
@@ -1555,6 +1554,8 @@ fn settle_auto(s: &mut GameState) {
                     s.held_public = s.held_public.minus(&rest);
                     s.aside = CardSet::EMPTY;
                 }
+                // Keeps whose draws found no card lapse.
+                s.aside_keeps = 0;
                 if s.eot_discards > 0 {
                     if s.player(p).hand.is_empty() {
                         s.eot_discards = 0; // obligation lapses (§4.7)
@@ -1594,6 +1595,7 @@ fn settle_auto(s: &mut GameState) {
                 // round's first player (RULES-EUROPEAN §EU-2.1).
                 s.stack.pop();
                 s.round_end = true;
+                s.turn_gained = 0; // no turn is in progress
                 s.pending_tuck = 0; // no turn: tucks trigger nothing (§EU-2.1)
                 s.pending_nectar = 0;
                 s.stack.push(Frame::RoundEndScore);

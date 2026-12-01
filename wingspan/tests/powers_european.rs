@@ -15,9 +15,17 @@ use wingspan::power::PFrame;
 use wingspan::score;
 use wingspan::state::*;
 
+/// A 3-player European game at its first turn. The goals are fixed to core
+/// tiles so that no "birds with no eggs" or "food in supply" goal turns on the
+/// E17 / E4 choices by chance; tests of those set the goal themselves.
 fn eu(seed: u64) -> GameState {
-    to_first_turn_eu(3, seed)
+    let mut s = to_first_turn_eu(3, seed);
+    s.goals = NEUTRAL_GOALS;
+    s
 }
+
+const NEUTRAL_GOALS: [Goal; 4] =
+    [Goal::BirdsIn(Habitat::Forest), Goal::BirdsIn(Habitat::Grassland), Goal::BirdsIn(Habitat::Wetland), Goal::TotalBirds];
 
 fn home(name: &str) -> Habitat {
     let b = bird(card(name));
@@ -782,6 +790,9 @@ fn european_goldfinch() {
     step(&mut s, Step::Card(card("Wild Turkey")));
     step(&mut s, Step::Deck);
     chance(&mut s);
+    // Offered (Q11): its tuck opens other players' tuck windows and shrinks the deck.
+    assert!(matches!(top(&s), Frame::Power(PFrame::OfferPink { q: Seat(x), .. }) if x == q), "{:?}", top(&s));
+    step(&mut s, Step::Yes);
     assert!(matches!(top(&s), Frame::DrawDeck { dest: DrawDest::Tuck { p: Seat(x), .. } } if x == q), "{:?}", top(&s));
     chance(&mut s);
     assert_eq!(s.players[q as usize].slot(Habitat::Forest, 0).tucked, 1);
@@ -956,7 +967,8 @@ fn pay_then_play() {
     // Paying the invertebrate leaves no food for the Mallard (inv/seed): pruned.
     assert_eq!(steps(&s), vec![Step::Food(Food::Fish)]);
     step(&mut s, Step::Food(Food::Fish));
-    assert!(matches!(top(&s), Frame::PlayPick { src: PlaySrc::Extra(Habitat::Wetland), .. }));
+    assert!(matches!(top(&s), Frame::PlayPick { src: PlaySrc::Paid(Habitat::Wetland, 0), .. }));
+    assert!(!steps(&s).contains(&Step::Stop), "no Stop after paying (E15)");
     step(&mut s, Step::Card(card("Mallard")));
     pay_through(&mut s, Habitat::Wetland);
     assert_eq!(s.players[p as usize].birds_in(Habitat::Wetland), 2);
@@ -1066,5 +1078,195 @@ fn every_european_bird_is_covered() {
     for b in BIRDS.iter().filter(|b| b.set == wingspan::data::Set::European) {
         assert!(src.contains(&format!("\"{}\"", b.name)), "{} has no power test", b.name);
         assert!(wingspan::data::powers::european_power(b.name).is_some(), "{} not encoded", b.name);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// [DECISION] E17: power-driven eggs can be declined one at a time when an egg
+// can hurt (RULES-CORE §5.3, G20200404); [DECISION] E4: the [seed] source
+// ---------------------------------------------------------------------------
+
+use wingspan::power;
+
+/// §EU-3.7 / E17: when can an egg hurt? A no-eggs goal still to be scored, or a
+/// Lesser Whitethroat family bird on the mat or in hand; never in core.
+#[test]
+fn egg_can_hurt_condition() {
+    let mut s = eu(40);
+    let me = Seat(0);
+    assert!(!power::egg_can_hurt(&s, me));
+    s.goals[3] = Goal::BirdsNoEggs;
+    assert!(power::egg_can_hurt(&s, me), "a later round's no-eggs goal");
+    s.goals = NEUTRAL_GOALS;
+    s.goals[0] = Goal::BirdsNoEggs;
+    s.round = 1;
+    assert!(!power::egg_can_hurt(&s, me), "already scored");
+    s.round = 0;
+    assert!(power::egg_can_hurt(&s, me), "this round's goal");
+    s.goals = NEUTRAL_GOALS;
+    give(&mut s, 0, "Lesser Whitethroat");
+    assert!(power::egg_can_hurt(&s, me), "a Whitethroat in hand");
+    assert!(!power::egg_can_hurt(&s, Seat(1)), "only its holder");
+    let mut c = to_first_turn(3, 40);
+    c.goals[0] = Goal::BirdsNoEggs;
+    assert!(!power::egg_can_hurt(&c, me), "core games are unchanged");
+}
+
+/// E17: core "all players lay" (Lazuli Bunting): every LayNest offers Stop
+/// when a no-eggs goal remains, none without it.
+#[test]
+fn all_lay_declinable_under_no_eggs_goal() {
+    for goal in [false, true] {
+        let (mut s, p, h) = at_offer("Lazuli Bunting", 41);
+        let q = seat_after(&s, p);
+        put(&mut s, q, Habitat::Forest, "Hooded Warbler", 0); // bowl
+        if goal {
+            s.goals[3] = Goal::BirdsNoEggs;
+        }
+        activate(&mut s, h);
+        assert!(matches!(top(&s), Frame::Power(PFrame::LayNest { p: Seat(x), .. }) if x == p));
+        assert_eq!(steps(&s).contains(&Step::Stop), goal, "owner");
+        if !goal {
+            continue;
+        }
+        step(&mut s, Step::Stop);
+        assert!(matches!(top(&s), Frame::Power(PFrame::LayNest { p: Seat(x), .. }) if x == q));
+        assert_eq!(steps(&s), vec![Step::Slot(Habitat::Forest, 0), Step::Stop], "opponent");
+        step(&mut s, Step::Stop);
+        assert_eq!(s.players[q as usize].slot(Habitat::Forest, 0).eggs, 0);
+        assert_eq!(s.players[p as usize].slot(h, 0).eggs, 0);
+    }
+}
+
+/// E17: Bobolink family (white, no offer): pick the birds one by one, may
+/// lay none.
+#[test]
+fn lay_each_nest_partial() {
+    let mut s = eu(42);
+    s.goals[2] = Goal::BirdsNoEggs;
+    let p = s.active.0;
+    put(&mut s, p, Habitat::Forest, "Wild Turkey", 0); // ground
+    put(&mut s, p, Habitat::Wetland, "Killdeer", 0); // ground
+    play(&mut s, p, "Bobolink", Habitat::Grassland);
+    assert!(matches!(top(&s), Frame::Power(PFrame::LayPick { .. })), "{:?}", top(&s));
+    let ls = steps(&s);
+    assert!(ls.contains(&Step::Stop) && ls.contains(&Step::Slot(Habitat::Wetland, 0)), "{ls:?}");
+    step(&mut s, Step::Slot(Habitat::Grassland, 0));
+    assert_eq!(steps(&s), vec![Step::Slot(Habitat::Wetland, 0), Step::Stop], "ascending order");
+    step(&mut s, Step::Stop);
+    let pl = &s.players[p as usize];
+    assert_eq!((pl.slot(Habitat::Forest, 0).eggs, pl.slot(Habitat::Grassland, 0).eggs, pl.slot(Habitat::Wetland, 0).eggs), (0, 1, 0));
+}
+
+/// E17: Red-Legged Partridge (brown, offered): at least 1 egg, then Stop.
+#[test]
+fn red_legged_partridge_partial() {
+    let (mut s, p, h) = at_offer("Red-Legged Partridge", 43);
+    put(&mut s, p, Habitat::Forest, "Hooded Warbler", 0);
+    s.goals[3] = Goal::BirdsNoEggs;
+    activate(&mut s, h);
+    assert!(matches!(top(&s), Frame::Power(PFrame::LayPick { .. })));
+    assert!(!steps(&s).contains(&Step::Stop), "laying none repeats the offer's no");
+    step(&mut s, Step::Slot(Habitat::Forest, 0));
+    assert_eq!(steps(&s), vec![Step::Slot(h, 0), Step::Stop]);
+    step(&mut s, Step::Stop);
+    assert_eq!(s.players[p as usize].slot(h, 0).eggs, 0);
+}
+
+/// E17: Thekla's Lark lays 1 or 2; Eleonora's Falcon's egg may be declined
+/// after the roll (still a predator success).
+#[test]
+fn thekla_and_eleonora_partial() {
+    let (mut s, p, h) = at_offer("Thekla's Lark", 44);
+    s.goals[3] = Goal::BirdsNoEggs;
+    s.players[p as usize].food[Food::Seed as usize] = 1;
+    activate(&mut s, h);
+    assert_eq!(steps(&s), vec![Step::Slot(h, 0)]);
+    step(&mut s, Step::Slot(h, 0));
+    assert_eq!(steps(&s), vec![Step::Slot(h, 0), Step::Stop]);
+    step(&mut s, Step::Stop);
+    assert_eq!((s.players[p as usize].slot(h, 0).eggs, food(&s, p)[1]), (1, 0));
+
+    let (mut s, p, h) = at_offer("Eleonora's Falcon", 44);
+    s.goals[3] = Goal::BirdsNoEggs;
+    set_feeder(&mut s, &[Face::Fish, Face::Fish, Face::Fish]);
+    activate(&mut s, h);
+    engine::apply_chance(&mut s, Outcome::Flag(true));
+    assert_eq!(steps(&s), vec![Step::Slot(h, 0), Step::Stop]);
+    step(&mut s, Step::Stop);
+    assert_eq!(s.players[p as usize].slot(h, 0).eggs, 0);
+}
+
+/// E17: tuck then lay on this bird (Yellow-Headed Blackbird): the egg may be
+/// declined, the tuck stays.
+#[test]
+fn tuck_then_lay_partial() {
+    let (mut s, p, h) = at_offer("Yellow-Headed Blackbird", 45);
+    s.goals[3] = Goal::BirdsNoEggs;
+    let c = set_hand(&mut s, p, &["Mallard"])[0];
+    activate(&mut s, h);
+    step(&mut s, Step::Card(c));
+    assert_eq!(steps(&s), vec![Step::Slot(h, 0), Step::Stop]);
+    step(&mut s, Step::Stop);
+    assert_eq!((s.players[p as usize].slot(h, 0).tucked, s.players[p as usize].slot(h, 0).eggs), (1, 0));
+}
+
+/// E17: round-end eggs (Dunnock): this round's no-eggs goal is still to be
+/// scored, so the eggs come one by one after the first.
+#[test]
+fn teal_lay_partial() {
+    let mut s = eu(46);
+    s.goals[0] = Goal::BirdsNoEggs;
+    put(&mut s, 0, Habitat::Grassland, "Dunnock", 0);
+    s.players[1].cubes_on[2] = 2;
+    round_end(&mut s, 0);
+    step(&mut s, Step::Slot(Habitat::Grassland, 0));
+    assert_eq!(steps(&s), vec![Step::Slot(Habitat::Grassland, 0)]);
+    step(&mut s, Step::Slot(Habitat::Grassland, 0));
+    assert_eq!(steps(&s), vec![Step::Slot(Habitat::Grassland, 0), Step::Stop]);
+    step(&mut s, Step::Stop);
+    assert_eq!(s.players[0].slot(Habitat::Grassland, 0).eggs, 1);
+}
+
+/// E15 + E17: Short-Toed Treecreeper may discard an egg with no forest bird
+/// to play when an egg can hurt; the play then offers only Stop.
+#[test]
+fn treecreeper_egg_alone_under_no_eggs_goal() {
+    let (mut s, p, h) = at_offer("Short-Toed Treecreeper", 47);
+    clear_hand(&mut s, p);
+    s.players[p as usize].mat[h as usize][0].eggs = 1;
+    let mut t = s;
+    assert!(!offered(&mut t, h), "pruned without the goal");
+    s.goals[3] = Goal::BirdsNoEggs;
+    activate(&mut s, h);
+    assert_eq!(steps(&s), vec![Step::Slot(h, 0)]);
+    step(&mut s, Step::Slot(h, 0));
+    assert!(matches!(top(&s), Frame::PlayPick { src: PlaySrc::Paid(Habitat::Forest, 0), .. }));
+    assert_eq!(steps(&s), vec![Step::Stop]);
+    assert_eq!(s.players[p as usize].slot(h, 0).eggs, 0);
+}
+
+/// E4: with a "food in supply" goal to come, a [seed] paid while both the
+/// supply and a Coal Tit cache hold one may come from either.
+#[test]
+fn seed_source_choice() {
+    for goal in [false, true] {
+        let (mut s, p, h) = at_offer("Thekla's Lark", 48);
+        put(&mut s, p, Habitat::Forest, "Coal Tit", 0);
+        s.players[p as usize].mat[Habitat::Forest as usize][0].cached[Food::Seed as usize] = 1;
+        s.players[p as usize].food = [0, 1, 0, 0, 0, 0];
+        if goal {
+            s.goals[3] = Goal::FoodInSupply;
+        }
+        activate(&mut s, h);
+        if goal {
+            assert!(matches!(top(&s), Frame::Power(PFrame::SeedSource { .. })));
+            assert_eq!(steps(&s), vec![Step::Yes, Step::No]);
+            step(&mut s, Step::Yes);
+        }
+        let pl = &s.players[p as usize];
+        let (supply, cache) = (pl.food[Food::Seed as usize], pl.slot(Habitat::Forest, 0).cached[Food::Seed as usize]);
+        assert_eq!((supply, cache), if goal { (1, 0) } else { (0, 1) }, "goal {goal}");
+        assert_eq!(pl.slot(h, 0).eggs, 2);
     }
 }

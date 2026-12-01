@@ -22,13 +22,19 @@ pub enum PlaySrc {
     /// "Play a bird" in any habitat with the egg cost reduced (Gould's Finch:
     /// 0; Grey-Headed Mannikin: 1) (§OC-7.10). Optional.
     AnyDisc(u8),
+    /// "Pay X. If you do, play another bird in [habitat]" after the payment
+    /// (Common Moorhen family, §EU-7.7; Magpie-Lark, §OC-7.10), egg cost
+    /// reduced by the second field (255: ignore it). Stop is offered only
+    /// when no bird can be played: stopping after paying is dominated by not
+    /// paying (DESIGN §3.1).
+    Paid(Habitat, u8),
 }
 
 impl PlaySrc {
     /// Eggs taken off the column's egg cost.
     pub fn egg_discount(self) -> u8 {
         match self {
-            PlaySrc::ExtraDisc(_, d) | PlaySrc::AnyDisc(d) => d,
+            PlaySrc::ExtraDisc(_, d) | PlaySrc::AnyDisc(d) | PlaySrc::Paid(_, d) => d,
             _ => 0,
         }
     }
@@ -36,7 +42,7 @@ impl PlaySrc {
     pub fn allows(self, h: Habitat) -> bool {
         match self {
             PlaySrc::Action | PlaySrc::Any | PlaySrc::AnyDisc(_) => true,
-            PlaySrc::Extra(x) | PlaySrc::ExtraDisc(x, _) => x == h,
+            PlaySrc::Extra(x) | PlaySrc::ExtraDisc(x, _) | PlaySrc::Paid(x, _) => x == h,
         }
     }
     /// Is playing optional (a power's "play another bird")?

@@ -139,3 +139,44 @@ fn random_playouts_keep_invariants_oceania() {
         }
     }
 }
+
+/// Every implemented expansion at once, in a debug build so that
+/// `engine::legal_steps`' "decision with no legal steps" debug_assert (and
+/// every other debug_assert) is live. Odd seeds force a "birds with no eggs"
+/// and a "food in supply" goal, so the E17 egg declines and the E4 seed
+/// source choice are exercised too. Sized to run well under a minute.
+#[test]
+fn random_playouts_all_sets_debug() {
+    use wingspan::data::{Goal, Set};
+    use wingspan::frame::Frame;
+    const ALL_SETS: [Set; 2] = [Set::European, Set::Oceania];
+    if !cfg!(debug_assertions) {
+        eprintln!("note: built without debug assertions; the zero-step check is off");
+    }
+    let t0 = std::time::Instant::now();
+    for seed in 1000..2000u64 {
+        let n = 2 + (seed % 4) as u8;
+        let mut rng = SmallRng::seed_from_u64(seed);
+        let mut s = engine::new_game(Config::with_sets(n, &ALL_SETS));
+        let mut goals_set = seed % 2 == 0;
+        loop {
+            invariants::validate(&s).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
+            if !goals_set && matches!(s.stack.top(), Some(Frame::ChooseAction)) {
+                s.goals = [Goal::BirdsNoEggs, Goal::FoodInSupply, Goal::BirdsNoEggs, Goal::FoodInSupply];
+                goals_set = true;
+            }
+            match engine::node(&s) {
+                Node::Terminal => break,
+                Node::Chance => {
+                    let o = engine::sample_chance(&s, &mut rng);
+                    engine::apply_chance(&mut s, o)
+                }
+                Node::Decision(_) => {
+                    let ls = engine::legal_steps(&s);
+                    engine::apply_step(&mut s, ls[rng.gen_range(0..ls.len())]);
+                }
+            }
+        }
+    }
+    assert!(t0.elapsed().as_secs() < 120, "too slow for cargo test: {:?}", t0.elapsed());
+}

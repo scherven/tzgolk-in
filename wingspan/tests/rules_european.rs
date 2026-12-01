@@ -298,10 +298,13 @@ fn eu_tuck_pinks() {
     let c = steps(&s)[0];
     step(&mut s, c);
     step(&mut s, Step::Stop);
-    // Power over: one window for q's Goldfinch (auto) and r's Snow Bunting.
+    // Power over: one window for q's Goldfinch and r's Snow Bunting (both
+    // offered: the Goldfinch's tuck affects others, Q11).
     let snow_offers = s.stack.iter().filter(|f| matches!(f, Frame::Power(PFrame::OfferPink { q: Seat(x), .. }) if *x == r)).count();
     assert_eq!(snow_offers, 1, "{:?}", s.stack);
-    assert!(matches!(top(&s), Frame::DrawDeck { .. }), "Goldfinch (left of p) first: {:?}", top(&s));
+    assert!(matches!(top(&s), Frame::Power(PFrame::OfferPink { q: Seat(x), .. }) if x == q), "Goldfinch (left of p) first: {:?}", top(&s));
+    step(&mut s, Step::Yes);
+    assert!(matches!(top(&s), Frame::DrawDeck { .. }), "{:?}", top(&s));
     chance(&mut s);
     assert_eq!(s.players[q as usize].slot(Habitat::Grassland, 0).tucked, 1);
     // r's Snow Bunting: tuck from hand.
@@ -309,7 +312,7 @@ fn eu_tuck_pinks() {
     step(&mut s, Step::Card(card("Trumpeter Swan")));
     assert_eq!(s.players[r as usize].slot(Habitat::Grassland, 0).tucked, 1);
     // r's tuck could trigger q's Goldfinch again, but it is spent.
-    assert!(!s.stack.iter().any(|f| matches!(f, Frame::Power(PFrame::PinkAuto { .. }))));
+    assert!(!s.stack.iter().any(|f| matches!(f, Frame::Power(PFrame::OfferPink { q: Seat(x), .. } | PFrame::PinkAuto { q: Seat(x), .. }) if *x == q)));
 }
 
 /// §EU-3.5 cards held aside are not in hand during the turn and are hidden
@@ -578,5 +581,27 @@ fn eu_core_games_unchanged() {
         for (_, _, sl) in s.players[p].birds() {
             assert_eq!(bird(CardId(sl.bird)).set, Set::Core);
         }
+    }
+}
+
+/// Turn-bookkeeping invariants: nothing pending at a turn boundary, and
+/// `eot_pink` never on the active player.
+#[test]
+fn eu_turn_boundary_invariants() {
+    let s = eu(40);
+    assert!(invariants::validate(&s).is_ok());
+    let p = s.active.0 as usize;
+    let breaks: [(&str, fn(&mut GameState, usize)); 6] = [
+        ("pending_tuck", |s, _| s.pending_tuck = 1),
+        ("pending_nectar", |s, _| s.pending_nectar = 1),
+        ("eot_pink active", |s, p| s.players[p].eot_pink = 1),
+        ("eot_pink other", |s, p| s.players[(p + 1) % 3].eot_pink = 1),
+        ("turn_gained", |s, _| s.turn_gained = 1),
+        ("aside_keeps", |s, _| s.aside_keeps = 1),
+    ];
+    for (what, f) in breaks {
+        let mut t = s;
+        f(&mut t, p);
+        assert!(invariants::validate(&t).is_err(), "{what} not caught");
     }
 }

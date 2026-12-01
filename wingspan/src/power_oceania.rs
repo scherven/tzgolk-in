@@ -106,7 +106,7 @@ fn discard_each_cap(s: &GameState, p: Seat, h: Habitat, c: usize, max: u8, per: 
 
 /// Brown birds in the `left`/right neighbour's forest whose power the bird at
 /// (p, h, c) can copy now. A copy made by a copy power may not copy another
-/// copy power ([DECISION] O9 loop guard).
+/// copy power ([DECISION] O17 loop guard).
 fn copy_targets(s: &GameState, p: Seat, h: Habitat, c: usize, left: bool, depth: u8) -> SmallVec<[u8; 5]> {
     let q = neighbor(s, p, left);
     let pl = s.player(q);
@@ -302,20 +302,29 @@ pub(super) fn push_oceania_white(s: &mut GameState, p: Seat, h: Habitat, c: usiz
             let left = discard_each_cap(s, p, h, c, max, per);
             push(s, PFrame::DiscardEach { p, slot: me, mask, left, min: 0, n: 0, per, zero_ok: true });
         }
+        // [DECISION] O28 (Q11): offered where using it can affect others.
         Power::NectarPerSmallForest { below } => {
-            let pl = s.player(p);
-            let n = (0..pl.birds_in(Habitat::Forest)).filter(|&b| small(pl.slot(Habitat::Forest, b).bird, below)).count() as u8;
-            if n > 0 {
-                gain(s, p, Food::Nectar, n);
+            if nectar_per_small(s, p, below) > 0 {
+                if other_drongo(s, p) {
+                    push(s, PFrame::OfferWhite { p, h, c: c as u8 });
+                } else {
+                    oceania_white_yes(s, p, h, c, pw);
+                }
             }
         }
-        Power::ResetGainEachType => {
-            push(s, PFrame::LapwingPick { p, got: 0 });
-            s.stack.push(Frame::RollFeeder);
+        // Rerolling the shared feeder affects everyone.
+        Power::ResetGainEachType => push(s, PFrame::OfferWhite { p, h, c: c as u8 }),
+        Power::TuckDeckEachInRow { h: rh } => {
+            if deck_nonempty(s) && s.player(p).birds_in(rh.unwrap_or(h)) > 0 {
+                if other_tuck_pink(s, p) {
+                    push(s, PFrame::OfferWhite { p, h, c: c as u8 });
+                } else {
+                    oceania_white_yes(s, p, h, c, pw);
+                }
+            }
         }
-        Power::TuckDeckEachInRow { h: rh } => tuck_deck_each(s, p, rh.unwrap_or(h)),
         Power::EggsForTucks { nest } => push(s, PFrame::EggsForTucksPick { p, slot: me, nests: nbit(nest) }),
-        Power::LayEachInRow { h: rh } => lay_each_in_row(s, p, rh.unwrap_or(h)),
+        Power::LayEachInRow { h: rh } => lay_each_in_row(s, p, rh.unwrap_or(h), true),
         Power::PlayDiscount(ph) => s.stack.push(Frame::PlayPick { p, src: PlaySrc::ExtraDisc(ph, 1) }),
         Power::BonusSwap4Keep2 => push(s, PFrame::BonusDiscard1 { p }),
         Power::BonusPerBirdKeep1 { h: bh } => {
@@ -342,16 +351,38 @@ pub(super) fn push_oceania_white(s: &mut GameState, p: Seat, h: Habitat, c: usiz
     }
 }
 
+fn nectar_per_small(s: &GameState, p: Seat, below: u16) -> u8 {
+    let pl = s.player(p);
+    (0..pl.birds_in(Habitat::Forest)).filter(|&b| small(pl.slot(Habitat::Forest, b).bird, below)).count() as u8
+}
+
+/// Resolve an offered (or not needing an offer) Oceania WHEN PLAYED power.
+pub(super) fn oceania_white_yes(s: &mut GameState, p: Seat, h: Habitat, _c: usize, pw: Power) {
+    match pw {
+        Power::NectarPerSmallForest { below } => {
+            let n = nectar_per_small(s, p, below);
+            if n > 0 {
+                gain(s, p, Food::Nectar, n);
+            }
+        }
+        Power::ResetGainEachType => {
+            push(s, PFrame::LapwingPick { p, got: 0 });
+            s.stack.push(Frame::RollFeeder);
+        }
+        Power::TuckDeckEachInRow { h: rh } => tuck_deck_each(s, p, rh.unwrap_or(h)),
+        pw => panic!("OfferWhite on {pw:?}"),
+    }
+}
+
 fn tuck_deck_each(s: &mut GameState, p: Seat, h: Habitat) {
     for b in 0..s.player(p).birds_in(h) {
         s.stack.push(Frame::DrawDeck { dest: DrawDest::Tuck { p, slot: slot_index(h, b) } });
     }
 }
 
-fn lay_each_in_row(s: &mut GameState, p: Seat, h: Habitat) {
-    for b in 0..s.player(p).birds_in(h) {
-        lay_this(s, p, slot_index(h, b));
-    }
+fn lay_each_in_row(s: &mut GameState, p: Seat, h: Habitat, zero_ok: bool) {
+    let slots = slots_where(s.player(p), |bh, _, _| bh == h);
+    lay_each(s, p, slots, zero_ok);
 }
 
 fn eggs_in(pl: &Player, h: Habitat) -> u32 {
@@ -406,7 +437,7 @@ pub fn push_yellow(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
     match power_of(card) {
         Power::TuckDeckEachInRow { h: rh } => tuck_deck_each(s, p, rh.unwrap_or(h)),
         Power::MagpieRowColumn => {
-            // [DECISION] O17: the power is all or nothing (the pick is the decline).
+            // [DECISION] O20: the power is all or nothing (the pick is the decline).
             let others = row_and_column(s.player(p), h, c);
             let mut k = 0u8;
             for (bh, bc) in others {
@@ -419,32 +450,20 @@ pub fn push_yellow(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
             s.player_mut(p).slot_mut(h, c).cached[Food::Seed as usize] += 2 * k;
         }
         Power::CacheFromSupply { mask, max } => push(s, PFrame::CacheFromSupply { p, slot: me, mask, left: max, min: 0 }),
+        // Game-end eggs (no goal is left to score, so `egg_can_hurt` is false
+        // here; the helpers keep the E17 rule in one place).
         Power::LayEachWingspan { over, cm } => {
-            let targets: SmallVec<[(Habitat, usize); 15]> = s
-                .player(p)
-                .birds()
-                .filter(|&(_, _, sl)| if over { big(sl.bird, cm) } else { small(sl.bird, cm) })
-                .map(|(bh, bc, _)| (bh, bc))
-                .collect();
-            for (bh, bc) in targets {
-                lay_this(s, p, slot_index(bh, bc));
-            }
+            let slots = slots_where(s.player(p), |_, _, sl| if over { big(sl.bird, cm) } else { small(sl.bird, cm) });
+            lay_each(s, p, slots, false);
         }
         Power::LayEachNest { nest } => {
-            let targets: SmallVec<[(Habitat, usize); 15]> = s
-                .player(p)
-                .birds()
-                .filter(|&(_, _, sl)| bird(CardId(sl.bird)).nest.matches(nest))
-                .map(|(bh, bc, _)| (bh, bc))
-                .collect();
-            for (bh, bc) in targets {
-                lay_this(s, p, slot_index(bh, bc));
-            }
+            let slots = slots_where(s.player(p), |_, _, sl| bird(CardId(sl.bird)).nest.matches(nest));
+            lay_each(s, p, slots, false);
         }
-        Power::LayEachInRow { h: rh } => lay_each_in_row(s, p, rh.unwrap_or(h)),
+        Power::LayEachInRow { h: rh } => lay_each_in_row(s, p, rh.unwrap_or(h), false),
         Power::LayPer2Eggs { h: rh } => {
             let n = (eggs_in(s.player(p), rh) / 2).min(255) as u8;
-            lay_up_to(s, p, me, n);
+            offer_lay(s, p, me, n, false);
         }
         Power::PlayAtGameEnd { disc } => s.stack.push(Frame::PlayPick { p, src: PlaySrc::AnyDisc(disc) }),
         Power::EggsThenPlay => push(s, PFrame::ForestEggs { p, left: 2, min_slot: 0 }),
@@ -629,7 +648,9 @@ pub(super) fn oceania_legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step
             out.push(Step::No);
         }
         PFrame::TrayPrep { .. } => {
-            if s.tray_cards().next().is_some() || deck_nonempty(s) {
+            // With deck and discard empty, a reset only reshuffles the same
+            // cards back into the tray: dominated, pruned ([DECISION] O6).
+            if deck_nonempty(s) {
                 out.push(Step::Reset);
             }
             if s.tray.iter().any(|&b| b == NO_BIRD) && deck_nonempty(s) {
@@ -771,7 +792,8 @@ pub(super) fn oceania_apply(s: &mut GameState, pf: PFrame, step: Step) {
             }
             OtherKind::LayDraw2 => {
                 s.stack.push(draw_cards(p, 2));
-                push(s, PFrame::LayNest { p: q, nests: 0, exclude: NOSLOT, second: false });
+                // They may decline the egg (B:Brolga 20221121; [DECISION] O22).
+                push(s, PFrame::LayNest { p: q, nests: 0, exclude: NOSLOT, second: false, decline: Decline::Always });
             }
             OtherKind::BothDrawDeck => push_in_order(
                 s,
@@ -780,8 +802,8 @@ pub(super) fn oceania_apply(s: &mut GameState, pf: PFrame, step: Step) {
             OtherKind::BothLay => push_in_order(
                 s,
                 &[
-                    Frame::Power(PFrame::LayNest { p, nests: 0, exclude: NOSLOT, second: false }),
-                    Frame::Power(PFrame::LayNest { p: q, nests: 0, exclude: NOSLOT, second: false }),
+                    Frame::Power(PFrame::LayNest { p, nests: 0, exclude: NOSLOT, second: false, decline: Decline::IfHurt }),
+                    Frame::Power(PFrame::LayNest { p: q, nests: 0, exclude: NOSLOT, second: false, decline: Decline::IfHurt }),
                 ],
             ),
             OtherKind::Galah => {
@@ -989,7 +1011,7 @@ pub(super) fn oceania_apply(s: &mut GameState, pf: PFrame, step: Step) {
         }
         (PFrame::GiveFood { p, slot, food }, Step::Seat(q)) => {
             give_food(s, p, q, food);
-            lay_up_to(s, p, slot, 3);
+            offer_lay(s, p, slot, 3, true);
         }
         (PFrame::GiveFood { .. }, Step::Stop) => {}
         (PFrame::GiveNectarTo { p, slot }, Step::Seat(q)) => {
@@ -998,7 +1020,7 @@ pub(super) fn oceania_apply(s: &mut GameState, pf: PFrame, step: Step) {
         }
         (PFrame::ParrotChoice { p, slot }, Step::Action(a)) => {
             if a == 2 {
-                lay_up_to(s, p, slot, 2);
+                offer_lay(s, p, slot, 2, true);
             } else {
                 push(s, fg(p, ANY_FOOD, false));
                 push(s, fg(p, ANY_FOOD, false));
@@ -1041,7 +1063,7 @@ pub(super) fn oceania_apply(s: &mut GameState, pf: PFrame, step: Step) {
             if left > 1 {
                 push(s, PFrame::ForestEggs { p, left: left - 1, min_slot: slot_index(h, c as usize) });
             } else {
-                s.stack.push(Frame::PlayPick { p, src: PlaySrc::ExtraDisc(Habitat::Grassland, 255) });
+                s.stack.push(Frame::PlayPick { p, src: PlaySrc::Paid(Habitat::Grassland, 255) });
             }
         }
         (PFrame::CacheFromSupply { p, slot, mask, left, .. }, Step::Food(f)) => {

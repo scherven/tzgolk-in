@@ -442,6 +442,12 @@ fn masked_lapwing() {
     afford(&mut s, p, "Masked Lapwing");
     step(&mut s, Step::Card(c));
     pay_through(&mut s, Habitat::Grassland);
+    // Rerolling the shared feeder affects others: offered (Q11, [DECISION] O28).
+    assert!(matches!(top(&s), Frame::Power(PFrame::OfferWhite { .. })));
+    let mut no = s;
+    step(&mut no, Step::No);
+    assert!(!matches!(top(&no), Frame::RollFeeder | Frame::Power(PFrame::LapwingPick { .. })));
+    step(&mut s, Step::Yes);
     assert!(matches!(top(&s), Frame::RollFeeder));
     engine::apply_chance(&mut s, Outcome::Dice([1, 0, 0, 0, 0, 1, 1, 2]));
     // Faces: inv, inv/seed, nectar/fruit, 2 nectar/seed.
@@ -547,6 +553,8 @@ fn brolga_and_shoveler() {
     activate(&mut s, h);
     step(&mut s, Step::Seat(Seat(q)));
     assert!(matches!(top(&s), Frame::Power(PFrame::LayNest { p: Seat(x), .. }) if x == q));
+    // B:Brolga 20221121: they may decline ([DECISION] O22).
+    assert_eq!(steps(&s), vec![Step::Slot(Habitat::Forest, 0), Step::Stop]);
     step(&mut s, Step::Slot(Habitat::Forest, 0));
     assert_eq!(slot(&s, q, Habitat::Forest, 0).eggs, 1);
     while matches!(top(&s), Frame::DrawCards { .. }) {
@@ -631,6 +639,12 @@ fn tray_nest_draw() {
         let ls = steps(&s);
         assert!(ls.contains(&Step::Reset) && ls.contains(&Step::Stop), "{name}");
         assert!(!ls.contains(&Step::Deck), "{name}: the tray is full");
+        // With deck and discard empty, a reset only reshuffles the same cards
+        // back: pruned ([DECISION] O6).
+        let mut t = s;
+        t.deck = Default::default();
+        t.discard = Default::default();
+        assert_eq!(steps(&t), vec![Step::Stop], "{name}");
         step(&mut s, Step::Stop);
         let mut picks = steps(&s);
         picks.sort();
@@ -852,6 +866,8 @@ fn tuck_from_hand_then() {
     step(&mut s, Step::Card(c));
     assert_eq!(slot(&s, p, h, 0).eggs, 2);
     assert!(matches!(top(&s), Frame::Power(PFrame::LayNest { p: Seat(x), .. }) if x == q));
+    // "may lay" (printed): Stop always offered ([DECISION] O22).
+    assert_eq!(steps(&s), vec![Step::Slot(Habitat::Wetland, 0), Step::Stop]);
     step(&mut s, Step::Slot(Habitat::Wetland, 0));
     assert_eq!(slot(&s, q, Habitat::Wetland, 0).eggs, 1);
 
@@ -1414,4 +1430,69 @@ fn every_oceania_bird_is_encoded() {
             let _ = power::power_of(CardId(i as u16));
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Q11 offers that depend on other players ([DECISION] O28, item 4 of the
+// European review) and E17 with both expansions
+// ---------------------------------------------------------------------------
+
+fn eu_oc(seed: u64) -> GameState {
+    let mut s = to_first_turn_cfg(wingspan::Config::with_sets(3, &[Set::European, Set::Oceania]), seed);
+    s.goals = [wingspan::data::Goal::TotalBirds; 4];
+    s
+}
+
+/// Red Wattlebird's [nectar] is offered only when another player's Spangled
+/// Drongo would fire on it ([DECISION] O28).
+#[test]
+fn nectar_offers_when_a_drongo_would_fire() {
+    let mut s = oc(60);
+    let p = s.active.0;
+    let q = seat_after(&s, p);
+    put(&mut s, q, Habitat::Forest, "Spangled Drongo", 0);
+    put(&mut s, p, Habitat::Forest, "Grey Warbler", 0);
+    s.players[p as usize].mat[0][0].eggs = 1;
+    play(&mut s, p, "Red Wattlebird", Habitat::Forest);
+    assert!(matches!(top(&s), Frame::Power(PFrame::OfferWhite { .. })), "{:?}", top(&s));
+    let n0 = nectar(&s, p);
+    step(&mut s, Step::No);
+    assert_eq!(nectar(&s, p), n0, "declined");
+
+    // Spangled Drongo's own [nectar] could only open another Drongo, and the
+    // deck has one: its pink stays automatic in practice (`spangled_drongo`).
+}
+
+/// Welcome Swallow's deck tucks are offered only when another player's tuck
+/// pink (European Goldfinch) would fire.
+#[test]
+fn tuck_each_offered_when_a_tuck_pink_would_fire() {
+    for goldfinch in [false, true] {
+        let mut s = eu_oc(62);
+        let p = s.active.0;
+        let q = seat_after(&s, p);
+        if goldfinch {
+            put(&mut s, q, Habitat::Forest, "European Goldfinch", 0);
+        }
+        put(&mut s, p, Habitat::Wetland, "Mallard", 1);
+        play(&mut s, p, "Welcome Swallow", Habitat::Wetland);
+        assert_eq!(matches!(top(&s), Frame::Power(PFrame::OfferWhite { .. })), goldfinch, "{:?}", top(&s));
+    }
+}
+
+/// E17 with Oceania birds: Pheasant Coucal is offered (not automatic) when a
+/// no-eggs goal remains; Brolga's chosen player may always decline.
+#[test]
+fn coucal_offered_when_an_egg_can_hurt() {
+    let mut s = eu_oc(63);
+    s.goals[3] = wingspan::data::Goal::BirdsNoEggs;
+    let p = s.active.0;
+    let q = seat_after(&s, p);
+    put(&mut s, q, Habitat::Grassland, "Pheasant Coucal", 0);
+    step(&mut s, EGGS);
+    drive_until(&mut s, |s| matches!(top(s), Frame::Power(PFrame::OfferPink { .. })));
+    assert!(matches!(top(&s), Frame::Power(PFrame::OfferPink { q: Seat(x), .. }) if x == q));
+    step(&mut s, Step::No);
+    drive_until(&mut s, turn_over);
+    assert_eq!(slot(&s, q, Habitat::Grassland, 0).eggs, 0);
 }

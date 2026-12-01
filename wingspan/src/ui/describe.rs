@@ -116,6 +116,7 @@ pub fn prompt(s: &GameState) -> String {
         Frame::ChooseAction => "Choose an action, or a bird to play".into(),
         Frame::PlayPick { src: PlaySrc::Action, .. } => "Choose a bird to play".into(),
         Frame::PlayPick { src: PlaySrc::Extra(h), .. } => format!("You may play another bird in {}", habitat(h)),
+        Frame::PlayPick { src: PlaySrc::Paid(h, _), .. } => format!("Play another bird in {}", habitat(h)),
         Frame::PlayHabitat { card, .. } => format!("Choose a habitat for {}", card16(card)),
         Frame::PlayEggs { card, left, .. } => format!("Egg cost of {}: remove {left} more egg(s)", card16(card)),
         Frame::PlayFood { card, .. } => format!("Pay food for {}", card16(card)),
@@ -167,6 +168,11 @@ fn power_prompt(s: &GameState, pf: &PFrame) -> String {
             let pw = if sl.bird == NO_BIRD { String::new() } else { power_text(CardId(sl.bird)) };
             format!("Use the pink power of {}?  [{pw}]", slot_text(s, q, h, c))
         }
+        PFrame::LaySome { p, slot, left, .. } => {
+            format!("Power: lay up to {left} more egg(s) on {} (an egg can cost you points)", slot_idx_text(s, p, slot))
+        }
+        PFrame::LayPick { .. } => "Power: lay 1 egg on each bird you pick (an egg can cost you points)".into(),
+        PFrame::SeedSource { .. } => "Pay that [seed] from a Coal Tit-style cache instead of your supply?".into(),
         pf => format!("{pf:?}"),
     }
 }
@@ -206,7 +212,10 @@ pub fn step_label(s: &GameState, mover: Seat, step: Step) -> String {
                 Some(Frame::PlayEggs { .. }) | Some(Frame::CardBonus { .. }) | Some(Frame::Power(PFrame::PickEgg { .. })) => {
                     format!("Remove an egg from {t}")
                 }
-                Some(Frame::LayEggs { .. }) | Some(Frame::Power(PFrame::LayNest { .. })) => format!("Lay an egg on {t}"),
+                Some(Frame::LayEggs { .. })
+                | Some(Frame::Power(PFrame::LayNest { .. } | PFrame::LaySome { .. } | PFrame::LayPick { .. })) => {
+                    format!("Lay an egg on {t}")
+                }
                 Some(Frame::Power(PFrame::RepeatPick { .. })) => format!("Repeat {t}"),
                 _ => t,
             }

@@ -116,11 +116,14 @@ EU-3.2 **Spendable caches** (Coal Tit, Eurasian Nuthatch; EE p.5):
   tie-break (B:Coal Tit 20200203), and it cannot be stolen.
 - Caching from "your supply" (Eurasian Nutcracker) is not spending, so it uses
   the supply only.
-- **[DECISION]** When a [seed] is spent and the supply has one, the supply is
-  used; cached seed is spent only when the supply has none. The two choices
-  differ only by moving 1 point (cached) against 1 supply token (tie-break,
-  food-in-supply goal), and the supply-first state can always still spend the
-  cache later, so the engine does not branch on it.
+- **[DECISION] E4** When a [seed] is spent and both the supply and a
+  spendable cache hold one, the cache costs 1 point and keeps 1 supply token.
+  Points outrank the tie-break, and a smaller supply is otherwise never worse
+  (steals take from the supply; Eurasian Nutcracker only moves supply seed
+  into caches), so the supply is used, except while a "food in supply" goal
+  is still to be scored (this round or later): then the player chooses
+  (`PFrame::SeedSource`, asked right after the payment's power step). Cached
+  seed is spent when the supply has none.
 
 EU-3.3 **"A type you already gained this turn"** (European Robin; N:European
 Robin; B:European Robin 20200422): the active player's food types gained so
@@ -155,6 +158,15 @@ EU-3.4 **New pink triggers** (EE p.4, p.6, p.8):
   - A pink power's own tuck (Horned Lark, Snow Bunting, European Goldfinch) can
     trigger a third player's tuck pink; each pink still fires at most once
     between its owner's turns, so chains end.
+  - **[DECISION] E7 addendum**: the tuck windows open at the first boundary
+    after the tucking power, which can be a pink window already queued for
+    the same event (the "plays a bird" pinks of a bird played on top or paid
+    with cards, §EU-7.1–7.2, or a predator's success). The tuck windows then
+    resolve **before** those already-queued play/predator pinks. No source
+    orders pinks of different triggers of one event.
+  - European Goldfinch is offered (yes/no), not automatic: its deck tuck opens
+    other players' tuck windows and shrinks the deck, so declining can affect
+    others (RULES-CORE Q11, [DECISION] E18).
 - **End-of-turn pink effects** (Tree Sparrow family's die, Snow Bunting's draw)
   resolve after the active player's own end-of-turn obligations (§EU-3.5,
   RULES-CORE §4.7) and before the tray is refilled (B:Snow Bunting 20191229),
@@ -185,6 +197,27 @@ Bee-Eater, Great Tit; European Honey Buzzard at round end; EE p.4–5):
   (B:Hawfinch 20250410).
 - The general per-take reset of RULES-CORE §6.3 still applies to the single-die
   gains. Honey Buzzard's "gain all" follows RULES-CORE §5.18 (no second reset).
+
+EU-3.7 **Eggs that can hurt** ([DECISION] E17; RULES-CORE §5.3, G20200404:
+a player may take part of a benefit). An egg on your own bird is never worse
+for you (RULES-CORE Q11 lays it without asking) except:
+- while a "birds with no eggs" goal (§EU-5.1) is still to be scored, in this
+  round (its round end included) or a later one;
+- while you have a Lesser Whitethroat / Black Redstart ("a habitat with no
+  eggs", §EU-7.4) on your mat or in your hand, before the last round end.
+
+When either holds (`power::egg_can_hurt`), every power-driven egg may be
+declined, egg by egg: "all players lay" and every other `LayNest` egg of a
+power that was not itself just offered (Stop), the eggs on several birds
+(Bobolink family, Red-Legged Partridge, White-Breasted Woodswallow's row,
+`PFrame::LayPick`, birds in slot order), several eggs on one bird (Thekla's
+Lark, Dunnock, Common Goldeneye, Noisy Miner, Black-Shouldered Kite, Red-Winged
+Parrot, Southern Cassowary, `PFrame::LaySome`), Eleonora's Falcon's egg after
+the roll, the egg after a tuck (TuckThen), and Pheasant Coucal (then offered,
+not automatic). Laying none is not offered where the power's own yes/no or
+pick just asked (it would repeat that "no"). Otherwise eggs are laid as
+before, so core-only games are unchanged. Short-Toed Treecreeper may then
+also discard an egg with no bird to play (§EU-7.7).
 
 ## EU-4. The mat: sideways birds and columns
 
@@ -374,7 +407,10 @@ EU-7.7 **Other powers** (EE p.10):
   forest): "If you do, play another bird in your [habitat], paying its normal
   food and egg cost." The bird's WHEN PLAYED power resolves and "plays a bird"
   pinks trigger (B:Goldcrest 20200716a). Costs that leave no bird playable
-  there are pruned (paying for a play that cannot happen is strictly dominated).
+  there are pruned (paying for a play that cannot happen is strictly
+  dominated), except an egg while an egg can hurt (§EU-3.7, [DECISION] E15).
+  After paying, Stop is offered only if no bird can be played (stopping after
+  paying is dominated by not paying; `PlaySrc::Paid`).
 - Yellowhammer, Moltoni's Warbler, White Wagtail (teal): if you used all 4
   types of actions this round (§EU-2.2), play another bird in any habitat,
   paying its normal cost. Its WHEN PLAYED power resolves; a teal power on it
