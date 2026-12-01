@@ -31,7 +31,11 @@ same RNG consumption, same loss.jsonl):
 Resolved arguments, derived sizes and provenance go to WORKDIR/args.json.
 
 Losses (TRAINING.md §3.2):
-  policy  cross-entropy to the root visit distribution, over the legal steps
+  policy  cross-entropy to the root visit distribution, over the legal steps;
+          V1(b): records with zero total visits (value-only records, selfplay
+          --value-only K) are left out of the policy loss/entropy/accuracy
+          means and kept for value/score. Without such records this is the
+          old computation, bit for bit (no flag needed)
   value   cross-entropy to the utility share u = (1-beta)*win + beta*softmax(score/temp)
           over the seats in the game (relative seats; the value head is a softmax)
   score   0.25 * MSE of final score / 100 (auxiliary)
@@ -119,9 +123,17 @@ def value_weights(b: dict, per_game: bool, positions: int) -> torch.Tensor | Non
 
 
 def losses(model, b: dict, beta: float, temp: float, card_drop: float = 0.0, value_weight: float = 1.0,
-           drop_mode: str = "plain", value_per_game: bool = False, value_positions: int = 0):
+           drop_mode: str = "plain", value_per_game: bool = False, value_positions: int = 0,
+           card_scale: float = 1.0, counts: dict | None = None):
+    """card_scale != 1 (eval only, ab_train's F1 size check): every card
+    embedding row is multiplied by it. counts, if a dict, receives
+    "policy_rows": the records whose policy target has visits (V1(b))."""
     dense, cards = to_torch(b)
     cw = None
+    if card_scale != 1.0:
+        if model.training:
+            raise ValueError("card_scale is an evaluation-only option")
+        cw = torch.full(cards.shape, float(card_scale))
     if card_drop > 0 and model.training:
         # Regularizer: hide a random subset of card rows. A game's set of card
         # identities is a fingerprint the value head otherwise memorizes.
@@ -146,9 +158,24 @@ def losses(model, b: dict, beta: float, temp: float, card_drop: float = 0.0, val
     target = pn / pn.sum(dim=1, keepdim=True).clamp(min=1e-9)
     lg = logits.gather(1, pid).masked_fill(~pmask, -1e9)
     logp = F.log_softmax(lg, dim=1)
-    pol = -(target * logp).sum(dim=1).mean()
-    ent = -(target * torch.log(target.clamp(min=1e-12))).sum(dim=1).mean()
-    acc = (lg.argmax(dim=1) == target.argmax(dim=1)).float().mean()
+    has_pol = pn.sum(dim=1) > 0
+    n_pol = int(has_pol.sum())
+    if n_pol == len(has_pol):
+        # Every record has a policy target: exactly the old computation.
+        pol = -(target * logp).sum(dim=1).mean()
+        ent = -(target * torch.log(target.clamp(min=1e-12))).sum(dim=1).mean()
+        acc = (lg.argmax(dim=1) == target.argmax(dim=1)).float().mean()
+    else:
+        # V1(b): value-only records (selfplay --value-only, zero visits) carry
+        # no policy target; the policy loss/entropy/accuracy are means over the
+        # records that do (0 when none do). Value and score keep every record.
+        hp = has_pol.float()
+        d = max(n_pol, 1)
+        pol = (-(target * logp).sum(dim=1) * hp).sum() / d
+        ent = (-(target * torch.log(target.clamp(min=1e-12))).sum(dim=1) * hp).sum() / d
+        acc = ((lg.argmax(dim=1) == target.argmax(dim=1)).float() * hp).sum() / d
+    if counts is not None:
+        counts["policy_rows"] = n_pol
     # Value: softmax over seats in the game.
     u, seats = utility_target(b, beta, temp)
     vl = F.log_softmax(vlog.masked_fill(~seats, -1e9), dim=1)
@@ -173,50 +200,76 @@ def losses(model, b: dict, beta: float, temp: float, card_drop: float = 0.0, val
     return total, stats
 
 
-def evaluate(model, win: Window, idx: np.ndarray, beta: float, temp: float, chunk: int = 2048) -> dict:
+POLICY_STATS = ("policy", "policy_entropy", "policy_acc")
+
+
+def evaluate(model, win: Window, idx: np.ndarray, beta: float, temp: float, chunk: int = 2048,
+             card_scale: float = 1.0) -> dict:
     """Losses over the records win[idx] (all of them, in chunks), unweighted
     means as in `losses` in eval mode. Adds `records`, `games` and
-    `value_uniform` (mean ln(players): the CE of a uniform value head)."""
+    `value_uniform` (mean ln(players): the CE of a uniform value head).
+    Policy statistics are means over the records with a policy target (V1(b):
+    value-only records have none); with none excluded this is the plain mean.
+    `policy_records` is added only when some records were excluded."""
     model.eval()
     sums: dict[str, float] = {}
     n_rec = 0
     n_seat = 0
+    n_pol = 0
     vu = 0.0
     uids = set()
     with torch.no_grad():
         for i in range(0, len(idx), chunk):
             b = win.parse(win.rows(idx[i:i + chunk]))
-            _, st = losses(model, b, beta, temp)
+            cnt: dict = {}
+            _, st = losses(model, b, beta, temp, card_scale=card_scale, counts=cnt)
             k = b["batch"]
+            kp = cnt["policy_rows"]
             ns = int(b["n_players"].sum())
             for kk, v in st.items():
-                sums[kk] = sums.get(kk, 0.0) + v * (ns if kk == "score_mse" else k)
+                sums[kk] = sums.get(kk, 0.0) + v * (ns if kk == "score_mse" else kp if kk in POLICY_STATS else k)
             n_rec += k
             n_seat += ns
+            n_pol += kp
             vu += float(np.log(b["n_players"]).sum())
             uids.update(b["uid"].tolist())
-    out = {kk: v / max(1, n_seat if kk == "score_mse" else n_rec) for kk, v in sums.items()}
+    out = {kk: v / max(1, n_seat if kk == "score_mse" else n_pol if kk in POLICY_STATS else n_rec)
+           for kk, v in sums.items()}
     if out:
         out["loss"] = out["policy"] + out["value"] + 0.25 * out["score_mse"]
     out["value_uniform"] = vu / max(1, n_rec)
     out["records"] = n_rec
     out["games"] = len(uids)
+    if n_pol != n_rec:
+        out["policy_records"] = n_pol
     return out
 
 
-def test_eval(model, dirs: list, beta: float, temp: float, n_games: int = 0) -> dict:
+def test_eval(model, dirs: list, beta: float, temp: float, n_games: int = 0, card_scale: float = 1.0,
+              uids=None) -> dict:
     """The held-out TEST metrics (never used for selection) over every record
     of `dirs`, or of `n_games` games picked by uid hash. Keys as panel.py's
-    "test" block."""
+    "test" block. card_scale: every card embedding row times this (ab_train's
+    F1 size check; 1 = inference). uids: only the games with these uids, among
+    the ones picked (the low-overlap subset, replay.low_overlap_games)."""
     tw = Window([Path(d) for d in dirs], 1 << 62)
     e = tw.schema["encoder"]
     if (e["d_dense"], e["n_card_rows"], e["n_actions"]) != (model.d_dense, model.n_card_rows, model.n_actions):
         raise SystemExit(f"{dirs}: encoder geometry differs from the model's")
-    idx = tw.game_rows(tw.pick_games(n_games, holdout=None)) if n_games > 0 else np.arange(tw.n)
-    r = evaluate(model, tw, idx, beta, temp)
-    return {"policy_ce": r["policy"], "value_ce": r["value"], "value_ce_uniform": r["value_uniform"],
-            "score_mse": r["score_mse"], "policy_acc": r["policy_acc"], "policy_entropy": r["policy_entropy"],
-            "value_entropy": r["value_entropy"], "loss": r["loss"], "games": r["games"], "records": r["records"]}
+    if uids is None:
+        idx = tw.game_rows(tw.pick_games(n_games, holdout=None)) if n_games > 0 else np.arange(tw.n)
+    else:
+        sel = tw.pick_games(n_games, holdout=None)
+        keep = np.isin(tw.game_uid[sel], np.array(sorted(int(u) for u in uids), dtype=np.uint64))
+        idx = tw.game_rows(sel[keep])
+    r = evaluate(model, tw, idx, beta, temp, card_scale=card_scale)
+    out = {"policy_ce": r.get("policy"), "value_ce": r.get("value"), "value_ce_uniform": r["value_uniform"],
+           "score_mse": r.get("score_mse"), "policy_acc": r.get("policy_acc"),
+           "policy_entropy": r.get("policy_entropy"), "value_entropy": r.get("value_entropy"),
+           "loss": r.get("loss"), "games": r["games"], "records": r["records"]}
+    if "policy_records" in r:
+        out["policy_records"] = r["policy_records"]
+    return out
 
 
 class PerHead:
