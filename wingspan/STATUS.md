@@ -24,7 +24,7 @@ _weights: spec/design 10%, core engine 35%, expansions 40%, training integration
 | European rules covered by tests | `██████████████████████████████` 34/34 (100%) |
 | European birds encoded | `██████████████████████████████` 81/81 (100%) |
 | European birds with a power test | `██████████████████████████████` 81/81 (100%) |
-| European birds agent-reviewed | `█████████████████████████░░░░░` 68/81 (84%) |
+| European birds agent-reviewed | `█████████████████████████████░` 77/81 (95%) |
 
 **Last European fuzz run:** [sets: core+european] 3000 games ok: 1079239 steps, 824501 decisions, max width 28, mean score 25.8, 1.28s  
 _European rules not yet cited by any test:_ none
@@ -36,7 +36,7 @@ _European rules not yet cited by any test:_ none
 | Oceania rules covered by tests | `██████████████████████████████` 38/38 (100%) |
 | Oceania birds encoded | `██████████████████████████████` 95/95 (100%) |
 | Oceania birds with a power test | `██████████████████████████████` 95/95 (100%) |
-| Oceania birds agent-reviewed | `██████████████████████████░░░░` 81/95 (85%) |
+| Oceania birds agent-reviewed | `██████████████████████████████` 94/95 (99%) |
 
 **Last Oceania fuzz run:** [sets: core+oceania] 3000 games ok: 1349790 steps, 1003783 decisions, max width 32, mean score 33.6, 1.67s / [sets: core+european+oceania] 3000 games ok: 1328909 steps, 988687 decisions, max width 30, mean score 33.8, 1.76s  
 _Oceania rules not yet cited by any test:_ none

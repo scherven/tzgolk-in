@@ -335,3 +335,26 @@ White-Breasted Woodswallow
 White-Faced Heron
 Willie-Wagtail
 Wrybill
+# Re-review (snapshot 31bbbf3) after fixes eb658ed: OK
+Red-Legged Partridge
+Thekla's Lark
+Eleonora's Falcon
+European Goldfinch
+Dunnock
+Common Goldeneye
+European Turtle Dove
+Snowy Owl
+Goldcrest
+Brolga
+Noisy Miner
+Red Wattlebird
+Welcome Swallow
+Galah
+Horsfield's Bushlark
+Black-Shouldered Kite
+Red-Winged Parrot
+Southern Cassowary
+Pheasant Coucal
+Princess Stephanie's Astrapia
+Magpie-Lark
+Spangled Drongo
