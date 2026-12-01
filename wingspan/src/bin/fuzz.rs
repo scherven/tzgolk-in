@@ -52,6 +52,7 @@ fn main() {
     let coverage = args.iter().any(|a| a == "--coverage");
     let det_every = get("--det", 0);
     let mut det_playouts = 0u64;
+    let mut det_foreign = 0u64;
     let mut kinds: std::collections::BTreeMap<String, u64> = Default::default();
     let t0 = std::time::Instant::now();
     let bar = |done: u64| {
@@ -88,6 +89,10 @@ fn main() {
                         for o in s.seats() {
                             let mut drng = SmallRng::seed_from_u64(seed.wrapping_mul(1_000_003) ^ decisions ^ (o.0 as u64) << 56);
                             let t = wingspan::determinize::determinize(&s, o, &mut drng);
+                            if foreign_dead(&t, o) {
+                                det_foreign += 1;
+                                continue;
+                            }
                             if let Err(e) = det_playout(t, &mut drng) {
                                 eprintln!("\nseed {seed} ({n}p) decision {decisions}, determinized for seat {}: {e}\nstack: {:?}", o.0, s.stack);
                                 std::process::exit(1);
@@ -120,7 +125,7 @@ fn main() {
     );
     println!("{line}");
     if det_every > 0 {
-        println!("  {det_playouts} determinized playouts ok");
+        println!("  {det_playouts} determinized playouts ok ({det_foreign} skipped: another seat's pending decision has no legal step in that world)");
     }
     for (k, v) in &kinds {
         println!("  {v:>9}  {k}");
@@ -132,23 +137,21 @@ fn main() {
     }
 }
 
-/// Determinized for a seat that is not the mover, the mover's pending
-/// decision can depend on cards that seat cannot see (Grey Teal keeps a
-/// drawn card living in a habitat; a game-end power needs a hand card), and
-/// in that world have no legal step: settle it as the engine does after any
-/// step (it pops). Search never needs this: it determinizes for the mover,
-/// whose legal steps depend only on what it sees (tests/determinize.rs).
-fn settle_foreign(t: &mut wingspan::state::GameState) {
-    if matches!(engine::node(t), Node::Decision(_)) && engine::legal_steps(t).is_empty() {
-        engine::settle(t);
-    }
+/// Determinized for a seat `o` that is not the mover, the mover's pending
+/// decision can depend on cards `o` cannot see (Grey Teal keeps a drawn card
+/// living in a habitat; a [rodent] card payment continues with higher card
+/// ids), and in that world have no legal step: the world contradicts what
+/// the mover knows. Such determinizations are skipped. Search never makes
+/// them: it determinizes only for the mover, whose legal steps depend only
+/// on what it sees (tests/determinize.rs); for the mover this is an error.
+fn foreign_dead(t: &wingspan::state::GameState, o: wingspan::ids::Seat) -> bool {
+    matches!(engine::node(t), Node::Decision(m) if m != o) && engine::legal_steps(t).is_empty()
 }
 
 /// Play a determinized state to the end at random, checking the invariants
 /// and that every decision has a legal step. Panics are caught and reported.
 fn det_playout(mut t: wingspan::state::GameState, rng: &mut SmallRng) -> Result<(), String> {
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<(), String> {
-        settle_foreign(&mut t);
         let mut k = 0u32;
         loop {
             invariants::validate(&t).map_err(|e| format!("playout step {k}: {e}\nstack: {:?}", t.stack))?;

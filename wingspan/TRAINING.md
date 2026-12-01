@@ -291,9 +291,13 @@ sample empty range" in a rollout) in ~5% of games: Bonelli's Eagle family
 paying [rodent] with cards ignored Rock Ptarmigan's tokens, and a free
 (game-end, drawn) Southern Cassowary checked a normal play's food cost; a
 determinized fuzz then found Mountain Quail's refill ordered after its egg
-choice. Fixed; see the report in the commit log for game counts. Export and
-Rust/PyTorch parity with `rs/train/.venv` (2.3e-7 / 3.1e-7) and a two-
-generation `ladder.py` loop ran end to end with every set.
+choice, and Magenta Petrel's pending card leaking to (and lost by) other
+seats' determinizations. After the fixes, 13,200 all-set self-play games ran
+with no failure (`mcts:30:rollout`: 8,000 at 4p, 1,500 each at 2p/3p/5p;
+`mcts:100:rollout`: 700 at 4p), and the determinized fuzz (`--det 10`,
+4,500 games, ~874,000 playouts) found nothing more. Export and Rust/PyTorch
+parity with `rs/train/.venv` (2.3e-7 / 3.1e-7) and a two-generation
+`ladder.py` loop ran end to end with every set.
 
 Americas smoke run (2026-12-01, all five sets, 4p, encoder v5):
 `mcts:30:rollout` self-play ~14,000 games/h (606 decisions/game, 296

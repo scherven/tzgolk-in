@@ -320,10 +320,10 @@ fn determinized_playouts_all_sets() {
                             let mut t = determinize(&s, o, &mut rng);
                             // For a non-mover the mover's pending decision may
                             // have no legal step in this world (it depends on
-                            // cards `o` cannot see): settle it as the engine
-                            // would (fuzz.rs `settle_foreign`).
-                            if matches!(engine::node(&t), Node::Decision(_)) && engine::legal_steps(&t).is_empty() {
-                                engine::settle(&mut t);
+                            // cards `o` cannot see): such a world is skipped
+                            // (fuzz.rs `foreign_dead`); search never makes one.
+                            if matches!(engine::node(&t), Node::Decision(m) if m != o) && engine::legal_steps(&t).is_empty() {
+                                continue;
                             }
                             loop {
                                 invariants::validate(&t).unwrap_or_else(|e| panic!("seed {seed} decision {k} seat {}: {e}", o.0));
