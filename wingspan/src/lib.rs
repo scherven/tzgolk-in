@@ -4,15 +4,20 @@
 //! - Engine design: `DESIGN.md`.
 //! - Progress: `STATUS.md`.
 
+pub mod agent;
 pub mod cardset;
 pub mod data;
 pub mod determinize;
+pub mod encode;
 pub mod engine;
 pub mod frame;
 pub mod ids;
 pub mod invariants;
+pub mod mcts;
+pub mod nn;
 pub mod pay;
 pub mod power;
+pub mod record;
 pub mod score;
 pub mod state;
 
