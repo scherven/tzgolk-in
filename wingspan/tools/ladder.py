@@ -9,7 +9,9 @@
 
 A generation g:
   1. self-play   replay/g{g-1}: `games` games by the current best agent
-                 (gen 0: MCTS with random-playout values, no net yet)
+                 (gen 0: MCTS with random-playout values, no net yet);
+                 value_only_games > 0: then replay/g{g-1}v, that many games
+                 with --value-only K (TRAINING.md §1a)
   2. train       work/gen{g}: warm start from the newest net (warm_from=best:
                  the best net), on the newest `window` records (newest
                  replay dirs first); plan flags (TRAINING.md §1a) passed on
@@ -118,9 +120,31 @@ TRAIN_FLAGS = {
 }
 
 
+# Self-play plan keys (TRAINING.md §1a). Off by default, and kept out of
+# config.json / the ledger's `config` unless set, so a run that sets none of
+# them has exactly the old config, commands and ledger.
+OPTIONAL = {
+    "value_only_games": 0,   # V1b extra games/gen with --value-only K into replay/gNNNNv
+    "value_only_k": 8,       #     --value-only K (value-only records per game)
+    "value_only_sims": 16,   #     --fast-sims for those games (--full-prob 0)
+    "opponent": "",          #     --opponent SPEC: "rollout", "prev" (previous accepted net) or an agent spec
+    "opponent_prob": 0.2,    #     --opponent-prob P (only with `opponent`)
+    "full_by_kind": 0,       # I6  1: --full-by-kind
+    "full_prob_minor": "",   # I6  --full-prob-minor P
+    "skip_confident": "",    # I6  --skip-confident X
+    "policy_target": "",     # I5  --policy-target visits|improved
+}
+ALL_KEYS = {**DEFAULTS, **OPTIONAL}
+
+
+def stored(c: dict) -> dict:
+    """The config as written to config.json / the ledger: optional keys only when set."""
+    return {k: v for k, v in c.items() if k not in OPTIONAL or v != OPTIONAL[k]}
+
+
 def parse_val(k: str, v: str):
     """A --set value, typed like the key's default (lists: comma-separated)."""
-    d = DEFAULTS[k]
+    d = ALL_KEYS[k]
     if isinstance(d, list):
         return [x for x in v.split(",") if x]
     return type(d)(v)
@@ -236,7 +260,7 @@ class Run:
     def cfg(self) -> dict:
         if not self.cfg_path.exists():
             sys.exit(f"ladder: no run {self.name!r} ({self.cfg_path}); create it with `ladder.py init --run {self.name}`")
-        c = dict(DEFAULTS)
+        c = dict(ALL_KEYS)
         c.update(json.loads(self.cfg_path.read_text()))
         return c
 
@@ -266,6 +290,15 @@ class Run:
 
     def replay(self, k: int) -> Path:
         return self.dir / "replay" / f"g{k:04d}"
+
+    def replay_v(self, k: int) -> Path:
+        """value_only_games: generation k's value-only games."""
+        return self.dir / "replay" / f"g{k:04d}v"
+
+    def prev_accepted(self) -> str:
+        """The accepted generation before the current best ('rollout' if none)."""
+        acc = [gid(r["gen"]) for r in self.rows() if r.get("accepted")]
+        return acc[-2] if len(acc) >= 2 else "rollout"
 
     def work(self, g: int) -> Path:
         return self.dir / "work" / gid(g)
@@ -315,23 +348,78 @@ def build_and_pin(run: Run) -> None:
 # ------------------------------------------------------------------ stages
 
 
-def stage_selfplay(run: Run, c: dict, g: int, log: Path) -> None:
+def opponent_spec(run: Run, c: dict) -> str | None:
+    """`opponent`: "rollout", "prev" (the accepted net before the best; the
+    rollout agent if there is none) or a literal agent spec."""
+    o = str(c.get("opponent") or "")
+    if not o:
+        return None
+    if o == "rollout":
+        return agent_spec(run, "rollout", c)
+    if o == "prev":
+        return agent_spec(run, run.prev_accepted(), c)
+    return o
+
+
+def selfplay_extra(run: Run, c: dict) -> list:
+    """Self-play plan flags, each only when its key is set (TRAINING.md §1a)."""
+    out: list = []
+    opp = opponent_spec(run, c)
+    if opp is not None:
+        out += ["--opponent", opp, "--opponent-prob", c["opponent_prob"]]
+    if c.get("full_by_kind"):
+        out += ["--full-by-kind"]
+    if str(c.get("full_prob_minor", "")) != "":
+        out += ["--full-prob-minor", c["full_prob_minor"]]
+    if str(c.get("skip_confident", "")) != "":
+        out += ["--skip-confident", c["skip_confident"]]
+    if str(c.get("policy_target", "")) != "":
+        out += ["--policy-target", c["policy_target"]]
+    return out
+
+
+def selfplay_cmds(run: Run, c: dict, g: int) -> list[tuple[str, Path, int, list]]:
+    """(stage, replay dir, games wanted, command) for generation g's self-play:
+    the main games, then (value_only_games > 0) the value-only games."""
     k = g - 1
     rp = run.replay(k)
     want = c["bootstrap_games"] if k == 0 else c["games"]
-    have = games_in(rp)
     best = run.best()
-    if have >= want:
-        say(f"[1/5] self-play  {rp.name}: {have}/{want} games, done")
-        return
-    say(f"[1/5] self-play  {rp.name}: {have}/{want} games by {best}")
     cmd = [run.bin / "selfplay", "--out", rp, "--games", want, "--agent", agent_spec(run, best, c),
            "--threads", threads(c), "--players", c["players"], "--sets", c["sets"],
            "--temp-moves", c["temp_moves"], "--full-prob", c["full_prob"],
-           "--beta", c["beta"], "--temp", c["temp"], "--seed", 1000 + k]
-    rc = run_child(cmd, log)
-    if rc != 0 or games_in(rp) < want:
-        raise RuntimeError(f"selfplay exited {rc} with {games_in(rp)}/{want} games")
+           "--beta", c["beta"], "--temp", c["temp"], "--seed", 1000 + k] + selfplay_extra(run, c)
+    out = [("main", rp, want, cmd)]
+    if int(c.get("value_only_games") or 0) > 0:
+        rv = run.replay_v(k)
+        nv = int(c["value_only_games"])
+        out.append(("value-only", rv, nv,
+                    [run.bin / "selfplay", "--out", rv, "--games", nv, "--agent", agent_spec(run, best, c),
+                     "--threads", threads(c), "--players", c["players"], "--sets", c["sets"],
+                     "--temp-moves", c["temp_moves"], "--full-prob", 0, "--fast-sims", c["value_only_sims"],
+                     "--value-only", c["value_only_k"],
+                     "--beta", c["beta"], "--temp", c["temp"], "--seed", 500_000 + k]))
+    return out
+
+
+def stage_selfplay(run: Run, c: dict, g: int, log: Path) -> None:
+    best = run.best()
+    cmds = selfplay_cmds(run, c, g)
+    if any(c.get(key) != v for key, v in OPTIONAL.items()):
+        # Record what the new keys resolved to (opponent "prev" names a net).
+        atomic_write(run.work(g) / "selfplay_cmd.json",
+                     json.dumps([{"stage": s, "dir": str(d), "games": n, "cmd": [str(x) for x in cmd]}
+                                 for s, d, n, cmd in cmds], indent=1) + "\n")
+    for stage, rp, want, cmd in cmds:
+        have = games_in(rp)
+        tag = "[1/5] self-play " if stage == "main" else "[1b]  value-only"
+        if have >= want:
+            say(f"{tag} {rp.name}: {have}/{want} games, done")
+            continue
+        say(f"{tag} {rp.name}: {have}/{want} games by {best}")
+        rc = run_child(cmd, log)
+        if rc != 0 or games_in(rp) < want:
+            raise RuntimeError(f"selfplay exited {rc} with {games_in(rp)}/{want} games")
 
 
 def reservoir_share(c: dict, g: int) -> float | None:
@@ -363,7 +451,9 @@ def warm_start(run: Run, c: dict, g: int) -> Path | None:
 def train_cmd(run: Run, c: dict, g: int, py: str) -> tuple[list, dict]:
     """The train.py command and what it trains on (recorded in the ledger)."""
     w = run.work(g)
-    dirs = [run.replay(k) for k in range(g - 1, -1, -1) if run.replay(k).is_dir()]
+    # Newest first; a generation's value-only games (replay/gNNNNv, only with
+    # value_only_games) right after its main games.
+    dirs = [d for k in range(g - 1, -1, -1) for d in (run.replay(k), run.replay_v(k)) if d.is_dir()]
     prev = warm_start(run, c, g)
     cmd = [py, TRAIN / "train.py", "--replay", *dirs, "--out", w, "--steps", c["steps"],
            "--batch", c["batch"], "--lr", c["lr"], "--wd", c["wd"],
@@ -610,8 +700,14 @@ def stage_publish(run: Run, c: dict, g: int, net: Path, gate: dict, anchor: dict
         "replay_games": games_in(run.replay(g - 1)),
         "loss_first": losses[0] if losses else None, "loss_last": losses[-1] if losses else None,
         "gate_mode": c["gate"], "sprt": sprt, "panel": panel, "train": tinfo,
-        "config": c, "provenance": prov,
+        "config": stored(c), "provenance": prov,
     }
+    try:
+        # Only with a self-play plan key set (stage_selfplay writes it then).
+        row["selfplay"] = json.loads((w / "selfplay_cmd.json").read_text())
+        row["value_only_games"] = games_in(run.replay_v(g - 1))
+    except (OSError, ValueError):
+        pass
     with run.ledger.open("a") as f:
         f.write(json.dumps(row) + "\n")
         f.flush()
@@ -663,21 +759,22 @@ def main() -> int:
     ap.add_argument("cmd", choices=["init", "step", "report", "config", "rebuild"])
     ap.add_argument("--run", default="core4")
     ap.add_argument("--set", action="append", default=[], help="key=value (init/config)")
-    for k in DEFAULTS:
+    for k in ALL_KEYS:
         ap.add_argument("--" + k.replace("_", "-"), type=str, default=None)
     a = ap.parse_args()
     ensure_data_dir()
     signal.signal(signal.SIGINT, _on_signal)
     signal.signal(signal.SIGTERM, _on_signal)
     run = Run(a.run)
-    over = {k: parse_val(k, getattr(a, k)) for k in DEFAULTS if getattr(a, k) is not None}
+    over = {k: parse_val(k, getattr(a, k)) for k in ALL_KEYS if getattr(a, k) is not None}
     for kv in a.set:
         k, v = kv.split("=", 1)
-        if k not in DEFAULTS:
+        if k not in ALL_KEYS:
             sys.exit(f"ladder: unknown key {k}")
         over[k] = parse_val(k, v)
     for k, ok in (("warm_from", ("newest", "best")), ("gate", ("fixed", "sprt")),
-                  ("drop_mode", ("plain", "rescale", "random")), ("early_metric", ("total", "per-head"))):
+                  ("drop_mode", ("plain", "rescale", "random")), ("early_metric", ("total", "per-head")),
+                  ("policy_target", ("", "visits", "improved"))):
         if k in over and over[k] not in ok:
             sys.exit(f"ladder: {k} must be one of {'|'.join(ok)}, not {over[k]!r}")
     if a.cmd == "init":
@@ -685,7 +782,7 @@ def main() -> int:
             sys.exit(f"ladder: run {run.name} exists ({run.cfg_path}); use `config --set` to change it")
         c = dict(DEFAULTS)
         c.update(over)
-        atomic_write(run.cfg_path, json.dumps(c, indent=2) + "\n")
+        atomic_write(run.cfg_path, json.dumps(stored(c), indent=2) + "\n")
         build_and_pin(run)
         # The engine decides which sets exist and are implemented (Config.sets).
         chk = subprocess.run([str(run.bin / "selfplay"), "--check-sets", c["sets"]], capture_output=True, text=True)
@@ -697,8 +794,8 @@ def main() -> int:
     if a.cmd == "config":
         c = run.cfg()
         c.update(over)
-        atomic_write(run.cfg_path, json.dumps(c, indent=2) + "\n")
-        say(json.dumps(c, indent=2))
+        atomic_write(run.cfg_path, json.dumps(stored(c), indent=2) + "\n")
+        say(json.dumps(stored(c), indent=2))
         return 0
     if a.cmd == "rebuild":
         build_and_pin(run)
