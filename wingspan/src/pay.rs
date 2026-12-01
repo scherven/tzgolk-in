@@ -114,9 +114,89 @@ thread_local! {
 fn payments_w_uncached(cost: &Cost, supply: &Payment, food_types: u8, wild: u8) -> SmallVec<[Payment; 16]> {
     let us = units(cost, food_types);
     let mut out: SmallVec<[Payment; 16]> = SmallVec::new();
+    if wild == 0 && supply.iter().all(|&n| n < 100) {
+        let mut ps = minimal_packed(&us, pack(supply), food_types);
+        // Big-endian packing orders like the arrays.
+        ps.sort_unstable();
+        out.extend(ps.into_iter().map(unpack));
+        return out;
+    }
     out.extend(minimal(&us, supply, food_types, wild));
     out.sort_unstable();
     out
+}
+
+/// A payment as bytes of a u64, food 0 most significant: comparing packed
+/// payments compares the arrays lexicographically.
+fn pack(p: &Payment) -> u64 {
+    let mut b = [0u8; 8];
+    b[..N_FOOD].copy_from_slice(p);
+    u64::from_be_bytes(b)
+}
+
+fn unpack(x: u64) -> Payment {
+    let b = x.to_be_bytes();
+    let mut p = [0u8; N_FOOD];
+    p.copy_from_slice(&b[..N_FOOD]);
+    p
+}
+
+const HIGH: u64 = 0x8080_8080_8080_8080;
+
+/// `le` on packed payments with every count below 128: per byte,
+/// (b + 128) - a keeps its high bit exactly when a <= b, with no borrow.
+#[inline]
+fn le_packed(a: u64, b: u64) -> bool {
+    ((b | HIGH) - a) & HIGH == HIGH
+}
+
+/// `minimal` with no Ptarmigan tokens, on packed payments (counts < 128:
+/// the supply's are below 100 and a fitting payment is within it).
+fn minimal_packed(us: &[Unit], supply: u64, types: u8) -> SmallVec<[u64; 32]> {
+    let one = |f: usize| 1u64 << (8 * (7 - f));
+    let mut cur: SmallVec<[u64; 32]> = SmallVec::new();
+    cur.push(0);
+    let mut next: SmallVec<[u64; 32]> = SmallVec::new();
+    let pair = types & !NECTAR_BIT;
+    let add = |a: &mut SmallVec<[u64; 32]>, p: u64| {
+        if !le_packed(p, supply) || a.iter().any(|&q| le_packed(q, p)) {
+            return;
+        }
+        a.retain(|q| !le_packed(p, *q));
+        a.push(p);
+    };
+    for u in us {
+        let mask = match *u {
+            Unit::Food(f) => 1u8 << f,
+            Unit::Any(m) => m,
+        };
+        let pairs = mask & types != types;
+        next.clear();
+        for &c in &cur {
+            for f in 0..N_FOOD {
+                if mask >> f & 1 == 1 {
+                    add(&mut next, c + one(f));
+                }
+            }
+            if pairs {
+                for f in 0..N_FOOD {
+                    if pair >> f & 1 == 0 {
+                        continue;
+                    }
+                    for g in f..N_FOOD {
+                        if pair >> g & 1 == 1 {
+                            add(&mut next, c + one(f) + one(g));
+                        }
+                    }
+                }
+            }
+        }
+        std::mem::swap(&mut cur, &mut next);
+        if cur.is_empty() {
+            break;
+        }
+    }
+    cur
 }
 
 /// Can `cost` be paid at all?
