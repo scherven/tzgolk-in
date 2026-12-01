@@ -15,14 +15,20 @@ fn main() {
         .position(|a| a == "--sets")
         .and_then(|i| args.get(i + 1))
         .map(|v| {
+            // Names as `--sets` elsewhere (`agent::SET_NAMES`); `all` is
+            // every set, `promos` the six promo packs.
             v.split(',')
                 .filter(|x| !x.is_empty() && *x != "core")
-                .map(|x| match x {
-                    "european" => Set::European,
-                    "oceania" => Set::Oceania,
-                    "asia" => Set::Asia,
-                    "americas" => Set::Americas,
-                    other => panic!("unknown or unimplemented set {other}"),
+                .flat_map(|x| -> Vec<Set> {
+                    match x {
+                        "all" => wingspan::agent::SET_NAMES.iter().map(|&(_, s)| s).filter(|&s| s != Set::Core).collect(),
+                        "promos" => wingspan::agent::SET_NAMES.iter().map(|&(_, s)| s).filter(|s| format!("{s:?}").starts_with("Promo")).collect(),
+                        other => vec![wingspan::agent::SET_NAMES
+                            .iter()
+                            .find(|(n, _)| *n == other)
+                            .unwrap_or_else(|| panic!("unknown set {other}"))
+                            .1],
+                    }
                 })
                 .collect()
         })
@@ -67,7 +73,7 @@ fn main() {
                 Node::Decision(_) => {
                     if coverage {
                         let k = format!("{:?}", s.stack.top().unwrap());
-                        let k = k.split(|c: char| c == ' ' || c == '{' || c == '(').take(2).collect::<Vec<_>>().join(" ");
+                        let k = k.split(|c: char| c == ' ' || c == '{' || c == '(').take(if k.starts_with("Power(Promo") { 3 } else { 2 }).collect::<Vec<_>>().join(" ");
                         *kinds.entry(k).or_default() += 1;
                     }
                     let ls = engine::legal_steps(&s);

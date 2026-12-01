@@ -48,6 +48,11 @@ fn units(cost: &Cost, food_types: u8) -> SmallVec<[Unit; 6]> {
     u
 }
 
+/// Tokens of `cur` beyond `supply` (paid with wild tokens).
+fn excess(cur: &Payment, supply: &Payment) -> u32 {
+    cur.iter().zip(supply.iter()).map(|(&c, &s)| c.saturating_sub(s) as u32).sum()
+}
+
 fn le(a: &Payment, b: &Payment) -> bool {
     a.iter().zip(b.iter()).all(|(x, y)| x <= y)
 }
@@ -55,10 +60,20 @@ fn le(a: &Payment, b: &Payment) -> bool {
 /// Every minimal payment of `cost` from `supply`, deduplicated, in a fixed
 /// order. `food_types` is the mask of food types in play (core: 0b11111).
 pub fn payments(cost: &Cost, supply: &Payment, food_types: u8) -> SmallVec<[Payment; 16]> {
+    payments_w(cost, supply, food_types, 0)
+}
+
+/// `payments` with `wild` more tokens that pay as any food but [nectar]
+/// (Rock Ptarmigan's cache, RULES-PROMOS §PR-2.6).
+pub fn payments_w(cost: &Cost, supply: &Payment, food_types: u8, wild: u8) -> SmallVec<[Payment; 16]> {
     let us = units(cost, food_types);
     let mut out: SmallVec<[Payment; 16]> = SmallVec::new();
     let mut cur = [0u8; N_FOOD];
-    rec(&us, 0, supply, food_types, &mut cur, &mut out, false);
+    if wild == 0 {
+        rec::<false>(&us, 0, supply, food_types, 0, &mut cur, &mut out, false);
+    } else {
+        rec::<true>(&us, 0, supply, food_types, wild, &mut cur, &mut out, false);
+    }
     out.sort();
     out.dedup();
     // Keep only minimal payments.
@@ -69,20 +84,30 @@ pub fn payments(cost: &Cost, supply: &Payment, food_types: u8) -> SmallVec<[Paym
 
 /// Can `cost` be paid at all? Same search, stops at the first payment.
 pub fn can_pay(cost: &Cost, supply: &Payment, food_types: u8) -> bool {
+    can_pay_w(cost, supply, food_types, 0)
+}
+
+/// `can_pay` with `wild` Rock Ptarmigan tokens.
+pub fn can_pay_w(cost: &Cost, supply: &Payment, food_types: u8, wild: u8) -> bool {
     if cost.is_free() {
         return true;
     }
     let us = units(cost, food_types);
     let mut out: SmallVec<[Payment; 16]> = SmallVec::new();
     let mut cur = [0u8; N_FOOD];
-    rec(&us, 0, supply, food_types, &mut cur, &mut out, true)
+    if wild == 0 {
+        rec::<false>(&us, 0, supply, food_types, 0, &mut cur, &mut out, true)
+    } else {
+        rec::<true>(&us, 0, supply, food_types, wild, &mut cur, &mut out, true)
+    }
 }
 
-fn rec(
+fn rec<const WILD: bool>(
     us: &[Unit],
     i: usize,
     supply: &Payment,
     types: u8,
+    wild: u8,
     cur: &mut Payment,
     out: &mut SmallVec<[Payment; 16]>,
     first_only: bool,
@@ -93,6 +118,9 @@ fn rec(
     }
     let take = |cur: &mut Payment, f: usize| -> bool {
         if cur[f] < supply[f] {
+            cur[f] += 1;
+            true
+        } else if WILD && f != 5 && excess(cur, supply) < wild as u32 {
             cur[f] += 1;
             true
         } else {
@@ -106,7 +134,7 @@ fn rec(
     };
     for f in 0..N_FOOD {
         if mask >> f & 1 == 1 && take(cur, f) {
-            let done = rec(us, i + 1, supply, types, cur, out, first_only);
+            let done = rec::<WILD>(us, i + 1, supply, types, wild, cur, out, first_only);
             cur[f] -= 1;
             if done && first_only {
                 return true;
@@ -130,7 +158,7 @@ fn rec(
                     continue;
                 }
                 if take(cur, g) {
-                    let done = rec(us, i + 1, supply, types, cur, out, first_only);
+                    let done = rec::<WILD>(us, i + 1, supply, types, wild, cur, out, first_only);
                     cur[g] -= 1;
                     if done && first_only {
                         cur[f] -= 1;

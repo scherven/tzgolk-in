@@ -48,8 +48,17 @@ pub fn validate(s: &GameState) -> Result<(), String> {
                     | crate::power::PFrame::DrawnTuckOpt { .. }
                     | crate::power::PFrame::WarblerKeep { .. }
                     | crate::power::PFrame::WarblerFinal { .. }
+                    | crate::power::PFrame::Promo(
+                        crate::power::XFrame::LookKeep { .. }
+                            | crate::power::XFrame::TopOrder { .. }
+                            | crate::power::XFrame::PintailMore { .. }
+                            | crate::power::XFrame::LuckAsk { .. }
+                            | crate::power::XFrame::FernAsk { .. }
+                            | crate::power::XFrame::DrawnDiscard { .. }
+                    )
             )
-        )
+        ) || matches!(f, crate::frame::Frame::PlayPick { src: crate::frame::PlaySrc::Drawn(..), .. })
+            || matches!(f, crate::frame::Frame::DrawDeck { dest: crate::frame::DrawDest::Reveal { kind: crate::frame::RevealKind::Luck, .. } })
     });
     ensure!(s.drawn.is_empty() || drawn_pick, "drawn cards with no pending choice");
     ensure!(s.aside.is_empty() || !s.round_end, "cards held aside at round end");
@@ -113,7 +122,7 @@ pub fn validate(s: &GameState) -> Result<(), String> {
 
     // Bonus cards.
     let mut bonus = s.bonus_deck.0;
-    for other in [s.bonus_discard.0, s.bonus_limbo.0].into_iter().chain((0..n).map(|p| s.players[p].bonus.0)) {
+    for other in [s.bonus_discard.0, s.bonus_limbo.0, s.shared_bonus.0].into_iter().chain((0..n).map(|p| s.players[p].bonus.0)) {
         ensure!(bonus & other == 0, "bonus card in two places");
         bonus |= other;
     }
@@ -121,6 +130,25 @@ pub fn validate(s: &GameState) -> Result<(), String> {
     ensure!(bonus == in_game, "bonus cards lost or invented");
     let in_hands = (0..n).fold(0u128, |m, p| m | s.players[p].bonus.0);
     ensure!(s.bonus_public.0 & !in_hands == 0, "public bonus card not in a hand");
+    // ---- promo packs (RULES-PROMOS) ----
+    let mut tops = 0usize;
+    let mut gap = false;
+    for &c in s.deck_top.iter() {
+        if c == NO_BIRD {
+            gap = true;
+            continue;
+        }
+        ensure!(!gap, "gap in the known deck top");
+        ensure!(s.deck.contains(CardId(c)), "known deck-top card {c} not in the deck");
+        ensure!(s.deck_top.iter().filter(|&&d| d == c).count() == 1, "deck-top card twice");
+        tops += 1;
+    }
+    ensure!(tops <= s.deck.len() as usize, "more known top cards than the deck");
+    let tiles: usize = (0..n).map(|p| s.players[p].birds().filter(|(_, _, sl)| sl.goal_tile).count()).sum();
+    ensure!(tiles <= s.goal_taken.count_ones() as usize, "more cached goal tiles than goals taken");
+    if !s.round_end && !s.game_end {
+        ensure!(s.drawn.is_empty() || s.stack.len() > 0, "cards left drawn");
+    }
 
     // Nectar (RULES-OCEANIA §OC-2): only with Oceania or Americas; the
     // spent-nectar spaces only with Oceania (AE p.7).
@@ -200,7 +228,7 @@ pub fn validate(s: &GameState) -> Result<(), String> {
             )
         });
         ensure!(s.gift.is_empty() || gifting, "gift cards with no Yellow Warbler pending");
-        if !s.cfg.americas() {
+        if !s.cfg.reset_pinks() {
             ensure!(s.pending_reset == 0 && s.reset_foods == [0; MAX_PLAYERS], "reset windows without Americas");
         }
     }

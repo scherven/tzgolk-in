@@ -195,7 +195,7 @@ pub(super) fn americas_brown_usable(s: &GameState, p: Seat, h: Habitat, c: usize
         }
         Power::MoveWithCube => c + 1 == pl.birds_in(h) && HABITATS.iter().any(|&o| o != h && pl.spaces_in(o) < ROW_LEN),
         Power::CacheFromSupply { mask, .. } => foods_in(s, mask).any(|f| pl.food[f as usize] > 0),
-        _ => false,
+        _ => super::promos::promos_brown_usable(s, p, h, c, pw, depth),
     }
 }
 
@@ -216,7 +216,7 @@ pub(super) fn americas_teal_usable(s: &GameState, p: Seat, h: Habitat, c: usize,
         Power::TealAllDraw4 | Power::TealDraw2Tuck => deck_nonempty(s),
         _ => {
             let _ = me;
-            false
+            super::promos::promos_teal_usable(s, p, h, c, pw)
         }
     }
 }
@@ -225,7 +225,7 @@ pub(super) fn americas_yellow_usable(s: &GameState, p: Seat, _h: Habitat, _c: us
     let pl = s.player(p);
     match pw {
         Power::LayEachIf(cond) => room_in(pl, each_slots(pl, cond)),
-        _ => false,
+        _ => super::promos::promos_yellow_usable(s, p, _h, _c, pw),
     }
 }
 
@@ -379,7 +379,7 @@ pub(super) fn push_americas_brown(s: &mut GameState, p: Seat, h: Habitat, c: usi
         // through `push_brown_cube`.
         Power::MoveWithCube => {}
         Power::CacheFromSupply { mask, max } => push(s, PFrame::CacheFromSupply { p, slot: me, mask, left: max, min: 0 }),
-        pw => panic!("push_brown on non-brown power {pw:?}"),
+        pw => super::promos::push_promos_brown(s, p, h, c, pw, depth),
     }
 }
 
@@ -412,7 +412,7 @@ pub(super) fn push_americas_white(s: &mut GameState, p: Seat, h: Habitat, c: usi
                 }
             }
         }
-        pw => panic!("push_when_played on non-white power {pw:?}"),
+        pw => super::promos::push_promos_white(s, p, h, c, pw, copied),
     }
 }
 
@@ -444,7 +444,7 @@ pub(super) fn americas_white_yes(s: &mut GameState, p: Seat, _h: Habitat, _c: us
                 s.stack.push(Frame::DrawBonus { p, to_limbo: true });
             }
         }
-        pw => panic!("OfferWhite on {pw:?}"),
+        pw => super::promos::promos_white_yes(s, p, _h, _c, pw),
     }
 }
 
@@ -525,7 +525,7 @@ pub(super) fn push_americas_teal(s: &mut GameState, p: Seat, h: Habitat, c: usiz
                 s.stack.push(Frame::DrawDeck { dest: DrawDest::Drawn(p) });
             }
         }
-        pw => panic!("push_teal on {pw:?}"),
+        pw => super::promos::push_promos_teal(s, p, h, c, pw),
     }
 }
 
@@ -535,7 +535,7 @@ pub(super) fn push_americas_yellow(s: &mut GameState, p: Seat, _h: Habitat, _c: 
             let slots = each_slots(s.player(p), cond);
             lay_each(s, p, slots, false);
         }
-        pw => panic!("push_yellow on {pw:?}"),
+        pw => super::promos::push_promos_yellow(s, p, _h, _c, pw),
     }
 }
 
@@ -559,7 +559,7 @@ pub(super) fn americas_pink_matches(s: &GameState, q: Seat, slot: u8, pw: Power,
         (Power::PinkLayRow, PinkTrigger::LayAction) => {
             (0..pl.birds_in(h)).any(|b| b != c && room_at(pl, h, b) > 0).then_some(false)
         }
-        _ => None,
+        (pw, t) => super::promos::promos_pink_matches(s, q, slot, pw, t),
     }
 }
 
@@ -591,7 +591,7 @@ pub(super) fn start_americas_pink(s: &mut GameState, q: Seat, slot: u8, pw: Powe
             gain(s, q, food, 1);
         }
         Power::PinkLayRow => push(s, PFrame::LayWhere { p: q, cond: EggCond::RowOther(slot) }),
-        pw => panic!("start_pink on {pw:?}"),
+        pw => super::promos::start_promos_pink(s, q, slot, pw),
     }
 }
 
@@ -842,6 +842,7 @@ pub(super) fn americas_legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Ste
                 out.push(Step::Stop);
             }
         }
+        PFrame::Promo(x) => super::promos::promos_legal(s, &x, out),
         _ => unreachable!("americas_legal on {pf:?}"),
     }
 }
@@ -850,7 +851,7 @@ fn discard_hand_card(s: &mut GameState, p: Seat, cd: CardId) {
     let pl = s.player_mut(p);
     pl.hand.remove(cd);
     pl.hand_public.remove(cd);
-    s.discard.insert(cd);
+    s.discard_push(cd);
 }
 
 fn tray_take(s: &mut GameState, cd: CardId) -> usize {
@@ -914,7 +915,7 @@ pub(super) fn americas_apply(s: &mut GameState, pf: PFrame, step: Step) {
         (PFrame::LimpkinPick { p, slot }, Step::Card(cd)) => {
             if s.tray.contains(&cd.0) {
                 tray_take(s, cd);
-                s.discard.insert(cd);
+                s.discard_push(cd);
             } else {
                 discard_hand_card(s, p, cd);
             }
@@ -945,7 +946,7 @@ pub(super) fn americas_apply(s: &mut GameState, pf: PFrame, step: Step) {
         (PFrame::IbisPrep { .. }, Step::Yes) => {
             for k in 0..3 {
                 if s.tray[k] != NO_BIRD {
-                    s.discard.insert(CardId(s.tray[k]));
+                    s.discard_push(CardId(s.tray[k]));
                     s.tray[k] = NO_BIRD;
                 }
             }
@@ -1151,6 +1152,7 @@ pub(super) fn americas_apply(s: &mut GameState, pf: PFrame, step: Step) {
                 s.stack.push(Frame::DrawDeck { dest: DrawDest::Hand(p) });
             }
         }
+        (PFrame::Promo(x), st) => super::promos::promos_apply(s, x, st),
         (pf, st) => panic!("step {st:?} does not apply to {pf:?}"),
     }
 }
@@ -1173,7 +1175,7 @@ fn warbler_done(s: &mut GameState) {
     super::asia::discard_drawn(s);
     let rest = s.gift;
     s.gift = CardSet::EMPTY;
-    s.discard = s.discard.union(&rest);
+    s.discard_all(rest);
 }
 
 /// After pick k of the bonus draft: the next player picks; the owner keeps
@@ -1293,6 +1295,7 @@ pub(super) fn americas_settle(s: &mut GameState, pf: PFrame) -> Option<bool> {
             }
             true
         }
+        PFrame::Promo(x) => return super::promos::promos_settle(s, x),
         _ => return None,
     })
 }
@@ -1309,6 +1312,7 @@ pub(super) fn americas_empty(s: &mut GameState, pf: PFrame) {
             }
         }
         PFrame::CardsForCards { p, n, .. } if n > 0 => s.stack.push(draw_cards(p, n)),
+        PFrame::Promo(x) => super::promos::promos_empty(s, x),
         _ => {}
     }
 }

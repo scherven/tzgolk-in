@@ -47,6 +47,11 @@ pub enum TuckBenefit {
     /// Copy a brown power on the mat of the player to your right (Nanday
     /// Parakeet, RULES-AMERICAS §AM-6.12).
     CopyRight,
+    /// Each player gains 1 die, from the player of your choice (European
+    /// Golden Plover, RULES-PROMOS §PR-6).
+    EachGains,
+    /// Take the top card of the discard pile (European Herring Gull, §PR-2.4).
+    DiscardTop,
 }
 
 /// Hummingbird group masks (bit = track column, RULES-AMERICAS §AM-2.1).
@@ -115,6 +120,10 @@ pub enum PerDiscard {
     TuckDeck,
     /// Draw 1 more bonus card (Kea).
     Bonus,
+    /// Draw 2 more bonus cards (Shore Plover).
+    Bonus2,
+    /// Tuck 1 card from the deck here; then 1 die if any (Brahminy Starling).
+    TuckDeckDie,
 }
 
 /// "Choose 1 other player" powers (§OC-7).
@@ -759,6 +768,371 @@ pub enum Power {
     /// Another player takes the lay-eggs action: lay 1 egg on another bird in
     /// this row (Shiny Cowbird).
     PinkLayRow,
+
+    // ---- Promo packs (RULES-PROMOS §PR-6) ------------------------------------
+    /// All players may tuck 1 hand card behind a bird in their `h`; if you
+    /// do, tuck 1 from the deck here (American Wigeon).
+    AllTuckIn { h: Habitat },
+    /// Draw 1 from the deck and reveal it (it is discarded unless `then` keeps
+    /// it); then `then` (§PR-2.3).
+    DrawReveal { then: RevealThen },
+    /// Discard 1 [wild] to draw-and-reveal 1: 2 eggs here if its beak points
+    /// left, else 1 (Stitchbird).
+    Stitchbird,
+    /// Roll any 1 die; gain its food or the food on the opposite face
+    /// (Black-and-White Warbler, §PR-2.5).
+    RollOpposite,
+    /// You may reset or refill the tray; discard a tray bird with a brown
+    /// power; you may copy it (Brown Thrasher).
+    TrayCopy,
+    /// Discard 1 hand card; lay 2 eggs on a bird with its nest (Cactus Wren).
+    CardNestLay2,
+    /// Lay `n` eggs here; every other player lays 1 on a `nest` bird.
+    LayThisOthersNest { n: u8, nest: Nest },
+    /// Activate the brown power of an adjacent bird (Phainopepla).
+    AdjBrown,
+    /// Tuck a tray bird with wingspan below 65 here, or cache 1 [rodent]
+    /// from the feeder here; predator (Prairie Falcon).
+    PrairieFalcon,
+    /// Draw 1 from the deck, then tuck 1 hand card here (Purple Finch).
+    DrawThenTuck,
+    /// You may reset the feeder; gain 1 [inv] and/or 1 [fruit] from it; if
+    /// you do, every other player may gain 1 [inv] or [fruit] (Scarlet Tanager).
+    Tanager,
+    /// All players draw 1 from the deck; you may trade a hand card for a
+    /// tray card (Surfbird).
+    Surfbird,
+    /// Roll the feeder's dice; cache 1 [inv] and/or 1 [rodent] shown; reset
+    /// the feeder; predator (Western Screech-Owl).
+    ScreechOwl,
+    /// Cache 1 food from your supply here and/or gain 1 food of a type
+    /// cached here (Canada Jay).
+    CanadaJay,
+    /// All players lay 1 egg, or all players draw 1 from the deck (Canada Warbler).
+    AllLayOrDraw,
+    /// Draw and discard 5 from the deck; cache 1 `food` per `food` in their
+    /// costs; predator (Great Grey Owl).
+    PenguinOf { food: Food },
+    /// Draw `n` from the deck and look at them (`mode`, §PR-2.2).
+    DeckLook { mode: LookMode },
+    /// Discard 1 food of `mask` to tuck up to 2 tray cards here (Harlequin Duck).
+    FoodTrayTuck2 { mask: u8 },
+    /// Choose a food of the discard pile's top card's cost; cache 1 of it
+    /// here; its cached food may pay bird-power costs (Ivory Gull).
+    IvoryGull,
+    /// If `cond`, gain 1 die from the feeder.
+    GainDieIf { cond: DieCond },
+    /// Tuck 1 hand card to draw 1 from the deck; up to 2 times discard the
+    /// last drawn to draw again (Northern Pintail).
+    Pintail,
+    /// Roll the dice outside the feeder; if any shows `food`, gain 1 and
+    /// cache 1 here; predator (Northern Saw-Whet Owl).
+    RollOutsideGainCache { food: Food },
+    /// Roll any 1 die up to 3 times; on [inv] cache 1 [inv]; predator (Piping Plover).
+    PipingPlover,
+    /// Cache 1 [seed] or [fruit] from the feeder here; cached food may pay
+    /// for birds as any food but [nectar] (Rock Ptarmigan).
+    Ptarmigan,
+    /// You may reset or refill the tray; take a tray card whose cost shows
+    /// a food of `mask` (Eurasian Wigeon).
+    TrayCostTake { mask: u8 },
+    /// Give 1 food of `mask` to another player; then `then`.
+    GiveFoodThen { mask: u8, then: GiveThen },
+    /// Choose 1-3 birds in this column; tuck 1 hand card behind each; if any,
+    /// draw 1 (Whooper Swan).
+    TuckColumn,
+    /// Reset the feeder; if no die shows `food`, lay 1 egg here (Blue Duck).
+    ResetLayIfNo { food: Food },
+    /// Egg on an adjacent bird: draw 1; else lay 1 egg here (Paradise Shelduck).
+    Shelduck,
+    /// If no die shows `lack`, gain 1 `gain` (Rifleman).
+    GainIfFeederLacks { lack: Food, gain: Food },
+    /// Cache 1 food of `mask` from your supply here; if you do, `then`.
+    CacheFor { mask: u8, then: CacheThen },
+    /// You may reset the feeder; gain 1 food of `mask` from it (Kōkako).
+    MayResetGain { mask: u8 },
+    /// If the discard pile's top card shows `food`, gain 1 of it (Common Crane).
+    TopDiscardGain { food: Food },
+    /// Move 1 egg from here to an adjacent bird to draw 1 (Common Eider).
+    EggToAdjDraw,
+    /// If another player has `food` in their supply, gain 1; predator.
+    OtherHasGain { food: Food },
+    /// If 2 dice show the same face, gain 1 of them (Common Wood Pigeon).
+    PairGain,
+    /// Discard all your food (at least 1) to tuck 3 from the deck (European Serin).
+    DiscardAllTuck3,
+    /// If this bird holds 2-3 eggs, lay 1 here (Italian Sparrow).
+    LayIfEggs23,
+    /// Gain 1 `food`; every other player may discard 1 egg to gain 1 (Tree Pipit).
+    GainOthersEggFor { food: Food },
+    /// Gain 1 food (any type in play) not shown in the feeder (Blood Pheasant).
+    GainNotShown,
+    /// Draw from the deck until a non-[forest] bird; cache 1 [inv] per forest
+    /// bird; discard them; predator (Great Eared Nightjar).
+    Nightjar,
+    /// Tuck a hand bird with a brown power here; you may copy it (Greater
+    /// Racket-Tailed Drongo).
+    TuckCopy,
+    /// You may refill the tray; tuck tray cards of total wingspan below 45
+    /// here; predator (Greater Spotted Eagle).
+    TrayTuckTotal { below: u16 },
+    /// Up to 3 times draw from the deck; tuck them if their points total less
+    /// than 6, else discard (Luzon Bleeding-Heart).
+    PointsLuck,
+    /// Reset the feeder; each player from you gains 1 die (Purple Sunbird).
+    ResetEachGain,
+    /// Discard 1 food, egg or card: gain 2 dice, cache 1 of them (Taiwan Blue-Magpie).
+    ResourceFor2Dice,
+    // white
+    /// Draw 2 bonus; keep 1; score the other: 1 egg here per point (Black Rosy Finch).
+    RosyFinch,
+    /// Draw 3 bonus, score 1, discard all: 1 [seed] here per point (Bengal Florican).
+    Florican,
+    /// Play another bird (`h`: None = this bird's habitat), then `then`.
+    PlayPlus { h: Option<Habitat>, then: PlusThen },
+    /// Play a bird from the tray (Black-Capped Chickadee).
+    PlayFromTray,
+    /// Draw 2 bonus, keep 1, or discard 2 [wild] to keep both (Eastern Whip-Poor-Will).
+    WhipPoorWill,
+    /// Draw 2 bonus, keep 1; the other is shared by all at game end
+    /// (Lesser Prairie-Chicken, §PR-3.1).
+    PrairieChicken,
+    /// Reset the feeder, gain all [seed]; tuck 1 from the deck per die left (Pyrrhuloxia).
+    Pyrrhuloxia,
+    /// Discard any hand cards, draw as many plus 1 (Virginia Rail).
+    VirginiaRail,
+    /// All players draw 1 bonus; you 1 more (Evening Grosbeak).
+    AllBonusPlus1,
+    /// Tuck up to 5 hand cards here; draw that many bonus cards, keep 1 (Qupanuaq).
+    TuckForBonus,
+    /// Draw as many bonus cards as players; each from you keeps 1 (Rufous Hummingbird).
+    BonusDraftN,
+    /// Discard any bonus cards, draw as many plus 1 (Rusty Blackbird).
+    BonusSwapPlus1,
+    /// All players lay 1 egg on each of their `nest` birds.
+    AllLayEachNest { nest: Nest },
+    /// Tuck 1 from the deck here per bird counted by `per`.
+    TuckDeckPer { per: PerCount },
+    /// Draw 2 bonus; keep 1, give 1 to another player (Western Capercaillie).
+    BonusKeepGive,
+    /// Draw 2 bonus; from you, each player passes 1 bonus to the left; you
+    /// discard 1 (Black Robin).
+    BonusPass,
+    /// Give 1 bonus card to another player; if you do, draw 2 bonus and lay
+    /// 1 egg here (Magenta Petrel).
+    BonusGiveDraw2,
+    /// Discard up to 3 bonus cards, 3 [fish] here each; draw 1 bonus (NZ Fairy Tern).
+    BonusForFish,
+    /// Draw 1 bonus; up to 2 times discard 1 bonus to draw 1 (NZ Rock Wren).
+    BonusCycle,
+    /// Draw 2 bonus; discard [rodent] for 2 more each; keep 1 (Shore Plover).
+    ShorePlover,
+    /// Draw 2 bonus; with more than 1 bird in this habitat, discard 1 (Takahē).
+    Takahe,
+    /// Shuffle the discard pile, draw players + 1; each from you keeps 1,
+    /// you also the last (Variable Oystercatcher).
+    DiscardDraft,
+    /// Move the action cube to this habitat and take its action (Alpine Swift).
+    AlpineSwift,
+    /// Each other player may give you 1 [wild] to lay 2 eggs; fewer than 3
+    /// received: tuck 2 from the deck here (Eurasian Siskin).
+    Siskin,
+    /// Per food type in the `left` / right neighbour's supply, gain 1 of it.
+    NeighborTypes { left: bool },
+    /// You may discard 1 bonus to draw 4, keep 1; then draw 1 card
+    /// (Mediterranean Shearwater).
+    BonusSwap4Draw,
+    /// Draw 1 bonus; up to 3 times discard the last drawn to draw 1 (Bali Starling).
+    BonusRedraw,
+    /// Cache this round's goal tile here (Daurian Jackdaw, §PR-3.3).
+    Jackdaw,
+    /// Draw 1 bonus; you may discard 1 bonus to cache 3 [fish] here (Giant Fish Owl).
+    FishOwl,
+    /// All players gain 1 [wild], lay 1 egg, draw 1 from the deck; you again
+    /// (Indian Paradise Flycatcher).
+    ParadiseFlycatcher,
+    /// Draw 3 from the bonus discard pile, keep 1 (Steppe Eagle).
+    BonusFromDiscard3,
+    // teal
+    /// Reset the feeder; draw 1 per [seed] shown; tuck any (Blue-Winged Teal).
+    ResetDrawSeed,
+    /// Reset the feeder; remove every die of a chosen face; 1 egg here each
+    /// (Mountain Quail).
+    MountainQuail,
+    /// Move up to 4 eggs between your birds (Greater Snow Goose).
+    MoveEggs4,
+    /// Fewer than 2 [seed] here: cache 2 [seed]; [seed] here is spendable (Pine Grosbeak).
+    Grosbeak,
+    /// Roll the dice outside the feeder 3 times; cache every [fish]; predator
+    /// (Tufted Puffin).
+    Puffin,
+    /// Cache up to 3 food from your supply here; 1 die each (Western Jackdaw).
+    CacheForDice,
+    /// Choose 1 other player; per cube on their `h`, tuck 1 from the deck here.
+    TealCubesTuckDeck { h: Habitat },
+    /// Cache 2 [inv] here; [inv] here is spendable while it holds an egg
+    /// (Great Spotted Kiwi).
+    Kiwi,
+    /// A bird with 2+ eggs in each habitat: lay 3 eggs here (Common Pheasant).
+    PheasantLay,
+    /// Draw 1 per action type used this round; keep or tuck 1 (Common Snipe).
+    Snipe,
+    /// Same habitat as a predator: lay 2 here (Eurasian Curlew).
+    CurlewLay,
+    /// In each filled column lay 1 egg on a bird (Chinese Copper Pheasant).
+    ColumnLay,
+    /// Tuck 1 hand card here; 1 `food` per `food` in its cost; predator.
+    TuckHandCount { food: Food },
+    // yellow
+    /// Lay 1 egg on each bird in this row and column (American Cliff Swallow).
+    LayRowColumn,
+    /// Activate each brown predator power; 1 [wild] here per success
+    /// (Yellow-Billed Magpie).
+    ActivatePredators,
+    /// Per forest bird with [inv] or [fruit] in its cost, cache 1 here (Varied Thrush).
+    CachePerForestCost,
+    /// Choose a player; draw 1 per yellow bird of theirs; play 1 free (Dovekie).
+    Dovekie,
+    /// Copy a game-end power of yours or a neighbour's (Marsh Warbler).
+    CopyYellow,
+    /// Counts double for your bonus cards (Western Yellow Wagtail, §PR-3.2).
+    Wagtail,
+    /// Draw 5; play 1 free; [fish] in its cost: 2 [fish] here (Yellow-Eyed Penguin).
+    PenguinPlay,
+    /// Reset the feeder twice, caching every [inv] each time (Yellowhead).
+    ResetCacheTwice { mask: u8 },
+    /// Exactly 5 food types in your supply: cache 4 [wild] here (Crested Tit).
+    CrestedTit,
+    /// Lay `n` eggs on each adjacent `nest` bird (Iberian Magpie).
+    LayAdjNest { nest: Nest, n: u8 },
+    /// Choose 1 other player; draw 1 bonus per bonus-power bird of theirs; keep 1.
+    BonusPerOtherBonusBirds,
+    // pink
+    /// Another player caches food: cache 1 from your supply here (`die`: then
+    /// gain 1 die at the end of their turn; else from the general supply).
+    PinkCache { from_supply: bool, die: bool },
+    /// Another player pays for a mat upgrade (California Scrub-Jay, §PR-4.2).
+    PinkUpgrade,
+    /// Another player resets the feeder: at the end of their turn gain
+    /// (`cache`: cache here) 1 die.
+    PinkResetEot { cache: bool },
+    /// Another player plays a bird matching `cond`; then the effect.
+    PinkPlayed { cond: PlayedCond },
+    /// Another player plays a bird in `h`: lay 1 egg here.
+    PinkPlayLay { h: Habitat },
+    /// Another player gains `food`: gain 1 `food`.
+    PinkGain { food: Food },
+    /// Another player draws a bonus card: draw 1, discard 1 at the end of
+    /// their turn (Eurasian Skylark).
+    PinkBonus,
+    /// Another player takes the draw-cards action: at the end of their turn,
+    /// draw 1 from the deck (`tray`: from the tray).
+    PinkDrawEot { tray: bool },
+    /// Another player tucks behind a flocking bird: tuck 1 from the deck here.
+    PinkFlockTuck,
+}
+
+/// What a revealed deck card does (`Power::DrawReveal`, RULES-PROMOS §PR-2.3).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum RevealThen {
+    /// [inv] in its cost: gain 1 [inv] and cache 1 [inv] here (Acadian Flycatcher).
+    GainCacheInv,
+    /// [inv] in its cost: gain 1 [inv] (Ruddy Turnstone).
+    GainInv,
+    /// [inv] in its cost: keep it or discard it for 1 egg here (Fernbird).
+    Fernbird,
+    /// Beak left: 2 eggs here, else 1 (Stitchbird).
+    Beak,
+    /// A brown power: you may copy it (Spotless Starling).
+    Copy,
+}
+
+/// How a `DeckLook` power treats its cards (§PR-2.2).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum LookMode {
+    /// Draw 3; keep 1 or tuck 1; the other 2 on top of the deck (Greater Scaup).
+    Scaup,
+    /// Draw 3; tuck 1 below 100 cm; the rest on top; predator (Gyrfalcon).
+    Gyrfalcon,
+    /// Draw 3; keep 1, 1 on top, discard 1 (NZ Dabchick).
+    Dabchick,
+    /// Draw 2; keep 1, 1 on top (Demoiselle Crane).
+    Crane,
+}
+
+impl LookMode {
+    pub fn n(self) -> u8 {
+        match self {
+            LookMode::Crane => 2,
+            _ => 3,
+        }
+    }
+}
+
+/// Conditions of `Power::GainDieIf`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum DieCond {
+    /// Fewer than this many food in your supply (King Eider).
+    FewerFood(u8),
+    /// More food than each neighbour (Eurasian Wryneck).
+    MoreThanNeighbors,
+}
+
+/// What follows `Power::GiveFoodThen`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum GiveThen {
+    /// Tuck 1 from the deck here and lay 1 egg here (Sandwich Tern).
+    TuckLay,
+    /// Lay 2 eggs here (Crimson-Bellied Tragopan).
+    Lay2,
+}
+
+/// What follows `Power::CacheFor`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum CacheThen {
+    /// Lay 1 egg here (Tomtit).
+    LayThis,
+    /// Lay 1 egg on a bird in this habitat (Great Argus: [forest]).
+    LayIn(Habitat),
+    /// Draw 1 card (Whiskered Treeswift).
+    Draw,
+}
+
+/// What follows a `Power::PlayPlus` play.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum PlusThen {
+    /// You may activate its brown power (Brown Creeper).
+    Brown,
+    /// Draw 1 bonus card (Blackpoll Warbler).
+    Bonus,
+    /// Lay 1 egg on both birds (Garden Warbler).
+    LayBoth,
+    /// Cache the food spent on this bird (South Island Saddleback).
+    CacheSpent,
+}
+
+/// Which birds a `TuckDeckPer` counts.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum PerCount {
+    /// Birds with a star nest, this one included (Manx Shearwater).
+    StarNests,
+    /// Other birds in this habitat (Sand Martin).
+    OthersInRow,
+    /// Other birds in this row and column (Common Murre).
+    RowColumnOthers,
+    /// Birds with a flocking power, this one included (Pinktail).
+    Flocking,
+}
+
+/// Which plays a `PinkPlayed` reacts to.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum PlayedCond {
+    /// A star nest: lay 1 egg on a star-nest bird (Ovenbird).
+    StarNest,
+    /// A food cost of 3: draw 1 (Black-Necked Grebe).
+    Cost3,
+    /// A WHEN PLAYED power: gain 1 die (Eurasian Wren).
+    White,
 }
 
 use Food::*;
@@ -1313,6 +1687,170 @@ pub fn asia_power(name: &str) -> Option<Power> {
         "Small Minivet" => PlayIgnore { h: Forest, food: Invertebrate },
         "Trumpeter Finch" => PlayIgnore { h: Grassland, food: Seed },
 
+        _ => return Option::None,
+    })
+}
+
+/// The encoding for a bird of the promo packs (RULES-PROMOS §PR-6), by printed name.
+pub fn promo_power(name: &str) -> Option<Power> {
+    use TuckBenefit as T;
+    Some(match name {
+        // ---- promoUS (Birds of the U.S.A.) -------------------------------
+        "Acadian Flycatcher" => DrawReveal { then: RevealThen::GainCacheInv },
+        "American Cliff Swallow" => LayRowColumn,
+        "American Wigeon" => AllTuckIn { h: Wetland },
+        "Black Rosy Finch" => RosyFinch,
+        "Black-and-White Warbler" => RollOpposite,
+        "Blue-Winged Teal" => ResetDrawSeed,
+        "Boat-Tailed Grackle" => PinkCache { from_supply: false, die: true },
+        "Brown Creeper" => PlayPlus { h: Some(Forest), then: PlusThen::Brown },
+        "Brown Thrasher" => TrayCopy,
+        "Cactus Wren" => CardNestLay2,
+        "California Scrub-Jay" => PinkUpgrade,
+        "Eastern Meadowlark" => LayThisOthersNest { n: 2, nest: Nest::Ground },
+        "Eastern Whip-Poor-Will" => WhipPoorWill,
+        "Laughing Gull" => PinkResetEot { cache: false },
+        "Lesser Prairie-Chicken" => PrairieChicken,
+        "Mountain Quail" => MountainQuail,
+        "Phainopepla" => AdjBrown,
+        "Prairie Falcon" => PrairieFalcon,
+        "Purple Finch" => DrawThenTuck,
+        "Pyrrhuloxia" => Pyrrhuloxia,
+        "Scarlet Tanager" => Tanager,
+        "Surfbird" => Surfbird,
+        "Virginia Rail" => VirginiaRail,
+        "Western Screech-Owl" => ScreechOwl,
+        "Yellow-Billed Magpie" => ActivatePredators,
+        // ---- promoCA (Birds of Canada) -----------------------------------
+        "Black-Capped Chickadee" => PlayFromTray,
+        "Blackpoll Warbler" => PlayPlus { h: Option::None, then: PlusThen::Bonus },
+        "Canada Jay" => CanadaJay,
+        "Canada Warbler" => AllLayOrDraw,
+        "Dovekie" => Dovekie,
+        "Evening Grosbeak" => AllBonusPlus1,
+        "Great Grey Owl" => PenguinOf { food: Rodent },
+        "Greater Scaup" => DeckLook { mode: LookMode::Scaup },
+        "Greater Snow Goose" => MoveEggs4,
+        "Gyrfalcon" => DeckLook { mode: LookMode::Gyrfalcon },
+        "Harlequin Duck" => FoodTrayTuck2 { mask: INV | FISH },
+        "Ivory Gull" => IvoryGull,
+        "King Eider" => GainDieIf { cond: DieCond::FewerFood(4) },
+        "Northern Pintail" => Pintail,
+        "Northern Saw-Whet Owl" => RollOutsideGainCache { food: Rodent },
+        "Ovenbird" => PinkPlayed { cond: PlayedCond::StarNest },
+        "Pine Grosbeak" => Grosbeak,
+        "Piping Plover" => PipingPlover,
+        "Qupanuaq" => TuckForBonus,
+        "Rock Ptarmigan" => Ptarmigan,
+        "Rufous Hummingbird" => BonusDraftN,
+        "Rusty Blackbird" => BonusSwapPlus1,
+        "Sharp-Tailed Grouse" => PinkPlayLay { h: Grassland },
+        "Tufted Puffin" => Puffin,
+        "Varied Thrush" => CachePerForestCost,
+        // ---- promoUK (British Birds) -------------------------------------
+        "Dartford Warbler" => AllLayEachNest { nest: Nest::Bowl },
+        "Eurasian Blackcap" => LayEachIf(EachCond::CostHas(FRUIT)),
+        "Eurasian Blue Tit" => PinkGain { food: Seed },
+        "Eurasian Skylark" => PinkBonus,
+        "Eurasian Wigeon" => TrayCostTake { mask: SEED },
+        "European Golden Plover" => TuckThen(T::EachGains),
+        "European Greenfinch" => GainAllFeeder { food: Seed },
+        "European Shag" => TuckThen(T::Gain(FISH)),
+        "European Stonechat" => DiscardEach { mask: INV | SEED | FRUIT, max: 3, per: PerDiscard::LayThis },
+        "Garden Warbler" => PlayPlus { h: Option::None, then: PlusThen::LayBoth },
+        "Lesser Spotted Woodpecker" => DiscardForLay2 { food: Invertebrate },
+        "Manx Shearwater" => TuckDeckPer { per: PerCount::StarNests },
+        "Marsh Warbler" => CopyYellow,
+        "Meadow Pipit" => AllLayEachNest { nest: Nest::Ground },
+        "Ruddy Turnstone" => DrawReveal { then: RevealThen::GainInv },
+        "Sand Martin" => TuckDeckPer { per: PerCount::OthersInRow },
+        "Sandwich Tern" => GiveFoodThen { mask: FISH, then: GiveThen::TuckLay },
+        "Song Thrush" => PinkGain { food: Invertebrate },
+        "Tawny Owl" => TuckHandCount { food: Rodent },
+        "Tundra Swan" => PinkDrawEot { tray: false },
+        "Western Capercaillie" => BonusKeepGive,
+        "Western Jackdaw" => CacheForDice,
+        "Western Yellow Wagtail" => Wagtail,
+        "Whooper Swan" => TuckColumn,
+        "Willow Warbler" => TealCubesTuckDeck { h: Forest },
+        // ---- promoNZ (Birds of New Zealand) ------------------------------
+        "Black Robin" => BonusPass,
+        "Blue Duck" => ResetLayIfNo { food: Rodent },
+        "Fernbird" => DrawReveal { then: RevealThen::Fernbird },
+        "Great Spotted Kiwi" => Kiwi,
+        "Long-Tailed Cuckoo" => PinkLayRow,
+        "Magenta Petrel" => BonusGiveDraw2,
+        "New Zealand Dabchick" => DeckLook { mode: LookMode::Dabchick },
+        "New Zealand Fairy Tern" => BonusForFish,
+        "New Zealand Falcon" => TuckSmallCache { below: 65 },
+        "New Zealand Rock Wren" => BonusCycle,
+        "New Zealand Scaup" => DeckSort { mask: INV, tuck_match: false },
+        "North Island Kōkako" => MayResetGain { mask: FRUIT | NECTAR },
+        "Paradise Shelduck" => Shelduck,
+        "Red-Crowned Parakeet" => TuckThen(T::Feeder(ANY_FOOD)),
+        "Rifleman" => GainIfFeederLacks { lack: Rodent, gain: Invertebrate },
+        "Shore Plover" => ShorePlover,
+        "South Island Saddleback" => PlayPlus { h: Some(Forest), then: PlusThen::CacheSpent },
+        "South Island Takahē" => Takahe,
+        "Spotted Shag" => TuckUpTo { max: 5, then: Option::None },
+        "Stitchbird" => Stitchbird,
+        "Tomtit" => CacheFor { mask: INV, then: CacheThen::LayThis },
+        "Variable Oystercatcher" => DiscardDraft,
+        "Weka" => PinkResetEot { cache: true },
+        "Yellow-Eyed Penguin" => PenguinPlay,
+        "Yellowhead" => ResetCacheTwice { mask: INV },
+        // ---- promoEurope (Birds of Continental Europe) -------------------
+        "Alpine Swift" => AlpineSwift,
+        "Black-Necked Grebe" => PinkPlayed { cond: PlayedCond::Cost3 },
+        "Common Crane" => TopDiscardGain { food: Seed },
+        "Common Eider" => EggToAdjDraw,
+        "Common Murre" => TuckDeckPer { per: PerCount::RowColumnOthers },
+        "Common Pheasant" => PheasantLay,
+        "Common Snipe" => Snipe,
+        "Common Tern" => OtherHasGain { food: Fish },
+        "Common Wood Pigeon" => PairGain,
+        "Crested Tit" => CrestedTit,
+        "Eurasian Curlew" => CurlewLay,
+        "Eurasian Siskin" => Siskin,
+        "Eurasian Wren" => PinkPlayed { cond: PlayedCond::White },
+        "Eurasian Wryneck" => GainDieIf { cond: DieCond::MoreThanNeighbors },
+        "European Herring Gull" => TuckThen(T::DiscardTop),
+        "European Serin" => DiscardAllTuck3,
+        "Iberian Magpie" => LayAdjNest { nest: Nest::Platform, n: 2 },
+        "Italian Sparrow" => LayIfEggs23,
+        "Marsh Tit" => NeighborTypes { left: false },
+        "Mediterranean Shearwater" => BonusSwap4Draw,
+        "Merlin" => PinkFlockTuck,
+        "Red-Footed Falcon" => OtherHasGain { food: Rodent },
+        "Spotless Starling" => DrawReveal { then: RevealThen::Copy },
+        "Tree Pipit" => GainOthersEggFor { food: Invertebrate },
+        "Western House Martin" => NeighborTypes { left: true },
+        // ---- promoAsia (Additional Asian Avians) -------------------------
+        "Bali Starling" => BonusRedraw,
+        "Bengal Florican" => Florican,
+        "Black-and-Yellow Broadbill" => PinkCache { from_supply: true, die: false },
+        "Blood Pheasant" => GainNotShown,
+        "Brahminy Starling" => DiscardEach { mask: ANY_FOOD, max: 3, per: PerDiscard::TuckDeckDie },
+        "Chinese Copper Pheasant" => ColumnLay,
+        "Crimson-Bellied Tragopan" => GiveFoodThen { mask: ANY_FOOD, then: GiveThen::Lay2 },
+        "Daurian Jackdaw" => Jackdaw,
+        "Demoiselle Crane" => DeckLook { mode: LookMode::Crane },
+        "Giant Fish Owl" => FishOwl,
+        "Great Argus" => CacheFor { mask: INV | SEED | FRUIT, then: CacheThen::LayIn(Forest) },
+        "Great Eared Nightjar" => Nightjar,
+        "Greater Racket-Tailed Drongo" => TuckCopy,
+        "Greater Spotted Eagle" => TrayTuckTotal { below: 45 },
+        "Indian Courser" => PinkDrawEot { tray: true },
+        "Indian Paradise Flycatcher" => ParadiseFlycatcher,
+        "Luzon Bleeding-Heart" => PointsLuck,
+        "Nicobar Pigeon" => TuckUpTo { max: 5, then: Option::None },
+        "Pacific Sea-Eagle" => TuckHandCount { food: Fish },
+        "Pinktail" => TuckDeckPer { per: PerCount::Flocking },
+        "Purple Sunbird" => ResetEachGain,
+        "Steppe Eagle" => BonusFromDiscard3,
+        "Sulu Hornbill" => BonusPerOtherBonusBirds,
+        "Taiwan Blue-Magpie" => ResourceFor2Dice,
+        "Whiskered Treeswift" => CacheFor { mask: INV, then: CacheThen::Draw },
         _ => return Option::None,
     })
 }

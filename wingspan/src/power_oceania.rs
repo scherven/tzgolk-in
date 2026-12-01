@@ -99,7 +99,8 @@ fn discard_each_cap(s: &GameState, p: Seat, h: Habitat, c: usize, max: u8, per: 
         PerDiscard::LayThis => room_at(s.player(p), h, c) as u32,
         PerDiscard::Draw => cards_anywhere(s),
         PerDiscard::TuckDeck => s.deck.len() + s.discard.len(),
-        PerDiscard::Bonus => bonus_pool_len(s),
+        PerDiscard::Bonus | PerDiscard::Bonus2 => bonus_pool_len(s),
+        PerDiscard::TuckDeckDie => s.deck.len() + s.discard.len(),
     };
     cap.min(max as u32).min(255) as u8
 }
@@ -424,8 +425,15 @@ pub fn yellow_usable(s: &GameState, p: Seat, h: Habitat, c: usize) -> bool {
     if bird(card).color != PowerColor::Yellow {
         return false;
     }
+    yellow_power_usable(s, p, h, c, power_of(card))
+}
+
+/// Is game-end power `pw`, as if printed on the bird at (p, h, c), usable
+/// now (copies: Marsh Warbler, RULES-PROMOS §PR-6)?
+pub fn yellow_power_usable(s: &GameState, p: Seat, h: Habitat, c: usize, pw: Power) -> bool {
+    let pl = s.player(p);
     let me = slot_index(h, c);
-    match power_of(card) {
+    match pw {
         Power::TuckDeckEachInRow { h: rh } => deck_nonempty(s) && pl.birds_in(rh.unwrap_or(h)) > 0,
         Power::MagpieRowColumn => row_and_column(pl, h, c).iter().any(|&(bh, bc)| pl.slot(bh, bc).eggs > 0),
         Power::CacheFromSupply { mask, .. } => foods_in(s, mask).any(|f| pl.food[f as usize] > 0),
@@ -455,8 +463,13 @@ pub fn yellow_usable(s: &GameState, p: Seat, h: Habitat, c: usize) -> bool {
 /// Push the frames for the game-end (yellow) power at (p, h, c) (§OC-4).
 pub fn push_yellow(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
     let card = s.player(p).slot(h, c).card().expect("bird");
+    push_yellow_power(s, p, h, c, power_of(card));
+}
+
+/// Push game-end power `pw` as if printed on the bird at (p, h, c).
+pub fn push_yellow_power(s: &mut GameState, p: Seat, h: Habitat, c: usize, pw: Power) {
     let me = slot_index(h, c);
-    match power_of(card) {
+    match pw {
         Power::TuckDeckEachInRow { h: rh } => tuck_deck_each(s, p, rh.unwrap_or(h)),
         Power::MagpieRowColumn => {
             // [DECISION] O20: the power is all or nothing (the pick is the decline).
@@ -582,6 +595,15 @@ fn discard_each_finish(s: &mut GameState, p: Seat, slot: u8, n: u8, per: PerDisc
             for _ in 0..n {
                 s.stack.push(Frame::DrawBonus { p, to_limbo: true });
             }
+        }
+        PerDiscard::Bonus2 => {
+            for _ in 0..2 * n as u32 {
+                s.stack.push(Frame::DrawBonus { p, to_limbo: true });
+            }
+        }
+        PerDiscard::TuckDeckDie => {
+            push(s, fg(p, ANY_FOOD, false));
+            tucks_from_deck(s, p, slot, n);
         }
     }
 }
@@ -946,7 +968,7 @@ pub(super) fn oceania_apply(s: &mut GameState, pf: PFrame, step: Step) {
                 let rest = s.drawn.minus(&CardSet::from_one(cd));
                 s.drawn = CardSet::from_one(cd);
                 s.held_public = s.held_public.minus(&rest);
-                s.discard = s.discard.union(&rest);
+                s.discard_all(rest);
                 push(s, PFrame::HandOrTuck { p, slot });
             }
         },
@@ -989,7 +1011,7 @@ pub(super) fn oceania_apply(s: &mut GameState, pf: PFrame, step: Step) {
             if st == Step::Reset {
                 for k in 0..3 {
                     if s.tray[k] != NO_BIRD {
-                        s.discard.insert(CardId(s.tray[k]));
+                        s.discard_push(CardId(s.tray[k]));
                         s.tray[k] = NO_BIRD;
                     }
                 }
@@ -1162,7 +1184,7 @@ pub(super) fn oceania_empty(s: &mut GameState, pf: PFrame) {
             let rest = s.drawn;
             s.drawn = CardSet::EMPTY;
             s.held_public = s.held_public.minus(&rest);
-            s.discard = s.discard.union(&rest);
+            s.discard_all(rest);
         }
         PFrame::BonusKeepN { p, .. } => bonus_limbo_discard(s, p),
         pf => super::asia::asia_empty(s, pf),

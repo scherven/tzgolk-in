@@ -138,21 +138,38 @@ fn variant_name(f: &wingspan::frame::Frame) -> String {
     let mut parts = d.split(|c: char| c == ' ' || c == '{' || c == '(').filter(|x| !x.is_empty());
     let first = parts.next().unwrap().to_string();
     if first == "Power" {
-        format!("Power::{}", parts.next().unwrap())
+        let second = parts.next().unwrap();
+        if second == "Promo" {
+            format!("Power::Promo::{}", parts.next().unwrap())
+        } else {
+            format!("Power::{second}")
+        }
     } else {
         first
     }
 }
 
-/// Every combination of the implemented expansions (core always in).
+/// Every combination of the implemented big expansions (core always in),
+/// plus each promo pack alone, the promo packs together, and every set: all
+/// 2^10 combinations would take too long (RULES-PROMOS §PR-1.1).
 fn set_combinations() -> Vec<u16> {
     use wingspan::agent::implemented_sets;
+    use wingspan::data::Set;
     let all = implemented_sets();
-    let core = 1u16 << wingspan::data::Set::Core as u16;
-    let extra: Vec<u16> = (0..16).map(|b| 1u16 << b).filter(|&b| all & b != 0 && b != core).collect();
-    (0..1u32 << extra.len())
+    let core = 1u16 << Set::Core as u16;
+    let promos = wingspan::Config::PROMO_BITS;
+    let extra: Vec<u16> = (0..16).map(|b| 1u16 << b).filter(|&b| all & b != 0 && b != core && b & promos == 0).collect();
+    let mut v: Vec<u16> = (0..1u32 << extra.len())
         .map(|k| extra.iter().enumerate().filter(|(i, _)| k >> i & 1 == 1).fold(core, |m, (_, &b)| m | b))
-        .collect()
+        .collect();
+    for b in (0..16).map(|b| 1u16 << b).filter(|&b| all & b & promos != 0) {
+        v.push(core | b);
+    }
+    if all & promos != 0 {
+        v.push(core | (all & promos));
+        v.push(all);
+    }
+    v
 }
 
 /// Random games with every combination of the implemented sets (so Asia,

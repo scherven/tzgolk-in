@@ -31,6 +31,8 @@ fn determinize_preserves_what_the_observer_sees_expansions() {
     use wingspan::data::Set;
     determinize_check(&[Set::Oceania], 30);
     determinize_check(&[Set::European, Set::Oceania], 30);
+    // Promo packs: known deck-top cards, given bonus cards (RULES-PROMOS §PR-8.1).
+    determinize_check(&[Set::PromoUs, Set::PromoCa, Set::PromoUk, Set::PromoNz, Set::PromoEurope, Set::PromoAsia], 30);
 }
 
 fn determinize_check(sets: &[wingspan::data::Set], seeds: u64) {

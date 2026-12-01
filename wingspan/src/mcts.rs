@@ -311,6 +311,8 @@ fn observable(f: &Frame, me: Seat) -> bool {
             DrawDest::Owl { .. } | DrawDest::KeepIf { .. } => true,
             // Revealed to sort it by its food cost (RULES-AMERICAS §AM-6.3).
             DrawDest::CostSort { .. } => true,
+            // Shown by a promo power (RULES-PROMOS §PR-2.3).
+            DrawDest::Reveal { .. } => true,
         },
         // Hummingbird cards are always face up, and track sides are public
         // (RULES-AMERICAS §AM-2).
@@ -323,7 +325,10 @@ fn observable(f: &Frame, me: Seat) -> bool {
         | Frame::RollFeeder
         | Frame::RollOutside { .. }
         | Frame::RollDice { .. }
-        | Frame::DrawDiscard { .. } => true,
+        | Frame::DrawDiscard { .. }
+        | Frame::RevealTop
+        | Frame::DiscardToPool
+        | Frame::BonusDiscardDraw { .. } => true,
         // Not chance frames (only reached if the caller misuses this).
         Frame::SetupDiscardBird { .. }
         | Frame::SetupDiscardFood { .. }

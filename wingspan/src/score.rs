@@ -218,6 +218,44 @@ pub fn goal_points(s: &GameState, round: usize) -> [u8; MAX_PLAYERS] {
     out
 }
 
+/// `bonus_count` in game `s`: with the promo packs, Coppersmith Barbet
+/// qualifies for Photographer when Additional Asian Avians is in play, and at
+/// game end (`fin`) a Western Yellow Wagtail counts double for the cards that
+/// count birds it qualifies for (RULES-PROMOS §PR-3.2, [DECISION] P10).
+pub fn bonus_count_in(s: &GameState, pl: &Player, b: BonusId, fin: bool) -> u32 {
+    let mut n = bonus_count(pl, b);
+    if !s.cfg.promos() {
+        return n;
+    }
+    let def = &BONUS_CARDS[b.0 as usize];
+    if s.cfg.has_set(data::Set::PromoAsia) && def.count == BonusCount::Flag(data::BonusFlag::Photographer) {
+        n += pl.birds().filter(|(_, _, sl)| data::bird(CardId(sl.bird)).name == "Coppersmith Barbet").count() as u32;
+    }
+    if fin {
+        for (h, _, sl) in pl.birds() {
+            let bd = data::bird(CardId(sl.bird));
+            if bd.name != "Western Yellow Wagtail" {
+                continue;
+            }
+            let extra = match def.count {
+                BonusCount::Flag(f) => bd.has_bonus_flag(f),
+                BonusCount::EggsAtLeast(k) => sl.eggs >= k,
+                BonusCount::Tucked => sl.tucked > 0,
+                BonusCount::FullNests => bd.egg_limit > 0 && sl.eggs >= bd.egg_limit,
+                // Its habitat holds 1 more bird (B:Western Yellow Wagtail 20260716).
+                BonusCount::FewestHabitat => {
+                    let others = HABITATS.iter().filter(|&&r| r != h).map(|&r| pl.count_in(r) as u32).min().unwrap();
+                    n = (pl.count_in(h) as u32 + 1).min(others);
+                    false
+                }
+                _ => false,
+            };
+            n += extra as u32;
+        }
+    }
+    n
+}
+
 /// Count for one bonus card (RULES-CORE §8.3).
 pub fn bonus_count(pl: &Player, b: BonusId) -> u32 {
     let def = &BONUS_CARDS[b.0 as usize];
@@ -453,9 +491,15 @@ pub fn breakdown(s: &GameState, p: Seat) -> Breakdown {
         b.eggs += slot.eggs as u32;
         b.cached += slot.cached_total();
         b.tucked += slot.tucked as u32;
+        // A cached goal tile scores as 1 cached food (Daurian Jackdaw, §PR-3.3).
+        b.cached += slot.goal_tile as u32;
     }
     for id in pl.bonus.iter() {
-        b.bonus += BONUS_CARDS[id.0 as usize].vp.score(bonus_count(pl, id));
+        b.bonus += BONUS_CARDS[id.0 as usize].vp.score(bonus_count_in(s, pl, id, true));
+    }
+    // Bonus cards every player scores (Lesser Prairie-Chicken, §PR-3.1).
+    for id in s.shared_bonus.iter() {
+        b.bonus += BONUS_CARDS[id.0 as usize].vp.score(bonus_count_in(s, pl, id, true));
     }
     b.bonus += copied_bonus_points(pl);
     b.goals = pl.goal_points.iter().map(|&g| g as u32).sum();

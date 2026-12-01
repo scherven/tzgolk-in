@@ -23,7 +23,14 @@ use rand::Rng;
 /// Bird cards whose location `o` does not know.
 pub fn hidden_birds(s: &GameState, o: Seat) -> CardSet {
     let me = s.player(o);
+    // Cards put back on top of the deck are known to whoever put them there
+    // (RULES-PROMOS §PR-2.2).
     let mut hidden = s.deck;
+    for &c in s.deck_top.iter() {
+        if c != NO_BIRD && me.seen.contains(CardId(c)) {
+            hidden.remove(CardId(c));
+        }
+    }
     for q in s.seats().filter(|&q| q != o) {
         let pl = s.player(q);
         // A card `o` gave to `q` (Pink-Eared Duck, RULES-OCEANIA §OC-7.2) is in `o.seen`.
@@ -49,7 +56,8 @@ pub fn hidden_birds(s: &GameState, o: Seat) -> CardSet {
 pub fn hidden_bonus(s: &GameState, o: Seat) -> BonusSet {
     let mut hidden = s.bonus_deck.0;
     for q in s.seats().filter(|&q| q != o) {
-        hidden |= s.player(q).bonus.0;
+        // Bonus cards `o` gave to another player stay known (§PR-3.4).
+        hidden |= s.player(q).bonus.0 & !s.player(o).gave_bonus.0;
     }
     hidden |= s.bonus_limbo.0 & !s.player(o).bonus_seen.0;
     // Bonus cards taken from the public discard pile (Wrybill, §OC-7.6).
@@ -59,6 +67,8 @@ pub fn hidden_bonus(s: &GameState, o: Seat) -> BonusSet {
 #[derive(Clone, Copy)]
 enum Pos {
     Deck,
+    /// A known card on top of the deck, at this depth (§PR-2.2).
+    DeckTop(usize),
     Hand(Seat),
     Tucked,
     Limbo,
@@ -76,7 +86,9 @@ pub fn determinize<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameState {
     let hidden = hidden_birds(s, o);
     let mut positions: Vec<(Pos, CardId)> = Vec::with_capacity(hidden.len() as usize);
     for c in hidden.iter() {
-        let pos = if s.deck.contains(c) {
+        let pos = if let Some(i) = s.deck_top.iter().position(|&t| t == c.0) {
+            Pos::DeckTop(i)
+        } else if s.deck.contains(c) {
             Pos::Deck
         } else if s.tucked.contains(c) {
             Pos::Tucked
@@ -109,6 +121,10 @@ pub fn determinize<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameState {
     for (&(pos, old), &new) in positions.iter().zip(cards.iter()) {
         match pos {
             Pos::Deck => t.deck.insert(new),
+            Pos::DeckTop(i) => {
+                t.deck.insert(new);
+                t.deck_top[i] = new.0;
+            }
             Pos::Tucked => t.tucked.insert(new),
             Pos::Limbo => t.limbo.insert(new),
             Pos::Aside => t.aside.insert(new),
@@ -149,6 +165,9 @@ pub fn determinize<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameState {
         t.players[q].bonus.0 &= !hb.0;
         t.players[q].bonus_seen.0 &= !hb.0;
     }
+    for q in 0..MAX_PLAYERS {
+        t.players[q].gave_bonus.0 &= !hb.0;
+    }
     for (&(pos, old), &new) in bpos.iter().zip(bcards.iter()) {
         match pos {
             0 => t.bonus_deck.insert(new),
@@ -158,6 +177,9 @@ pub fn determinize<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameState {
         for q in 0..MAX_PLAYERS {
             if s.players[q].bonus_seen.contains(old) {
                 t.players[q].bonus_seen.insert(new);
+            }
+            if s.players[q].gave_bonus.contains(old) {
+                t.players[q].gave_bonus.insert(new);
             }
         }
     }
@@ -178,11 +200,23 @@ pub fn view(s: &GameState, o: Seat) -> GameState {
     v.gift = v.gift.minus(&hidden);
     for q in 0..MAX_PLAYERS {
         v.players[q].hand = v.players[q].hand.minus(&hidden);
-        v.players[q].seen = if q == o.idx() { v.players[q].seen } else { CardSet::EMPTY };
+        // Only what `o` still knows: a card it once saw that went back into
+        // the deck (a known top card shuffled in, §PR-2.2) is hidden again.
+        v.players[q].seen = if q == o.idx() { v.players[q].seen.minus(&hidden) } else { CardSet::EMPTY };
         v.players[q].bonus.0 &= !hb.0;
         v.players[q].bonus_seen = if q == o.idx() { v.players[q].bonus_seen } else { BonusSet::EMPTY };
     }
     v.bonus_deck.0 &= !hb.0;
     v.bonus_limbo.0 &= !hb.0;
+    for q in 0..MAX_PLAYERS {
+        if q != o.idx() {
+            v.players[q].gave_bonus = BonusSet::EMPTY;
+        }
+    }
+    for t in v.deck_top.iter_mut() {
+        if *t != NO_BIRD && hidden.contains(CardId(*t)) {
+            *t = TOP_HIDDEN;
+        }
+    }
     v
 }

@@ -17,7 +17,7 @@
 
 use crate::cardset::CardSet;
 use crate::data::powers::{
-    americas_power, asia_power, core_power, european_power, nest_bit, oceania_power, BonusThen, HumKind, NeighborThen, OtherKind,
+    americas_power, asia_power, core_power, promo_power, european_power, nest_bit, oceania_power, BonusThen, HumKind, NeighborThen, OtherKind,
     PerDiscard, PlayPayment, Power, Side, TuckBenefit, ANY_FOOD,
 };
 use crate::data::{bird, Goal, Nest, PowerColor, Set, N_BIRDS};
@@ -31,7 +31,7 @@ pub const NOSLOT: u8 = u8::MAX;
 
 #[path = "power_oceania.rs"]
 mod oceania;
-pub use oceania::{adjacent, neighbor, push_yellow, yellow_usable};
+pub use oceania::{adjacent, neighbor, push_yellow, push_yellow_power, yellow_power_usable, yellow_usable};
 use oceania::*;
 
 #[path = "power_asia.rs"]
@@ -43,6 +43,10 @@ use asia::*;
 mod americas;
 pub use americas::push_brown_cube;
 use americas::*;
+
+#[path = "power_promos.rs"]
+pub mod promos;
+pub use promos::{discard_top, XFrame};
 
 /// Per-card power table, built once from `data::powers`.
 pub fn power_of(c: CardId) -> Power {
@@ -60,7 +64,7 @@ pub fn power_of(c: CardId) -> Power {
                     Set::Asia => asia_power(b.name).unwrap_or_else(|| panic!("asia bird {} has no encoding", b.name)),
                     Set::Americas => americas_power(b.name)
                         .unwrap_or_else(|| panic!("americas bird {} has no encoding", b.name)),
-                    _ => Power::None, // later expansions: not yet encoded
+                    _ => promo_power(b.name).unwrap_or_else(|| panic!("promo bird {} has no encoding", b.name)),
                 }
             })
             .collect()
@@ -538,6 +542,10 @@ pub enum PFrame {
     /// Decision: an adjacent bird (slot >= `min_slot`) to tuck a hand card
     /// behind, or Stop once `n >= 1`; then draw `n` (White-Throated Magpie-Jay).
     AdjTuck { p: Seat, slot: u8, min_slot: u8, min_id: u16, n: u8 },
+
+    // ---- promo packs (RULES-PROMOS §PR-6) -------------------------------------
+    /// A promo power's frame: see `promos::XFrame`.
+    Promo(promos::XFrame),
 }
 
 impl PFrame {
@@ -666,6 +674,7 @@ impl PFrame {
             | PFrame::AdjTuck { p, .. }
             | PFrame::WarblerFinal { p, .. } => p,
             PFrame::WarblerKeep { q, .. } => q,
+            PFrame::Promo(x) => return x.mover(),
             PFrame::BonusDraft { .. } => return None,
             // The picker depends on the player count: use `power::mover`.
             PFrame::PoolPick { .. } => return None,
@@ -687,6 +696,7 @@ impl PFrame {
 pub fn mover(s: &GameState, pf: &PFrame) -> Option<Seat> {
     match *pf {
         PFrame::PoolPick { owner, k } | PFrame::BonusDraft { owner, k } => Some(Seat((owner.0 + k) % s.n())),
+        PFrame::Promo(ref x) => promos::promo_mover(s, x),
         _ => pf.mover(),
     }
 }
@@ -701,12 +711,40 @@ fn euro(s: &GameState) -> bool {
 }
 
 fn is_spendable(card: u16) -> bool {
-    power_of(CardId(card)) == Power::CacheSpendable
+    matches!(power_of(CardId(card)), Power::CacheSpendable | Power::Grosbeak)
 }
 
-/// [seed] cached on Coal Tit / Eurasian Nuthatch: spendable at any time.
+/// Can `f` cached on the bird `sl` be spent now? `power`: to pay for a bird
+/// power (Ivory Gull's food, RULES-PROMOS §PR-2.6), not to play a bird.
+fn cache_spendable(sl: &MatSlot, f: Food, power: bool) -> bool {
+    match power_of(CardId(sl.bird)) {
+        Power::CacheSpendable | Power::Grosbeak => f == Food::Seed,
+        Power::Kiwi => f == Food::Invertebrate && sl.eggs > 0,
+        Power::IvoryGull => power,
+        _ => false,
+    }
+}
+
+/// Spendable caches exist in this game (European; promo Canada / NZ).
+fn spend_caches(s: &GameState) -> bool {
+    euro(s) || s.cfg.has_set(Set::PromoCa) || s.cfg.has_set(Set::PromoNz)
+}
+
+/// Spendable cached `f` of `p` (`power`: for a bird power's cost).
+fn spendable(s: &GameState, p: Seat, f: Food, power: bool) -> u32 {
+    if !spend_caches(s) {
+        return 0;
+    }
+    s.player(p)
+        .birds()
+        .filter(|(_, _, sl)| cache_spendable(sl, f, power))
+        .map(|(_, _, sl)| sl.cached[f as usize] as u32)
+        .sum()
+}
+
+/// [seed] cached on Coal Tit / Eurasian Nuthatch / Pine Grosbeak: spendable at any time.
 pub fn spendable_seed(s: &GameState, p: Seat) -> u32 {
-    if !euro(s) {
+    if !spend_caches(s) {
         return 0;
     }
     s.player(p)
@@ -716,21 +754,42 @@ pub fn spendable_seed(s: &GameState, p: Seat) -> u32 {
         .sum()
 }
 
-/// Food `p` can spend: the supply, plus spendable cached [seed].
+/// Food `p` can spend on a bird power's cost: the supply plus spendable caches.
 pub fn avail(s: &GameState, p: Seat, f: Food) -> u32 {
-    let n = s.player(p).food[f as usize] as u32;
-    if f == Food::Seed {
-        n + spendable_seed(s, p)
-    } else {
-        n
-    }
+    s.player(p).food[f as usize] as u32 + spendable(s, p, f, true)
 }
 
 /// The food `p` can spend, as a payment supply (RULES-CORE §4.3, §EU-3.2).
 pub fn eff_food(s: &GameState, p: Seat) -> [u8; N_FOOD] {
-    let mut f = s.player(p).food;
-    f[Food::Seed as usize] += spendable_seed(s, p) as u8;
-    f
+    let mut out = s.player(p).food;
+    if spend_caches(s) {
+        // One pass over the birds (hot: every playability check).
+        for (_, _, sl) in s.player(p).birds() {
+            if sl.cached_total() == 0 {
+                continue;
+            }
+            match power_of(CardId(sl.bird)) {
+                Power::CacheSpendable | Power::Grosbeak => out[Food::Seed as usize] += sl.cached[Food::Seed as usize],
+                Power::Kiwi if sl.eggs > 0 => out[Food::Invertebrate as usize] += sl.cached[Food::Invertebrate as usize],
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// Food cached on Rock Ptarmigan, spendable as any food but [nectar] when
+/// playing a bird (RULES-PROMOS §PR-2.6).
+pub fn ptarmigan_wild(s: &GameState, p: Seat) -> u8 {
+    if !s.cfg.has_set(Set::PromoCa) {
+        return 0;
+    }
+    s.player(p)
+        .birds()
+        .filter(|(_, _, sl)| power_of(CardId(sl.bird)) == Power::Ptarmigan)
+        .map(|(_, _, sl)| sl.cached_total())
+        .sum::<u32>()
+        .min(255) as u8
 }
 
 /// Spend 1 `f`: from the supply first, then from a spendable cache
@@ -750,8 +809,52 @@ pub fn spend(s: &mut GameState, p: Seat, f: Food, row: Habitat) {
         }
         return;
     }
-    assert_eq!(f, Food::Seed, "spending food that is not there");
-    take_cached_seed(s, p);
+    if f == Food::Seed && spendable_seed(s, p) > 0 {
+        take_cached_seed(s, p);
+        return;
+    }
+    // Other spendable caches (promos, [DECISION] P15: no source choice).
+    assert!(take_cached(s, p, f, true), "spending food that is not there");
+}
+
+/// Spend 1 `f` to play a bird: as `spend`, but never Ivory Gull's food, and
+/// a Rock Ptarmigan token pays when nothing else can.
+pub fn spend_for_bird(s: &mut GameState, p: Seat, f: Food, row: Habitat) {
+    if s.player(p).food[f as usize] > 0 || (f == Food::Seed && spendable_seed(s, p) > 0) {
+        spend(s, p, f, row);
+        return;
+    }
+    if take_cached(s, p, f, false) {
+        return;
+    }
+    // A Rock Ptarmigan token, as any food: its most plentiful type goes.
+    let pl = s.player_mut(p);
+    for h in HABITATS {
+        for c in 0..pl.birds_in(h) {
+            let sl = pl.slot_mut(h, c);
+            if power_of(CardId(sl.bird)) == Power::Ptarmigan && sl.cached_total() > 0 {
+                let i = (0..N_FOOD).max_by_key(|&i| (sl.cached[i], i)).unwrap();
+                sl.cached[i] -= 1;
+                return;
+            }
+        }
+    }
+    panic!("spending food that is not there");
+}
+
+/// Take 1 `f` from a spendable cache (not Coal Tit [seed]: `take_cached_seed`).
+fn take_cached(s: &mut GameState, p: Seat, f: Food, power: bool) -> bool {
+    let pl = s.player_mut(p);
+    for h in HABITATS {
+        for c in 0..pl.birds_in(h) {
+            let sl = pl.slot_mut(h, c);
+            if cache_spendable(sl, f, power) && sl.cached[f as usize] > 0 {
+                sl.cached[f as usize] -= 1;
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn take_cached_seed(s: &mut GameState, p: Seat) {
@@ -885,6 +988,26 @@ fn note_gained(s: &mut GameState, p: Seat, f: Food) {
         if f == Food::Nectar {
             s.pending_nectar |= 1 << p.0;
         }
+        // Eurasian Blue Tit / Song Thrush (RULES-PROMOS §PR-4.1).
+        if s.cfg.has_set(Set::PromoUk) {
+            match f {
+                Food::Seed => s.pending_seed |= 1 << p.0,
+                Food::Invertebrate => s.pending_inv |= 1 << p.0,
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Cache `n` of `f` on the bird at (h, c) of `p`. Tracked for the "another
+/// player caches food" pinks (RULES-PROMOS §PR-4.1).
+pub fn add_cache(s: &mut GameState, p: Seat, h: Habitat, c: usize, f: Food, n: u8) {
+    if n == 0 {
+        return;
+    }
+    s.player_mut(p).slot_mut(h, c).cached[f as usize] += n;
+    if s.cfg.cache_pinks() && !s.round_end {
+        s.pending_cache |= 1 << p.0;
     }
 }
 
@@ -1027,6 +1150,10 @@ fn is_repeat(pw: Power) -> bool {
             | Power::Copy { .. }
             | Power::CopyAny { .. }
             | Power::TuckThen(TuckBenefit::CopyRight)
+            | Power::AdjBrown
+            | Power::TrayCopy
+            | Power::TuckCopy
+            | Power::DrawReveal { then: crate::data::powers::RevealThen::Copy }
     )
 }
 
@@ -1358,7 +1485,7 @@ pub fn push_brown_power(s: &mut GameState, p: Seat, h: Habitat, c: usize, pw: Po
         Power::TrayRefresh => {
             for k in 0..3 {
                 if s.tray[k] != NO_BIRD {
-                    s.discard.insert(CardId(s.tray[k]));
+                    s.discard_push(CardId(s.tray[k]));
                     s.tray[k] = NO_BIRD;
                 }
             }
@@ -1398,6 +1525,25 @@ pub fn push_brown_power(s: &mut GameState, p: Seat, h: Habitat, c: usize, pw: Po
         }
         Power::PayThenPlay { pay, h: ph } => push(s, PFrame::PayForPlay { p, pay, h: ph }),
         pw => push_oceania_brown(s, p, h, c, pw, depth),
+    }
+}
+
+/// After a bird from a promo play source is placed at (p, h, c): the
+/// effect that follows the play (RULES-PROMOS §PR-2.1), resolved after the
+/// bird's own WHEN PLAYED power (B:Garden Warbler 20260324).
+pub fn promo_after_play(s: &mut GameState, p: Seat, h: Habitat, c: usize, src: PlaySrc) {
+    match src {
+        PlaySrc::Plus(_, then, me) => push(s, PFrame::Promo(XFrame::PlusAfter { p, h, col: c as u8, me, then })),
+        PlaySrc::Drawn(me, true) => {
+            // Yellow-Eyed Penguin: 2 [fish] on it if the bird's cost shows [fish].
+            if bird(CardId(s.player(p).slot(h, c).bird)).cost.food[Food::Fish as usize] > 0 {
+                let (mh, mc) = slot_of(me);
+                if mc < s.player(p).birds_in(mh) {
+                    add_cache(s, p, mh, mc, Food::Fish, 2);
+                }
+            }
+        }
+        _ => {}
     }
 }
 
@@ -1547,6 +1693,19 @@ pub enum PinkTrigger {
     DrawAction,
     /// The active player played a bird with no brown power (Hoatzin).
     PlayNoBrown,
+    // ---- promo packs (RULES-PROMOS §PR-4) ----
+    /// Another player cached food (Boat-Tailed Grackle, Broadbill).
+    Cache,
+    /// The active player paid for a mat upgrade: bits as `pending_upgrade`.
+    Upgrade(u8),
+    /// The active player played this bird (Ovenbird, Grebe, Eurasian Wren).
+    Played(u16),
+    /// Another player gained this food (Blue Tit, Song Thrush).
+    Gain(Food),
+    /// Another player drew a bonus card (Eurasian Skylark).
+    BonusDraw,
+    /// Another player tucked behind a flocking bird (Merlin).
+    FlockTuck,
 }
 
 fn pink_matches(s: &GameState, q: Seat, slot: u8, t: PinkTrigger) -> Option<bool /* auto */> {
@@ -1675,6 +1834,54 @@ pub fn open_tuck_pinks(s: &mut GameState) {
     if euro(s) {
         open_pinks_for(s, PinkTrigger::Tuck, |q| actors & !(1 << q.0) != 0);
     }
+    // Merlin: tucks behind flocking birds since the last window (§PR-4.1).
+    if s.cfg.has_set(Set::PromoEurope) {
+        let mut flock = 0u8;
+        for q in 0..s.n() as usize {
+            let now = flock_tucks(&s.players[q]);
+            if now > s.players[q].flock_snap {
+                flock |= 1 << q;
+            }
+            s.players[q].flock_snap = now;
+        }
+        open_pinks_for(s, PinkTrigger::FlockTuck, |q| flock & !(1 << q.0) != 0);
+    }
+}
+
+/// Cards tucked behind `pl`'s flocking birds.
+pub fn flock_tucks(pl: &Player) -> u8 {
+    pl.birds().filter(|(_, _, sl)| bird(CardId(sl.bird)).flocking).map(|(_, _, sl)| sl.tucked as u32).sum::<u32>().min(255) as u8
+}
+
+/// Open the promo "another player caches / gains / draws a bonus card /
+/// upgrades" windows (RULES-PROMOS §PR-4.1), one kind per call, like the
+/// tuck windows. Returns false if none was pending.
+pub fn open_promo_pinks(s: &mut GameState) -> bool {
+    if s.pending_cache != 0 {
+        let a = s.pending_cache;
+        s.pending_cache = 0;
+        open_pinks_for(s, PinkTrigger::Cache, |q| a & !(1 << q.0) != 0);
+    } else if s.pending_seed != 0 {
+        let a = s.pending_seed;
+        s.pending_seed = 0;
+        open_pinks_for(s, PinkTrigger::Gain(Food::Seed), |q| a & !(1 << q.0) != 0);
+    } else if s.pending_inv != 0 {
+        let a = s.pending_inv;
+        s.pending_inv = 0;
+        open_pinks_for(s, PinkTrigger::Gain(Food::Invertebrate), |q| a & !(1 << q.0) != 0);
+    } else if s.pending_bonus != 0 {
+        let a = s.pending_bonus;
+        s.pending_bonus = 0;
+        open_pinks_for(s, PinkTrigger::BonusDraw, |q| a & !(1 << q.0) != 0);
+    } else if s.pending_upgrade != 0 {
+        let m = s.pending_upgrade;
+        s.pending_upgrade = 0;
+        s.upgrade_open = m;
+        open_pinks(s, PinkTrigger::Upgrade(m));
+    } else {
+        return false;
+    }
+    true
 }
 
 /// Open the "another player gains [nectar]" windows (Spangled Drongo,
@@ -1689,7 +1896,7 @@ pub fn open_pink_after_action(s: &mut GameState, action: ActionKind) {
     match action {
         ActionKind::LayEggs => open_pinks(s, PinkTrigger::LayAction),
         ActionKind::GainFood => open_pinks(s, PinkTrigger::FoodAction),
-        ActionKind::DrawCards if s.cfg.americas() => open_pinks(s, PinkTrigger::DrawAction),
+        ActionKind::DrawCards if s.cfg.draw_pinks() => open_pinks(s, PinkTrigger::DrawAction),
         _ => {}
     }
 }
@@ -1699,6 +1906,9 @@ pub fn open_pink_after_play(s: &mut GameState, h: Habitat, card: CardId) {
     // the habitat open first.
     if s.cfg.americas() && bird(card).color != PowerColor::Brown {
         open_pinks(s, PinkTrigger::PlayNoBrown);
+    }
+    if s.cfg.has_set(Set::PromoCa) || s.cfg.has_set(Set::PromoEurope) {
+        open_pinks(s, PinkTrigger::Played(card.0));
     }
     open_pinks(s, PinkTrigger::Play(h));
 }
@@ -1757,18 +1967,20 @@ pub fn push_eot_pink(s: &mut GameState, q: Seat, slot: u8) {
         // ---- Americas (§AM-6.10) ----
         Power::PinkTuckEotDraw => s.stack.push(Frame::DrawDeck { dest: DrawDest::Hand(q) }),
         Power::PinkNoBrownEot => s.stack.push(draw_cards(q, 1)),
-        pw => panic!("push_eot_pink on {pw:?}"),
+        pw => promos::push_promos_eot_pink(s, q, slot, pw),
     }
 }
 
 /// A predator power succeeded (RULES-CORE §5.12–5.13).
 pub fn predator_succeeded(s: &mut GameState) {
+    s.pred_wins = s.pred_wins.wrapping_add(1);
     open_pinks(s, PinkTrigger::Predator);
 }
 
 /// `actor`'s predator power succeeded: "another player's" predator pinks of
 /// everyone but `actor` (and the active player) open (§OC-7.5).
 pub fn predator_succeeded_by(s: &mut GameState, actor: Seat) {
+    s.pred_wins = s.pred_wins.wrapping_add(1);
     open_pinks_for(s, PinkTrigger::Predator, |q| q != actor);
 }
 
@@ -2215,6 +2427,13 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
                     let q = neighbor(s, p, false);
                     push(s, PFrame::CopyAt { p, h, c: c as u8, q, row: 3, depth: 0 });
                 }
+                Some(TuckBenefit::EachGains) => {
+                    let all = (1u8 << s.n()) - 1;
+                    push(s, PFrame::ChooseFirst { p, kind: FirstKind::EachGains, mask: all });
+                }
+                Some(TuckBenefit::DiscardTop) => {
+                    push(s, PFrame::Promo(XFrame::TopCheck { p, slot, kind: promos::TopKind::Take }))
+                }
                 Some(TuckBenefit::Lay2ThisOthersLay1) => {
                     // Each other player may lay 1 egg, in turn order (G20260605),
                     // after the owner's eggs.
@@ -2415,7 +2634,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
                 if public.contains(cd) {
                     s.player_mut(p).hand_public.insert(cd);
                 }
-                s.discard = s.discard.union(&rest);
+                s.discard_all(rest);
             }
         }
         (PFrame::PayForPlay { p, h, .. }, st) => {
@@ -2426,7 +2645,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
                     let pl = s.player_mut(p);
                     pl.hand.remove(cd);
                     pl.hand_public.remove(cd);
-                    s.discard.insert(cd);
+                    s.discard_push(cd);
                 }
                 Step::Slot(bh, bc) => s.player_mut(p).slot_mut(bh, bc as usize).eggs -= 1,
                 _ => panic!("bad payment {st:?}"),
@@ -2492,7 +2711,7 @@ fn pool_pick_next(s: &mut GameState, owner: Seat, k: u8) {
         push(s, PFrame::PoolPick { owner, k: n });
     } else {
         let rest = s.limbo;
-        s.discard = s.discard.union(&rest);
+        s.discard_all(rest);
         s.limbo = CardSet::EMPTY;
     }
 }

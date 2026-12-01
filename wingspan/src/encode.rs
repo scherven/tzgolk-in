@@ -33,7 +33,9 @@
 //! compile until it says how the encoder represents it. Adding one changes the
 //! layout's meaning: bump `ENCODER_VERSION` (TRAINING.md §0).
 
-use crate::data::powers::{HumKind, OtherKind, PerDiscard, PlayPayment, TuckBenefit};
+use crate::data::powers::{HumKind, OtherKind, PerDiscard, PlayPayment, RevealThen, TuckBenefit};
+use crate::cardset::BonusSet;
+use crate::power::promos::{LookKind, ResetKind, TopKind, XFrame};
 use crate::hum::{HFrame, HumMode};
 use crate::data::{bird, BonusCount, Goal, Nest, PowerColor, BONUS_CARDS, BONUS_FLAG_NAMES, N_BONUS};
 use crate::determinize::view;
@@ -57,7 +59,11 @@ use crate::state::*;
 /// 5: Americas: hummingbird frames and steps (garden spaces, track groups),
 /// the garden / mats / track / Hornero eggs / reset windows, hummingbird
 /// card sections, its goals and power frames; 256 frame kinds.
-pub const ENCODER_VERSION: u32 = 5;
+/// 6: promo packs: their power frames (`XFrame`, kinds from `PX0`), play
+/// sources, triggers, rolls and reveals; known deck-top and discard-top
+/// cards, shared and given bonus cards, cached goal tiles, promo pink
+/// windows; 320 frame kinds.
+pub const ENCODER_VERSION: u32 = 6;
 
 // ---------------------------------------------------------------------------
 // Layout
@@ -67,9 +73,11 @@ pub const ENCODER_VERSION: u32 = 5;
 pub const N_GOAL_KINDS: usize = 64;
 /// Frame kinds (`frame_kind`): top-level frames 0..`PF0`, power frames from
 /// `PF0`. Room for later expansions.
-pub const N_FRAME_KINDS: usize = 256;
+pub const N_FRAME_KINDS: usize = 320;
 /// First kind id of a `PFrame`.
 pub const PF0: usize = 64;
+/// First kind of the promo power frames (`XFrame`).
+pub const PX0: usize = 200;
 /// Sub-variant one-hots (`Ctx::mode`, `mode2`).
 pub const N_MODES: usize = 16;
 const N_FLAGS: usize = BONUS_FLAG_NAMES.len();
@@ -121,7 +129,14 @@ const G_GARDEN: usize = G_HUMDISC + 1; // 5: cards per garden stack
 const G_PENDRESET: usize = G_GARDEN + 5; // 5 rel seats: reset windows pending
 const G_RESETFOODS: usize = G_PENDRESET + 5; // 6: foods those resets showed
 const G_GIFT: usize = G_RESETFOODS + N_FOOD; // 1: Yellow Warbler cards given (count)
-const G_W: usize = G_GIFT + 1;
+const G_DECKTOP: usize = G_GIFT + 1; // 1: known cards on top of the deck (count)
+const G_DTOPKNOWN: usize = G_DECKTOP + 1; // 1: the discard pile's top is known
+const G_SHARED: usize = G_DTOPKNOWN + 1; // 1: shared bonus cards (count)
+const G_PROMOPEND: usize = G_SHARED + 1; // 4: cache / seed / inv / bonus windows pending
+const G_UPGRADE: usize = G_PROMOPEND + 4; // 8: upgrade bits pending
+const G_GOALTAKEN: usize = G_UPGRADE + 8; // 4: rounds whose goal tile was cached
+const G_PREDWINS: usize = G_GOALTAKEN + 4; // 1: predator successes (mod 16)
+const G_W: usize = G_PREDWINS + 1;
 
 // Per-seat block (5 relative seats).
 const P_FOOD: usize = 0; // 6
@@ -172,7 +187,9 @@ const S_WIDE: usize = 5;
 /// The first mat space the bird covers (differs from its index after a
 /// sideways bird).
 const S_SPACE: usize = 6;
-const S_W: usize = 7;
+/// A cached goal tile (Daurian Jackdaw).
+const S_GOALTILE: usize = 7;
+const S_W: usize = 8;
 
 // Own private block.
 const O_BONUSPTS: usize = 0; // N_BONUS_IDS: points this bonus card scores now
@@ -251,7 +268,11 @@ pub const SEC_MAT: usize = 10; // 15 sections
 pub const SEC_ASIDE: usize = SEC_MAT + MAX_PLAYERS * 3;
 /// Cards drawn for a keep/tuck/give choice this seat can see (`GameState::drawn`).
 pub const SEC_DRAWN: usize = SEC_ASIDE + 1;
-pub const N_BIRD_SECS: usize = SEC_DRAWN + 1;
+/// Known cards on top of the deck this seat can see (promo, §PR-2.2).
+pub const SEC_DECKTOP: usize = SEC_DRAWN + 1;
+/// The known top card of the discard pile (§PR-2.4).
+pub const SEC_DTOP: usize = SEC_DECKTOP + 1;
+pub const N_BIRD_SECS: usize = SEC_DTOP + 1;
 /// Own bonus cards (bonus ids).
 pub const BSEC_OWN: usize = 0;
 /// Bonus cards held aside that this seat has seen (keep-one choices).
@@ -263,7 +284,11 @@ pub const BSEC_OPP: usize = 3; // 4 sections
 /// Bonus cards relative seat r copies at game end (Greater Adjutant, Indian
 /// Vulture, RULES-ASIA §AS-3.8): section `BSEC_COPY + r`.
 pub const BSEC_COPY: usize = BSEC_OPP + MAX_PLAYERS - 1; // 5 sections
-pub const N_BONUS_SECS: usize = BSEC_COPY + MAX_PLAYERS;
+/// Bonus cards every player scores (Lesser Prairie-Chicken, §PR-3.1).
+pub const BSEC_SHARED: usize = BSEC_COPY + MAX_PLAYERS;
+/// Bonus cards this seat gave away, still in another hand (§PR-3.4).
+pub const BSEC_GAVE: usize = BSEC_SHARED + 1;
+pub const N_BONUS_SECS: usize = BSEC_GAVE + 1;
 /// Hummingbird card sections (Americas; `N_HUM` rows each): garden stack
 /// tops, covered garden cards, relative seat r's space in habitat h
 /// (`HSEC_MAT + r*3 + h`), the discard pile, cards being looked at (Bat
@@ -284,7 +309,7 @@ pub const CARD_CAP: usize = 384;
 pub const CARD_PAD: u16 = u16::MAX;
 
 const _: () = assert!(N_CARD_ROWS < CARD_PAD as usize, "card rows must fit in u16");
-const _: () = assert!(PF0 + 192 <= N_FRAME_KINDS);
+const _: () = assert!(PF0 + 136 <= PX0 && PX0 + 80 <= N_FRAME_KINDS);
 
 const fn bird_row(sec: usize, c: u16) -> u16 {
     (sec * N_CARD_IDS + c as usize) as u16
@@ -610,6 +635,8 @@ fn tuck_benefit(c: &mut Ctx, t: Option<TuckBenefit>) {
             8
         }
         Some(TuckBenefit::CopyRight) => 9,
+        Some(TuckBenefit::EachGains) => 10,
+        Some(TuckBenefit::DiscardTop) => 11,
     });
 }
 
@@ -703,6 +730,29 @@ pub fn describe(f: &Frame) -> Ctx {
                     hunt_test(&mut c, test);
                     11
                 }
+                DrawDest::Reveal { p, slot, kind } => {
+                    c.seat = Some(p);
+                    c.slot = some_slot(slot);
+                    c.mode2 = Some(match kind {
+                        RevealKind::Then(t) => match t {
+                            RevealThen::GainCacheInv => 0,
+                            RevealThen::GainInv => 1,
+                            RevealThen::Fernbird => 2,
+                            RevealThen::Beak => 3,
+                            RevealThen::Copy => 4,
+                        },
+                        RevealKind::Count(f) => {
+                            c.food = Some(f);
+                            5
+                        }
+                        RevealKind::Nightjar(k) => {
+                            c.n = k as u32;
+                            6
+                        }
+                        RevealKind::Luck => 7,
+                    });
+                    12
+                }
                 DrawDest::CostSort { p, slot, mask, tuck_match } => {
                     c.seat = Some(p);
                     c.slot = some_slot(slot);
@@ -726,10 +776,17 @@ pub fn describe(f: &Frame) -> Ctx {
                 OutsideEffect::Cache1 => 0,
                 OutsideEffect::LayEgg => 1,
                 OutsideEffect::CacheEach => 2,
+                OutsideEffect::GainCache => 3,
             });
         }
         Frame::DrawDiscard { p } => {
             c.kind = 6;
+            c.seat = Some(p);
+        }
+        Frame::RevealTop => c.kind = 53,
+        Frame::DiscardToPool => c.kind = 54,
+        Frame::BonusDiscardDraw { p } => {
+            c.kind = 55;
             c.seat = Some(p);
         }
         // ---- setup --------------------------------------------------------
@@ -1047,6 +1104,10 @@ fn roll_use(c: &mut Ctx, u: RollUse, got: u16) {
         RollUse::Cache1 => 1,
         RollUse::GainMayCache => 2,
         RollUse::GainShown => 3,
+        RollUse::Opposite => 5,
+        RollUse::Plover => 6,
+        RollUse::CacheEach => 7,
+        RollUse::Puffin => 8,
         RollUse::Rodents => {
             c.n = got as u32;
             4
@@ -1207,6 +1268,21 @@ fn describe_power(pf: &PFrame, c: &mut Ctx) {
                 PinkTrigger::TuckOnTurn => 7,
                 PinkTrigger::DrawAction => 8,
                 PinkTrigger::PlayNoBrown => 9,
+                PinkTrigger::Cache => 10,
+                PinkTrigger::Upgrade(m) => {
+                    c.bits = m;
+                    11
+                }
+                PinkTrigger::Played(card) => {
+                    c.card = Some(card);
+                    12
+                }
+                PinkTrigger::Gain(f) => {
+                    c.food2 = Some(f);
+                    13
+                }
+                PinkTrigger::BonusDraw => 14,
+                PinkTrigger::FlockTuck => 15,
             });
         }
         PFrame::PinkAuto { q, slot } => {
@@ -1358,6 +1434,8 @@ fn describe_power(pf: &PFrame, c: &mut Ctx) {
                 PerDiscard::Draw => 2,
                 PerDiscard::TuckDeck => 3,
                 PerDiscard::Bonus => 4,
+                PerDiscard::Bonus2 => 5,
+                PerDiscard::TuckDeckDie => 6,
             });
         }
         PFrame::ShareAsk { p, food } => {
@@ -1994,6 +2072,7 @@ fn describe_power(pf: &PFrame, c: &mut Ctx) {
             c.slot = some_slot(slot);
             c.left = left as u32;
         }
+        PFrame::Promo(ref x) => describe_promo(x, c),
         PFrame::AdjTuck { p, slot, min_slot, min_id, n } => {
             c.kind = k(133);
             c.seat = Some(p);
@@ -2017,6 +2096,9 @@ fn src_parts(src: PlaySrc) -> (usize, Option<Habitat>, u8) {
         PlaySrc::Ignore(h, _) => (6, Some(h), 0),
         PlaySrc::ExtraFood(h, _) => (7, Some(h), 0),
         PlaySrc::Column(_) => (8, None, 0),
+        PlaySrc::Plus(h, _, _) => (9, Some(h), 0),
+        PlaySrc::Tray => (10, None, 0),
+        PlaySrc::Drawn(..) => (11, None, 255),
     }
 }
 
@@ -2111,6 +2193,20 @@ pub fn encode(s: &GameState, me: Seat) -> Obs {
         o.set(g + G_RESETFOODS + f, (rf >> f & 1) as u32);
     }
     o.set(g + G_GIFT, s.gift.len());
+    // ---- promo packs ----------------------------------------------------------
+    o.set(g + G_DECKTOP, v.deck_top.iter().filter(|&&c| c != NO_BIRD).count() as u32);
+    o.set(g + G_DTOPKNOWN, crate::power::discard_top(&v).is_some() as u32);
+    o.set(g + G_SHARED, v.shared_bonus.len());
+    for (i, m) in [v.pending_cache, v.pending_seed, v.pending_inv, v.pending_bonus].iter().enumerate() {
+        o.set(g + G_PROMOPEND + i, (*m != 0) as u32);
+    }
+    for i in 0..8 {
+        o.set(g + G_UPGRADE + i, (v.pending_upgrade >> i & 1) as u32);
+    }
+    for r in 0..4 {
+        o.set(g + G_GOALTAKEN + r, (v.goal_taken >> r & 1) as u32);
+    }
+    o.set(g + G_PREDWINS, (v.pred_wins % 16) as u32);
     for k in 0..5 {
         o.set(g + G_GARDEN + k, v.garden[k].count_ones());
         let top = crate::hum::garden_top(&v, k);
@@ -2188,6 +2284,7 @@ pub fn encode(s: &GameState, me: Seat) -> Obs {
             o.set(si + S_TUCKED, slot.tucked as u32);
             o.set(si + S_WIDE, slot.wide as u32);
             o.set(si + S_SPACE, pl.space_of(h, c) as u32);
+            o.set(si + S_GOALTILE, slot.goal_tile as u32);
             o.cards.push(bird_row(SEC_MAT + r * 3 + h as usize, slot.bird));
         }
         o.set(b + P_EGGS, eggs);
@@ -2285,7 +2382,7 @@ pub fn encode(s: &GameState, me: Seat) -> Obs {
             let cnt = match BONUS_CARDS[b.0 as usize].count {
                 // In-hand counts need the full hand, which is our own: fine.
                 BonusCount::InHand => me_pl.hand.len(),
-                _ => score::bonus_count(me_pl, b),
+                _ => score::bonus_count_in(&v, me_pl, b, true),
             };
             let pts = BONUS_CARDS[b.0 as usize].vp.score(cnt);
             bonus_total += pts;
@@ -2326,6 +2423,22 @@ pub fn encode(s: &GameState, me: Seat) -> Obs {
     }
     for b in v.bonus_discard.iter() {
         o.cards.push(bonus_row(BSEC_DISCARD, b.0));
+    }
+    for &c in v.deck_top.iter() {
+        if c != NO_BIRD && c != TOP_HIDDEN {
+            o.cards.push(bird_row(SEC_DECKTOP, c));
+        }
+    }
+    if let Some(c) = crate::power::discard_top(&v) {
+        o.cards.push(bird_row(SEC_DTOP, c.0));
+    }
+    for b in v.shared_bonus.iter() {
+        o.cards.push(bonus_row(BSEC_SHARED, b.0));
+    }
+    for q in v.seats().filter(|&q| q != me) {
+        for b in BonusSet(me_pl.gave_bonus.0 & v.player(q).bonus.0).iter() {
+            o.cards.push(bonus_row(BSEC_GAVE, b.0));
+        }
     }
 
     // ---- decision context --------------------------------------------------
@@ -2471,4 +2584,441 @@ pub fn schema_json() -> String {
         N_STEP_IDS,
         scs.join(",")
     )
+}
+
+/// The parameters of a promo power frame (kinds `PX0..`).
+fn describe_promo(x: &XFrame, c: &mut Ctx) {
+    use crate::data::powers::{CacheThen, GiveThen, PlusThen};
+    let k = |i: usize| PX0 + i;
+    let look = |l: LookKind| match l {
+        LookKind::Scaup => 0,
+        LookKind::Gyr => 1,
+        LookKind::Dabchick => 2,
+        LookKind::Crane => 3,
+        LookKind::Snipe => 4,
+    };
+    match *x {
+        XFrame::MayCopy { p, h, c: col, card, depth } => {
+            c.kind = k(0);
+            c.seat = Some(p);
+            c.slot = some_slot(sl(h, col));
+            c.card = Some(card);
+            c.k = depth as u32;
+        }
+        XFrame::TrayCopyPick { p, h, c: col, depth } => {
+            c.kind = k(1);
+            c.seat = Some(p);
+            c.slot = some_slot(sl(h, col));
+            c.k = depth as u32;
+        }
+        XFrame::CardNest { p } => {
+            c.kind = k(2);
+            c.seat = Some(p);
+        }
+        XFrame::Lay2On { p, nests } => {
+            c.kind = k(3);
+            c.seat = Some(p);
+            c.nests = nests;
+        }
+        XFrame::AdjPick { p, h, c: col } => {
+            c.kind = k(4);
+            c.seat = Some(p);
+            c.slot = some_slot(sl(h, col));
+        }
+        XFrame::FalconPick { p, slot } => {
+            c.kind = k(5);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+        }
+        XFrame::TanagerAsk { p } => {
+            c.kind = k(6);
+            c.seat = Some(p);
+        }
+        XFrame::TanagerGain { p, got } => {
+            c.kind = k(7);
+            c.seat = Some(p);
+            c.mask = got;
+        }
+        XFrame::JayCache { p, slot } => {
+            c.kind = k(8);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+        }
+        XFrame::JayGain { p, slot } => {
+            c.kind = k(9);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+        }
+        XFrame::LayOrDraw { p } => {
+            c.kind = k(10);
+            c.seat = Some(p);
+        }
+        XFrame::LookKeep { p, slot, kind, stage } => {
+            c.kind = k(11);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+            c.mode = Some(look(kind));
+            c.k = stage as u32;
+        }
+        XFrame::TopOrder { p, placed } => {
+            c.kind = k(12);
+            c.seat = Some(p);
+            c.n = placed as u32;
+        }
+        XFrame::TrayTuckN { p, slot, left, min_id, n } => {
+            c.kind = k(13);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+            c.left = left as u32;
+            c.min_id = min_id as u32;
+            c.n = n as u32;
+        }
+        XFrame::PayOf { p, mask, left, min, row } => {
+            c.kind = k(14);
+            c.seat = Some(p);
+            c.mask = mask;
+            c.left = left as u32;
+            c.min = min as u32;
+            c.hab = Some(row);
+        }
+        XFrame::TopCheck { p, slot, kind } => {
+            c.kind = k(15);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+            c.mode = Some(match kind {
+                TopKind::Gain(f) => {
+                    c.food = Some(f);
+                    0
+                }
+                TopKind::Gull => 1,
+                TopKind::Take => 2,
+            });
+        }
+        XFrame::GullCache { p, slot } => {
+            c.kind = k(16);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+        }
+        XFrame::PintailMore { p, left } => {
+            c.kind = k(17);
+            c.seat = Some(p);
+            c.left = left as u32;
+        }
+        XFrame::TrayCostPick { p, mask } => {
+            c.kind = k(18);
+            c.seat = Some(p);
+            c.mask = mask;
+        }
+        XFrame::GiveFoodPick { p, slot, mask, then } => {
+            c.kind = k(19);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+            c.mask = mask;
+            c.mode = Some(matches!(then, GiveThen::Lay2) as usize);
+        }
+        XFrame::GiveFoodSeat { p, slot, food, then } => {
+            c.kind = k(20);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+            c.food = Some(food);
+            c.mode = Some(matches!(then, GiveThen::Lay2) as usize);
+        }
+        XFrame::TuckCol { p, col, min_h, min_id, n } => {
+            c.kind = k(21);
+            c.seat = Some(p);
+            c.k = col as u32;
+            c.min = min_h as u32;
+            c.min_id = min_id as u32;
+            c.n = n as u32;
+        }
+        XFrame::TuckColCard { p, col, min_h, slot, min_id, n } => {
+            c.kind = k(22);
+            c.seat = Some(p);
+            c.k = col as u32;
+            c.min = min_h as u32;
+            c.slot = some_slot(slot);
+            c.min_id = min_id as u32;
+            c.n = n as u32;
+        }
+        XFrame::PostReset { p, slot, kind } => {
+            c.kind = k(23);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+            c.mode = Some(match kind {
+                ResetKind::BlueDuck => 0,
+                ResetKind::Teal => 1,
+                ResetKind::Pyrrhuloxia => 2,
+                ResetKind::Quail => 3,
+                ResetKind::Sunbird => 4,
+            });
+        }
+        XFrame::CacheForPick { p, slot, mask, then } => {
+            c.kind = k(24);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+            c.mask = mask;
+            c.mode = Some(match then {
+                CacheThen::LayThis => 0,
+                CacheThen::LayIn(h) => {
+                    c.hab = Some(h);
+                    1
+                }
+                CacheThen::Draw => 2,
+            });
+        }
+        XFrame::LayIn { p, h } => {
+            c.kind = k(25);
+            c.seat = Some(p);
+            c.hab = Some(h);
+        }
+        XFrame::ResetAsk { p, mask } => {
+            c.kind = k(26);
+            c.seat = Some(p);
+            c.mask = mask;
+        }
+        XFrame::EiderPick { p, slot } => {
+            c.kind = k(27);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+        }
+        XFrame::PairPick { p } => {
+            c.kind = k(28);
+            c.seat = Some(p);
+        }
+        XFrame::EggForOpt { p, food } => {
+            c.kind = k(29);
+            c.seat = Some(p);
+            c.food = Some(food);
+        }
+        XFrame::TuckCopyPick { p, h, c: col, depth } => {
+            c.kind = k(30);
+            c.seat = Some(p);
+            c.slot = some_slot(sl(h, col));
+            c.k = depth as u32;
+        }
+        XFrame::RefillAsk { p } => {
+            c.kind = k(31);
+            c.seat = Some(p);
+        }
+        XFrame::TrayTotalPick { p, slot, total, min_id, n } => {
+            c.kind = k(32);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+            c.wing = Some(total);
+            c.min_id = min_id as u32;
+            c.n = n as u32;
+        }
+        XFrame::LuckAsk { p, slot } => {
+            c.kind = k(33);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+        }
+        XFrame::ResPay { p, slot } => {
+            c.kind = k(34);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+        }
+        XFrame::MagpieSecond { p, slot, before } => {
+            c.kind = k(35);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+            c.n = before as u32;
+        }
+        XFrame::BonusScoreKeep { p, slot } => {
+            c.kind = k(36);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+        }
+        XFrame::BonusScorePick { p, slot } => {
+            c.kind = k(37);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+        }
+        XFrame::PlusAfter { p, h, col, me, then } => {
+            c.kind = k(38);
+            c.seat = Some(p);
+            c.slot = some_slot(sl(h, col));
+            c.slot2 = some_slot(me);
+            c.mode = Some(match then {
+                PlusThen::Brown => 0,
+                PlusThen::Bonus => 1,
+                PlusThen::LayBoth => 2,
+                PlusThen::CacheSpent => 3,
+            });
+        }
+        XFrame::WhipKeep { p } => {
+            c.kind = k(39);
+            c.seat = Some(p);
+        }
+        XFrame::ChickenKeep { p } => {
+            c.kind = k(40);
+            c.seat = Some(p);
+        }
+        XFrame::RailDiscard { p, min_id, n } => {
+            c.kind = k(41);
+            c.seat = Some(p);
+            c.min_id = min_id as u32;
+            c.n = n as u32;
+        }
+        XFrame::TuckBonus { p, slot, left, min_id, n } => {
+            c.kind = k(42);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+            c.left = left as u32;
+            c.min_id = min_id as u32;
+            c.n = n as u32;
+        }
+        XFrame::BonusSwap { p, min, n } => {
+            c.kind = k(43);
+            c.seat = Some(p);
+            c.min = min as u32;
+            c.n = n as u32;
+        }
+        XFrame::BonusGive { p, stage } => {
+            c.kind = k(44);
+            c.seat = Some(p);
+            c.k = stage as u32;
+        }
+        XFrame::BonusPassPick { owner, k: kk } => {
+            c.kind = k(45);
+            c.seat = Some(owner);
+            c.k = kk as u32;
+        }
+        XFrame::PetrelGive { p, slot, stage, b } => {
+            c.kind = k(46);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+            c.k = stage as u32;
+            c.n = b as u32;
+        }
+        XFrame::BonusFish { p, slot, left, min, n } => {
+            c.kind = k(47);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+            c.left = left as u32;
+            c.min = min as u32;
+            c.n = n as u32;
+        }
+        XFrame::BonusCyc { p, left } => {
+            c.kind = k(48);
+            c.seat = Some(p);
+            c.left = left as u32;
+        }
+        XFrame::SiskinGive { owner, slot, k: kk, got } => {
+            c.kind = k(49);
+            c.seat = Some(owner);
+            c.slot = some_slot(slot);
+            c.k = kk as u32;
+            c.n = got as u32;
+        }
+        XFrame::ShearSwap { p } => {
+            c.kind = k(50);
+            c.seat = Some(p);
+        }
+        XFrame::BaliMore { p, left } => {
+            c.kind = k(51);
+            c.seat = Some(p);
+            c.left = left as u32;
+        }
+        XFrame::FishOwlPay { p, slot } => {
+            c.kind = k(52);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+        }
+        XFrame::KeepPublic { p } => {
+            c.kind = k(53);
+            c.seat = Some(p);
+        }
+        XFrame::QuailPick { p, slot } => {
+            c.kind = k(54);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+        }
+        XFrame::EggMove { p, left, from, min_src, min_dst, srcs, dsts } => {
+            c.kind = k(55);
+            c.seat = Some(p);
+            c.left = left as u32;
+            c.slot = some_slot(from);
+            c.min_slot = Some(min_src);
+            c.min = min_dst as u32;
+            c.slots = srcs | dsts;
+            c.bits = (srcs.count_ones() as u8) << 4 | dsts.count_ones() as u8;
+        }
+        XFrame::JackdawCache { p, slot, left, min, n } => {
+            c.kind = k(56);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+            c.left = left as u32;
+            c.min = min as u32;
+            c.n = n as u32;
+        }
+        XFrame::ColLay { p, cols } => {
+            c.kind = k(57);
+            c.seat = Some(p);
+            c.bits = cols;
+        }
+        XFrame::TuckCount { p, slot, food } => {
+            c.kind = k(58);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+            c.food = Some(food);
+        }
+        XFrame::PredPick { p, slot, done } => {
+            c.kind = k(59);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+            c.slots = done;
+        }
+        XFrame::PredWin { p, slot, before } => {
+            c.kind = k(60);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+            c.n = (before % 16) as u32;
+        }
+        XFrame::CopyYellowSeat { p, h, c: col } => {
+            c.kind = k(61);
+            c.seat = Some(p);
+            c.slot = some_slot(sl(h, col));
+        }
+        XFrame::CopyYellowPick { p, h, c: col, q } => {
+            c.kind = k(62);
+            c.seat = Some(p);
+            c.slot = some_slot(sl(h, col));
+            c.seat2 = Some(q);
+        }
+        XFrame::DrawnDiscard { p } => {
+            c.kind = k(63);
+            c.seat = Some(p);
+        }
+        XFrame::PinkCacheFood { q, slot } => {
+            c.kind = k(64);
+            c.seat = Some(q);
+            c.slot = some_slot(slot);
+        }
+        XFrame::TrayTakeAny { q } => {
+            c.kind = k(65);
+            c.seat = Some(q);
+        }
+        XFrame::FernAsk { p, slot } => {
+            c.kind = k(66);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+        }
+        XFrame::RowTuck { p, h } => {
+            c.kind = k(67);
+            c.seat = Some(p);
+            c.hab = Some(h);
+        }
+        XFrame::RowTuckCard { p, slot } => {
+            c.kind = k(68);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+        }
+        XFrame::WigeonCheck { p, slot, before } => {
+            c.kind = k(69);
+            c.seat = Some(p);
+            c.slot = some_slot(slot);
+            c.n = before as u32;
+        }
+    }
 }

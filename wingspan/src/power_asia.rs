@@ -39,6 +39,9 @@ fn face_hits(s: &GameState, face: Face, mask: u8) -> u8 {
 
 /// The exact distribution of a `Frame::RollDice` outcome.
 pub fn roll_distribution(s: &GameState, n: u8, mask: u8, use_: RollUse) -> Vec<(Outcome, f64)> {
+    if matches!(use_, RollUse::Opposite | RollUse::Plover | RollUse::CacheEach | RollUse::Puffin) {
+        return super::promos::promo_roll_distribution(s, n, mask, use_);
+    }
     if use_ == RollUse::Rodents {
         // How many of n dice show [rodent]: binomial(n, k/6).
         let k6 = s.cfg.die_faces().iter().filter(|f| f.gives(Food::Rodent)).count() as f64 / 6.0;
@@ -60,6 +63,9 @@ pub fn roll_distribution(s: &GameState, n: u8, mask: u8, use_: RollUse) -> Vec<(
 
 /// Sample a `Frame::RollDice` outcome.
 pub fn roll_sample<R: Rng>(s: &GameState, n: u8, mask: u8, use_: RollUse, rng: &mut R) -> Outcome {
+    if matches!(use_, RollUse::Opposite | RollUse::Plover | RollUse::CacheEach | RollUse::Puffin) {
+        return super::promos::promo_roll_sample(s, n, mask, use_, rng);
+    }
     let faces = s.cfg.die_faces();
     if use_ == RollUse::Rodents {
         return Outcome::Count((0..n).filter(|_| faces[rng.gen_range(0..6)].gives(Food::Rodent)).count() as u8);
@@ -134,6 +140,10 @@ pub fn roll_result(s: &mut GameState, p: Seat, slot: u8, n: u8, mask: u8, use_: 
                 push(s, PFrame::GainChoice { p, left: 1, mask: x, min: 0 });
             }
         }
+        RollUse::Opposite | RollUse::Plover | RollUse::CacheEach | RollUse::Puffin => {
+            let _ = n;
+            super::promos::promo_roll_result(s, p, slot, mask, use_, x)
+        }
         RollUse::Rodents => {
             let total = got as u8 + x;
             if total >= 3 {
@@ -155,7 +165,7 @@ pub fn roll_result(s: &mut GameState, p: Seat, slot: u8, n: u8, mask: u8, use_: 
 }
 
 /// Start a "roll any `k` dice" power: choose them, then roll `n` of them.
-fn dice_pick(s: &mut GameState, p: Seat, slot: u8, k: u8, n: u8, mask: u8, use_: RollUse, decline: bool) {
+pub(super) fn dice_pick(s: &mut GameState, p: Seat, slot: u8, k: u8, n: u8, mask: u8, use_: RollUse, decline: bool) {
     push(s, PFrame::DicePick { p, slot, k, picked: 0, min: 0, n, mask, use_, decline });
 }
 
@@ -1175,7 +1185,7 @@ pub(super) fn discard_drawn(s: &mut GameState) {
     let rest = s.drawn;
     s.drawn = CardSet::EMPTY;
     s.held_public = s.held_public.minus(&rest);
-    s.discard = s.discard.union(&rest);
+    s.discard_all(rest);
 }
 
 /// Move card `cd` of `drawn` to `q`'s hand; `p` (the owner) knows it.
@@ -1311,7 +1321,7 @@ pub(super) fn asia_apply(s: &mut GameState, pf: PFrame, step: Step) {
                     let pl = s.player_mut(p);
                     pl.hand.remove(cd);
                     pl.hand_public.remove(cd);
-                    s.discard.insert(cd);
+                    s.discard_push(cd);
                 }
                 _ => panic!("bad resource {st:?}"),
             }
@@ -1360,7 +1370,7 @@ pub(super) fn asia_apply(s: &mut GameState, pf: PFrame, step: Step) {
         (PFrame::TrayDiscard { p, slot, predator, n, hit, .. }, Step::Card(cd)) => {
             let k = s.tray.iter().position(|&b| b == cd.0).expect("tray card");
             s.tray[k] = NO_BIRD;
-            s.discard.insert(cd);
+            s.discard_push(cd);
             let b = bird(cd);
             let hit = hit || if predator { b.predator } else { b.lives_in(Habitat::Grassland) };
             push(s, PFrame::TrayDiscard { p, slot, predator, min_id: cd.0 + 1, n: n + 1, hit });
@@ -1405,7 +1415,7 @@ pub(super) fn asia_apply(s: &mut GameState, pf: PFrame, step: Step) {
             let pl = s.player_mut(p);
             pl.hand.remove(cd);
             pl.hand_public.remove(cd);
-            s.discard.insert(cd);
+            s.discard_push(cd);
             if slot == NOSLOT {
                 // On any bird (Red-Breasted Meadowlark, RULES-AMERICAS §AM-6.5).
                 push(s, PFrame::LayWhere { p, cond: EggCond::Any });
@@ -1460,7 +1470,7 @@ pub(super) fn asia_apply(s: &mut GameState, pf: PFrame, step: Step) {
             let pl = s.player_mut(p);
             pl.hand.remove(cd);
             pl.hand_public.remove(cd);
-            s.discard.insert(cd);
+            s.discard_push(cd);
             gain(s, p, food, 1);
         }
         (PFrame::CardForFood { .. }, Step::Stop) => {}

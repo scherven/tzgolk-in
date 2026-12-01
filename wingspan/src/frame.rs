@@ -4,7 +4,22 @@
 //! some seat, a chance event, or automatic bookkeeping that `engine::settle`
 //! performs without asking anyone.
 
+use crate::data::powers::{PlusThen, RevealThen};
 use crate::ids::*;
+
+/// What happens to a card drawn and shown by a promo power
+/// (`DrawDest::Reveal`, RULES-PROMOS §PR-2.3).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum RevealKind {
+    /// Discarded (or kept) per the power.
+    Then(RevealThen),
+    /// Discarded; 1 of this food cached per icon in its cost (Great Grey Owl).
+    Count(Food),
+    /// Discarded; a [forest] bird caches 1 [inv] and draws again (`u8` so far).
+    Nightjar(u8),
+    /// Held, shown, for Luzon Bleeding-Heart's total.
+    Luck,
+}
 
 /// Where a played bird comes from (RULES-CORE §4.3, §5.19).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -39,6 +54,14 @@ pub enum PlaySrc {
     /// left": into a habitat whose leftmost exposed space is this column
     /// (Correndera Pipit family, RULES-AMERICAS §AM-6.9). Optional.
     Column(u8),
+    /// "Play an additional bird in [habitat]", then the `PlusThen` effect of
+    /// the bird at mat slot `u8` (RULES-PROMOS §PR-2.1). Optional.
+    Plus(Habitat, PlusThen, u8),
+    /// "Play a bird from the tray", paying its costs (Black-Capped Chickadee). Optional.
+    Tray,
+    /// A bird of `GameState::drawn`, for free, by a game-end power of the
+    /// bird at slot `u8` (`true`: Yellow-Eyed Penguin's [fish] follow) (§PR-2.1).
+    Drawn(u8, bool),
 }
 
 impl PlaySrc {
@@ -46,6 +69,7 @@ impl PlaySrc {
     pub fn egg_discount(self) -> u8 {
         match self {
             PlaySrc::ExtraDisc(_, d) | PlaySrc::AnyDisc(d) | PlaySrc::Paid(_, d) => d,
+            PlaySrc::Drawn(..) => 255,
             _ => 0,
         }
     }
@@ -60,7 +84,8 @@ impl PlaySrc {
     pub fn allows(self, h: Habitat) -> bool {
         match self {
             // The column is checked against the mat (`engine::src_ok`).
-            PlaySrc::Action | PlaySrc::Any | PlaySrc::AnyDisc(_) | PlaySrc::Column(_) => true,
+            PlaySrc::Action | PlaySrc::Any | PlaySrc::AnyDisc(_) | PlaySrc::Column(_) | PlaySrc::Tray | PlaySrc::Drawn(..) => true,
+            PlaySrc::Plus(x, ..) => x == h,
             PlaySrc::Extra(x)
             | PlaySrc::ExtraDisc(x, _)
             | PlaySrc::Paid(x, _)
@@ -71,6 +96,10 @@ impl PlaySrc {
     /// Is playing optional (a power's "play another bird")?
     pub fn optional(self) -> bool {
         !matches!(self, PlaySrc::Action)
+    }
+    /// Played for free: no food and no egg cost (§PR-2.1).
+    pub fn free(self) -> bool {
+        matches!(self, PlaySrc::Drawn(..))
     }
 }
 
@@ -107,6 +136,8 @@ pub enum OutsideEffect {
     LayEgg,
     /// Gain one food per matching die and cache them (Northern Gannet).
     CacheEach,
+    /// Gain 1 of the food and cache 1 more from the supply (Northern Saw-Whet Owl).
+    GainCache,
 }
 
 /// Who receives a card drawn from the deck.
@@ -144,6 +175,8 @@ pub enum DrawDest {
     /// `slot` (`tuck_match`) or discarded for 1 of that food, else the other
     /// way round (Hooded Siskin, Blue-Headed Parrot, RULES-AMERICAS §AM-6.3).
     CostSort { p: Seat, slot: u8, mask: u8, tuck_match: bool },
+    /// Revealed for `p`'s promo power at `slot` (RULES-PROMOS §PR-2.3).
+    Reveal { p: Seat, slot: u8, kind: RevealKind },
 }
 
 /// Where a hummingbird drawn from the hummingbird deck goes (RULES-AMERICAS
@@ -177,6 +210,16 @@ pub enum RollUse {
     GainShown,
     /// Philippine Eagle: `got` [rodent] kept, `k` rolls done; 3+ wins.
     Rodents,
+    // ---- promo packs (RULES-PROMOS §PR-2.5) ----
+    /// The foods on the rolled face and on its opposite face (Black-and-White Warbler).
+    Opposite,
+    /// Up to 3 rolls of 1 die until a food of `mask` shows (Piping Plover).
+    Plover,
+    /// The feeder's dice: the foods of `mask` shown, 1 of each cached
+    /// (Western Screech-Owl).
+    CacheEach,
+    /// [fish] over 3 rolls of the `n` dice (Tufted Puffin): a count.
+    Puffin,
 }
 
 /// Which basic action a pink window follows (RULES-CORE §5.6).
@@ -326,6 +369,17 @@ pub enum Frame {
 
     /// A power's own frame (decision or automatic): see `power::PFrame`.
     Power(crate::power::PFrame),
+
+    // ---- promo packs (RULES-PROMOS) -------------------------------------------
+    /// Chance: the top card of the discard pile, not known since a shuffle,
+    /// is revealed (uniform over the pile) (§PR-2.4).
+    RevealTop,
+    /// Chance: a card of the shuffled discard pile into the shared pool
+    /// (`GameState::limbo`, face up) (Variable Oystercatcher).
+    DiscardToPool,
+    /// Chance: a bonus card of the shuffled bonus discard pile into
+    /// `bonus_limbo`, shown to all (Steppe Eagle).
+    BonusDiscardDraw { p: Seat },
 }
 
 /// A decision. Every variant maps to a fixed global id (`Step::index`).

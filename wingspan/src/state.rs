@@ -6,6 +6,8 @@ use crate::frame::Stack;
 use crate::ids::*;
 
 pub const NO_BIRD: u16 = u16::MAX;
+/// A `GameState::deck_top` entry the viewer does not know (`determinize::view`).
+pub const TOP_HIDDEN: u16 = u16::MAX - 1;
 pub const ROW_LEN: usize = 5;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -59,9 +61,36 @@ impl Config {
     pub fn americas(&self) -> bool {
         self.has_set(Set::Americas)
     }
-    /// Game-end (yellow) powers exist in this game (Oceania, Asia, Americas).
+    /// Game-end (yellow) powers exist in this game (Oceania, Asia, Americas,
+    /// every promo pack: RULES-PROMOS §PR-1.3).
     pub fn game_end_powers(&self) -> bool {
-        self.oceania() || self.asia() || self.americas()
+        self.oceania() || self.asia() || self.americas() || self.promos()
+    }
+    /// Mask of the promo pack bits (RULES-PROMOS §PR-1.1).
+    pub const PROMO_BITS: u16 = 1 << Set::PromoUs as u16
+        | 1 << Set::PromoCa as u16
+        | 1 << Set::PromoUk as u16
+        | 1 << Set::PromoNz as u16
+        | 1 << Set::PromoEurope as u16
+        | 1 << Set::PromoAsia as u16;
+    /// Any promo pack in the game.
+    pub fn promos(&self) -> bool {
+        self.sets & Self::PROMO_BITS != 0
+    }
+    /// "Another player resets the birdfeeder" pinks exist (Americas; Laughing
+    /// Gull, Weka: §PR-4.1).
+    pub fn reset_pinks(&self) -> bool {
+        self.americas() || self.has_set(Set::PromoUs) || self.has_set(Set::PromoNz)
+    }
+    /// "Another player takes the draw cards action" pinks exist (Americas;
+    /// Tundra Swan, Indian Courser).
+    pub fn draw_pinks(&self) -> bool {
+        self.americas() || self.has_set(Set::PromoUk) || self.has_set(Set::PromoAsia)
+    }
+    /// "Another player caches food" pinks exist (Boat-Tailed Grackle,
+    /// Black-and-Yellow Broadbill, §PR-4.1).
+    pub fn cache_pinks(&self) -> bool {
+        self.has_set(Set::PromoUs) || self.has_set(Set::PromoAsia)
     }
     /// Is nectar in play (Oceania, or Americas' hummingbirds, §AM-1.6)?
     pub fn nectar(&self) -> bool {
@@ -104,10 +133,13 @@ pub struct MatSlot {
     /// Placed sideways, covering this bird's space and the next one
     /// (RULES-EUROPEAN §EU-4.1).
     pub wide: bool,
+    /// A round's goal tile cached here: 1 point, not food (Daurian Jackdaw,
+    /// RULES-PROMOS §PR-3.3).
+    pub goal_tile: bool,
 }
 
 impl MatSlot {
-    pub const EMPTY: MatSlot = MatSlot { bird: NO_BIRD, eggs: 0, cached: [0; N_FOOD], tucked: 0, wide: false };
+    pub const EMPTY: MatSlot = MatSlot { bird: NO_BIRD, eggs: 0, cached: [0; N_FOOD], tucked: 0, wide: false, goal_tile: false };
     pub fn card(&self) -> Option<CardId> {
         (self.bird != NO_BIRD).then_some(CardId(self.bird))
     }
@@ -169,6 +201,12 @@ pub struct Player {
     /// Rufous Hornero's placeholder eggs: per habitat, the space they sit on
     /// (bits 0..3, 7 = none) and how many (bits 3..8) (§AM-6.8).
     pub hornero: [u8; 3],
+    /// Bonus cards this player gave to another player that are still in
+    /// that player's hand: known to this player (RULES-PROMOS §PR-3.4).
+    pub gave_bonus: BonusSet,
+    /// Cards tucked behind this player's flocking birds at the last tuck
+    /// window (Merlin, §PR-4.1).
+    pub flock_snap: u8,
 }
 
 /// `Player::hum` entry with no hummingbird.
@@ -372,6 +410,37 @@ pub struct GameState {
     pub gift: CardSet,
     pub gift_owner: Seat,
 
+    // ---- promo packs (RULES-PROMOS) ----
+    /// Cards on top of the deck whose identity someone knows (put back by
+    /// Greater Scaup and family, §PR-2.2), top first, `NO_BIRD` when none.
+    /// They are in `deck`; the next deck draws take them in order. Known to
+    /// the players whose `seen` holds them.
+    pub deck_top: [u16; 6],
+    /// The most recent discards, newest first (`NO_BIRD` when none): the top
+    /// of the discard pile is the first one still in `discard` (§PR-2.4).
+    pub discard_top: [u16; 4],
+    /// Bonus cards every player scores at game end (Lesser Prairie-Chicken, §PR-3.1).
+    pub shared_bonus: BonusSet,
+    /// Players (bit = seat) who cached food since the last pink window (§PR-4.1).
+    pub pending_cache: u8,
+    /// Players who gained [seed] / [invertebrate] since the last window.
+    pub pending_seed: u8,
+    pub pending_inv: u8,
+    /// Players who drew a bonus card since the last window (Eurasian Skylark).
+    pub pending_bonus: u8,
+    /// The active player paid for a mat upgrade since the last window: bit f
+    /// a food of type f, bit 6 an egg, bit 7 a card (`upgrade_card`) (§PR-4.2).
+    pub pending_upgrade: u8,
+    pub upgrade_card: u16,
+    /// The upgrade bits of the window now open (California Scrub-Jay).
+    pub upgrade_open: u8,
+    /// Food paid for the bird being played (South Island Saddleback).
+    pub last_paid: [u8; N_FOOD],
+    /// Predator successes so far (wrapping; Yellow-Billed Magpie counts them).
+    pub pred_wins: u8,
+    /// Rounds (bit = round) whose goal tile a Daurian Jackdaw has cached (§PR-3.3).
+    pub goal_taken: u8,
+
     pub over: bool,
 }
 
@@ -400,6 +469,19 @@ impl GameState {
     pub fn feeder_uniform(&self) -> bool {
         let c = self.feeder_count();
         c > 0 && self.feeder.iter().any(|&k| k == c)
+    }
+    /// Discard a bird card face up; it is the new top of the pile (§PR-2.4).
+    pub fn discard_push(&mut self, c: CardId) {
+        self.discard.insert(c);
+        self.discard_top.copy_within(0..3, 1);
+        self.discard_top[0] = c.0;
+    }
+    /// Discard several cards at once: the highest id ends on top
+    /// (RULES-PROMOS [DECISION] P4).
+    pub fn discard_all(&mut self, cards: CardSet) {
+        for c in cards.iter() {
+            self.discard_push(c);
+        }
     }
     pub fn tray_cards(&self) -> impl Iterator<Item = CardId> + '_ {
         self.tray.iter().filter(|&&b| b != NO_BIRD).map(|&b| CardId(b))
