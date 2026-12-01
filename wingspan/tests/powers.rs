@@ -618,6 +618,7 @@ fn fewest_forest_gain_from_feeder() {
     assert_eq!(steps(&s), vec![Step::Seat(Seat(q1.min(q2))), Step::Seat(Seat(q1.max(q2)))]);
     step(&mut s, Step::Seat(Seat(q2)));
     assert!(matches!(top(&s), Frame::Power(PFrame::FeederGain { p: Seat(x), .. }) if x == q2));
+    assert!(steps(&s).contains(&Step::Stop), "Q12: tied players may decline");
 }
 
 #[test]
@@ -631,9 +632,12 @@ fn hummingbirds_each_player_gains() {
         for k in 1..=3u8 {
             let want = (p + k) % 3;
             assert!(matches!(top(&s), Frame::Power(PFrame::FeederGain { p: Seat(x), .. }) if x == want), "{name}");
-            let d = steps(&s)[0];
+            // Q11: every recipient may decline (ruling 20200420).
+            assert!(steps(&s).contains(&Step::Stop), "{name}: seat {want} may decline");
+            let d = if k == 2 { Step::Stop } else { steps(&s)[0] };
             step(&mut s, d);
         }
+        assert_eq!(s.feeder_count(), 3, "{name}: two dice taken, one declined");
     }
 }
 
@@ -745,6 +749,9 @@ fn oystercatcher_draft() {
     let mut s = to_first_turn(3, 30);
     let p = s.active.0;
     play(&mut s, p, "American Oystercatcher", Habitat::Wetland);
+    // Q11: optional, because it hands every opponent a card.
+    assert!(matches!(top(&s), Frame::Power(PFrame::OfferWhite { .. })));
+    step(&mut s, Step::Yes);
     for _ in 0..4 {
         assert!(matches!(top(&s), Frame::Power(PFrame::PoolDraw { .. })));
         assert!(!steps(&s).contains(&Step::Stop), "all N+1 must be drawn");
@@ -908,4 +915,16 @@ fn forced_draw_with_no_cards_fizzles() {
     activate(&mut s, h);
     wingspan::invariants::validate(&s).unwrap();
     assert!(!matches!(top(&s), Frame::DrawCards { .. }), "{:?}", top(&s));
+}
+
+/// Q11: declining Oystercatcher does nothing.
+#[test]
+fn oystercatcher_may_be_declined() {
+    let mut s = to_first_turn(3, 41);
+    let p = s.active.0;
+    let hands: Vec<u32> = (0..3).map(|q| s.players[q].hand.len()).collect();
+    play(&mut s, p, "American Oystercatcher", Habitat::Wetland);
+    step(&mut s, Step::No);
+    assert!(s.limbo.is_empty());
+    assert_eq!(s.players[(p as usize + 1) % 3].hand.len(), hands[(p as usize + 1) % 3]);
 }

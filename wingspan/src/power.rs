@@ -5,9 +5,11 @@
 //! - Optionality is asked once, up front: `OfferBrown` for brown powers and
 //!   `OfferPink` for pink ones (RULES-CORE §5.2). The frames that follow don't
 //!   offer a second "stop" that would duplicate that "no".
-//! - A pure benefit with nothing to choose (gain a named food from the supply,
-//!   cache from the supply, lay on this bird) is applied directly. Declining it
-//!   is legal (§5.2) but never better, so it is not offered.
+//! - Declines (RULES-CORE §5.2, Q11/Q12): a decline is offered wherever it can
+//!   affect other players — every recipient of an all-player or fewest-player
+//!   feeder gain may decline its die, and Oystercatcher is optional. A benefit
+//!   that only helps its taker (a named food from the supply, a cache, an egg
+//!   on your own bird, other white powers) is applied without asking.
 //! - A decision frame with no legal step is skipped (`settle`), e.g. "lay an egg
 //!   on a bowl bird" when you have no bowl bird with room.
 
@@ -65,7 +67,9 @@ pub enum FirstKind {
 pub enum PFrame {
     /// Decision: take a die whose food is in `mask` (dual face: inv or seed), or
     /// reset when uniform. Stop only when no die qualifies ("if available").
-    FeederGain { p: Seat, mask: u8, cache_slot: u8 },
+    /// `decline`: this seat may decline its die even when one qualifies
+    /// (recipients of all-player and fewest-player powers, Q11/Q12).
+    FeederGain { p: Seat, mask: u8, cache_slot: u8, decline: bool },
     /// Decision: cache the food just gained on `slot` (Yes) or keep it (No).
     CacheChoice { p: Seat, slot: u8, food: Food },
     /// Decision: gain `left` food from the supply, types in `mask`, non-decreasing.
@@ -95,6 +99,9 @@ pub enum PFrame {
     PoolPick { owner: Seat, k: u8 },
     /// Decision: keep one of the bonus cards held aside.
     BonusKeep { p: Seat },
+    /// Decision: use this WHEN PLAYED power? Only asked where using it can
+    /// help opponents (Oystercatcher, Q11).
+    OfferWhite { p: Seat, h: Habitat, c: u8 },
     /// Decision: use the pink power at `slot` of `q`?
     OfferPink { q: Seat, slot: u8, trig: PinkTrigger },
     /// Auto: a pink power with nothing to choose.
@@ -118,7 +125,8 @@ impl PFrame {
             | PFrame::ChooseFirst { p, .. }
             | PFrame::GainAll { p, .. }
             | PFrame::PoolDraw { p, .. }
-            | PFrame::BonusKeep { p } => p,
+            | PFrame::BonusKeep { p }
+            | PFrame::OfferWhite { p, .. } => p,
             // The picker depends on the player count: use `power::mover`.
             PFrame::PoolPick { .. } => return None,
             PFrame::OfferPink { q, .. } => q,
@@ -250,7 +258,7 @@ pub fn push_brown(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
     match power_of(card) {
         Power::GainFeeder { mask, may_cache } => {
             let cache_slot = if may_cache { me } else { NOSLOT };
-            push(s, PFrame::FeederGain { p, mask, cache_slot });
+            push(s, PFrame::FeederGain { p, mask, cache_slot, decline: false });
         }
         Power::GainSupply { food, n } => s.player_mut(p).food[food as usize] += n,
         Power::AllGainSupply { food } => {
@@ -284,7 +292,7 @@ pub fn push_brown(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
             let mask = fewest_mask(s, fh);
             if mask.count_ones() == 1 {
                 let q = Seat(mask.trailing_zeros() as u8);
-                push(s, PFrame::FeederGain { p: q, mask: ANY_FOOD, cache_slot: NOSLOT });
+                push(s, PFrame::FeederGain { p: q, mask: ANY_FOOD, cache_slot: NOSLOT, decline: true });
             } else {
                 push(s, PFrame::ChooseFirst { p, kind: FirstKind::FewestGain, mask });
             }
@@ -328,10 +336,7 @@ pub fn push_when_played(s: &mut GameState, p: Seat, h: Habitat, c: usize) {
         Power::GainAllFeeder { food } => push(s, PFrame::GainAll { p, food }),
         Power::GainSupply { food, n } => s.player_mut(p).food[food as usize] += n,
         Power::Draw { n } => s.stack.push(Frame::DrawCards { p, left: n, min_id: 0, eot: false, stop: false }),
-        Power::DraftPlayersPlusOne => {
-            let n = s.n() + 1;
-            push(s, PFrame::PoolDraw { p, left: n, min_id: 0 });
-        }
+        Power::DraftPlayersPlusOne => push(s, PFrame::OfferWhite { p, h, c: c as u8 }),
         Power::DrawTray => {
             for k in 0..3 {
                 if s.tray[k] != NO_BIRD {
@@ -440,7 +445,7 @@ fn start_pink(s: &mut GameState, q: Seat, slot: u8) {
         Power::PinkPlayGain { food, .. } => s.player_mut(q).food[food as usize] += 1,
         Power::PinkPlayTuck { .. } => push(s, PFrame::TuckHand { p: q, slot, then: None }),
         Power::PinkPredator => {
-            push(s, PFrame::FeederGain { p: q, mask: ANY_FOOD, cache_slot: NOSLOT })
+            push(s, PFrame::FeederGain { p: q, mask: ANY_FOOD, cache_slot: NOSLOT, decline: false })
         }
         pw => panic!("start_pink on {pw:?}"),
     }
@@ -457,7 +462,7 @@ pub fn predator_succeeded(s: &mut GameState) {
 
 pub fn legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step; 32]>) {
     match *pf {
-        PFrame::FeederGain { mask, .. } => {
+        PFrame::FeederGain { mask, decline, .. } => {
             for face in FACES {
                 if s.feeder[face as usize] == 0 {
                     continue;
@@ -472,7 +477,7 @@ pub fn legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step; 32]>) {
             if s.feeder_uniform() {
                 out.push(Step::Reset);
             }
-            if !can_take {
+            if !can_take || decline {
                 out.push(Step::Stop);
             }
         }
@@ -570,7 +575,7 @@ pub fn legal(s: &GameState, pf: &PFrame, out: &mut SmallVec<[Step; 32]>) {
                 out.push(Step::Bonus(b));
             }
         }
-        PFrame::OfferPink { .. } => {
+        PFrame::OfferPink { .. } | PFrame::OfferWhite { .. } => {
             out.push(Step::Yes);
             out.push(Step::No);
         }
@@ -681,7 +686,7 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
             let order: SmallVec<[Frame; 5]> = s
                 .seats_from(first)
                 .filter(|q| mask >> q.0 & 1 == 1)
-                .map(|q| Frame::Power(PFrame::FeederGain { p: q, mask: ANY_FOOD, cache_slot: NOSLOT }))
+                .map(|q| Frame::Power(PFrame::FeederGain { p: q, mask: ANY_FOOD, cache_slot: NOSLOT, decline: true }))
                 .collect();
             push_in_order(s, &order);
         }
@@ -718,6 +723,11 @@ pub fn apply(s: &mut GameState, pf: PFrame, step: Step) {
         }
         (PFrame::OfferPink { q, slot, .. }, Step::Yes) => start_pink(s, q, slot),
         (PFrame::OfferPink { .. }, Step::No) => {}
+        (PFrame::OfferWhite { p, .. }, Step::Yes) => {
+            let n = s.n() + 1;
+            push(s, PFrame::PoolDraw { p, left: n, min_id: 0 });
+        }
+        (PFrame::OfferWhite { .. }, Step::No) => {}
         (pf, st) => panic!("step {st:?} does not apply to {pf:?}"),
     }
 }

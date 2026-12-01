@@ -443,6 +443,11 @@ fn legal_steps_unchecked(s: &GameState) -> Steps {
 
 pub fn apply_step(s: &mut GameState, step: Step) {
     debug_assert!(legal_steps(s).contains(&step), "illegal step {step:?} at {:?}", s.stack.top());
+    apply_step_raw(s, step);
+    settle(s);
+}
+
+fn apply_step_raw(s: &mut GameState, step: Step) {
     let f = s.stack.pop().expect("no frame");
     match (f, step) {
         (Frame::SetupDiscardBird { p, .. }, Step::Card(c)) => {
@@ -608,7 +613,6 @@ pub fn apply_step(s: &mut GameState, step: Step) {
         (Frame::Power(pf), st) => power::apply(s, pf, st),
         (f, st) => panic!("step {st:?} does not apply to {f:?}"),
     }
-    settle(s);
 }
 
 fn start_action(s: &mut GameState, p: Seat, a: ActionKind) {
@@ -772,6 +776,11 @@ pub fn sample_chance<R: Rng>(s: &GameState, rng: &mut R) -> Outcome {
 }
 
 pub fn apply_chance(s: &mut GameState, o: Outcome) {
+    apply_chance_raw(s, o);
+    settle(s);
+}
+
+fn apply_chance_raw(s: &mut GameState, o: Outcome) {
     let f = s.stack.pop().expect("no frame");
     match (f, o) {
         (Frame::PickGoal { round }, Outcome::Goal(t, side_b)) => {
@@ -855,7 +864,6 @@ pub fn apply_chance(s: &mut GameState, o: Outcome) {
         (Frame::DrawDeck { .. } | Frame::DrawBonus { .. }, Outcome::Nothing) => {}
         (f, o) => panic!("outcome {o:?} does not apply to {f:?}"),
     }
-    settle(s);
 }
 
 // ---------------------------------------------------------------------------
@@ -864,6 +872,40 @@ pub fn apply_chance(s: &mut GameState, o: Outcome) {
 
 /// Run automatic frames until a decision, a chance event, or the game ends.
 pub fn settle(s: &mut GameState) {
+    loop {
+        settle_auto(s);
+        if !s.cfg.auto_forced {
+            return;
+        }
+        // Forced moves (Q13): one legal step, or one chance outcome.
+        match node(s) {
+            Node::Decision(_) => {
+                let ls = legal_steps(s);
+                if ls.len() != 1 {
+                    return;
+                }
+                apply_step_raw(s, ls[0]);
+            }
+            Node::Chance => {
+                // Only deck/bonus draws from a 1-card pool are ever certain.
+                let single = match s.stack.top() {
+                    Some(Frame::DrawDeck { .. }) => draw_pool(s).len() == 1,
+                    Some(Frame::DrawBonus { .. }) => bonus_pool(s).len() == 1,
+                    _ => false,
+                };
+                if !single {
+                    return;
+                }
+                let o = chance_outcomes(s)[0].0;
+                apply_chance_raw(s, o);
+            }
+            Node::Terminal => return,
+        }
+    }
+}
+
+/// Run automatic frames until a decision, a chance event, or the game ends.
+fn settle_auto(s: &mut GameState) {
     loop {
         let Some(&f) = s.stack.top() else {
             return;

@@ -181,6 +181,21 @@ decline a benefit (G20221121b). **[DECIDED Q5]**: for predators, the only choice
 activate. Once the power runs, a qualifying result is tucked or cached automatically and
 counts as a success. A benefit cannot be declined after the reveal.
 
+5.2a **[DECIDED Q11, 2026-11-30] Which declines the engine offers.**
+- A decline is offered wherever declining can affect other players:
+  - every recipient of an all-player or fewest-player feeder gain (hummingbirds, Hermit Thrush) may decline its die;
+  - American Oystercatcher's WHEN PLAYED power is optional (yes/no).
+- Pink powers are offered yes/no, and so are brown powers.
+- A benefit that only helps its taker is applied without asking:
+  - a named food from the supply;
+  - a cache from the supply;
+  - eggs on your own birds, including the "all players lay" eggs and the owner's optional second egg;
+  - the other WHEN PLAYED powers.
+- Declining those is legal, but it is never better and changes nothing for anyone else.
+
+5.2b **[DECIDED Q13]** A decision with exactly one legal step is applied
+automatically (engine option `auto_forced`, on by default).
+
 5.3 **Partial**: when gaining resources, a player may take only some of them (G20200404).
 A power can be used even if its full benefit isn't possible (B:Lazuli Bunting 20220515).
 
@@ -224,6 +239,9 @@ action, a bird play, or a predator success.
 5.7 **"Player(s) with the fewest …"**: everyone tied for fewest benefits (G20210830c).
 - American Bittern and Common Loon: start with the active player and go clockwise (APX p.9).
 - Hermit Thrush: the active player picks who goes first, then turn order (APX p.6).
+  **[DECIDED Q12]** Each tied player may decline their die, as with the
+  hummingbirds. This overrides the Thrush ruling 20221112 ("the whole power
+  then resolves") in favour of G20221121b.
 
 5.8 **"All players" / "each player"**: players choose in turn order, then the
 active player continues the row (G20260605). Starting player:
@@ -431,6 +449,9 @@ Decided by the user on 2026-11-30:
 - **Q8**: hunted cards are public.
 - **Q9**: bonus discards are public.
 - **Q10**: shared wins are split.
+- **Q11**: declines are offered where they affect others (§5.2a).
+- **Q12**: Hermit Thrush recipients may decline.
+- **Q13**: forced moves are auto-applied.
 
 Still open:
 

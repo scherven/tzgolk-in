@@ -15,7 +15,9 @@ use wingspan::Config;
 
 fn run_setup_chance(seed: u64, n: u8) -> GameState {
     let mut rng = SmallRng::seed_from_u64(seed);
-    let mut s = engine::new_game(Config::core(n));
+    let mut cfg = Config::core(n);
+    cfg.auto_forced = false;
+    let mut s = engine::new_game(cfg);
     while engine::node(&s) == Node::Chance {
         let o = engine::sample_chance(&s, &mut rng);
         engine::apply_chance(&mut s, o);
@@ -467,4 +469,30 @@ fn final_scoring_and_tiebreak() {
     s.players[1].food = [0, 1, 0, 0, 0, 0];
     let w = score::win_share(&s);
     assert_eq!(&w[..3], &[0.5, 0.5, 0.0], "still tied: shared (Q10 split)");
+}
+
+/// Q13 auto-applied forced moves: with `auto_forced`, no decision the search
+/// sees ever has a single legal step, and games still finish with the same
+/// invariants.
+#[test]
+fn forced_moves_are_auto_applied() {
+    for seed in 0..20 {
+        let mut rng = SmallRng::seed_from_u64(seed);
+        let mut s = engine::new_game(Config::core(4));
+        loop {
+            match engine::node(&s) {
+                Node::Terminal => break,
+                Node::Chance => {
+                    let o = engine::sample_chance(&s, &mut rng);
+                    engine::apply_chance(&mut s, o)
+                }
+                Node::Decision(_) => {
+                    let ls = engine::legal_steps(&s);
+                    assert!(ls.len() >= 2, "forced decision left visible: {:?}", top(&s));
+                    engine::apply_step(&mut s, ls[rng.gen_range(0..ls.len())]);
+                }
+            }
+            wingspan::invariants::validate(&s).unwrap();
+        }
+    }
 }

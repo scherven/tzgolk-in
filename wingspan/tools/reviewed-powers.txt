@@ -1,2 +1,176 @@
 # Core birds whose power encoding passed independent agent review.
 # One name per line; "# ..." comments allowed.
+# Review 1 (2026-11-30): encoding + runtime verified against power text and rulings.
+American Woodcock
+Blue-Winged Warbler
+Hooded Warbler
+Prothonotary Warbler
+Trumpeter Swan
+Wild Turkey
+American Redstart
+Great Crested Flycatcher
+Indigo Bunting
+Western Tanager
+Rose-Breasted Grosbeak
+Acorn Woodpecker
+Blue Jay
+Clark's Nutcracker
+Red-Bellied Woodpecker
+Red-Headed Woodpecker
+Steller's Jay
+Blue-Gray Gnatcatcher
+Painted Whitestart
+Yellow-Bellied Sapsucker
+Spotted Towhee
+Northern Cardinal
+Osprey
+Baltimore Oriole
+Black-Chinned Hummingbird
+Eastern Phoebe
+Scissor-Tailed Flycatcher
+Red Crossbill
+Carolina Chickadee
+Juniper Titmouse
+Mountain Chickadee
+Red-Breasted Nuthatch
+White-Breasted Nuthatch
+American Crow
+Black-Crowned Night-Heron
+Fish Crow
+Chihuahuan Raven
+Common Raven
+Green Heron
+Baird's Sparrow
+Cassin's Sparrow
+Chipping Sparrow
+Grasshopper Sparrow
+California Quail
+Mourning Dove
+Northern Bobwhite
+Scaled Quail
+Mallard
+Black Tern
+Clark's Grebe
+Forster's Tern
+Common Yellowthroat
+Pied-Billed Grebe
+Red-Breasted Merganser
+Ruddy Duck
+Wood Duck
+Franklin's Gull
+Killdeer
+Canvasback
+Northern Shoveler
+Purple Gallinule
+Spotted Sandpiper
+Wilson's Snipe
+American Bittern
+Common Loon
+American White Pelican
+Double-Crested Cormorant
+Black-Bellied Whistling-Duck
+Canada Goose
+Sandhill Crane
+American Coot
+American Robin
+Barn Swallow
+House Finch
+Purple Martin
+Ring-Billed Gull
+Tree Swallow
+Violet-Green Swallow
+Yellow-Rumped Warbler
+Cedar Waxwing
+Vaux's Swift
+Pygmy Nuthatch
+Dark-Eyed Junco
+Pine Siskin
+White-Throated Swift
+Brewer's Blackbird
+Bushtit
+Common Grackle
+Dickcissel
+Red-Winged Blackbird
+Yellow-Headed Blackbird
+Golden Eagle
+Great Horned Owl
+Peregrine Falcon
+Greater Roadrunner
+Barred Owl
+Cooper's Hawk
+Northern Harrier
+Red-Shouldered Hawk
+Red-Tailed Hawk
+Swainson's Hawk
+Anhinga
+Black Skimmer
+Common Merganser
+Snowy Egret
+White-Faced Ibis
+Willet
+American Kestrel
+Barn Owl
+Broad-Winged Hawk
+Burrowing Owl
+Eastern Screech-Owl
+Ferruginous Hawk
+Mississippi Kite
+Bewick's Wren
+Blue Grosbeak
+Chimney Swift
+Common Nighthawk
+Lincoln's Sparrow
+Song Sparrow
+White-Crowned Sparrow
+Yellow-Breasted Chat
+Gray Catbird
+Northern Mockingbird
+Hooded Merganser
+Bald Eagle
+Northern Flicker
+American Goldfinch
+Brown Pelican
+Black-Necked Stilt
+Carolina Wren
+Brant
+Say's Phoebe
+Ash-Throated Flycatcher
+Bobolink
+Inca Dove
+Atlantic Puffin
+Bell's Vireo
+California Condor
+Cassin's Finch
+Cerulean Warbler
+Chestnut-Collared Longspur
+Greater Prairie-Chicken
+King Rail
+Painted Bunting
+Red-Cockaded Woodpecker
+Roseate Spoonbill
+Spotted Owl
+Sprague's Pipit
+Whooping Crane
+Wood Stork
+House Wren
+Downy Woodpecker
+Red-Eyed Vireo
+Ruby-Crowned Kinglet
+Tufted Titmouse
+Eastern Bluebird
+Mountain Bluebird
+Savannah Sparrow
+Great Blue Heron
+Great Egret
+Bronzed Cowbird
+Brown-Headed Cowbird
+Yellow-Billed Cuckoo
+Barrow's Goldeneye
+American Avocet
+Loggerhead Shrike
+Eastern Kingbird
+Belted Kingfisher
+Horned Lark
+Black Vulture
+Black-Billed Magpie
+Turkey Vulture

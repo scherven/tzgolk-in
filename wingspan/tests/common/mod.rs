@@ -18,7 +18,10 @@ pub fn card(name: &str) -> CardId {
 /// keep the first bonus card) until the first player's first ChooseAction.
 pub fn to_first_turn(n: u8, seed: u64) -> GameState {
     let mut rng = SmallRng::seed_from_u64(seed);
-    let mut s = engine::new_game(Config::core(n));
+    // Scenario tests step through every decision, forced or not.
+    let mut cfg = Config::core(n);
+    cfg.auto_forced = false;
+    let mut s = engine::new_game(cfg);
     loop {
         if matches!(s.stack.top(), Some(Frame::ChooseAction)) {
             return s;

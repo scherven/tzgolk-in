@@ -23,12 +23,15 @@ pub struct Config {
     pub goal_side: GoalSide,
     /// Bit `Set as u16` set = that set's birds are in the deck. Core only for now.
     pub sets: u16,
+    /// Apply decisions that have exactly one legal step (and chance events
+    /// with one outcome) automatically, so search never sees them (Q13).
+    pub auto_forced: bool,
 }
 
 impl Config {
     pub fn core(n_players: u8) -> Config {
         assert!((2..=MAX_PLAYERS as u8).contains(&n_players), "2-5 players");
-        Config { n_players, goal_side: GoalSide::Green, sets: 1 << Set::Core as u16 }
+        Config { n_players, goal_side: GoalSide::Green, sets: 1 << Set::Core as u16, auto_forced: true }
     }
     pub fn has_set(&self, s: Set) -> bool {
         self.sets & (1 << s as u16) != 0
