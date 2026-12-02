@@ -154,8 +154,8 @@ impl AgentSpec {
             rng: SmallRng::seed_from_u64(seed),
             scratch: Scratch::default(),
             bscratch: BatchScratch::default(),
-            tree: None,
-            log: Vec::new(),
+            tree: Default::default(),
+            log: Default::default(),
             reuse_hits: 0,
         }
     }
@@ -168,10 +168,12 @@ pub struct Player {
     scratch: Scratch,
     /// `blas=1`: buffers for the one-row GEMM path.
     bscratch: BatchScratch,
-    /// `reuse=1`: the tree of this player's last search, and every event
-    /// since (fed by `observe`; `play_game` does it).
-    tree: Option<Tree>,
-    log: Vec<Event>,
+    /// `reuse=1`, per seat this player plays (one in an arena, every seat in
+    /// self-play): the tree of the seat's last search, and every event since
+    /// (fed by `observe`; `play_game` and self-play do it). A seat only ever
+    /// continues its own tree.
+    tree: [Option<Tree>; MAX_PLAYERS],
+    log: [Vec<Event>; MAX_PLAYERS],
     /// `reuse=1`: searches that continued the previous tree.
     pub reuse_hits: u32,
 }
@@ -182,8 +184,8 @@ fn go<E: Evaluator>(
     ev: &mut E,
     rng: &mut SmallRng,
     s: &GameState,
-    tree: &mut Option<Tree>,
-    log: &mut Vec<Event>,
+    trees: &mut [Option<Tree>; MAX_PLAYERS],
+    logs: &mut [Vec<Event>; MAX_PLAYERS],
     hits: &mut u32,
 ) -> SearchResult {
     if !cfg.reuse {
@@ -193,6 +195,7 @@ fn go<E: Evaluator>(
         engine::Node::Decision(m) => m,
         _ => panic!("search at a non-decision node"),
     };
+    let (tree, log) = (&mut trees[me.idx()], &mut logs[me.idx()]);
     let mut search = Search::new(cfg, ev, rng);
     let res = search.run_from(s, tree.take().map(|t| (t, &log[..])));
     *hits += (res.reused > 0) as u32;
@@ -239,17 +242,22 @@ impl Player {
 
     /// Record an event of the game (every decision, by any seat, and every
     /// chance outcome, in order) for `reuse=1`; a no-op otherwise. A player
-    /// that is never told (e.g. self-play's own loop) never reuses.
+    /// that is never told never reuses.
     pub fn observe(&mut self, e: Event) {
         if self.spec.cfg.reuse {
-            self.log.push(e);
+            for (tree, log) in self.tree.iter().zip(self.log.iter_mut()) {
+                // Seats with no tree have nothing to continue.
+                if tree.is_some() {
+                    log.push(e);
+                }
+            }
         }
     }
 
-    /// Drop the kept tree and event log (`reuse=1`), e.g. between games.
+    /// Drop the kept trees and event logs (`reuse=1`), e.g. between games.
     pub fn reset_tree(&mut self) {
-        self.tree = None;
-        self.log.clear();
+        self.tree.iter_mut().for_each(|t| *t = None);
+        self.log.iter_mut().for_each(|l| l.clear());
     }
 
     pub fn default_sims(&self) -> u32 {

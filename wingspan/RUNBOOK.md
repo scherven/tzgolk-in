@@ -84,7 +84,10 @@ now accepted are calibrated and played, and finished arms are left alone.
    experiments keep their binaries). None changes the algorithm's
    distribution; add them to the `init` above:
    `--set net_opts=blas=1,fastdet=1 --set device=mps --set train_prefetch=8`
-   (plus any Tier-2 search keepers in `net_opts`). For the reservoir, append
+   (plus any Tier-2 search keepers in `net_opts`). `reuse=1` (kept in Tier 2)
+   works in self-play too, one tree per seat, but its effect on training is
+   untested: carried visits enter the policy targets, and they were searched
+   without root noise. For the reservoir, append
    `,fastdet=1` to the rollout agent spec. Engine speedups need no setting
    (games replay identically). Measured, 1 thread, loaded machine: net
    self-play at mix 0.5 2.0x, at mix 0 2.6x, rollout self-play 1.9x;

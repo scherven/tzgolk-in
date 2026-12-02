@@ -47,6 +47,14 @@
 //!                         `visits` (default) records root visit counts.
 //!                         `improved` needs `SearchResult::improved_policy`
 //!                         (Gumbel completed-Q), not in this build: refused.
+//!   `reuse=1` in --agent (or --opponent)
+//!                         I7: each seat keeps its own search tree between its
+//!                         decisions, within a game. A search that continues a
+//!                         tree adds its sims to the carried visits, so the
+//!                         recorded policy target (and move sampling) counts
+//!                         both, and its mass exceeds `sims`. Root noise is
+//!                         still added to a full search's root, but the
+//!                         carried visits were made without it.
 //!   --fixed-seed          (testing) thread seeds ignore the clock, so the same
 //!                         command with --threads 1 writes the same shards.
 
@@ -62,7 +70,7 @@ use wingspan::encode::{encode, rel_action_id};
 use wingspan::engine::{self, Node};
 use wingspan::frame::{Frame, Step};
 use wingspan::ids::Seat;
-use wingspan::mcts::{SearchResult, Utility};
+use wingspan::mcts::{self, Event, SearchResult, Utility};
 use wingspan::nn::Scratch;
 use wingspan::record::{self, Pending, ShardWriter};
 use wingspan::score;
@@ -174,6 +182,8 @@ struct GameStats {
     skipped: u32,
     /// Seats played by `--opponent`.
     opp_seats: u32,
+    /// `reuse=1`: searches that continued the seat's previous tree.
+    reused: u32,
 }
 
 struct Args {
@@ -490,6 +500,13 @@ fn play_one(
     // The optional modes draw from streams of their own: with every mode off,
     // `rng` and `player.rng` see exactly the draws they always did.
     let mut side = SmallRng::seed_from_u64(game_seed ^ 0x51DE_57EA_0D00_0001);
+    // reuse=1: never continue another game's tree (or a panicked game's).
+    player.reset_tree();
+    if let Some(opp) = extra.opponent.as_mut() {
+        opp.reset_tree();
+    }
+    let (hits0, tell) =
+        (player.reuse_hits, player.spec.cfg.reuse || extra.opponent.as_ref().is_some_and(|o| o.spec.cfg.reuse));
     let mut s = engine::new_game(cfg);
     let mut pend: Vec<Pending> = Vec::new();
     let mut st = GameStats::default();
@@ -518,11 +535,17 @@ fn play_one(
             Node::Terminal => break,
             Node::Chance => {
                 let o = engine::sample_chance(&s, &mut rng);
+                if tell {
+                    observe(player, extra, Event::Chance { frame: *s.stack.top().unwrap(), outcome: o });
+                }
                 engine::apply_chance(&mut s, o);
             }
             Node::Decision(m) => {
                 if opp_mask >> m.idx() & 1 == 1 {
                     let step = extra.opponent.as_mut().unwrap().act(&s);
+                    if tell {
+                        observe(player, extra, Event::Decision { sig: mcts::state_signature(&s), step });
+                    }
                     engine::apply_step(&mut s, step);
                     dec += 1;
                     continue;
@@ -584,12 +607,16 @@ fn play_one(
                         });
                     }
                 }
+                if tell {
+                    observe(player, extra, Event::Decision { sig: mcts::state_signature(&s), step });
+                }
                 engine::apply_step(&mut s, step);
                 dec += 1;
             }
         }
     }));
     st.decisions = dec;
+    st.reused = player.reuse_hits - hits0;
     if mode.value_only.is_some() {
         vo.sort_by_key(|x| x.0);
         pend = vo.into_iter().map(|x| x.1).collect();
@@ -604,6 +631,14 @@ fn play_one(
                 .unwrap_or_else(|| "panic".into());
             Err((msg, s))
         }
+    }
+}
+
+/// Tell the searchers an event (`reuse=1`; a no-op for a player without it).
+fn observe(player: &mut Player, extra: &mut Extra, e: Event) {
+    player.observe(e);
+    if let Some(o) = extra.opponent.as_mut() {
+        o.observe(e);
     }
 }
 
@@ -676,8 +711,9 @@ fn replay(seed: u64) -> Result<(), String> {
     match play_one(seed, agent::game_config(players, sets), &mut player, fast_sims, temp_moves, full_prob, &mode, &mut extra) {
         Ok((s, pend, st)) => {
             eprintln!(
-                "game {seed:#x}: ok, {} decisions, {} records, scores {:?}",
+                "game {seed:#x}: ok, {} decisions, {} reused, {} records, scores {:?}",
                 st.decisions,
+                st.reused,
                 pend.len(),
                 &score::scores(&s)[..players as usize]
             );
