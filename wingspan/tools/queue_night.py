@@ -27,8 +27,8 @@ confirmation seed 1047, threshold utility>0:
              random-playout games); data/bench/d_g3_v1
   N2-teacher nets trained on D_roll 20k / 10k, D_g3 10k, and both; then arenas of
              the D_g3 nets vs the D_roll-20k net
-  N4-search  on top of queue_extra's best keeper (else mix 0.5): the speed options
-             (must not lose), c 0.5 / 2, fpu 0 / 0.2, sims 100 / 400 (scaling,
+  N4-search  on top of queue_extra's best keeper (else mix 0.5) plus reuse=1 (kept in
+             Tier 2), in both seats: the speed options (must not lose), c 0.5 / 2, fpu 0 / 0.2, sims 100 / 400 (scaling,
              not a keep), and the retuned gumbel / qnorm settings.
 """
 from __future__ import annotations
@@ -204,7 +204,7 @@ def cpu(q) -> int:
         x = json.loads((EXP / "tier2x" / "state.json").read_text()).get("done", {})
         kept = [(v["utility"], n) for gr in x.values() for n, v in gr["arms"].items() if v.get("decision") == "keep"]
         opts = {"mix0.75": "mix=0.75", "mix1": "mix=1", "mix0.5-greedy3": "mix=0.5,greedy3=0"}
-        o = opts[max(kept)[1]] if kept else "mix=0.5"
+        o = (opts[max(kept)[1]] if kept else "mix=0.5") + ",reuse=1"
         say(f"N4 base options: {o}")
         S = lambda sims, e="": f"mcts:{sims}:{REF},{o}" + (f",{e}" if e else "")
         step("N4-search", arena(q, "N4-search", S(200), [
