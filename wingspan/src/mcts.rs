@@ -528,6 +528,9 @@ pub struct SearchConfig {
     /// `SearchResult::improved_policy` (`cvisit=`, `cscale=`).
     pub c_visit: f32,
     pub c_scale: f32,
+    /// Scale of the Gumbel root's noise (`gnoise=`): 1 samples the root move,
+    /// as self-play wants; 0 for play (the paper's evaluation setting).
+    pub gumbel_noise: f32,
     /// F6 (`f6=1`): renormalise a node's priors when a later determinization
     /// adds steps (off: the new steps' 1/k is appended on top of mass 1).
     pub f6: bool,
@@ -552,6 +555,7 @@ impl Default for SearchConfig {
             gumbel_m: 0,
             c_visit: 50.0,
             c_scale: 1.0,
+            gumbel_noise: 1.0,
             f6: false,
             reuse: false,
             fastdet: false,
@@ -1122,7 +1126,7 @@ impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
                 .iter()
                 .map(|e| {
                     let u: f64 = self.rng.gen::<f64>().clamp(1e-12, 1.0 - 1e-12);
-                    -(-u.ln()).ln() as f32 + logit(e.prior)
+                    -(-u.ln()).ln() as f32 * self.cfg.gumbel_noise + logit(e.prior)
                 })
                 .collect();
             let mut cand: Vec<usize> = (0..g_logit.len()).collect();

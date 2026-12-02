@@ -16,6 +16,7 @@
 //!         qnorm=1     min-max normalised child values in PUCT (I5)
 //!         gumbel=M    Gumbel top-M root with sequential halving (I5);
 //!                     cvisit=50 cscale=1.0 set its σ
+//!                     gnoise=1 scales its root noise (0 for play)
 //!         f6=1        renormalise priors when a determinization adds steps (F6)
 //!         reuse=1     keep the tree between the player's own decisions (I7)
 //!         fastdet=1   cheaper determinization, same distribution (a
@@ -93,6 +94,7 @@ impl AgentSpec {
                 }
                 "cvisit" => cfg.c_visit = x,
                 "cscale" => cfg.c_scale = x,
+                "gnoise" => cfg.gumbel_noise = x,
                 "f6" => cfg.f6 = x != 0.0,
                 "reuse" => cfg.reuse = x != 0.0,
                 "blas" => blas = x != 0.0,
