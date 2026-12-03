@@ -9,6 +9,7 @@
   bench.json        frozen benchmark dataset generation progress
   runs.json         training runs, one row per finished generation
   experiments.json  the whole experiment log
+  progress.json     the generation each live run is building: stage, how far, ETA
 
 Read-only on the training data. The files are uploaded to the dashboard by hand
 or by a scheduled check-in.
@@ -17,6 +18,7 @@ or by a scheduled check-in.
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -52,6 +54,92 @@ def label(agent: str) -> str:
     return agent
 
 
+STAGES = ["self-play", "train", "export", "arena", "panel", "publish"]
+# Rough share of a generation's time per stage (gen 1 of v2a), for the overall bar.
+STAGE_WEIGHT = {"self-play": 0.70, "train": 0.08, "export": 0.01, "arena": 0.15, "panel": 0.05, "publish": 0.01}
+
+
+def lines(p: Path) -> int:
+    try:
+        with open(p, "rb") as f:
+            return sum(1 for _ in f)
+    except OSError:
+        return 0
+
+
+def jl_last(p: Path) -> dict:
+    try:
+        ls = [l for l in p.read_text().splitlines() if l.strip()]
+        return json.loads(ls[-1]) if ls else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def run_progress(r: dict) -> dict | None:
+    """Where run r is inside the generation it is building (read-only on its files)."""
+    d = snapshot.RUNS / r["name"]
+    c = r["config"] or {}
+    try:
+        out = (d / "supervisor.out").read_text(errors="replace").splitlines()
+    except OSError:
+        return None
+    start = max((i for i, l in enumerate(out) if l.startswith("ladder: run ") and "building gen" in l), default=None)
+    if start is None:
+        return None
+    m = re.search(r"building gen(\d+)", out[start])
+    g = int(m.group(1))
+    stage = "self-play"
+    for l in out[start:]:
+        k = re.match(r"\[(1|1b|2|3|4|4b|5)(/5)?\]", l)
+        if k:
+            stage = {"1": "self-play", "1b": "self-play", "2": "train", "3": "export", "4": "arena",
+                     "4b": "panel", "5": "publish"}[k.group(1)]
+    w = d / "work" / f"gen{g:04d}"
+    done, total, unit = 0, 1, ""
+    if stage == "self-play":
+        pr = snapshot.jload(d / "replay" / f"g{g - 1:04d}" / "progress.json") or {}
+        done, total, unit = pr.get("games", 0), pr.get("target") or c.get("games", 1), "games"
+    elif stage == "train":
+        done, total, unit = jl_last(w / "loss.jsonl").get("step", 0), c.get("steps", 1), "steps"
+    elif stage == "arena":
+        mx = c.get("sprt_max_blocks", 400) if c.get("gate") == "sprt" else c.get("arena_blocks", 50)
+        done, total, unit = lines(w / "arena-best.jsonl") // 4, mx, "blocks (SPRT may stop early)"
+    elif stage == "panel":
+        done, total, unit = lines(w / "panel.vs_random.jsonl") // 4, 2000, "blocks"
+    done = min(done, total)
+    frac = done / total if total else 0
+    i = STAGES.index(stage)
+    gen_frac = sum(STAGE_WEIGHT[s] for s in STAGES[:i]) + STAGE_WEIGHT[stage] * frac
+    # Gen start and the mean length of finished generations, from supervisor.log.
+    starts, ends = {}, {}
+    try:
+        for l in (d / "supervisor.log").read_text().splitlines():
+            k = re.match(r"(\S+ \S+)\s+gen gen(\d+): (starting|done)", l)
+            if k:
+                t = time.mktime(time.strptime(k.group(1), "%Y-%m-%d %H:%M:%S"))
+                (starts if k.group(3) == "starting" else ends)[int(k.group(2))] = t
+    except OSError:
+        pass
+    durs = [ends[k] - starts[k] for k in ends if k in starts]
+    mean_min = round(sum(durs) / len(durs) / 60, 1) if durs else None
+    eta = None
+    if g in starts:
+        el = time.time() - starts[g]
+        f = min(gen_frac, 1)
+        if f >= 0.15:  # extrapolate this generation's own pace
+            eta = time.strftime("%H:%M", time.localtime(starts[g] + el / f))
+        elif mean_min:
+            eta = time.strftime("%H:%M", time.localtime(starts[g] + max(mean_min * 60, el + 60)))
+    gens = r["generations"]
+    return {"run": r["name"], "alive": r["alive"], "building": f"gen{g}", "stage": stage,
+            "stage_no": i + 1, "stages": len(STAGES), "stage_done": done, "stage_total": total, "unit": unit,
+            "stage_pct": round(100 * frac, 1), "gen_pct": round(100 * min(gen_frac, 1), 1),
+            "gens_done": len(gens), "accepted": sum(1 for x in gens if x.get("accepted")), "best": r.get("best"),
+            "mean_gen_min": mean_min, "eta": eta,
+            "started": time.strftime("%H:%M", time.localtime(starts[g])) if g in starts else None,
+            "updated": time.strftime("%Y-%m-%d %H:%M:%S")}
+
+
 def main() -> int:
     out = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
     out.mkdir(parents=True, exist_ok=True)
@@ -82,6 +170,7 @@ def main() -> int:
     for r in snap["runs"]:
         for g in r["generations"]:
             runs.append({"run": r["name"], "alive": r["alive"], **{k: v for k, v in g.items() if k != "panel"}})
+    progress = [p for r in snap["runs"] if r["alive"] for p in [run_progress(r)] if p]
     exps = [{k: e.get(k) for k in ("when", "id", "tier", "hypothesis", "flag", "baseline", "metric", "result", "ci",
                                      "threshold", "decision", "commit")} for e in snap["experiments"]]
     files = {
@@ -90,6 +179,8 @@ def main() -> int:
         "references.json": {"rows": REFERENCES, "meta": [{"label": "Note", "value": "Fixed numbers from the deleted all4 run, 2026-12-01"}]},
         "bench.json": {"rows": bench, "meta": [{"label": "Exported", "value": now}, {"label": "Disk free", "value": f"{snap['disk_free_gb']} GB"}]},
         "runs.json": {"rows": runs, "meta": [{"label": "Exported", "value": now}]},
+        "progress.json": {"rows": progress, "meta": [{"label": "Exported", "value": now},
+                                                      {"label": "Overall bar", "value": "stage weights " + json.dumps(STAGE_WEIGHT)}]},
         "experiments.json": {"rows": exps, "meta": [{"label": "Exported", "value": now}]},
     }
     for name, doc in files.items():
