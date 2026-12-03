@@ -107,6 +107,28 @@ details summary { cursor: pointer; color: var(--muted); }
 .advt tr.best td { background: #e3f4ea; }
 .advt tr { cursor: pointer; }
 .advt tr:hover td { background: var(--hl); }
+#hboard { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; width: 100%; padding-top: 4px; border-top: 1px solid #3d5e54; }
+#hboard .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: #b9cfc6; margin-right: 4px; }
+#hboard .feeder { padding: 0; gap: 4px; }
+#hboard .die { width: 28px; height: 28px; font-size: 15px; border-radius: 5px; color: var(--ink); }
+#hboard .die.dual span { font-size: 11px; }
+#hboard .tray { display: flex; gap: 6px; }
+#hboard .card { width: 170px; color: var(--ink); }
+#hboard .card .pw { display: none; }
+#hboard .slot { min-height: 40px; width: 120px; background: #e9e3d6; }
+#hboard .pile { padding: 2px 7px; border-radius: 5px; background: #e9e3d6; color: var(--ink); }
+.bn { text-decoration: underline dotted #888; text-underline-offset: 2px; cursor: help; }
+#pop { position: fixed; z-index: 50; pointer-events: none; width: 300px; display: none; }
+#pop .card { font-size: 13px; padding: 8px 10px 10px; border-top-width: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+#pop .card .nm { font-size: 16px; white-space: normal; padding-right: 34px; }
+#pop .card .vp { font-size: 18px; right: 8px; top: 6px; }
+#pop .card .pw { max-height: none; font-size: 12px; color: #333; margin-top: 6px; }
+#pop .row { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; color: #444; }
+#pop .tags { margin-top: 4px; color: var(--muted); font-size: 11px; }
+#players .followed { box-shadow: 0 0 0 3px var(--pc); }
+@media (max-width: 1100px) { #decision { position: static !important; max-height: none !important; } }
+#seatsel select { max-width: 260px; }
+#decision { position: sticky; top: var(--hh, 0px); z-index: 3; max-height: calc(100vh - var(--hh, 0px) - 8px); overflow: auto; }
 #replaybar { padding: 6px 12px; background: #fff3d6; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
 #replaybar button { font: inherit; padding: 2px 8px; border-radius: 4px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
 #replaybar .on { background: var(--legal); }
@@ -140,7 +162,9 @@ details summary { cursor: pointer; color: var(--muted); }
     <button id="btnRun" title="Run agents until a human decision or the end">Run</button>
     <button id="btnUndo" title="Undo one step (U); in play mode, back to your last decision">Undo</button>
     <label title="Show hidden information even in play mode"><input id="reveal" type="checkbox"> Reveal all</label>
+    <label title="Put one player's board on top, next to the decision panel">Follow <select id="follow"></select></label>
   </div>
+  <div id="hboard"></div>
 </header>
 <div id="status"></div>
 <div id="replaybar">
@@ -153,7 +177,7 @@ details summary { cursor: pointer; color: var(--muted); }
   <button id="btnNextDec" title="Next searched decision (shift + →)">decision ▶▶</button>
   <button id="btnLive" title="Back to the live position (End)">Live ⏭</button>
   <span id="posl" class="muted"></span>
-  <label title="Draw the board only with what the deciding seat could know (opponents' hands and bonus cards hidden)"><input id="asMover" type="checkbox"> through the mover's eyes</label>
+  <label title="Draw the board only with what one seat could know (others' hands and bonus cards hidden): the followed player, else whoever is deciding"><input id="asMover" type="checkbox"> only what <span id="asWho">the mover</span> could see</label>
   <label title="New watch games audit each search: re-run with another seed, and on a re-dealt world"><input id="audit" type="checkbox" checked> audit new games</label>
 </div>
 <main>
@@ -177,9 +201,12 @@ details summary { cursor: pointer; color: var(--muted); }
     <div class="panel" id="stackp"></div>
   </div>
 </main>
+<div id="pop"></div>
 <script>
 "use strict";
 const FOOD_ICON = ["🐛", "🌰", "🐟", "🍒", "🐭", "🌸"];
+// two-food die faces: invertebrate/seed, nectar/fruit, nectar/seed (CARDS.faces order)
+const DUAL_FACE = { 5: [0, 1], 6: [5, 3], 7: [5, 1] };
 const HAB_ICON = ["🌲", "🌾", "💧"];
 const HAB_NAME = ["Forest", "Grassland", "Wetland"];
 const ROW_ACTION = [1, 2, 3]; // forest = gain food, grassland = lay eggs, wetland = draw cards
@@ -195,7 +222,7 @@ let AT = null; // replay position, or null for the live position
 async function api(method, path, params = {}) {
   const q = new URLSearchParams(params);
   if ($("reveal").checked) q.set("reveal", "1");
-  if (path === "/api/state" && AT !== null) { q.set("at", AT); if ($("asMover").checked) q.set("as", "mover"); }
+  if (path === "/api/state" && AT !== null) { q.set("at", AT); if ($("asMover").checked) q.set("as", followSeat() ?? "mover"); }
   const r = await fetch(`${path}?${q}`, { method });
   const j = await r.json();
   if (j.error) throw new Error(j.error);
@@ -257,8 +284,20 @@ function newGame(watch) {
 }
 function seatSelectsFromState() {
   if (!ST) return;
+  followSelect();
   $("nplayers").value = ST.n; if (ST.sets) $("sets").value = ST.sets; seatSelects();
-  [...$("seatsel").querySelectorAll("select")].forEach((s, p) => { if (ST.players[p]) s.value = ST.players[p].spec; });
+  [...$("seatsel").querySelectorAll("select")].forEach((s, p) => {
+    const pl = ST.players[p];
+    if (!pl) return;
+    if (![...s.options].some((o) => o.value === pl.spec)) {
+      // a spec the menu does not list (e.g. a net with extra options): show it by its short name
+      const o = document.createElement("option");
+      const m = pl.spec.match(/([^/]+?)(?:\.safetensors)?(,.*)?$/);
+      o.value = pl.spec; o.textContent = `P${p + 1}: ${pl.spec.startsWith("mcts:") ? "net search · " : ""}${m ? m[1] + (m[2] || "") : pl.spec}`; o.title = pl.spec;
+      s.appendChild(o);
+    }
+    s.value = pl.spec;
+  });
 }
 
 // ---- autoplay --------------------------------------------------------------
@@ -303,7 +342,7 @@ function cardHTML(id, opts = {}) {
     st = `<div class="ln">${costText(b.cost)} · ${b.habitats.map((h) => HAB_ICON[h]).join("")} · ${NEST[b.nest] || b.nest} 🥚${b.egg_limit} · ${b.wingspan}cm</div>`;
   }
   const t = opts.t ? ` data-t="${opts.t}"` : "";
-  return `<div class="${cls.join(" ")}" style="--cc:${COLORS[b.color] || "#999"}" title="${esc(birdTitle(b))}"${t}>` +
+  return `<div class="${cls.join(" ")}" style="--cc:${COLORS[b.color] || "#999"}" data-bird="${id}"${t}>` +
     `<div class="nm">${esc(b.name)}</div><div class="vp">${b.points}</div>${st}` +
     `<div class="pw">${esc(b.power === "None" ? "" : b.power)}</div></div>`;
 }
@@ -330,7 +369,10 @@ function render() {
     `<span>steps ${ST.steps_applied} · undo depth ${ST.history}</span><span id="err"></span>`;
 
   // players
-  $("players").innerHTML = ST.players.map((pl) => playerHTML(pl, d)).join("");
+  const fs = followSeat(d);
+  const order = fs === null ? ST.players : [ST.players[fs], ...ST.players.filter((p) => p.seat !== fs)];
+  $("players").innerHTML = order.map((pl) => playerHTML(pl, d, pl.seat === fs)).join("");
+  $("asWho").textContent = fs === null ? "the mover" : `P${fs + 1}`;
 
   // decision
   let dh = `<h2>Decision</h2>`;
@@ -339,7 +381,7 @@ function render() {
     dh += `<div class="result">Game over — ` + ST.result.scores.map((s, p) =>
       `<span style="color:${pc(p)}">P${p + 1} ${s}${ST.result.win_share[p] === best ? " 🏆" : ""}</span>`).join(" · ") + `</div>`;
   } else if (d.kind === "decision") {
-    dh += `<div class="prompt"><span style="color:${pc(d.seat)}">P${d.seat + 1}</span> — ${esc(d.prompt)}</div>`;
+    dh += `<div class="prompt"><span style="color:${pc(d.seat)}">P${d.seat + 1}</span> — ${birdify(d.prompt)}</div>`;
     if (d.steps) {
       const mine = d.human;
       dh += `<div class="muted">${mine ? "Click a highlighted thing on the board or a button:" : "Agent to move — Step/Auto, or click a step to choose for it:"}</div>`;
@@ -347,7 +389,7 @@ function render() {
       dh += `<div class="steps ${AT !== null ? "locked" : ""}" id="steps">` + d.steps.map((s) => {
         const ch = AT !== null && ST.chosen === s.i;
         const sh = R && R.steps[s.i] ? `<span class="badge">${Math.round(100 * R.steps[s.i].share)}%</span>` : "";
-        return `<button data-i="${s.i}" data-tg="${s.target || ""}" class="${ch ? "chosen" : ""}"><span>${ch ? "✔ chosen: " : ""}${esc(s.label)}</span>${AT !== null ? sh : advBadge(s.i)}<span class="dbg">${esc(s.debug)}</span></button>`;
+        return `<button data-i="${s.i}" data-tg="${s.target || ""}" class="${ch ? "chosen" : ""}"><span>${ch ? "✔ chosen: " : ""}${birdify(s.label)}</span>${AT !== null ? sh : advBadge(s.i)}<span class="dbg">${esc(s.debug)}</span></button>`;
       }).join("") + `</div>`;
       dh += `<div class="frame">${esc(d.frame || "")}</div>`;
       if (AT !== null) dh += searchHTML();
@@ -358,23 +400,26 @@ function render() {
   $("decision").innerHTML = dh;
 
   // board
-  let bh = `<h2>Birdfeeder</h2><div class="feeder" data-t="feeder" title="the birdfeeder">`;
+  // birdfeeder, tray and piles live in the header
+  let hb = `<span class="lbl">Birdfeeder</span><div class="feeder" data-t="feeder" title="the birdfeeder">`;
   ST.feeder.forEach((k, face) => {
     for (let i = 0; i < k; i++) {
-      if (face === 5) bh += `<div class="die dual" title="invertebrate/seed"><span data-t="die:5:0">${FOOD_ICON[0]}</span><span data-t="die:5:1">${FOOD_ICON[1]}</span></div>`;
-      else bh += `<div class="die" data-t="die:${face}:${face}" title="${CARDS.faces[face]}">${FOOD_ICON[face]}</div>`;
+      const dual = DUAL_FACE[face];
+      if (dual) hb += `<div class="die dual" title="${CARDS.faces[face]}">` + dual.map((f) => `<span data-t="die:${face}:${f}">${FOOD_ICON[f]}</span>`).join("") + `</div>`;
+      else hb += `<div class="die" data-t="die:${face}:${face}" title="${CARDS.faces[face]}">${FOOD_ICON[face]}</div>`;
     }
   });
   const inside = ST.feeder.reduce((a, b) => a + b, 0);
-  for (let i = inside; i < 5; i++) bh += `<div class="die out" title="outside the feeder"></div>`;
-  bh += `</div><h2 style="margin-top:8px">Tray</h2><div class="tray">` +
+  for (let i = inside; i < 5; i++) hb += `<div class="die out" title="outside the feeder"></div>`;
+  hb += `</div><span class="lbl">Tray</span><div class="tray">` +
     ST.tray.map((c) => (c === null ? `<div class="slot">empty</div>` : cardHTML(c, { t: `card:${c}` }))).join("") + `</div>`;
-  if (ST.pool.length) bh += `<h2 style="margin-top:8px">Pool / aside</h2><div class="hand">${ST.pool.map((c) => cardHTML(c, { t: `card:${c}` })).join("")}</div>`;
-  bh += `<div class="kv"><span class="pile" data-t="deck" title="bird deck">Deck <b>${ST.deck}</b></span>` +
+  hb += `<span class="pile" data-t="deck" title="bird deck">Deck <b>${ST.deck}</b></span>` +
     `<span class="pile" title="${esc(ST.discard_cards.map((c) => bird(c).name).join(", "))}">Discard <b>${ST.discard}</b></span>` +
     `<span class="pile">Bonus deck <b>${ST.bonus_deck}</b></span>` +
-    (ST.eot_discards ? `<span class="pile">End-of-turn discards <b>${ST.eot_discards}</b></span>` : "") + `</div>`;
-  $("board").innerHTML = bh;
+    (ST.eot_discards ? `<span class="pile">End-of-turn discards <b>${ST.eot_discards}</b></span>` : "");
+  $("hboard").innerHTML = hb;
+  $("board").style.display = ST.pool.length ? "" : "none";
+  $("board").innerHTML = ST.pool.length ? `<h2>Pool / aside</h2><div class="hand">${ST.pool.map((c) => cardHTML(c, { t: `card:${c}` })).join("")}</div>` : "";
 
   // goals
   let gh = `<table><tr><th>Round · goal (${ST.goal_side})</th>` + ST.players.map((p) => `<th class="p" style="--pc:${pc(p.seat)}">P${p.seat + 1}</th>`).join("") + `</tr>`;
@@ -398,7 +443,7 @@ function render() {
   const atBottom = lg.scrollTop + lg.clientHeight >= lg.scrollHeight - 30;
   lg.innerHTML = ST.log.map((e) =>
     `<div class="${e.seat === null ? "chance" : ""}"><span class="n">${e.n}</span>` +
-    (e.seat === null ? "" : `<b style="color:${pc(e.seat)}">●</b> `) + `${esc(e.text)}</div>`).join("");
+    (e.seat === null ? "" : `<b style="color:${pc(e.seat)}">●</b> `) + `${birdify(e.text)}</div>`).join("");
   if (atBottom || lastLogN === -1) lg.scrollTop = lg.scrollHeight;
   lastLogN = ST.steps_applied;
 
@@ -408,16 +453,17 @@ function render() {
 
   markLegal();
   renderReplayBar();
+  headerHeight();
   if (AT === null) renderAdvice();
   else $("advbody").innerHTML = `<span class="muted">Replaying: the deciding agent's own search is in the Decision panel.</span>`;
   $("btnUndo").disabled = ST.history === 0;
 }
 
-function playerHTML(pl, d) {
+function playerHTML(pl, d, followed) {
   const p = pl.seat;
   const isMover = d.kind === "decision" && d.seat === p;
-  let h = `<div class="panel player ${ST.active === p ? "active" : ""} ${isMover ? "mover" : ""}" style="--pc:${pc(p)}">`;
-  h += `<div class="phead" data-t="seat:${p}"><span class="who">P${p + 1}</span><span class="spec">${esc(pl.spec)}${ST.first === p ? " · first player" : ""}</span>` +
+  let h = `<div class="panel player ${ST.active === p ? "active" : ""} ${isMover ? "mover" : ""} ${followed ? "followed" : ""}" style="--pc:${pc(p)}">`;
+  h += `<div class="phead" data-t="seat:${p}"><span class="who">P${p + 1}</span><span class="spec" title="${esc(pl.spec)}">${esc(shortSpec(pl.spec))}${ST.first === p ? " · first player" : ""}</span>` +
     `<span class="foods">${foodChips(pl.food, p)}</span><span title="action cubes left this round">🟦 ${pl.cubes}</span>` +
     `<span title="cards in hand">🂠 ${pl.hand_size}</span>` +
     (pl.setup_food.some((x) => x) ? `<span class="muted">discarding ${pl.setup_food.map((k, f) => (k ? FOOD_ICON[f] + k : "")).join(" ")}</span>` : "") +
@@ -525,11 +571,11 @@ function renderAdvice() {
   const order = [...rows].sort((a, b) => searched ? (b.visits - a.visits) || ((b.prior || 0) - (a.prior || 0)) : ((b.prior || 0) - (a.prior || 0)));
   const bestRow = rows[best];
   const runner = order.find((r) => r.i !== best);
-  let h = `<div class="rec">${esc(A.advisor)} would choose <b>${esc(stepLabel(best))}</b></div><ul class="why">`;
+  let h = `<div class="rec">${esc(A.advisor)} would choose <b>${birdify(stepLabel(best))}</b></div><ul class="why">`;
   if (searched) {
     h += `<li>Its search spent <b>${pct(bestRow.share || 0)}</b> of ${A.sims} simulations here, expecting an outlook of <b>${pct(bestRow.q ?? 0)}</b>` +
       ` (an even game is ${pct(A.even)}).</li>`;
-    if (runner) h += `<li>Next best: ${esc(stepLabel(runner.i))} — ${pct(runner.share || 0)} of the search, outlook ${runner.q === undefined ? "not explored" : pct(runner.q)}.</li>`;
+    if (runner) h += `<li>Next best: ${birdify(stepLabel(runner.i))} — ${pct(runner.share || 0)} of the search, outlook ${runner.q === undefined ? "not explored" : pct(runner.q)}.</li>`;
   } else if (A.how === "policy") {
     h += `<li>This is the net's raw instinct (no search): ${pct(bestRow.prior || 0)} on this step.</li>`;
   } else {
@@ -539,7 +585,7 @@ function renderAdvice() {
     const top = [...rows].sort((a, b) => b.prior - a.prior)[0];
     h += top.i === best
       ? `<li>The net's first instinct agreed (prior ${pct(top.prior)}).</li>`
-      : `<li>The net's first instinct was ${esc(stepLabel(top.i))} (prior ${pct(top.prior)}; this step ${pct(bestRow.prior)}): the search changed its mind.</li>`;
+      : `<li>The net's first instinct was ${birdify(stepLabel(top.i))} (prior ${pct(top.prior)}; this step ${pct(bestRow.prior)}): the search changed its mind.</li>`;
   }
   if (bestRow.after_score !== undefined) {
     let t = `<li>Right after it, the net expects you to finish with about <b>${bestRow.after_score.toFixed(1)} points</b> (outlook ${pct(bestRow.after_value)})`;
@@ -552,7 +598,7 @@ function renderAdvice() {
   }
   h += `</ul><table class="advt"><tr><th>step</th>${searched ? "<th>search</th><th>outlook</th>" : ""}${rows[0].prior !== undefined ? "<th>prior</th>" : ""}${rows.some((r) => r.after_score !== undefined) ? "<th>pts after</th>" : ""}</tr>`;
   for (const r of order) {
-    h += `<tr class="${r.i === best ? "best" : ""}" data-i="${r.i}"><td>${r.i === best ? "★ " : ""}${esc(stepLabel(r.i))}</td>`;
+    h += `<tr class="${r.i === best ? "best" : ""}" data-i="${r.i}"><td>${r.i === best ? "★ " : ""}${birdify(stepLabel(r.i))}</td>`;
     if (searched) h += `<td><span class="bar" style="width:${Math.round(60 * (r.share || 0))}px"></span> ${Math.round(100 * (r.share || 0))}%</td><td>${r.q === undefined ? "–" : pct(r.q)}</td>`;
     if (rows[0].prior !== undefined) h += `<td>${pct(r.prior)}</td>`;
     if (rows.some((x) => x.after_score !== undefined)) h += `<td>${r.after_score === undefined ? "–" : r.after_score.toFixed(1)}</td>`;
@@ -608,6 +654,64 @@ $("nplayers").onchange = seatSelects;
 $("reveal").onchange = () => act("GET", "/api/state");
 $("speed").oninput = schedule;
 
+function shortSpec(spec) {
+  const m = spec.match(/^(mcts:\d+:|policy:)(.*\/)?([^/,]+?)(?:\.safetensors)?(,.*)?$/);
+  return m && m[2] ? `${m[1]}${m[3]}${m[4] || ""}` : spec;
+}
+// ---- follow a player ---------------------------------------------------------
+function followSelect() {
+  const sel = $("follow"), n = ST ? ST.n : 4, prev = sel.value || localStorage.getItem("follow") || "";
+  sel.innerHTML = `<option value="">nobody</option><option value="mover">whoever is deciding</option>` +
+    Array.from({ length: n }, (_, p) => `<option value="${p}">P${p + 1}</option>`).join("");
+  sel.value = [...sel.options].some((o) => o.value === prev) ? prev : "";
+}
+function followSeat(d) {
+  const v = $("follow").value;
+  if (v === "") return null;
+  if (v === "mover") { d = d || (ST && ST.decision); return d && d.kind === "decision" ? d.seat : null; }
+  return +v < (ST ? ST.n : 0) ? +v : null;
+}
+$("follow").onchange = () => { localStorage.setItem("follow", $("follow").value); if (AT !== null && $("asMover").checked) gotoPos(AT); else render(); window.scrollTo(0, 0); };
+
+// ---- bird names and the card popover ----------------------------------------
+let BIRD_RE = null, BIRD_BY_NAME = null;
+function birdIndex() {
+  BIRD_BY_NAME = new Map(CARDS.birds.map((b) => [esc(b.name), b.id]));
+  const names = [...BIRD_BY_NAME.keys()].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  BIRD_RE = new RegExp(`(?<![\\w'])(${names.join("|")})(?![\\w'])`, "g");
+}
+// Escape `text` and mark every bird name in it for the hover card.
+function birdify(text) {
+  const e = esc(text);
+  if (!BIRD_RE) return e;
+  return e.replace(BIRD_RE, (m) => `<span class="bn" data-bird="${BIRD_BY_NAME.get(m)}">${m}</span>`);
+}
+function birdSpan(id) { const b = bird(id); return b ? `<span class="bn" data-bird="${id}">${esc(b.name)}</span>` : `#${id}`; }
+function popHTML(id) {
+  const b = bird(id);
+  if (!b) return "";
+  const tags = [b.set, b.predator ? "predator" : "", b.flocking ? "flocking" : ""].filter(Boolean).join(" · ");
+  return `<div class="card" style="--cc:${COLORS[b.color] || "#999"}"><div class="nm">${esc(b.name)}</div><div class="vp">${b.points}</div>` +
+    `<div class="row"><span>Cost: ${costText(b.cost)}</span><span>${b.habitats.map((h) => HAB_ICON[h] + " " + HAB_NAME[h]).join(", ")}</span></div>` +
+    `<div class="row"><span>Nest: ${NEST[b.nest] || b.nest}</span><span>Egg limit ${b.egg_limit}</span><span>Wingspan ${b.wingspan} cm</span></div>` +
+    `<div class="pw"><b>${esc(b.color === "NoPower" ? "No power" : b.color + " power")}</b>${b.power === "None" ? "" : ": " + esc(b.power)}</div>` +
+    `<div class="tags">${esc(tags)}</div></div>`;
+}
+document.addEventListener("mousemove", (ev) => {
+  const pop = $("pop");
+  const el = ev.target.closest && ev.target.closest("[data-bird]");
+  if (!el || !CARDS) { pop.style.display = "none"; pop.dataset.id = ""; return; }
+  if (pop.dataset.id !== el.dataset.bird) { pop.innerHTML = popHTML(+el.dataset.bird); pop.dataset.id = el.dataset.bird; }
+  pop.style.display = "block";
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  let x = ev.clientX + 16, y = ev.clientY + 16;
+  if (x + w > innerWidth - 8) x = ev.clientX - w - 16;
+  if (y + h > innerHeight - 8) y = Math.max(8, innerHeight - h - 8);
+  pop.style.left = `${Math.max(8, x)}px`; pop.style.top = `${y}px`;
+});
+function headerHeight() { document.documentElement.style.setProperty("--hh", `${document.querySelector("header").offsetHeight + 4}px`); }
+addEventListener("resize", headerHeight);
+
 // ---- replay ----------------------------------------------------------------
 async function gotoPos(k) {
   if (!ST) return;
@@ -642,10 +746,10 @@ function searchHTML() {
   const rows = [...R.steps].sort((a, b) => b.visits - a.visits || (b.prior || 0) - (a.prior || 0));
   const audited = R.tv_reseed !== undefined;
   let h = `<h2 style="margin-top:10px">What P${R.seat + 1} considered</h2>`;
-  h += `<div>Search: ${R.sims} simulations from P${R.seat + 1}'s own view; it chose <b>${esc(lbl(R.chosen))}</b> (the most-visited step). Root value ${p1(R.root_value)} (an even game is ${p1(1 / ST.n)}).</div>`;
+  h += `<div>Search: ${R.sims} simulations from P${R.seat + 1}'s own view; it chose <b>${birdify(lbl(R.chosen))}</b> (the most-visited step). Root value ${p1(R.root_value)} (an even game is ${p1(1 / ST.n)}).</div>`;
   h += `<table class="srch"><tr><th>step</th><th>visits (A)</th><th>outlook Q</th><th>prior</th>${audited ? "<th>B: reseeded</th><th>C: re-dealt</th>" : ""}</tr>`;
   for (const r of rows) {
-    h += `<tr class="${r.i === R.chosen ? "chosen" : ""}"><td>${r.i === R.chosen ? "✔ " : ""}${esc(lbl(r.i))}</td>` +
+    h += `<tr class="${r.i === R.chosen ? "chosen" : ""}"><td>${r.i === R.chosen ? "✔ " : ""}${birdify(lbl(r.i))}</td>` +
       `<td><span class="bar" style="width:${Math.round(60 * r.share)}px"></span> ${r.visits} · ${p1(r.share)}</td>` +
       `<td>${p1(r.q)}</td><td>${p1(r.prior)}</td>` +
       (audited ? `<td><span class="bar b" style="width:${Math.round(60 * r.share_reseed)}px"></span> ${p1(r.share_reseed)}</td>` +
@@ -662,8 +766,8 @@ function searchHTML() {
       `A vs C by <b>${p1(R.tv_redealt)}</b> (pick ${R.pick_redealt === R.chosen ? "same" : "different"}). One position is noisy; see the game totals below.</div>`;
     if (R.alt) {
       h += `<details class="althands"><summary>What the re-dealt world (C) changed</summary><table><tr><th>seat</th><th>true hand</th><th>re-dealt hand</th></tr>` +
-        R.alt.others.map((o) => `<tr><td style="color:${pc(o.seat)}">P${o.seat + 1}</td><td>${o.true_hand.map(cardName).map(esc).join(", ") || "–"}</td><td>${o.alt_hand.map(cardName).map(esc).join(", ") || "–"}</td></tr>`).join("") +
-        `</table><div class="muted">Deck top (known cards stay put): true ${R.alt.true_deck_top.map(cardName).map(esc).join(", ") || "–"}; re-dealt ${R.alt.alt_deck_top.map(cardName).map(esc).join(", ") || "–"}. Cards P${R.seat + 1} has seen stay where they are.</div></details>`;
+        R.alt.others.map((o) => `<tr><td style="color:${pc(o.seat)}">P${o.seat + 1}</td><td>${o.true_hand.map(birdSpan).join(", ") || "–"}</td><td>${o.alt_hand.map(birdSpan).join(", ") || "–"}</td></tr>`).join("") +
+        `</table><div class="muted">Deck top (known cards stay put): true ${R.alt.true_deck_top.map(birdSpan).join(", ") || "–"}; re-dealt ${R.alt.alt_deck_top.map(birdSpan).join(", ") || "–"}. Cards P${R.seat + 1} has seen stay where they are.</div></details>`;
     }
   }
   const A = ST.audit;
@@ -685,7 +789,9 @@ $("asMover").onchange = () => { if (AT !== null) gotoPos(AT); };
 
 (async () => {
   CARDS = await (await fetch("/api/cards")).json();
+  birdIndex();
   ST = await api("GET", "/api/state");
+  followSelect();
   seatSelectsFromState();
   advisorSelect();
   setAuto(ST.mode === "play");
