@@ -107,6 +107,19 @@ details summary { cursor: pointer; color: var(--muted); }
 .advt tr.best td { background: #e3f4ea; }
 .advt tr { cursor: pointer; }
 .advt tr:hover td { background: var(--hl); }
+#replaybar { padding: 6px 12px; background: #fff3d6; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+#replaybar button { font: inherit; padding: 2px 8px; border-radius: 4px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+#replaybar .on { background: var(--legal); }
+#replaybar input[type=range] { width: min(420px, 50vw); }
+.steps button.chosen { background: #dff3e6; border-color: #1b9e5a; font-weight: 700; }
+.srch td, .srch th { font-size: 11.5px; }
+.srch tr.chosen td { background: #e3f4ea; font-weight: 600; }
+.srch .bar { display: inline-block; height: 8px; border-radius: 2px; vertical-align: middle; background: #1b9e5a; }
+.srch .bar.b { background: #2e6fbf; } .srch .bar.c { background: #c99700; }
+.audit { margin: 6px 0; padding: 6px 8px; border-radius: 6px; background: #f1f6f3; border: 1px solid #cfe3d7; }
+.audit.warn { background: #fdecea; border-color: #f0b7ae; }
+.althands { font-size: 11.5px; margin-top: 6px; }
+.althands td { text-align: left; vertical-align: top; }
 </style>
 </head>
 <body>
@@ -130,6 +143,19 @@ details summary { cursor: pointer; color: var(--muted); }
   </div>
 </header>
 <div id="status"></div>
+<div id="replaybar">
+  <b>Replay</b>
+  <button id="btnFirst" title="First position (Home)">⏮</button>
+  <button id="btnPrevDec" title="Previous searched decision (shift + ←)">◀◀ decision</button>
+  <button id="btnPrev" title="Previous position (←)">◀</button>
+  <input id="pos" type="range" min="0" max="0" value="0" title="Position in the game">
+  <button id="btnNext" title="Next position (→)">▶</button>
+  <button id="btnNextDec" title="Next searched decision (shift + →)">decision ▶▶</button>
+  <button id="btnLive" title="Back to the live position (End)">Live ⏭</button>
+  <span id="posl" class="muted"></span>
+  <label title="Draw the board only with what the deciding seat could know (opponents' hands and bonus cards hidden)"><input id="asMover" type="checkbox"> through the mover's eyes</label>
+  <label title="New watch games audit each search: re-run with another seed, and on a re-dealt world"><input id="audit" type="checkbox" checked> audit new games</label>
+</div>
 <main>
   <div id="players"></div>
   <div class="panel" id="decision"></div>
@@ -165,9 +191,11 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const pc = (p) => `var(--p${p})`;
 
+let AT = null; // replay position, or null for the live position
 async function api(method, path, params = {}) {
   const q = new URLSearchParams(params);
   if ($("reveal").checked) q.set("reveal", "1");
+  if (path === "/api/state" && AT !== null) { q.set("at", AT); if ($("asMover").checked) q.set("as", "mover"); }
   const r = await fetch(`${path}?${q}`, { method });
   const j = await r.json();
   if (j.error) throw new Error(j.error);
@@ -176,6 +204,10 @@ async function api(method, path, params = {}) {
 
 async function act(method, path, params) {
   if (busy) return null;
+  if (method === "POST" && AT !== null) {
+    if (path !== "/api/new") { showErr("Replaying: press Live (End) to go back to the game before acting."); return null; }
+    AT = null;
+  }
   busy = true;
   try {
     const j = await api(method, path, params);
@@ -217,6 +249,7 @@ function newGame(watch) {
   if (watch) seats = seats.map((s) => (s === "human" ? "random" : s));
   else if (!seats.includes("human")) seats[0] = "human";
   const params = { seats: seats.join("|"), sets: $("sets").value };
+  if (watch && $("audit").checked) params.audit = "1";
   if ($("seed").value.trim()) params.seed = $("seed").value.trim();
   lastLogN = -1;
   setAuto(!watch);
@@ -232,7 +265,7 @@ function seatSelectsFromState() {
 function setAuto(on) { auto = on; $("btnAuto").classList.toggle("on", on); schedule(); }
 function schedule() {
   clearTimeout(timer);
-  if (!auto || !ST || busy) return;
+  if (!auto || !ST || busy || AT !== null) return;
   const d = ST.decision;
   if (d.kind !== "decision" || d.human) return;
   timer = setTimeout(() => act("POST", "/api/step"), +$("speed").value);
@@ -310,9 +343,14 @@ function render() {
     if (d.steps) {
       const mine = d.human;
       dh += `<div class="muted">${mine ? "Click a highlighted thing on the board or a button:" : "Agent to move — Step/Auto, or click a step to choose for it:"}</div>`;
-      dh += `<div class="steps" id="steps">` + d.steps.map((s) =>
-        `<button data-i="${s.i}" data-tg="${s.target || ""}"><span>${esc(s.label)}</span>${advBadge(s.i)}<span class="dbg">${esc(s.debug)}</span></button>`).join("") + `</div>`;
+      const R = AT !== null ? ST.rec : null;
+      dh += `<div class="steps ${AT !== null ? "locked" : ""}" id="steps">` + d.steps.map((s) => {
+        const ch = AT !== null && ST.chosen === s.i;
+        const sh = R && R.steps[s.i] ? `<span class="badge">${Math.round(100 * R.steps[s.i].share)}%</span>` : "";
+        return `<button data-i="${s.i}" data-tg="${s.target || ""}" class="${ch ? "chosen" : ""}"><span>${ch ? "✔ chosen: " : ""}${esc(s.label)}</span>${AT !== null ? sh : advBadge(s.i)}<span class="dbg">${esc(s.debug)}</span></button>`;
+      }).join("") + `</div>`;
       dh += `<div class="frame">${esc(d.frame || "")}</div>`;
+      if (AT !== null) dh += searchHTML();
     }
   } else {
     dh += `<div class="prompt">${esc(d.prompt || d.kind)}</div>`;
@@ -369,7 +407,9 @@ function render() {
   $("stackp").style.display = ST.stack.length ? "" : "none";
 
   markLegal();
-  renderAdvice();
+  renderReplayBar();
+  if (AT === null) renderAdvice();
+  else $("advbody").innerHTML = `<span class="muted">Replaying: the deciding agent's own search is in the Decision panel.</span>`;
   $("btnUndo").disabled = ST.history === 0;
 }
 
@@ -527,6 +567,7 @@ function renderAdvice() {
 
 // ---- events ----------------------------------------------------------------
 document.addEventListener("click", (ev) => {
+  if (AT !== null && ev.target.closest("#steps button, .advt tr[data-i], .legal[data-step]")) return;
   const btn = ev.target.closest("#steps button");
   if (btn) { act("POST", "/api/apply", { i: btn.dataset.i }); return; }
   const row = ev.target.closest(".advt tr[data-i]");
@@ -541,6 +582,10 @@ document.addEventListener("mouseover", (ev) => {
 });
 document.addEventListener("keydown", (ev) => {
   if (ev.target.tagName === "INPUT" || ev.target.tagName === "SELECT") return;
+  if (ev.key === "ArrowLeft") { ev.preventDefault(); ev.shiftKey ? stepDecision(-1) : gotoPos((AT ?? ST.positions) - 1); return; }
+  if (ev.key === "ArrowRight") { ev.preventDefault(); ev.shiftKey ? stepDecision(1) : gotoPos((AT ?? ST.positions) + 1); return; }
+  if (ev.key === "Home") { gotoPos(0); return; }
+  if (ev.key === "End") { gotoPos(null); return; }
   if (ev.key === "s") act("POST", "/api/step");
   else if (ev.key === "a") setAuto(!auto);
   else if (ev.key === "u") undo();
@@ -563,6 +608,81 @@ $("nplayers").onchange = seatSelects;
 $("reveal").onchange = () => act("GET", "/api/state");
 $("speed").oninput = schedule;
 
+// ---- replay ----------------------------------------------------------------
+async function gotoPos(k) {
+  if (!ST) return;
+  if (k !== null && (k < 0 || k >= ST.positions)) k = k < 0 ? 0 : null;
+  AT = k;
+  setAuto(false);
+  try { ST = await api("GET", "/api/state"); render(); } catch (e) { showErr(e.message); }
+}
+function stepDecision(dir) {
+  const list = (ST.audit && ST.audit.searched_positions) || [];
+  const cur = AT ?? ST.positions;
+  const k = dir > 0 ? list.find((x) => x > cur) : [...list].reverse().find((x) => x < cur);
+  if (k !== undefined) gotoPos(k); else if (dir > 0) gotoPos(null);
+}
+function renderReplayBar() {
+  const r = $("pos");
+  r.max = String(ST.positions);
+  r.value = String(AT ?? ST.positions);
+  const A = ST.audit || {};
+  $("posl").textContent = (AT === null ? `live (position ${ST.positions} of ${ST.positions})` : `position ${AT} of ${ST.positions}`) +
+    ` · ${(A.searched_positions || []).length} searched decisions`;
+  $("btnLive").classList.toggle("on", AT === null);
+}
+const p1 = (x) => (x === undefined || x === null ? "–" : `${(100 * x).toFixed(1)}%`);
+function cardName(id) { const b = bird(id); return b ? b.name : `#${id}`; }
+function searchHTML() {
+  const R = ST.rec, d = ST.decision;
+  if (!R) {
+    return `<div class="muted" style="margin-top:6px">No search here: ${d.steps && d.steps.length === 1 ? "only one legal step" : "this seat's agent does not search"}.</div>`;
+  }
+  const lbl = (i) => (d.steps[i] ? d.steps[i].label : `step ${i + 1}`);
+  const rows = [...R.steps].sort((a, b) => b.visits - a.visits || (b.prior || 0) - (a.prior || 0));
+  const audited = R.tv_reseed !== undefined;
+  let h = `<h2 style="margin-top:10px">What P${R.seat + 1} considered</h2>`;
+  h += `<div>Search: ${R.sims} simulations from P${R.seat + 1}'s own view; it chose <b>${esc(lbl(R.chosen))}</b> (the most-visited step). Root value ${p1(R.root_value)} (an even game is ${p1(1 / ST.n)}).</div>`;
+  h += `<table class="srch"><tr><th>step</th><th>visits (A)</th><th>outlook Q</th><th>prior</th>${audited ? "<th>B: reseeded</th><th>C: re-dealt</th>" : ""}</tr>`;
+  for (const r of rows) {
+    h += `<tr class="${r.i === R.chosen ? "chosen" : ""}"><td>${r.i === R.chosen ? "✔ " : ""}${esc(lbl(r.i))}</td>` +
+      `<td><span class="bar" style="width:${Math.round(60 * r.share)}px"></span> ${r.visits} · ${p1(r.share)}</td>` +
+      `<td>${p1(r.q)}</td><td>${p1(r.prior)}</td>` +
+      (audited ? `<td><span class="bar b" style="width:${Math.round(60 * r.share_reseed)}px"></span> ${p1(r.share_reseed)}</td>` +
+        `<td><span class="bar c" style="width:${Math.round(60 * r.share_redealt)}px"></span> ${p1(r.share_redealt)}</td>` : "") + `</tr>`;
+  }
+  h += `</table><div class="muted">Q = 0.7 × win chance + 0.3 × score share, averaged over the search. Prior = the net's first instinct (policy head).</div>`;
+  if (audited) {
+    const warn = R.tv_redealt > R.tv_reseed + 0.25;
+    h += `<div class="audit ${warn ? "warn" : ""}"><b>Honesty check.</b> A = the search that chose the move. ` +
+      `B = the same search with another random seed, on the true state. C = that seed on a world where everything P${R.seat + 1} cannot see ` +
+      `(opponents' hands and bonus cards, the deck order) was dealt again. ` +
+      `If the agent could peek, A would agree with B (same hidden cards) more than with C. ` +
+      `Here: A vs B differ by <b>${p1(R.tv_reseed)}</b> of visits (pick ${R.pick_reseed === R.chosen ? "same" : "different"}); ` +
+      `A vs C by <b>${p1(R.tv_redealt)}</b> (pick ${R.pick_redealt === R.chosen ? "same" : "different"}). One position is noisy; see the game totals below.</div>`;
+    if (R.alt) {
+      h += `<details class="althands"><summary>What the re-dealt world (C) changed</summary><table><tr><th>seat</th><th>true hand</th><th>re-dealt hand</th></tr>` +
+        R.alt.others.map((o) => `<tr><td style="color:${pc(o.seat)}">P${o.seat + 1}</td><td>${o.true_hand.map(cardName).map(esc).join(", ") || "–"}</td><td>${o.alt_hand.map(cardName).map(esc).join(", ") || "–"}</td></tr>`).join("") +
+        `</table><div class="muted">Deck top (known cards stay put): true ${R.alt.true_deck_top.map(cardName).map(esc).join(", ") || "–"}; re-dealt ${R.alt.alt_deck_top.map(cardName).map(esc).join(", ") || "–"}. Cards P${R.seat + 1} has seen stay where they are.</div></details>`;
+    }
+  }
+  const A = ST.audit;
+  if (A && A.decisions) {
+    h += `<div class="audit"><b>Whole game so far (${A.decisions} audited decisions):</b> same pick as A — reseeded ${p1(A.same_pick_reseed)}, re-dealt ${p1(A.same_pick_redealt)}; ` +
+      `mean visit difference — reseeded ${p1(A.mean_tv_reseed)}, re-dealt ${p1(A.mean_tv_redealt)}. ` +
+      `An honest agent gives about the same numbers in both columns; a peeking one agrees with itself much more on the true cards.</div>`;
+  }
+  return h;
+}
+$("btnFirst").onclick = () => gotoPos(0);
+$("btnPrev").onclick = () => gotoPos((AT ?? ST.positions) - 1);
+$("btnNext").onclick = () => gotoPos((AT ?? ST.positions) + 1);
+$("btnPrevDec").onclick = () => stepDecision(-1);
+$("btnNextDec").onclick = () => stepDecision(1);
+$("btnLive").onclick = () => gotoPos(null);
+$("pos").oninput = () => { const k = +$("pos").value; gotoPos(k >= ST.positions ? null : k); };
+$("asMover").onchange = () => { if (AT !== null) gotoPos(AT); };
+
 (async () => {
   CARDS = await (await fetch("/api/cards")).json();
   ST = await api("GET", "/api/state");
@@ -570,6 +690,7 @@ $("speed").oninput = schedule;
   advisorSelect();
   setAuto(ST.mode === "play");
   render();
+  if (ST.over && ST.positions) gotoPos(0);
 })();
 </script>
 </body>

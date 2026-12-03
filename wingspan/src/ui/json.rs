@@ -29,6 +29,13 @@ impl J {
             _ => panic!("J::push on a non-object"),
         }
     }
+    /// A number field of an object.
+    pub fn get_f64(&self, k: &str) -> Option<f64> {
+        match self {
+            J::Obj(f) => f.iter().find(|(n, _)| n == k).and_then(|(_, v)| if let J::Num(x) = v { Some(*x) } else { None }),
+            _ => None,
+        }
+    }
     pub fn arr<T: Into<J>>(it: impl IntoIterator<Item = T>) -> J {
         J::Arr(it.into_iter().map(Into::into).collect())
     }

@@ -24,6 +24,11 @@ pub trait Agent: Send {
     fn name(&self) -> String;
     /// An index into `legal` (never empty) for the decision of `seat` at `s`.
     fn choose(&mut self, s: &GameState, seat: Seat, legal: &[Step]) -> usize;
+    /// The search behind the last `choose`, for agents that search (taken:
+    /// a second call returns None).
+    fn take_search(&mut self) -> Option<crate::mcts::SearchResult> {
+        None
+    }
 }
 
 /// Agent specs the GUI offers, with a one-line description. "human" is a
@@ -92,6 +97,7 @@ fn is_engine_spec(spec: &str) -> bool {
 pub struct SpecAgent {
     player: crate::agent::Player,
     name: String,
+    last: Option<crate::mcts::SearchResult>,
 }
 
 impl Agent for SpecAgent {
@@ -99,11 +105,26 @@ impl Agent for SpecAgent {
         self.name.clone()
     }
     fn choose(&mut self, s: &GameState, _seat: Seat, legal: &[Step]) -> usize {
+        self.last = None;
         if legal.len() == 1 {
             return 0;
         }
+        use crate::agent::Kind;
+        // Search agents: the same search `Player::act` runs (greedy, no root
+        // noise), kept so the GUI can show it. Others: `act` unchanged.
+        if matches!(self.player.spec.kind, Kind::MctsRollout | Kind::MctsUniform | Kind::MctsNet(_)) {
+            let sims = self.player.default_sims();
+            if let Some(r) = self.player.search(s, sims, false) {
+                let st = r.best();
+                self.last = Some(r);
+                return legal.iter().position(|&x| x == st).unwrap_or(0);
+            }
+        }
         let st = self.player.act(s);
         legal.iter().position(|&x| x == st).unwrap_or(0)
+    }
+    fn take_search(&mut self) -> Option<crate::mcts::SearchResult> {
+        self.last.take()
     }
 }
 
@@ -112,7 +133,7 @@ pub fn make(spec: &str, seed: u64) -> Result<Option<Box<dyn Agent>>, String> {
     let spec = spec.trim();
     if is_engine_spec(spec) {
         let a = parse_spec(spec)?;
-        return Ok(Some(Box::new(SpecAgent { player: a.player(seed), name: label_of(spec) })));
+        return Ok(Some(Box::new(SpecAgent { player: a.player(seed), name: label_of(spec), last: None })));
     }
     let (kind, arg) = match spec.split_once(':') {
         Some((k, a)) => (k, Some(a)),

@@ -203,7 +203,11 @@ fn handle(mut s: TcpStream, g: Shared) {
             return;
         }
         ("GET", "/api/cards") => Ok(cards_json()),
-        ("GET", "/api/state") => Ok(lock(&g).snapshot(reveal)),
+        ("GET", "/api/state") => {
+            let at = q("at").and_then(|v| v.parse::<usize>().ok());
+            let as_seat = q("as").and_then(|v| if v == "mover" { Some(255) } else { v.parse::<u8>().ok() }).map(wingspan::ids::Seat);
+            Ok(lock(&g).snapshot_at(reveal, at, as_seat))
+        }
         ("GET", "/api/advice") => {
             let spec = q("spec").unwrap_or_default();
             let sims = num("sims", 400).clamp(1, 20_000) as u32;
@@ -220,7 +224,8 @@ fn handle(mut s: TcpStream, g: Shared) {
                 Err(e) => return respond_err(&mut s, e),
             };
             match Session::with_sets(&specs, seed, sets) {
-                Ok(ses) => {
+                Ok(mut ses) => {
+                    ses.audit = q("audit").as_deref() == Some("1");
                     let mut l = lock(&g);
                     *l = ses;
                     Ok(l.snapshot(reveal))

@@ -33,6 +33,10 @@ struct Snap {
     n: u32,
     /// Was this snapshot taken at a decision of a human seat?
     human: bool,
+    /// The legal step index taken from this position.
+    chosen: usize,
+    /// The agent's search at this decision (and the audit), if it searched.
+    rec: Option<J>,
 }
 
 pub struct Session {
@@ -47,6 +51,10 @@ pub struct Session {
     history: Vec<Snap>,
     /// Steps and chance events applied so far.
     pub n: u32,
+    /// Audit each search agent's decision: search again with another seed,
+    /// and on a world where the hidden cards are dealt differently.
+    pub audit: bool,
+    pending_rec: Option<J>,
 }
 
 impl Session {
@@ -75,6 +83,8 @@ impl Session {
             log: Vec::new(),
             history: Vec::new(),
             n: 0,
+            audit: false,
+            pending_rec: None,
         };
         ses.resolve_chance();
         Ok(ses)
@@ -142,7 +152,8 @@ impl Session {
         let Some(p) = self.mover() else { return Err("no decision pending".into()) };
         let ls = engine::legal_steps(&self.s);
         let Some(&step) = ls.get(i) else { return Err(format!("no legal step {i} (there are {})", ls.len())) };
-        self.history.push(Snap { s: self.s, rng: self.rng.clone(), log_len: self.log.len(), n: self.n, human: self.is_human(p) });
+        let rec = self.pending_rec.take();
+        self.history.push(Snap { s: self.s, rng: self.rng.clone(), log_len: self.log.len(), n: self.n, human: self.is_human(p), chosen: i, rec });
         let label = d::step_label(&self.s, p, step);
         // A bare Yes/No/Stop says nothing in the log without its question.
         let full = if matches!(step, Step::Yes | Step::No | Step::Stop) {
@@ -170,7 +181,88 @@ impl Session {
         let s = self.s;
         let Some(Some(a)) = self.agents.get_mut(p.idx()) else { return false };
         let i = a.choose(&s, p, &ls).min(ls.len() - 1);
+        let search = a.take_search();
+        self.pending_rec = search.map(|r| self.search_rec(&s, p, &ls, &r, i));
         self.apply(i).is_ok()
+    }
+
+    /// The search an agent ran at `s` (what it considered, what it chose), and
+    /// with `audit` the honesty check: the same search with another seed on
+    /// the true state (B), and with that seed on a world where everything the
+    /// mover cannot see is dealt again (C, a `determinize` of its view). An
+    /// agent that looks only through its own view does no better at matching
+    /// itself on the true state than on the re-dealt one: TV(A,B) ≈ TV(A,C).
+    fn search_rec(&self, s: &GameState, p: Seat, ls: &[Step], r: &crate::mcts::SearchResult, chosen: usize) -> J {
+        let k = ls.len();
+        let shares = |r: &crate::mcts::SearchResult| -> (Vec<u32>, Vec<Option<f32>>, Vec<Option<f32>>) {
+            let (mut v, mut q, mut pr) = (vec![0u32; k], vec![None; k], vec![None; k]);
+            for (j, &(st, n, qq)) in r.steps.iter().enumerate() {
+                if let Some(i) = ls.iter().position(|&x| x == st) {
+                    v[i] = n;
+                    q[i] = if n > 0 { Some(qq) } else { None };
+                    pr[i] = r.priors.get(j).copied();
+                }
+            }
+            (v, q, pr)
+        };
+        let norm = |v: &[u32]| -> Vec<f64> {
+            let t: u32 = v.iter().sum();
+            v.iter().map(|&x| if t > 0 { x as f64 / t as f64 } else { 0.0 }).collect()
+        };
+        let tv = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).sum::<f64>() / 2.0;
+        let (va, qa, pa) = shares(r);
+        let sa = norm(&va);
+        let mut out = J::obj().set("seat", p.0).set("chosen", chosen).set("root_value", r.root_value as f64);
+        let (mut b, mut c) = (None, None);
+        let mut alt = J::Null;
+        if self.audit {
+            if let Ok(spec) = agent::parse_spec(&self.specs[p.idx()]) {
+                let seed = self.seed.wrapping_mul(0x2545_F491_4F6C_DD1D).wrapping_add(self.n as u64 * 7919 + 1);
+                let sims = va.iter().sum::<u32>().max(1);
+                let rb = spec.player(seed).search(s, sims, false);
+                let mut rng = SmallRng::seed_from_u64(seed ^ 0x5EED_A17E);
+                let t = determinize::determinize(s, p, &mut rng);
+                let rc = spec.player(seed).search(&t, sims, false);
+                // What the re-dealt world changed: each other seat's hand and
+                // bonus cards, true vs re-dealt.
+                let hands: Vec<J> = s
+                    .seats()
+                    .filter(|&q| q != p)
+                    .map(|q| {
+                        let ids = |g: &GameState| J::arr(g.player(q).hand.iter().map(|c| c.0).collect::<Vec<_>>());
+                        let bon = |g: &GameState| J::arr(g.player(q).bonus.iter().map(|b| b.0).collect::<Vec<_>>());
+                        J::obj().set("seat", q.0).set("true_hand", ids(s)).set("alt_hand", ids(&t)).set("true_bonus", bon(s)).set("alt_bonus", bon(&t))
+                    })
+                    .collect();
+                let top = |g: &GameState| J::arr(g.deck_top.iter().copied().collect::<Vec<_>>());
+                alt = J::obj().set("others", hands).set("true_deck_top", top(s)).set("alt_deck_top", top(&t));
+                b = rb;
+                c = rc;
+            }
+        }
+        let (vb, sb) = match &b { Some(r) => { let v = shares(r).0; let sh = norm(&v); (Some(v), Some(sh)) } None => (None, None) };
+        let (vc, sc) = match &c { Some(r) => { let v = shares(r).0; let sh = norm(&v); (Some(v), Some(sh)) } None => (None, None) };
+        let best_of = |v: &[u32]| (0..k).max_by_key(|&i| v[i]).unwrap_or(0);
+        let steps: Vec<J> = (0..k)
+            .map(|i| {
+                let mut o = J::obj().set("i", i).set("visits", va[i]).set("share", sa[i]);
+                if let Some(q) = qa[i] { o.push("q", q as f64); }
+                if let Some(p) = pa[i] { o.push("prior", p as f64); }
+                if let Some(x) = &sb { o.push("share_reseed", x[i]); }
+                if let Some(x) = &sc { o.push("share_redealt", x[i]); }
+                o
+            })
+            .collect();
+        out.push("steps", steps);
+        out.push("sims", va.iter().sum::<u32>());
+        if let (Some(vb), Some(sb), Some(vc), Some(sc)) = (vb, sb, vc, sc) {
+            out.push("tv_reseed", tv(&sa, &sb));
+            out.push("tv_redealt", tv(&sa, &sc));
+            out.push("pick_reseed", best_of(&vb));
+            out.push("pick_redealt", best_of(&vc));
+            out.push("alt", alt);
+        }
+        out
     }
 
     /// Agent steps until a human decision, the end, or `max` steps.
@@ -208,25 +300,53 @@ impl Session {
     /// Whose eyes the page sees through: None = everything (watch mode, or the
     /// game is over). In play mode: the human on move, else the first human.
     pub fn viewer(&self, reveal: bool) -> Option<Seat> {
-        if reveal || !self.any_human() || self.s.over || engine::node(&self.s) == Node::Terminal {
+        self.viewer_at(&self.s, reveal)
+    }
+
+    fn viewer_at(&self, s: &GameState, reveal: bool) -> Option<Seat> {
+        if reveal || !self.any_human() || s.over || engine::node(s) == Node::Terminal {
             return None;
         }
-        if let Some(p) = self.mover().filter(|&p| self.is_human(p)) {
+        let mover = match engine::node(s) {
+            Node::Decision(p) => Some(p),
+            _ => None,
+        };
+        if let Some(p) = mover.filter(|&p| self.is_human(p)) {
             return Some(p);
         }
-        self.s.seats().find(|&p| self.is_human(p))
+        s.seats().find(|&p| self.is_human(p))
     }
 
     /// Everything the page draws, as seen by `viewer` (None = omniscient).
     pub fn snapshot(&self, reveal: bool) -> J {
-        let s = &self.s;
-        let viewer = self.viewer(reveal);
+        self.snapshot_at(reveal, None, None)
+    }
+
+    /// The snapshot of position `at` (0 = before the first step; the history
+    /// of this game), or of the current position.
+    /// `as_seat`: draw it through that seat's eyes (what it could know).
+    pub fn snapshot_at(&self, reveal: bool, at: Option<usize>, as_seat: Option<Seat>) -> J {
+        let snap = at.and_then(|k| self.history.get(k));
+        let s = snap.map_or(&self.s, |h| &h.s);
+        let log_len = snap.map_or(self.log.len(), |h| h.log_len);
+        let viewer = match as_seat {
+            // Seat(255): whoever is deciding at this position.
+            Some(Seat(255)) => match engine::node(s) {
+                Node::Decision(p) => Some(p),
+                _ => self.viewer_at(s, reveal),
+            },
+            Some(o) if (o.0 as usize) < s.n() as usize => Some(o),
+            _ => self.viewer_at(s, reveal),
+        };
         let v = match viewer {
             Some(o) => determinize::view(s, o),
             None => *s,
         };
         let node = engine::node(s);
-        let mover = self.mover();
+        let mover = match node {
+            Node::Decision(p) => Some(p),
+            _ => None,
+        };
         let n = s.n() as usize;
 
         // ---- the pending decision -----------------------------------------
@@ -373,8 +493,8 @@ impl Session {
             .collect();
 
         // ---- log -----------------------------------------------------------
-        let start = self.log.len().saturating_sub(600);
-        let log: Vec<J> = self.log[start..]
+        let start = log_len.saturating_sub(600);
+        let log: Vec<J> = self.log[start..log_len]
             .iter()
             .map(|e| {
                 let full = match (viewer, e.private_to) {
@@ -430,8 +550,38 @@ impl Session {
             .set("log", log)
             .set("stack", stack)
             .set("history", self.history_len())
-            .set("steps_applied", self.n)
+            .set("steps_applied", snap.map_or(self.n, |h| h.n))
             .set("result", result)
+            .set("at", snap.map(|_| at.unwrap()))
+            .set("positions", self.history.len())
+            .set("chosen", snap.map(|h| h.chosen))
+            .set("rec", snap.and_then(|h| h.rec.clone()).unwrap_or(J::Null))
+            .set("audit", self.audit_summary())
+    }
+
+    /// Over every audited decision so far: how often the re-run search picked
+    /// the same step, and how far its visit shares moved (total variation).
+    fn audit_summary(&self) -> J {
+        let (mut n, mut tvr, mut tvd, mut sr, mut sd) = (0usize, 0.0f64, 0.0f64, 0usize, 0usize);
+        let mut decs = Vec::new();
+        for (k, h) in self.history.iter().enumerate() {
+            let Some(r) = &h.rec else { continue };
+            decs.push(J::from(k));
+            let (Some(a), Some(b)) = (r.get_f64("tv_reseed"), r.get_f64("tv_redealt")) else { continue };
+            n += 1;
+            tvr += a;
+            tvd += b;
+            sr += (r.get_f64("pick_reseed") == Some(h.chosen as f64)) as usize;
+            sd += (r.get_f64("pick_redealt") == Some(h.chosen as f64)) as usize;
+        }
+        let m = |x: f64| if n > 0 { x / n as f64 } else { 0.0 };
+        J::obj()
+            .set("decisions", n)
+            .set("mean_tv_reseed", m(tvr))
+            .set("mean_tv_redealt", m(tvd))
+            .set("same_pick_reseed", m(sr as f64))
+            .set("same_pick_redealt", m(sd as f64))
+            .set("searched_positions", decs)
     }
 }
 
