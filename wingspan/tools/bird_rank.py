@@ -1,16 +1,22 @@
 #!/usr/bin/env python3
 """Bird power rankings: what the AI thinks of each bird, 0-100.
 
-    python3 tools/bird_rank.py                 # play (resumable) + rank, best net of run v2a
-    python3 tools/bird_rank.py play --games 1000 --threads 3 [--net PATH] [--sims 100]
-    python3 tools/bird_rank.py rank [--net-name gen0012]
+    python3 tools/bird_rank.py --run v2a       # play (resumable) + rank, the run's best net
+    python3 tools/bird_rank.py play --run v2-core --games 1000 --threads 3 [--sims 100]
+    python3 tools/bird_rank.py rank --run v2a [--net-name gen0012]
+    python3 tools/bird_rank.py list            # every rating made so far
+
+Ratings are kept per training run, and so per card-set combination: games
+are played with the run's own sets (config.json `sets`; --sets overrides).
 
 `play` runs target/release/birdrank (build it with `cargo build --release
 --bin birdrank`, or pass --bin) with the net's search in every seat, into
-data/birdrank/NET/games.jsonl. It is resumable: rerun to add games; Ctrl-C
-keeps every finished game. `rank` reads that log and writes
-data/birdrank/NET/ranking.json and data/birdrank/latest.json, which the GUI
-shows on each bird's hover card. Rerun both whenever a better net exists.
+data/birdrank/RUN/NET/games.jsonl. It is resumable: rerun to add games;
+Ctrl-C keeps every finished game. `rank` reads that log and writes
+data/birdrank/RUN/NET/ranking.json, data/birdrank/RUN/latest.json,
+data/birdrank/by-sets/SETS.json (the newest rating for that combination,
+which the GUI shows for games with those sets) and data/birdrank/index.json.
+Rerun both whenever a run accepts a better net.
 
 The rating is absolute (averaged over every situation the bird came up in).
 Each scale is a percentile among the birds with data (100 = best), after
@@ -59,6 +65,13 @@ LABELS = {
 }
 
 
+def run_sets(run: str) -> str:
+    try:
+        return json.loads((DATA / "runs" / run / "config.json").read_text()).get("sets", "all")
+    except OSError:
+        return "all"
+
+
 def best_net(run: str) -> Path:
     st = json.loads((DATA / "runs" / run / "status.json").read_text())
     b = st.get("best")
@@ -70,14 +83,15 @@ def best_net(run: str) -> Path:
 def cmd_play(a) -> int:
     net = Path(a.net) if a.net else best_net(a.run)
     name = a.net_name or net.name.removesuffix(".safetensors")
-    d = OUT / name
+    sets = a.sets or run_sets(a.run)
+    d = OUT / a.run / name
     d.mkdir(parents=True, exist_ok=True)
     spec = f"mcts:{a.sims}:{net.resolve()},mix=0.5,greedy3=0,blas=1,fastdet=1"
-    meta = {"net": str(net.resolve()), "name": name, "agent": spec, "players": a.players, "sets": a.sets}
+    meta = {"run": a.run, "net": str(net.resolve()), "name": name, "agent": spec, "players": a.players, "sets": sets}
     (d / "meta.json").write_text(json.dumps(meta, indent=1))
     binp = a.bin or str(ROOT / "target" / "release" / "birdrank")
     cmd = ["nice", binp, "--agent", spec, "--games", str(a.games), "--threads", str(a.threads),
-           "--players", str(a.players), "--sets", a.sets, "--seed", str(a.seed), "--out", str(d / "games.jsonl")]
+           "--players", str(a.players), "--sets", sets, "--seed", str(a.seed), "--out", str(d / "games.jsonl")]
     print("$", " ".join(cmd), flush=True)
     try:
         return subprocess.call(cmd)
@@ -109,7 +123,7 @@ def cmd_rank(a) -> int:
     else:
         net = Path(a.net) if a.net else best_net(a.run)
         name = net.name.removesuffix(".safetensors")
-    d = OUT / name
+    d = OUT / a.run / name
     games = d / "games.jsonl"
     if not games.exists():
         sys.exit(f"bird_rank: no {games}; run `play` first")
@@ -173,17 +187,18 @@ def cmd_rank(a) -> int:
         birds[str(c)] = {"overall": overall[c], "scales": sc, "observations": n_obs,
                          "low_data": n_obs < 15}
     meta = json.loads((d / "meta.json").read_text()) if (d / "meta.json").exists() else {}
-    doc = {"net": name, "agent": meta.get("agent"), "games": n_games, "players": players,
+    sets = meta.get("sets") or run_sets(a.run)
+    doc = {"run": a.run, "sets": sets, "net": name, "agent": meta.get("agent"), "games": n_games, "players": players,
            "made": time.strftime("%Y-%m-%d %H:%M"), "labels": LABELS, "weights": WEIGHTS,
            "note": "Absolute rating: percentile among the birds with data, over every situation in the games. "
                    "Results is correlation, not cause.",
            "birds": birds}
-    (d / "ranking.json").write_text(json.dumps(doc))
-    tmp = OUT / "latest.json.tmp"
-    tmp.write_text(json.dumps(doc))
-    os.replace(tmp, OUT / "latest.json")
+    put(d / "ranking.json", doc)
+    put(OUT / a.run / "latest.json", doc)
+    put(OUT / "by-sets" / f"{sets}.json", doc)
+    write_index()
     top = sorted(birds.items(), key=lambda kv: -kv[1]["overall"])
-    print(f"bird_rank: {len(birds)} birds rated from {n_games} games of {name} -> {OUT / 'latest.json'}")
+    print(f"bird_rank: {len(birds)} birds rated from {n_games} games of {a.run}/{name} ({sets}) -> {OUT / 'by-sets' / (sets + '.json')}")
     try:
         names = {b["id"]: b["name"] for b in json.loads(subprocess.run(
             ["curl", "-s", "127.0.0.1:8792/api/cards"], capture_output=True, text=True, timeout=5).stdout)["birds"]}
@@ -194,9 +209,38 @@ def cmd_rank(a) -> int:
     return 0
 
 
+def put(p: Path, doc: dict) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(doc))
+    os.replace(tmp, p)
+
+
+def write_index() -> list[dict]:
+    """data/birdrank/index.json: one row per rating made (run, net, sets, games)."""
+    rows = []
+    for r in sorted(OUT.glob("*/*/ranking.json")):
+        try:
+            doc = json.loads(r.read_text())
+        except ValueError:
+            continue
+        rows.append({k: doc.get(k) for k in ("run", "net", "sets", "games", "made")} | {"birds": len(doc.get("birds", {}))})
+    put(OUT / "index.json", {"ratings": rows})
+    return rows
+
+
+def cmd_list(a) -> int:
+    rows = write_index()
+    if not rows:
+        print("bird_rank: no ratings yet")
+    for r in rows:
+        print(f"  {r['run']:10s} {r['net']:10s} {r['sets']:28s} {r['games']:5d} games  {r['birds']} birds  {r['made']}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", nargs="?", default="all", choices=["all", "play", "rank"])
+    ap.add_argument("what", nargs="?", default="all", choices=["all", "play", "rank", "list"])
     ap.add_argument("--run", default="v2a", help="take the run's current best net (default v2a)")
     ap.add_argument("--net", help="a .safetensors net instead of the run's best")
     ap.add_argument("--net-name", help="name of the output folder (default: the net's file name)")
@@ -204,10 +248,12 @@ def main() -> int:
     ap.add_argument("--threads", type=int, default=3)
     ap.add_argument("--sims", type=int, default=100)
     ap.add_argument("--players", type=int, default=4)
-    ap.add_argument("--sets", default="all")
+    ap.add_argument("--sets", help="card sets (default: the run's own)")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--bin", help="birdrank binary (default target/release/birdrank)")
     a = ap.parse_args()
+    if a.what == "list":
+        return cmd_list(a)
     if a.what in ("all", "play"):
         r = cmd_play(a)
         if r != 0 or a.what == "play":

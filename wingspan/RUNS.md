@@ -1,0 +1,51 @@
+# Training runs
+
+One line per run: why it exists and how it differs. Live numbers (state,
+generations, best net, strength against rollout search, which bird ratings
+exist) come from `python3 tools/runs.py`, which also writes
+`data/runs/registry.json`. Run folders are `data/runs/NAME/`; settings are
+in their `config.json`.
+
+| Run | Cards | Players | Purpose | Differs from v2a | Started |
+|---|---|---|---|---|---|
+| v2a | all | 4 | First full-loop run (RUNBOOK "After the queue") | — | 2026-12-03 00:49 |
+| c2a | core | 2 | Started outside this log at 11:55 on Dec 3; purpose to be filled in | 2 players, core, 3000 games/gen, no reservoir, no panel | 2026-12-03 11:55 |
+| v2-ceo | core + european + oceania | 4 | Does a net trained on these sets beat gen 12 of v2a playing outside its training range? (gen 12 vs rollout: 0.785 on all sets, 0.57 on these, `sets-gen12-no-americas` in the experiment log). Also bird ratings for this combination | sets, benchmark data | not started |
+| v2-core | core | 4 | Same question for core only; bird ratings for the core game | sets, benchmark data | not started |
+
+## Before starting v2-ceo / v2-core
+
+Each needs its own frozen rollout benchmark data with its card sets (the
+reservoir it trains from, and the panel test set), the same recipe as
+`d_roll_v1` (20k train + 2k test games by `mcts:200:rollout`, full_prob
+0.25). `d_roll_v1` took about 5 h for every expansion on an idle machine
+before the speed work; `fastdet=1` does not change the agent's play and
+roughly halves it. Make them with a separate build so `target/release` is
+not touched while another run uses it:
+
+```bash
+CARGO_TARGET_DIR=$PWD/data.nosync/target-gui nohup tools/make_bench.sh d_roll_ceo_v1 'mcts:200:rollout,fastdet=1' 20000 2000 0.25 core+european+oceania > /dev/null 2>&1 &
+CARGO_TARGET_DIR=$PWD/data.nosync/target-gui nohup tools/make_bench.sh d_roll_core_v1 'mcts:200:rollout,fastdet=1' 20000 2000 0.25 core > /dev/null 2>&1 &
+```
+
+Then start a run as v2a was started:
+
+```bash
+nohup tools/watchdog.sh v2-ceo > data/runs/v2-ceo/watchdog.log 2>&1 &
+```
+
+(the dashboard refresh only restarts v2a's watchdog). Two full-loop runs at
+once share the CPU and the GPU: each generation takes longer.
+
+Runs were created with `CARGO_TARGET_DIR=$PWD/data.nosync/target-gui python3
+tools/ladder.py init --run NAME ...` (binaries pinned in the run's `bin/`)
+and then `ladder.py config --set width=128 --set blocks=3` to match v2a.
+
+## Bird ratings per card set
+
+`python3 tools/bird_rank.py --run RUN` rates every bird with that run's best
+net, in games with the run's own card sets (`play` then `rank`; resumable).
+Results: `data/birdrank/RUN/NET/`, `data/birdrank/by-sets/SETS.json` (the
+newest rating for that combination; the GUI shows it for games with those
+sets, else the all-expansions one with a note), and
+`python3 tools/bird_rank.py list`. Rerate when a run accepts a better net.

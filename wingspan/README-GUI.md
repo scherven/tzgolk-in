@@ -100,17 +100,20 @@ decision needs **Reveal all** (it would use that seat's private cards).
 
 ### AI bird ratings
 
-`python3 tools/bird_rank.py` plays games with the current best net (run v2a's
-`best` in status.json; `--net` for another) in every seat through
-`src/bin/birdrank.rs`, then writes `data/birdrank/<net>/ranking.json` and
-`data/birdrank/latest.json`, which `GET /api/birdrank` serves (reload the
-page to pick up a new one). `play` is resumable and Ctrl-C keeps finished
-games; `rank` alone re-rates from the games so far. Rerun both when a better
-net is accepted. Each scale is a percentile among the birds with data (100 =
-best); the docstring of `tools/bird_rank.py` says what each one measures.
-Build the binary with `cargo build --release --bin birdrank` (while a training
-run uses `target/release`, build into another `CARGO_TARGET_DIR` and pass
-`--bin`).
+`python3 tools/bird_rank.py --run RUN` plays games with that run's best net
+in every seat, with the run's own card sets, through `src/bin/birdrank.rs`,
+then rates each bird (`play` is resumable and Ctrl-C keeps finished games;
+`rank` alone re-rates from the games so far; `list` shows every rating).
+Ratings are kept per run, so per card-set combination:
+`data/birdrank/RUN/NET/ranking.json`, and `data/birdrank/by-sets/SETS.json`
+for the newest rating of each combination. `GET /api/birdrank?sets=SETS`
+serves the one for the game's sets, else the all-expansions one (the hover
+card then says so); reload the page to pick up a new rating. Each scale is a
+percentile among the birds with data (100 = best); the docstring of
+`tools/bird_rank.py` says what each one measures. Build the binary with
+`cargo build --release --bin birdrank` (while a training run uses
+`target/release`, build into another `CARGO_TARGET_DIR` and pass `--bin`).
+Which runs exist and why: `RUNS.md`, `python3 tools/runs.py`.
 
 ## Code
 
@@ -142,7 +145,7 @@ The only change to existing engine files is `pub mod ui;` in `src/lib.rs`.
 |---|---|
 | `GET /api/cards` | static bird / bonus tables, food / habitat names, agent specs |
 | `GET /api/state[?at=K&as=N\|mover]` | the snapshot (at history position K, seen by seat N) |
-| `GET /api/birdrank` | `data/birdrank/latest.json` (the AI bird ratings), `{}` if none |
+| `GET /api/birdrank?sets=S` | the AI bird ratings for card sets S (`data/birdrank/by-sets/`), else for all sets, else `{}` |
 | `POST /api/new?seats=human,random,flatmc:8&seed=N&sets=all[&audit=1]` | new game (2-5 seats; separate seats with `\|` when a spec has options) |
 | `GET /api/advice?spec=S&sims=N` | the advisor's view of the pending decision (`src/ui/advice.rs`) |
 | `POST /api/apply?i=K` | apply legal step K of the pending decision |

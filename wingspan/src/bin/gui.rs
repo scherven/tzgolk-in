@@ -204,9 +204,15 @@ fn handle(mut s: TcpStream, g: Shared) {
         }
         ("GET", "/api/cards") => Ok(cards_json()),
         ("GET", "/api/birdrank") => {
-            // Written by tools/bird_rank.py; read each time so a rerun shows up on reload.
-            let f = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/birdrank/latest.json");
-            let body = std::fs::read(f).unwrap_or_else(|_| b"{}".to_vec());
+            // Written by tools/bird_rank.py (one file per card-set combination);
+            // read each time so a rerun shows up on reload. Falls back to the
+            // all-expansions rating when the game's sets have none.
+            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/birdrank/by-sets");
+            let sets = q("sets").filter(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_lowercase() || c == '+' || c == '-'));
+            let body = sets
+                .and_then(|v| std::fs::read(dir.join(format!("{v}.json"))).ok())
+                .or_else(|| std::fs::read(dir.join("all.json")).ok())
+                .unwrap_or_else(|| b"{}".to_vec());
             respond(&mut s, 200, "application/json", &body);
             return;
         }

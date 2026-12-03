@@ -385,6 +385,7 @@ function foodChips(food, p) {
 
 // ---- render ----------------------------------------------------------------
 function render() {
+  loadRank();
   if (!ST || !CARDS) return;
   const d = ST.decision;
   const n = ST.n;
@@ -801,7 +802,14 @@ function popHTML(id) {
     rankHTML(id) + `</div>`;
 }
 // ---- AI ratings (tools/bird_rank.py -> /api/birdrank) and bonus cards ------
-let RANK = null, BONUS_OF_BIRD = null;
+let RANK = null, RANK_FOR = null, BONUS_OF_BIRD = null;
+// The rating made with this game's card sets (else the all-expansions one).
+function loadRank() {
+  const s = ST && ST.sets ? ST.sets : "all";
+  if (RANK_FOR === s) return;
+  RANK_FOR = s;
+  fetch("/api/birdrank?sets=" + encodeURIComponent(s)).then((r) => r.json()).then((j) => { RANK = j && j.birds ? j : null; }).catch(() => {});
+}
 const rankColor = (x) => (x >= 67 ? "#2a9d55" : x >= 34 ? "#d9a520" : "#c8553d");
 const bar = (x) => `<span class="bar" style="--bc:${rankColor(x)}"><i style="width:${x}%"></i></span>`;
 function rankHTML(id) {
@@ -814,7 +822,8 @@ function rankHTML(id) {
   }).join("");
   return `<div class="rank"><span class="big">AI rating ${r.overall}/100</span>${bar(r.overall)}` +
     `${r.low_data ? `<span class="muted">few observations</span>` : ""}<table>${rows}</table>` +
-    `<div class="tags">${esc(RANK.net)} · ${RANK.games} self-play games · percentile among ${Object.keys(RANK.birds).length} birds (100 = best)</div></div>`;
+    `<div class="tags">${esc(RANK.run || "")} ${esc(RANK.net)} · ${RANK.games} self-play games with ${esc(RANK.sets || "all")} cards · percentile among ${Object.keys(RANK.birds).length} birds (100 = best)` +
+    `${RANK.sets && ST && ST.sets !== RANK.sets ? `<br><b>No rating for ${esc(ST.sets)} games yet; this one is from ${esc(RANK.sets)} games.</b>` : ""}</div></div>`;
 }
 function bonusIndex() {
   BONUS_OF_BIRD = new Map();
@@ -956,7 +965,7 @@ $("asMover").onchange = () => { if (AT !== null) gotoPos(AT); };
   birdIndex();
   bonusIndex();
   setsPicker();
-  fetch("/api/birdrank").then((r) => r.json()).then((j) => { RANK = j && j.birds ? j : null; }).catch(() => {});
+
   ST = await api("GET", "/api/state");
   followSelect();
   seatSelectsFromState();

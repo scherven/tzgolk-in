@@ -352,7 +352,9 @@ def build_and_pin(run: Run) -> None:
         sys.exit("ladder: cargo build failed")
     run.bin.mkdir(parents=True, exist_ok=True)
     for b in BINS:
-        src = ROOT / "target" / "release" / b
+        # CARGO_TARGET_DIR (honoured by cargo above) lets a new run be built
+        # without touching target/release while another run uses it.
+        src = Path(os.environ.get("CARGO_TARGET_DIR") or ROOT / "target") / "release" / b
         tmp = run.bin / (b + ".tmp")
         shutil.copy2(src, tmp)
         os.replace(tmp, run.bin / b)
