@@ -12,6 +12,7 @@ in their `config.json`.
 | c2a | core | 2 | Started outside this log at 11:55 on Dec 3; purpose to be filled in | 2 players, core, 3000 games/gen, no reservoir, no panel | 2026-12-03 11:55 |
 | v2-ceo | core + european + oceania | 4 | Does a net trained on these sets beat gen 12 of v2a playing outside its training range? (gen 12 vs rollout: 0.785 on all sets, 0.57 on these, `sets-gen12-no-americas` in the experiment log). Also bird ratings for this combination | sets, benchmark data | not started |
 | v2-core | core | 4 | Same question for core only; bird ratings for the core game | sets, benchmark data | not started |
+| v2-core-c2c | core | 4 | A 4-player core net quickly, for core bird ratings: branched from c2c gen 14 (2-player core, w256 b6), which already scored 0.645±0.08 vs rollout in 4-player core games (v2a gen 16: 0.445±0.09; 100 games each, `data.nosync/arena/core4/`). c2c's 2-player replay is not carried over, so it trains on 4-player games only | c2c config with players=4, games=3000, SPRT 0.25 vs 0.29; no benchmark data, no panel (as c2a) | 2026-12-03 18:01 |
 
 ## Before starting v2-ceo / v2-core
 
