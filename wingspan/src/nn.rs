@@ -265,22 +265,56 @@ impl Net {
     }
 
     /// Trunk output `z` for an observation.
-    fn trunk(&self, o: &Obs, sc: &mut Scratch) {
+    /// `h += Σ dense[i]·scale[i]·dense_t[i] + Σ cards[c]` over the nonzero
+    /// features, each element summed in the same order with the same
+    /// roundings as one `axpy` per feature (bit-identical), but a 64-wide
+    /// slice of `h` at a time, held in registers across all the features.
+    fn stem(&self, o: &Obs, h: &mut [f32], terms: &mut Vec<(f32, u32)>) {
         let w = self.width;
-        sc.h.clear();
-        sc.h.extend_from_slice(&self.dense_b);
+        terms.clear();
         for (i, &x) in o.dense.iter().enumerate() {
             if x != 0 {
-                let a = x as f32 * self.scale[i];
-                axpy(&mut sc.h, a, &self.dense_t[i * w..(i + 1) * w]);
+                terms.push((x as f32 * self.scale[i], i as u32));
             }
         }
+        let n_dense = terms.len();
         for &c in &o.cards {
             if c != CARD_PAD {
-                let r = c as usize;
-                axpy(&mut sc.h, 1.0, &self.cards[r * w..(r + 1) * w]);
+                terms.push((1.0, c as u32));
             }
         }
+        const C: usize = 64;
+        if w % C != 0 {
+            for (k, &(a, r)) in terms.iter().enumerate() {
+                let r = r as usize;
+                let tab = if k < n_dense { &self.dense_t } else { &self.cards };
+                axpy(h, a, &tab[r * w..(r + 1) * w]);
+            }
+            return;
+        }
+        for c0 in (0..w).step_by(C) {
+            let mut acc = [0.0f32; C];
+            acc.copy_from_slice(&h[c0..c0 + C]);
+            for &(a, r) in &terms[..n_dense] {
+                let row: &[f32; C] = self.dense_t[r as usize * w + c0..][..C].try_into().unwrap();
+                for j in 0..C {
+                    acc[j] += a * row[j];
+                }
+            }
+            for &(a, r) in &terms[n_dense..] {
+                let row: &[f32; C] = self.cards[r as usize * w + c0..][..C].try_into().unwrap();
+                for j in 0..C {
+                    acc[j] += a * row[j];
+                }
+            }
+            h[c0..c0 + C].copy_from_slice(&acc);
+        }
+    }
+
+    fn trunk(&self, o: &Obs, sc: &mut Scratch) {
+        sc.h.clear();
+        sc.h.extend_from_slice(&self.dense_b);
+        self.stem(o, &mut sc.h, &mut sc.terms);
         for v in sc.h.iter_mut() {
             *v = v.max(0.0);
         }
@@ -376,6 +410,7 @@ pub struct Scratch {
     t: Vec<f32>,
     u: Vec<f32>,
     z: Vec<f32>,
+    terms: Vec<(f32, u32)>,
 }
 
 // ---------------------------------------------------------------------------
@@ -504,6 +539,7 @@ pub struct BatchScratch {
     z: Vec<f32>,
     v: Vec<f32>,
     ids: Vec<u16>,
+    terms: Vec<(f32, u32)>,
 }
 
 impl Net {
@@ -581,17 +617,7 @@ impl Net {
         for (r, &(o, ..)) in items.iter().enumerate() {
             let h = &mut sc.h[r * w..(r + 1) * w];
             h.copy_from_slice(&self.dense_b);
-            for (i, &x) in o.dense.iter().enumerate() {
-                if x != 0 {
-                    axpy(h, x as f32 * self.scale[i], &self.dense_t[i * w..(i + 1) * w]);
-                }
-            }
-            for &c in &o.cards {
-                if c != CARD_PAD {
-                    let c = c as usize;
-                    axpy(h, 1.0, &self.cards[c * w..(c + 1) * w]);
-                }
-            }
+            self.stem(o, h, &mut sc.terms);
         }
         relu_all(&mut sc.h);
         // Residual blocks: one GEMM per layer over the batch.

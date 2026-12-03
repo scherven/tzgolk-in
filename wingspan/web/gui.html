@@ -24,9 +24,9 @@ header label { display: flex; gap: 4px; align-items: center; }
 #status { padding: 6px 12px; background: #e9e3d6; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 4px 18px; }
 #status b { font-weight: 600; }
 #err { color: #b00020; font-weight: 600; }
-main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; grid-template-areas: "players decision" "players board" "players side"; grid-template-rows: auto auto 1fr; gap: 0 12px; padding: 12px; align-items: start; }
-#players { grid-area: players; } #decision { grid-area: decision; } #board { grid-area: board; } #side { grid-area: side; }
-@media (max-width: 1100px) { main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "decision" "board" "players" "side"; } }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 420px; grid-template-areas: "players decision" "players advice" "players board" "players side"; grid-template-rows: auto auto auto 1fr; gap: 0 12px; padding: 12px; align-items: start; }
+#players { grid-area: players; } #decision { grid-area: decision; } #advice { grid-area: advice; } #board { grid-area: board; } #side { grid-area: side; }
+@media (max-width: 1100px) { main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "decision" "advice" "board" "players" "side"; } }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 12px; }
 .panel h2 { font-size: 13px; margin: 0 0 6px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); font-weight: 600; }
 .player { border-left: 6px solid var(--pc); }
@@ -91,6 +91,22 @@ details summary { cursor: pointer; color: var(--muted); }
 .stack { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; color: #555; white-space: pre-wrap; word-break: break-all; }
 .result { font-size: 15px; font-weight: 700; }
 .muted { color: var(--muted); }
+.advised { outline: 3px solid #1b9e5a !important; outline-offset: 1px; }
+.steps button.advised { background: #e3f4ea; }
+.steps button .badge { color: #1b7a47; font-weight: 700; font-size: 11px; white-space: nowrap; }
+.advctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+.advctl select { max-width: 260px; }
+.advctl select, .advctl input, .advctl button { font: inherit; padding: 2px 5px; border-radius: 4px; border: 1px solid var(--line); background: #fff; }
+.advctl button { cursor: pointer; background: #e3f4ea; }
+.rec { font-size: 14px; margin: 4px 0 6px; }
+.rec b { color: #1b7a47; }
+.why { margin: 0 0 6px 16px; padding: 0; }
+.why li { margin: 2px 0; }
+.advt td, .advt th { font-size: 11.5px; }
+.advt .bar { display: inline-block; height: 8px; background: #1b9e5a; border-radius: 2px; vertical-align: middle; }
+.advt tr.best td { background: #e3f4ea; }
+.advt tr { cursor: pointer; }
+.advt tr:hover td { background: var(--hl); }
 </style>
 </head>
 <body>
@@ -99,6 +115,7 @@ details summary { cursor: pointer; color: var(--muted); }
   <div class="grp">
     <label>Players <select id="nplayers"><option>2</option><option>3</option><option selected>4</option><option>5</option></select></label>
     <span id="seatsel" class="grp"></span>
+    <label title="Card sets for a new game (trained nets know every expansion)">Cards <select id="sets"><option value="all" selected>all expansions</option><option value="core">core only</option></select></label>
     <label>Seed <input id="seed" size="7" placeholder="random"></label>
     <button id="btnNewPlay" title="New game: seat 1 is you, others as chosen">New game</button>
     <button id="btnNewWatch" title="New game with every seat an agent (you watch)">Watch agents</button>
@@ -116,6 +133,16 @@ details summary { cursor: pointer; color: var(--muted); }
 <main>
   <div id="players"></div>
   <div class="panel" id="decision"></div>
+  <div class="panel" id="advice">
+    <h2>Advice</h2>
+    <div class="advctl">
+      <select id="advisor" title="Who advises"></select>
+      <label title="Search simulations">sims <input id="advsims" size="4" value="400"></label>
+      <button id="btnAdvise" title="What would the advisor do here, and why? (H)">Ask</button>
+      <label title="Ask automatically at each of your decisions"><input id="advauto" type="checkbox" checked> on my turns</label>
+    </div>
+    <div id="advbody" class="muted">Ask the advisor what it would do at the current decision.</div>
+  </div>
   <div class="panel" id="board"></div>
   <div id="side">
     <div class="panel"><h2>Goals</h2><div id="goals"></div></div>
@@ -133,6 +160,7 @@ const ROW_ACTION = [1, 2, 3]; // forest = gain food, grassland = lay eggs, wetla
 const COLORS = { Brown: "var(--brown)", White: "var(--white)", Pink: "var(--pink)", Teal: "var(--teal)", Yellow: "var(--yellow)", NoPower: "var(--nopower)" };
 const NEST = { Platform: "platform", Bowl: "bowl", Cavity: "cavity", Ground: "ground", Wild: "★ nest", NoNest: "no nest" };
 let CARDS = null, ST = null, busy = false, auto = false, timer = null, lastLogN = -1;
+let ADV = null, advBusy = false;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const pc = (p) => `var(--p${p})`;
@@ -175,7 +203,7 @@ function seatSelects() {
     sel.title = `Seat P${p + 1}`;
     for (const a of CARDS.agents) {
       const o = document.createElement("option");
-      o.value = a.spec; o.textContent = `P${p + 1}: ${a.spec}`; o.title = a.desc;
+      o.value = a.spec; o.textContent = `P${p + 1}: ${a.label || a.spec}`; o.title = a.desc;
       sel.appendChild(o);
     }
     sel.value = prev[p] || (p === 0 ? "human" : "random");
@@ -188,7 +216,7 @@ function newGame(watch) {
   let seats = chosenSeats();
   if (watch) seats = seats.map((s) => (s === "human" ? "random" : s));
   else if (!seats.includes("human")) seats[0] = "human";
-  const params = { seats: seats.join(",") };
+  const params = { seats: seats.join("|"), sets: $("sets").value };
   if ($("seed").value.trim()) params.seed = $("seed").value.trim();
   lastLogN = -1;
   setAuto(!watch);
@@ -196,7 +224,7 @@ function newGame(watch) {
 }
 function seatSelectsFromState() {
   if (!ST) return;
-  $("nplayers").value = ST.n; seatSelects();
+  $("nplayers").value = ST.n; if (ST.sets) $("sets").value = ST.sets; seatSelects();
   [...$("seatsel").querySelectorAll("select")].forEach((s, p) => { if (ST.players[p]) s.value = ST.players[p].spec; });
 }
 
@@ -283,7 +311,7 @@ function render() {
       const mine = d.human;
       dh += `<div class="muted">${mine ? "Click a highlighted thing on the board or a button:" : "Agent to move — Step/Auto, or click a step to choose for it:"}</div>`;
       dh += `<div class="steps" id="steps">` + d.steps.map((s) =>
-        `<button data-i="${s.i}" data-tg="${s.target || ""}"><span>${esc(s.label)}</span><span class="dbg">${esc(s.debug)}</span></button>`).join("") + `</div>`;
+        `<button data-i="${s.i}" data-tg="${s.target || ""}"><span>${esc(s.label)}</span>${advBadge(s.i)}<span class="dbg">${esc(s.debug)}</span></button>`).join("") + `</div>`;
       dh += `<div class="frame">${esc(d.frame || "")}</div>`;
     }
   } else {
@@ -341,6 +369,7 @@ function render() {
   $("stackp").style.display = ST.stack.length ? "" : "none";
 
   markLegal();
+  renderAdvice();
   $("btnUndo").disabled = ST.history === 0;
 }
 
@@ -390,10 +419,118 @@ function markLegal() {
   }
 }
 
+// ---- advice ----------------------------------------------------------------
+function advisorSelect() {
+  const sel = $("advisor");
+  const prev = sel.value;
+  sel.innerHTML = "";
+  const ok = CARDS.agents.filter((a) => /^(mcts:|policy:|greedy)/.test(a.spec));
+  for (const a of ok) {
+    const o = document.createElement("option");
+    o.value = a.spec; o.textContent = a.label || a.spec; o.title = a.desc;
+    sel.appendChild(o);
+  }
+  const net = ok.find((a) => a.spec.startsWith("mcts:") && !a.spec.includes(":rollout"));
+  sel.value = prev || (net ? net.spec : "mcts:200:rollout,fastdet=1");
+}
+function advCurrent() { return ADV && ST && ADV.at === ST.steps_applied && ST.decision.kind === "decision" && ADV.seat === ST.decision.seat; }
+function advBadge(i) {
+  if (!advCurrent()) return "";
+  const a = ADV.steps[i];
+  if (!a) return "";
+  const best = i === ADV.best ? "★ " : "";
+  if (a.share !== undefined && a.visits) return `<span class="badge">${best}${Math.round(a.share * 100)}%</span>`;
+  if (a.prior !== undefined && ADV.how !== "search") return `<span class="badge">${best}${Math.round(a.prior * 100)}%</span>`;
+  return best ? `<span class="badge">★</span>` : "";
+}
+const pct = (x) => `${(100 * x).toFixed(1)}%`;
+function stepLabel(i) { const s = ST.decision.steps && ST.decision.steps[i]; return s ? s.label : `step ${i + 1}`; }
+async function askAdvice() {
+  if (advBusy || !ST || ST.decision.kind !== "decision" || !ST.decision.steps) return;
+  advBusy = true;
+  $("advbody").innerHTML = `<span class="muted">thinking…</span>`;
+  try {
+    const q = new URLSearchParams({ spec: $("advisor").value, sims: $("advsims").value || "400" });
+    if ($("reveal").checked) q.set("reveal", "1");
+    const j = await (await fetch(`/api/advice?${q}`)).json();
+    if (j.error) { ADV = { at: ST.steps_applied, seat: -1, error: j.error }; }
+    else ADV = j;
+  } catch (e) {
+    $("advbody").textContent = e.message;
+    return;
+  } finally {
+    advBusy = false;
+  }
+  render();
+}
+function renderAdvice() {
+  document.querySelectorAll(".advised").forEach((e) => e.classList.remove("advised"));
+  const d = ST.decision;
+  if (!advCurrent()) {
+    if (ADV && ADV.error && ADV.at === ST.steps_applied) {
+      $("advbody").innerHTML = `<span style="color:#b00020">${esc(ADV.error)}</span>`;
+    } else if (!advBusy) {
+      $("advbody").innerHTML = d.kind === "decision" && d.steps
+        ? `<span class="muted">Ask the advisor what it would do here (H).</span>` : `<span class="muted">No decision to advise on.</span>`;
+    }
+    if ($("advauto").checked && d.kind === "decision" && d.human && d.steps && !advBusy && !(ADV && ADV.at === ST.steps_applied)) {
+      ADV = { at: ST.steps_applied, pending: true, seat: -1 };
+      setTimeout(askAdvice, 0);
+    }
+    return;
+  }
+  const A = ADV, n = ST.n, me = A.seat, best = A.best;
+  const rows = A.steps.map((s) => s);
+  const searched = A.how === "search" && A.sims > 0;
+  const order = [...rows].sort((a, b) => searched ? (b.visits - a.visits) || ((b.prior || 0) - (a.prior || 0)) : ((b.prior || 0) - (a.prior || 0)));
+  const bestRow = rows[best];
+  const runner = order.find((r) => r.i !== best);
+  let h = `<div class="rec">${esc(A.advisor)} would choose <b>${esc(stepLabel(best))}</b></div><ul class="why">`;
+  if (searched) {
+    h += `<li>Its search spent <b>${pct(bestRow.share || 0)}</b> of ${A.sims} simulations here, expecting an outlook of <b>${pct(bestRow.q ?? 0)}</b>` +
+      ` (an even game is ${pct(A.even)}).</li>`;
+    if (runner) h += `<li>Next best: ${esc(stepLabel(runner.i))} — ${pct(runner.share || 0)} of the search, outlook ${runner.q === undefined ? "not explored" : pct(runner.q)}.</li>`;
+  } else if (A.how === "policy") {
+    h += `<li>This is the net's raw instinct (no search): ${pct(bestRow.prior || 0)} on this step.</li>`;
+  } else {
+    h += `<li>A fixed heuristic picked this (no search, no net).</li>`;
+  }
+  if (bestRow.prior !== undefined && searched) {
+    const top = [...rows].sort((a, b) => b.prior - a.prior)[0];
+    h += top.i === best
+      ? `<li>The net's first instinct agreed (prior ${pct(top.prior)}).</li>`
+      : `<li>The net's first instinct was ${esc(stepLabel(top.i))} (prior ${pct(top.prior)}; this step ${pct(bestRow.prior)}): the search changed its mind.</li>`;
+  }
+  if (bestRow.after_score !== undefined) {
+    let t = `<li>Right after it, the net expects you to finish with about <b>${bestRow.after_score.toFixed(1)} points</b> (outlook ${pct(bestRow.after_value)})`;
+    if (runner && runner.after_score !== undefined) t += `, vs ${runner.after_score.toFixed(1)} after the runner-up`;
+    h += t + `.</li>`;
+  }
+  if (A.value) {
+    h += `<li>Position now (net): ` + A.score.map((sc, p) =>
+      `<span style="color:${pc(p)}">P${p + 1} ${sc.toFixed(0)} pts · ${pct(A.value[p])}</span>`).join(" · ") + `</li>`;
+  }
+  h += `</ul><table class="advt"><tr><th>step</th>${searched ? "<th>search</th><th>outlook</th>" : ""}${rows[0].prior !== undefined ? "<th>prior</th>" : ""}${rows.some((r) => r.after_score !== undefined) ? "<th>pts after</th>" : ""}</tr>`;
+  for (const r of order) {
+    h += `<tr class="${r.i === best ? "best" : ""}" data-i="${r.i}"><td>${r.i === best ? "★ " : ""}${esc(stepLabel(r.i))}</td>`;
+    if (searched) h += `<td><span class="bar" style="width:${Math.round(60 * (r.share || 0))}px"></span> ${Math.round(100 * (r.share || 0))}%</td><td>${r.q === undefined ? "–" : pct(r.q)}</td>`;
+    if (rows[0].prior !== undefined) h += `<td>${pct(r.prior)}</td>`;
+    if (rows.some((x) => x.after_score !== undefined)) h += `<td>${r.after_score === undefined ? "–" : r.after_score.toFixed(1)}</td>`;
+    h += `</tr>`;
+  }
+  h += `</table><div class="muted">Outlook = 0.7 × win chance + 0.3 × score share, the training objective. Click a row to play it.</div>`;
+  $("advbody").innerHTML = h;
+  const s = d.steps && d.steps[best];
+  if (s && s.target) document.querySelectorAll(`[data-t~="${s.target}"]`).forEach((e) => e.classList.add("advised"));
+  document.querySelectorAll(`#steps button[data-i="${best}"]`).forEach((e) => e.classList.add("advised"));
+}
+
 // ---- events ----------------------------------------------------------------
 document.addEventListener("click", (ev) => {
   const btn = ev.target.closest("#steps button");
   if (btn) { act("POST", "/api/apply", { i: btn.dataset.i }); return; }
+  const row = ev.target.closest(".advt tr[data-i]");
+  if (row) { act("POST", "/api/apply", { i: row.dataset.i }); return; }
   const el = ev.target.closest(".legal[data-step]");
   if (el) { ev.stopPropagation(); act("POST", "/api/apply", { i: el.dataset.step }); }
 });
@@ -407,6 +544,7 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === "s") act("POST", "/api/step");
   else if (ev.key === "a") setAuto(!auto);
   else if (ev.key === "u") undo();
+  else if (ev.key === "h") askAdvice();
   else if (/^[1-9]$/.test(ev.key) && ST && ST.decision.steps && ST.decision.human) {
     const i = +ev.key - 1;
     if (i < ST.decision.steps.length) act("POST", "/api/apply", { i });
@@ -417,6 +555,8 @@ $("btnStep").onclick = () => act("POST", "/api/step");
 $("btnAuto").onclick = () => setAuto(!auto);
 $("btnRun").onclick = () => act("POST", "/api/run");
 $("btnUndo").onclick = undo;
+$("btnAdvise").onclick = askAdvice;
+$("advisor").onchange = () => { ADV = null; askAdvice(); };
 $("btnNewPlay").onclick = () => newGame(false);
 $("btnNewWatch").onclick = () => newGame(true);
 $("nplayers").onchange = seatSelects;
@@ -427,6 +567,7 @@ $("speed").oninput = schedule;
   CARDS = await (await fetch("/api/cards")).json();
   ST = await api("GET", "/api/state");
   seatSelectsFromState();
+  advisorSelect();
   setAuto(ST.mode === "play");
   render();
 })();

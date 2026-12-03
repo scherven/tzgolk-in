@@ -3,6 +3,7 @@
 //! of the engine modules so engine work can proceed independently; see
 //! README-GUI.md.
 
+pub mod advice;
 pub mod agent;
 pub mod describe;
 pub mod json;

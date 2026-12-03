@@ -212,6 +212,31 @@ pub struct Player {
     pub flock_snap: u8,
 }
 
+/// `Player::birds`: occupied slots, row by row, left to right.
+#[derive(Clone)]
+pub struct Birds<'a> {
+    pl: &'a Player,
+    h: usize,
+    c: usize,
+}
+
+impl<'a> Iterator for Birds<'a> {
+    type Item = (Habitat, usize, &'a MatSlot);
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        while self.h < 3 {
+            if self.c < self.pl.row_len[self.h] as usize {
+                let c = self.c;
+                self.c += 1;
+                return Some((HABITATS[self.h], c, &self.pl.mat[self.h][c]));
+            }
+            self.h += 1;
+            self.c = 0;
+        }
+        None
+    }
+}
+
 /// `Player::hum` entry with no hummingbird.
 pub const NO_HUM: u8 = u8::MAX;
 /// `Player::hornero` entry with no placeholder egg.
@@ -286,10 +311,8 @@ impl Player {
         ((x & 7) != NO_HORNERO).then_some(((x & 7) as usize, x >> 3))
     }
     /// Occupied slots, row by row, left to right.
-    pub fn birds(&self) -> impl Iterator<Item = (Habitat, usize, &MatSlot)> + '_ {
-        HABITATS.into_iter().flat_map(move |h| {
-            (0..self.birds_in(h)).map(move |c| (h, c, &self.mat[h as usize][c]))
-        })
+    pub fn birds(&self) -> Birds<'_> {
+        Birds { pl: self, h: 0, c: 0 }
     }
     pub fn total_eggs(&self) -> u32 {
         self.birds().map(|(_, _, s)| s.eggs as u32).sum()

@@ -8,6 +8,7 @@ split, and decide against a threshold stated in advance.
         --arms "base:" "rescale:--drop-mode rescale" --seeds 1 2 3 --steps 3000 \\
         --threshold value_ce:-0.01 [--threads 4] [--common "--card-drop 0.5 --window 10000000"]
         [--out data/experiments/ab/NAME] [--panel [--panel-blocks 200]] [--hypothesis TEXT]
+        [--device cpu|mps] [--prefetch N]
 
 Arms are "NAME:TRAIN.PY ARGS"; the first arm is the baseline. Each (arm, seed)
 runs `train.py --seed S --init-seed S` (same init and batch order across arms
@@ -16,6 +17,11 @@ before the arm's own args (so an arm can override them). Runs are seed-major
 (all arms of seed 1 first), skipped when finished, and train.py resumes an
 interrupted one: rerun the same command after Ctrl-C (once: the running
 train.py saves and exits; the harness then stops).
+
+--device mps (train.py --device mps: training and test eval on the Apple GPU)
+and --prefetch N (train.py --prefetch N) are passed to every train.py run only
+when given, and recorded in OUT/config.json only when given. mps runs are not
+bit-identical to cpu runs, so keep one device within an experiment.
 
 Test metrics (train.py --test-dir, WORK/test.json): policy_ce, policy_acc,
 value_ce, score_mse, plus two references for value CE: value_ce_uniform
@@ -358,6 +364,8 @@ def main() -> int:
     ap.add_argument("--seeds", nargs="+", type=int, default=[1, 2, 3])
     ap.add_argument("--steps", type=int, default=3000)
     ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--device", choices=["cpu", "mps"], default="cpu", help="train.py --device (mps: Apple GPU)")
+    ap.add_argument("--prefetch", type=int, default=0, help="train.py --prefetch N (0: off)")
     ap.add_argument("--common", default="", help="train.py args for every arm (before the arm's own)")
     ap.add_argument("--threshold", default="value_ce:-0.01", help="METRIC:DELTA, pre-registered")
     ap.add_argument("--hypothesis", default="")
@@ -391,6 +399,11 @@ def main() -> int:
     cfg_path = out / "config.json"
     cfg = {k: v for k, v in vars(a).items() if k not in ("panel", "panel_blocks", "panel_seed", "no_log", "explog",
                                                          "hypothesis", "threshold", "extra_eval", "overlap_quantile")}
+    # New keys only when set, so an existing OUT's config.json still matches.
+    if a.device == "cpu":
+        cfg.pop("device")
+    if not a.prefetch:
+        cfg.pop("prefetch")
     if cfg_path.exists():
         old = json.loads(cfg_path.read_text())
         if old.get("config") != cfg:
@@ -427,7 +440,10 @@ def main() -> int:
                     cmd = [PY, TRAIN, "--replay", *a.data, "--out", w, "--steps", a.steps, "--seed", s,
                            "--init-seed", s, "--threads", a.threads, "--val-games", a.val_games,
                            "--test-dir", *a.test_dir, "--test-games", a.test_games,
-                           "--beta", a.beta, "--temp", a.temp, *shlex.split(a.common), *shlex.split(extra)]
+                           "--beta", a.beta, "--temp", a.temp,
+                           *(["--device", a.device] if a.device != "cpu" else []),
+                           *(["--prefetch", a.prefetch] if a.prefetch else []),
+                           *shlex.split(a.common), *shlex.split(extra)]
                     rc = run_child(cmd, w / "train.log")
                     if rc != 0 or not tj.exists():
                         print(f"ab: {name} seed {s} failed (rc {rc}); see {w / 'train.log'}", flush=True)

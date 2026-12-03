@@ -79,6 +79,19 @@ now accepted are calibrated and played, and finished arms are left alone.
    playouts are better, decide with the user whether the bootstrap agent
    should change; the anchor should stay the same across runs so that the
    anchor curves stay comparable.
+   **Speed settings** (branch `wingspan-speed`, merge into wingspan-engine
+   and rebuild `target/release` only after queue 4 is done, so the running
+   experiments keep their binaries). None changes the algorithm's
+   distribution; add them to the `init` above:
+   `--set net_opts=blas=1,fastdet=1 --set device=mps --set train_prefetch=8`
+   (plus any Tier-2 search keepers in `net_opts`). `reuse=1` (kept in Tier 2)
+   works in self-play too, one tree per seat, but its effect on training is
+   untested: carried visits enter the policy targets, and they were searched
+   without root noise. For the reservoir, append
+   `,fastdet=1` to the rollout agent spec. Engine speedups need no setting
+   (games replay identically). Measured, 1 thread, loaded machine: net
+   self-play at mix 0.5 2.0x, at mix 0 2.6x, rollout self-play 1.9x;
+   training on the GPU with prefetch ~9x a 2-thread CPU run.
 4. **D_net**: after the first few generations, freeze 8k + 2k games by the
    best net (`make_bench.sh d_net_v1 'mcts:200:NET,mix=...' 8000 2000 0.25`)
    and rerun the Tier-1 leave-one-out on it (offline-to-on-policy check).

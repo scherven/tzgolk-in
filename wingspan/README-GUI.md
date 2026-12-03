@@ -17,6 +17,31 @@ Then open <http://127.0.0.1:8790>. `--help` lists the options. The page is
 read from disk on every load, so `web/gui.html` can be edited with the server
 running (a copy is also compiled in).
 
+## Playing against trained models
+
+At start-up the server looks for trained nets (`*.safetensors`) under
+`data/experiments`, `data/runs` and `data/bench` (or `--nets DIR,FILE,...`),
+newest 40 first. Each appears in the seat dropdowns twice: **net search**
+(MCTS, 200 simulations, guided by the net, value mixed 50/50 with a random
+playout: how the training loop plays) and **net policy** (the net's raw
+instinct, no search). Also offered: `greedy3`, and rollout search with
+random or greedy3 playouts. **Cards** picks all expansions (what the nets
+were trained on) or core only.
+
+**Advice** (key `h`, or automatically on your turns): an advisor of your
+choice (any net, rollout search or heuristic) looks at your decision from
+your seat's information only and shows its pick (★, green outline on the
+board and the button), and why:
+- the share of its search each step got and the outlook it found there
+  (outlook = 0.7 × win chance + 0.3 × score share, the training objective;
+  an even game is 1/players);
+- the net's first instinct (policy prior) and whether search overrode it;
+- the points and outlook the net predicts for you right after each step
+  (averaged over 8 samples of the hidden cards and chance);
+- the net's predicted final score and outlook for every player now.
+Click a row of the table to play that step. Advice for another seat's
+decision needs **Reveal all** (it would use that seat's private cards).
+
 ## Using it
 
 - **Watch agents** starts a game where every seat is an agent; **New game**
@@ -53,15 +78,20 @@ running (a copy is also compiled in).
 - `src/ui/describe.rs` — text for frames, steps, chance outcomes, goals,
   powers. Every match has a `Debug` fallback, so new frames/steps/powers from
   later engine work render without changes here (just less nicely).
+  `tests/gui.rs` (`every_decision_has_readable_text`) fails when a frame the
+  engine reaches falls back to `Debug`; `cargo run --release --example
+  describe_survey -- 3000` lists what falls back or is labelled generically.
 - `src/ui/agent.rs` — the `Agent` trait (`choose(&state, seat, &legal) ->
   index`), `RandomAgent`, `FlatMc` (flat Monte Carlo over determinized random
   playouts), and `make(spec)`. **To add an agent** (e.g. MCTS): implement
   `Agent`, add an arm to `make` and a line to `SPECS` (the page's dropdowns).
+- `src/ui/advice.rs` — the advice panel's numbers.
 - `src/ui/json.rs` — a tiny JSON writer (no serde).
 - `src/bin/gui.rs` — the HTTP server.
 - `web/gui.html` — the page.
 - `tests/gui.rs` — headless: whole games through the session, snapshots at
-  every step, play-mode privacy, undo, the flat-MC agent.
+  every step, play-mode privacy, undo, the flat-MC agent, readable text for
+  every decision.
 
 The only change to existing engine files is `pub mod ui;` in `src/lib.rs`.
 
@@ -71,7 +101,8 @@ The only change to existing engine files is `pub mod ui;` in `src/lib.rs`.
 |---|---|
 | `GET /api/cards` | static bird / bonus tables, food / habitat names, agent specs |
 | `GET /api/state` | the snapshot |
-| `POST /api/new?seats=human,random,flatmc:8&seed=N` | new game (2-5 seats) |
+| `POST /api/new?seats=human,random,flatmc:8&seed=N&sets=all` | new game (2-5 seats; separate seats with `\|` when a spec has options) |
+| `GET /api/advice?spec=S&sims=N` | the advisor's view of the pending decision (`src/ui/advice.rs`) |
 | `POST /api/apply?i=K` | apply legal step K of the pending decision |
 | `POST /api/step` | the agent on move takes one step (no-op at a human decision) |
 | `POST /api/run[?max=N]` | agents move until a human decision or the end |
@@ -80,9 +111,10 @@ The only change to existing engine files is `pub mod ui;` in `src/lib.rs`.
 
 ## Not done / known gaps
 
-- Powers are shown as the engine's encoding (e.g. `GainFeeder { mask:
-  seed, may_cache: true }`), not card text (the data has no card text, by
-  design).
+- Powers are shown as a short description written for the encoding
+  (`describe::power_desc`, e.g. "gain 1 seed die from the birdfeeder; you may
+  cache it here"), not the printed card text (the data has no card text, by
+  design); the colour/timing comes from the card's colour.
 - No game record save/load, no replay scrubber (undo goes back step by step).
 - Agents run inside the request; a slow agent (big `flatmc:N`) blocks the page
   until it answers. Fine for the built-in agents.

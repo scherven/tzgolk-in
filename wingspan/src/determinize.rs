@@ -144,6 +144,12 @@ pub fn determinize<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameState {
         }
     }
 
+    determinize_bonus(s, o, &mut t, rng);
+    t
+}
+
+/// The bonus-card half of `determinize` (shared by `determinize_fast`).
+fn determinize_bonus<R: Rng>(s: &GameState, o: Seat, t: &mut GameState, rng: &mut R) {
     // ---- bonus cards ---------------------------------------------------
     let hb = hidden_bonus(s, o);
     let mut bpos: Vec<(u8 /* 0 deck, 1 limbo, 2+q hand */, BonusId)> = Vec::new();
@@ -192,6 +198,76 @@ pub fn determinize<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameState {
             }
         }
     }
+}
+
+/// `determinize` with the same distribution, cheaper (`fastdet=1`): only the
+/// hidden cards that end up outside the deck (hands, tucked, limbo, ...) are
+/// drawn, by a partial Fisher-Yates shuffle; the rest go to the deck, which is
+/// a set (draws from it are chance events). `determinize` shuffles every
+/// hidden card and puts the deck's share in the deck, so both give each
+/// non-deck position a uniformly random distinct hidden card. The random
+/// stream differs, so the two are not interchangeable bit for bit.
+pub fn determinize_fast<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameState {
+    let mut t = *s;
+    let hidden = hidden_birds(s, o);
+    let mut pool: Vec<CardId> = Vec::with_capacity(hidden.len() as usize);
+    let mut fixed: Vec<(Pos, CardId)> = Vec::new();
+    for c in hidden.iter() {
+        pool.push(c);
+        let pos = if let Some(i) = s.deck_top.iter().position(|&t| t == c.0) {
+            Pos::DeckTop(i)
+        } else if s.deck.contains(c) {
+            continue;
+        } else if s.tucked.contains(c) {
+            Pos::Tucked
+        } else if s.limbo.contains(c) {
+            Pos::Limbo
+        } else if s.aside.contains(c) {
+            Pos::Aside
+        } else if s.drawn.contains(c) {
+            Pos::Drawn
+        } else if s.gift.contains(c) {
+            Pos::Gift
+        } else {
+            Pos::Hand(s.seats().find(|&q| s.player(q).hand.contains(c)).expect("hidden card has a place"))
+        };
+        fixed.push((pos, c));
+    }
+    let (chosen, rest) = pool.partial_shuffle(rng, fixed.len());
+    t.deck = t.deck.minus(&hidden);
+    t.tucked = t.tucked.minus(&hidden);
+    t.limbo = t.limbo.minus(&hidden);
+    t.aside = t.aside.minus(&hidden);
+    t.drawn = t.drawn.minus(&hidden);
+    t.gift = t.gift.minus(&hidden);
+    for q in 0..MAX_PLAYERS {
+        t.players[q].hand = t.players[q].hand.minus(&hidden);
+        t.players[q].seen = t.players[q].seen.minus(&hidden);
+    }
+    for &c in rest.iter() {
+        t.deck.insert(c);
+    }
+    for (&(pos, old), &new) in fixed.iter().zip(chosen.iter()) {
+        match pos {
+            Pos::Deck => unreachable!(),
+            Pos::DeckTop(i) => {
+                t.deck.insert(new);
+                t.deck_top[i] = new.0;
+            }
+            Pos::Tucked => t.tucked.insert(new),
+            Pos::Limbo => t.limbo.insert(new),
+            Pos::Aside => t.aside.insert(new),
+            Pos::Drawn => t.drawn.insert(new),
+            Pos::Gift => t.gift.insert(new),
+            Pos::Hand(q) => t.players[q.idx()].hand.insert(new),
+        }
+        for q in 0..MAX_PLAYERS {
+            if s.players[q].seen.contains(old) {
+                t.players[q].seen.insert(new);
+            }
+        }
+    }
+    determinize_bonus(s, o, &mut t, rng);
     t
 }
 

@@ -120,6 +120,59 @@ fn default_records_have_policy_mass_equal_to_sims() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// `reuse=1`: most records carry visits on top of their sims (mass >= sims - 1
+/// always), records stay whole, and a seed reproduces its game even when other
+/// games were played before it by the same thread (no tree leaks across games).
+#[test]
+fn reuse_carries_visits_within_a_game_only() {
+    let (d, d2) = (scratch("reuse"), scratch("reuse2"));
+    let flags = ["--agent", "mcts:16:rollout,reuse=1", "--full-prob", "0.5"];
+    // A later --agent does not override the default one: build the command here.
+    let sp = |out: &Path, games: &str, extra: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_selfplay"))
+            .args(["--players", "3", "--sets", "core", "--threads", "1", "--seed", "3", "--fixed-seed", "--games", games, "--out"])
+            .arg(out)
+            .args(flags)
+            .args(extra)
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        String::from_utf8_lossy(&o.stderr).into_owned()
+    };
+    sp(&d, "3", &[]);
+    let recs = records(&d);
+    let mass = |r: &Rec| r.pol_n.iter().map(|&x| x as u32).sum::<u32>();
+    assert!(recs.iter().all(|r| mass(r) + 1 >= r.sims as u32));
+    let carried = recs.iter().filter(|r| mass(r) > r.sims as u32).count();
+    assert!(carried * 4 > recs.len(), "{carried} of {} records carried visits", recs.len());
+    // Every game replays alone to the bytes it had in the shared run.
+    let mut all = Vec::new();
+    for p in record::shards(&d) {
+        all.extend(std::fs::read(p).unwrap());
+    }
+    std::fs::create_dir_all(&d2).unwrap();
+    let mut at = 0;
+    while at < all.len() {
+        let h = record::head(&all[at..at + RECORD_SIZE]);
+        let len = h.n_in_game as usize * RECORD_SIZE;
+        let f = d2.join(format!("{:x}.bin", h.uid));
+        let o = Command::new(env!("CARGO_BIN_EXE_selfplay"))
+            .args(["--replay", &format!("{:x}", h.uid), "--players", "3", "--sets", "core", "--dump"])
+            .arg(&f)
+            .args(flags)
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert!(o.status.success(), "{err}");
+        assert!(!err.contains(" 0 reused"), "{err}");
+        assert!(std::fs::read(&f).unwrap() == all[at..at + len], "game {:#x} differs when replayed alone", h.uid);
+        at += len;
+    }
+    for x in [&d, &d2] {
+        let _ = std::fs::remove_dir_all(x);
+    }
+}
+
 #[test]
 fn full_by_kind_and_skip_confident() {
     // Rollout priors are uniform (1/k): skipping above 0.4 drops exactly the

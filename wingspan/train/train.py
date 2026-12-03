@@ -28,6 +28,28 @@ same RNG consumption, same loss.jsonl):
                                      (A:B = linear from A to B over this run's steps)
   --steps-per-record R               steps = ceil(R * records in the newest replay dir / batch)
   --init-seed S                      seed torch before a fresh init (default -1: torch's default)
+  --device cpu|mps                   where the model, batches and losses live (default cpu).
+                                     mps = Apple GPU: batches are still assembled in numpy on
+                                     the CPU, card dropout masks still drawn from the CPU torch
+                                     RNG (same draws as a cpu run), then moved to the GPU.
+                                     Everything written to disk (train_state.pt, best.pt,
+                                     perhead/, final.pt) holds CPU tensors, so a run can be
+                                     resumed on either device and export.py works unchanged.
+                                     mps is not bit-identical to cpu (float reduction order;
+                                     on mps AdamW is the fused kernel and gradient clipping
+                                     computes the norm as sqrt(sum g^2): torch's vector_norm
+                                     is ~15x slower there on the card table). Each step's batch
+                                     is copied without waiting and at most 2 steps are queued
+                                     ahead of the GPU; training stats stay on the GPU until the
+                                     log line, so a step has no host sync.
+  --prefetch N                       N>0: assemble the next batches in a background thread
+                                     while the current step runs, reading the records (page
+                                     faults on the memory-mapped shards, mostly disk waits)
+                                     with N threads: the same batches in the same order (one
+                                     thread owns the batch RNG; the saved RNG state is the one
+                                     after the last batch trained on, so resume matches).
+                                     Default 0 (serial, as before). With mps, reading records
+                                     is the bottleneck: use e.g. --prefetch 8.
 Resolved arguments, derived sizes and provenance go to WORKDIR/args.json.
 
 Losses (TRAINING.md §3.2):
@@ -47,8 +69,10 @@ import argparse
 import json
 import math
 import os
+import queue
 import signal
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -81,6 +105,94 @@ def atomic_save(obj, path: Path):
 def to_torch(b: dict):
     return (torch.from_numpy(np.ascontiguousarray(b["dense"])),
             torch.from_numpy(b["cards"]))
+
+
+def model_device(model) -> torch.device:
+    return next(model.parameters()).device
+
+
+def to_cpu(obj):
+    """A copy of a (nested) state dict with every tensor on the CPU, for
+    saving a non-CPU run (--device mps) so the files load anywhere."""
+    if isinstance(obj, torch.Tensor):
+        return obj.detach().cpu()
+    if isinstance(obj, dict):
+        return {k: to_cpu(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return type(obj)(to_cpu(v) for v in obj)
+    return obj
+
+
+def make_opt(model, a, dev):
+    if dev.type == "cpu":
+        return torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.wd)
+    # Same update rule, one fused kernel (the per-tensor loop is slow on mps).
+    return torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.wd, fused=True)
+
+
+def clip_grads(model, max_norm: float, dev):
+    """clip_grad_norm_(model.parameters(), max_norm). Off the CPU the total
+    norm is sqrt(sum of g*g sums): equal up to rounding, and on mps much
+    faster than vector_norm on the 25k x 256 card table."""
+    if dev.type == "cpu":
+        return torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm)
+    grads = [p.grad for p in model.parameters() if p.grad is not None]
+    total = torch.stack([(g * g).sum() for g in grads]).sum().sqrt()
+    coef = (max_norm / (total + 1e-6)).clamp(max=1.0)
+    for g in grads:
+        g.mul_(coef)
+    return total
+
+
+class InFlight:
+    """--device mps: lets the host queue up to `depth` training steps ahead
+    of the GPU. add(cpu_tensors) after queuing a step records an event and
+    keeps that step's non_blocking copy sources alive until the event has
+    completed (the copies read them in place); with more than `depth` steps
+    queued it waits for the oldest."""
+
+    def __init__(self, depth: int = 2):
+        self.depth, self.q = depth, []
+
+    def add(self, srcs: list):
+        ev = torch.mps.Event()
+        ev.record()
+        self.q.append((ev, srcs))
+        while len(self.q) > self.depth:
+            self.q.pop(0)[0].synchronize()
+
+
+class Prefetch:
+    """--prefetch 1: a daemon thread runs make(k) for k = start, start+1, ...
+    in order (it alone touches the batch RNG) and queues (batch, rng state
+    after it). get(k) returns batch k; rng_state() is the RNG state after the
+    last batch handed out, i.e. what a serial run's RNG would be now."""
+
+    def __init__(self, make, rng, start: int, stop: int, depth: int = 3):
+        self.q: queue.Queue = queue.Queue(maxsize=depth)
+        self.state = rng.bit_generator.state
+        self.next = start
+
+        def work():
+            try:
+                for k in range(start, stop):
+                    b = make(k)
+                    self.q.put((k, b, rng.bit_generator.state, None))
+            except BaseException as e:  # surfaced in get()
+                self.q.put((None, None, None, e))
+        threading.Thread(target=work, daemon=True).start()
+
+    def get(self, k: int):
+        kk, b, st, err = self.q.get()
+        if err is not None:
+            raise err
+        assert kk == k == self.next, (kk, k, self.next)
+        self.next += 1
+        self.state = st
+        return b
+
+    def rng_state(self):
+        return self.state
 
 
 def utility_target(b: dict, beta: float, temp: float) -> torch.Tensor:
@@ -124,10 +236,17 @@ def value_weights(b: dict, per_game: bool, positions: int) -> torch.Tensor | Non
 
 def losses(model, b: dict, beta: float, temp: float, card_drop: float = 0.0, value_weight: float = 1.0,
            drop_mode: str = "plain", value_per_game: bool = False, value_positions: int = 0,
-           card_scale: float = 1.0, counts: dict | None = None):
+           card_scale: float = 1.0, counts: dict | None = None, lazy_stats: bool = False,
+           keep: list | None = None):
     """card_scale != 1 (eval only, ab_train's F1 size check): every card
     embedding row is multiplied by it. counts, if a dict, receives
-    "policy_rows": the records whose policy target has visits (V1(b))."""
+    "policy_rows": the records whose policy target has visits (V1(b)).
+    lazy_stats (training loop, off the CPU only): stats are returned as a
+    device tensor in STAT_KEYS order instead of a dict of floats, so the step
+    needs no device->host sync. keep (off the CPU only): the batch is copied
+    to the device without waiting (non_blocking) and its CPU tensors are
+    appended to `keep`; the caller keeps them alive until the step's work
+    has finished (InFlight)."""
     dense, cards = to_torch(b)
     cw = None
     if card_scale != 1.0:
@@ -150,16 +269,36 @@ def losses(model, b: dict, beta: float, temp: float, card_drop: float = 0.0, val
             cw = (1.0 / (1.0 - p)).expand(cards.shape).contiguous()
         else:
             raise ValueError(f"drop_mode {drop_mode!r}")
-    logits, vlog, spred = model(dense, cards) if cw is None else model(dense, cards, card_weight=cw)
-    # Policy over the listed legal steps.
     pid = torch.from_numpy(b["pol_id"])
     pmask = torch.from_numpy(b["pol_mask"])
-    pn = torch.from_numpy(b["pol_n"]) * pmask
+    pol_n = torch.from_numpy(b["pol_n"])
+    u, seats = utility_target(b, beta, temp)
+    st = torch.from_numpy(b["score"])
+    vw = value_weights(b, value_per_game, value_positions) if model.training else None
+    dev = model_device(model)
+    if dev.type != "cpu":
+        # --device: the batch is built (and card dropout drawn) on the CPU as
+        # for a cpu run, then moved in one go, before any compute is queued:
+        # an mps host->device copy waits for all queued work.
+        src = [t for t in (dense, cards, pid, pmask, pol_n, u, seats, st, cw, vw) if t is not None]
+        nb = keep is not None
+        if nb:
+            keep.extend(src)
+        dense, cards, pid, pmask, pol_n, u, seats, st = (
+            t.to(dev, non_blocking=nb) for t in (dense, cards, pid, pmask, pol_n, u, seats, st))
+        cw, vw = (None if t is None else t.to(dev, non_blocking=nb) for t in (cw, vw))
+    logits, vlog, spred = model(dense, cards) if cw is None else model(dense, cards, card_weight=cw)
+    # Policy over the listed legal steps.
+    pn = pol_n * pmask
     target = pn / pn.sum(dim=1, keepdim=True).clamp(min=1e-9)
     lg = logits.gather(1, pid).masked_fill(~pmask, -1e9)
     logp = F.log_softmax(lg, dim=1)
     has_pol = pn.sum(dim=1) > 0
-    n_pol = int(has_pol.sum())
+    if dev.type == "cpu":
+        n_pol = int(has_pol.sum())
+    else:
+        # The same count from the numpy batch: no device sync mid-step.
+        n_pol = int(((b["pol_n"] * b["pol_mask"]).sum(axis=1) > 0).sum())
     if n_pol == len(has_pol):
         # Every record has a policy target: exactly the old computation.
         pol = -(target * logp).sum(dim=1).mean()
@@ -177,10 +316,8 @@ def losses(model, b: dict, beta: float, temp: float, card_drop: float = 0.0, val
     if counts is not None:
         counts["policy_rows"] = n_pol
     # Value: softmax over seats in the game.
-    u, seats = utility_target(b, beta, temp)
     vl = F.log_softmax(vlog.masked_fill(~seats, -1e9), dim=1)
-    st = torch.from_numpy(b["score"]) / 100.0
-    vw = value_weights(b, value_per_game, value_positions) if model.training else None
+    st = st / 100.0
     if vw is None:
         val = -(u * vl.masked_fill(~seats, 0)).sum(dim=1).mean()
         vent = -(u * torch.log(u.clamp(min=1e-12))).sum(dim=1).mean()
@@ -194,10 +331,19 @@ def losses(model, b: dict, beta: float, temp: float, card_drop: float = 0.0, val
         vent = (vw * -(u * torch.log(u.clamp(min=1e-12))).sum(dim=1)).sum() / wsum
         sc = (vw * (((spred - st) ** 2) * seats).sum(dim=1)).sum() / (vw * seats.sum(dim=1)).sum().clamp(min=1e-9)
     total = pol + value_weight * val + 0.25 * sc
-    stats = {"loss": total.item(), "policy": pol.item(), "policy_entropy": ent.item(),
-             "policy_acc": acc.item(), "value": val.item(), "value_entropy": vent.item(),
-             "score_mse": sc.item()}
+    if dev.type == "cpu":
+        stats = {"loss": total.item(), "policy": pol.item(), "policy_entropy": ent.item(),
+                 "policy_acc": acc.item(), "value": val.item(), "value_entropy": vent.item(),
+                 "score_mse": sc.item()}
+    else:
+        # One device->host copy instead of seven (each .item() is a sync),
+        # or none (lazy_stats: the caller sums the tensors and copies at log time).
+        vec = torch.stack([total, pol, ent, acc, val, vent, sc]).detach().float()
+        stats = vec if lazy_stats else dict(zip(STAT_KEYS, vec.cpu().tolist()))
     return total, stats
+
+
+STAT_KEYS = ("loss", "policy", "policy_entropy", "policy_acc", "value", "value_entropy", "score_mse")
 
 
 POLICY_STATS = ("policy", "policy_entropy", "policy_acc")
@@ -382,7 +528,15 @@ def main():
     ap.add_argument("--steps-per-record", type=float, default=0.0)
     ap.add_argument("--init-seed", type=int, default=-1,
                     help=">=0: torch.manual_seed before init (paired seeds) and torch RNG kept across resumes")
+    ap.add_argument("--device", choices=["cpu", "mps"], default="cpu",
+                    help="mps: model, batches and losses on the Apple GPU; files on disk stay CPU tensors")
+    ap.add_argument("--prefetch", type=int, default=0,
+                    help="N>0: build the next batches in a background thread, reading records with N threads "
+                         "(same batches, same order)")
     a = ap.parse_args()
+    if a.device == "mps" and not torch.backends.mps.is_available():
+        raise SystemExit("train: --device mps but torch.backends.mps.is_available() is False")
+    dev = torch.device(a.device)
 
     torch.set_num_threads(a.threads)
     out = Path(a.out)
@@ -391,9 +545,10 @@ def main():
     test_path = out / "test.json"
     if final.exists():
         if a.test_dir and not test_path.exists():
-            fin = torch.load(final, weights_only=False)
+            fin = torch.load(final, weights_only=False, map_location="cpu")
             model = WingspanNet(fin["schema"], **fin["arch"])
             model.load_state_dict(fin["model"])
+            model.to(dev)
             print(f"train: {final} exists; evaluating it on {a.test_dir}", flush=True)
             write_json(test_path, {"test": test_eval(model, a.test_dir, a.beta, a.temp, a.test_games),
                                    "step": fin["step"], "test_dir": a.test_dir, "test_games": a.test_games})
@@ -423,11 +578,12 @@ def main():
 
     state_path = out / "train_state.pt"
     if state_path.exists():
-        st = torch.load(state_path, weights_only=False)
+        st = torch.load(state_path, weights_only=False, map_location="cpu")
         arch = st["arch"]
         model = WingspanNet(win.schema, **arch)
         model.load_state_dict(st["model"])
-        opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.wd)
+        model.to(dev)
+        opt = make_opt(model, a, dev)
         opt.load_state_dict(st["opt"])
         step = st["step"]
         rng = np.random.default_rng()
@@ -439,18 +595,25 @@ def main():
         if a.init_seed >= 0:
             torch.manual_seed(a.init_seed)
         if a.init:
-            st = torch.load(a.init, weights_only=False)
+            st = torch.load(a.init, weights_only=False, map_location="cpu")
             model = WingspanNet(win.schema, **st["arch"])
             model.load_state_dict(st["model"])
             print(f"train: warm start from {a.init}", flush=True)
         else:
             model = WingspanNet(win.schema, width=a.width, blocks=a.blocks)
             print(f"train: fresh net width {a.width} blocks {a.blocks}", flush=True)
-        opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.wd)
+        # Built (and initialized) on the CPU, so an mps run starts from the
+        # same weights as a cpu run with the same --init-seed.
+        model.to(dev)
+        opt = make_opt(model, a, dev)
         step = 0
         rng = np.random.default_rng(a.seed)
     n_params = sum(p.numel() for p in model.parameters())
-    print(f"train: {n_params/1e6:.2f}M parameters", flush=True)
+    print(f"train: {n_params/1e6:.2f}M parameters" + (f" on {a.device}" if a.device != "cpu" else ""), flush=True)
+
+    def weights_now() -> dict:
+        # On the CPU the live state dict, as before; otherwise a CPU copy.
+        return model.state_dict() if dev.type == "cpu" else to_cpu(model.state_dict())
 
     # Held-out batch, fixed for the whole run (and across resumes).
     val_idx = None
@@ -491,8 +654,10 @@ def main():
         return a.lr * (0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * p)))
 
     def save():
-        atomic_save({"model": model.state_dict(), "opt": opt.state_dict(), "step": step,
-                     "rng": rng.bit_generator.state, "torch_rng": torch.get_rng_state(),
+        atomic_save({"model": weights_now(), "opt": opt.state_dict() if dev.type == "cpu" else to_cpu(opt.state_dict()),
+                     "step": step,
+                     "rng": pre.rng_state() if pre is not None else rng.bit_generator.state,
+                     "torch_rng": torch.get_rng_state(),
                      "arch": model.arch(), "args": vars(a)}, state_path)
 
     # Early-stopping floor: a.steps // 4 at the default, exactly as before.
@@ -500,7 +665,7 @@ def main():
     best_path = out / "best.pt"
     best = {"loss": float("inf"), "step": 0}
     if best_path.exists():
-        b0 = torch.load(best_path, weights_only=False)
+        b0 = torch.load(best_path, weights_only=False, map_location="cpu")
         best = {"loss": b0["val_loss"], "step": b0["step"]}
     perhead = PerHead(out / "perhead", a.per_head_tol) if a.keep_best and a.early_metric == "per-head" else None
 
@@ -523,9 +688,17 @@ def main():
         rows = np.concatenate([win.sample_rows(rng, a.batch - n_res), res.sample_rows(rng, n_res)])
         return win.parse(rows)
 
+    pre = None
+    if a.prefetch > 0:
+        win.set_io_threads(a.prefetch)
+        if res is not None:
+            res.set_io_threads(a.prefetch)
+        pre = Prefetch(batch_at, rng, step, a.steps)
     log = open(out / "loss.jsonl", "a")
     t0 = time.time()
     run = {}
+    run_t = None  # lazy_stats sums (off the CPU)
+    flight = InFlight() if dev.type == "mps" else None
     try:
         while step < a.steps:
             if STOP["n"]:
@@ -535,19 +708,29 @@ def main():
             for g in opt.param_groups:
                 g["lr"] = lr_at(step)
             model.train()
-            b = batch_at(step)
+            b = pre.get(step) if pre is not None else batch_at(step)
+            keep = [] if flight is not None else None
             loss, stats = losses(model, b, a.beta, a.temp, a.card_drop, a.value_weight,
-                                 a.drop_mode, bool(a.value_per_game), a.value_positions)
+                                 a.drop_mode, bool(a.value_per_game), a.value_positions,
+                                 lazy_stats=dev.type != "cpu", keep=keep)
             opt.zero_grad(set_to_none=True)
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+            clip_grads(model, 5.0, dev)
             opt.step()
+            if flight is not None:
+                flight.add(keep)
             step += 1
-            for k, v in stats.items():
-                run[k] = run.get(k, 0.0) + v
+            if isinstance(stats, torch.Tensor):
+                run_t = stats if run_t is None else run_t + stats
+            else:
+                for k, v in stats.items():
+                    run[k] = run.get(k, 0.0) + v
             if step % a.log_every == 0 or step == a.steps:
                 k = a.log_every if step % a.log_every == 0 else step % a.log_every
                 row = {"step": step, "lr": lr_at(step - 1), "t": round(time.time() - t0, 1)}
+                if run_t is not None:
+                    run = dict(zip(STAT_KEYS, run_t.cpu().tolist()))
+                    run_t = None
                 row.update({f"train_{kk}": round(v / k, 5) for kk, v in run.items()})
                 run = {}
                 hs = val_losses()
@@ -558,14 +741,14 @@ def main():
                 # there would leave each generation barely trained on its new games.
                 if perhead is not None:
                     if step >= floor:
-                        perhead.add(step, hs["policy"], hs["value"], model.state_dict())
+                        perhead.add(step, hs["policy"], hs["value"], weights_now())
                     sel = perhead.selected()
                     row["best_step"] = sel["step"] if sel else 0
                 else:
                     if a.keep_best and step >= floor and hs["loss"] < best["loss"]:
                         best["loss"] = hs["loss"]
                         best["step"] = step
-                        atomic_save({"model": model.state_dict(), "step": step, "val_loss": hs["loss"]}, best_path)
+                        atomic_save({"model": weights_now(), "step": step, "val_loss": hs["loss"]}, best_path)
                     row["best_step"] = best["step"]
                 log.write(json.dumps(row) + "\n")
                 log.flush()
@@ -579,13 +762,14 @@ def main():
         print("train: aborted (state from the last checkpoint is on disk)", flush=True)
         return 130
     save()
-    weights, at = model.state_dict(), step
+    weights, at = weights_now(), step
     if perhead is not None:
         sel = perhead.selected()
         if sel is not None:
-            weights, at = torch.load(out / "perhead" / sel["file"], weights_only=False)["model"], sel["step"]
+            weights, at = torch.load(out / "perhead" / sel["file"], weights_only=False,
+                                     map_location="cpu")["model"], sel["step"]
     elif a.keep_best and best_path.exists():
-        bst = torch.load(best_path, weights_only=False)
+        bst = torch.load(best_path, weights_only=False, map_location="cpu")
         weights, at = bst["model"], bst["step"]
     atomic_save({"model": weights, "arch": model.arch(), "step": at,
                  "args": vars(a), "schema": win.schema}, final)
