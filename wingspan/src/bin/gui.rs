@@ -203,6 +203,21 @@ fn handle(mut s: TcpStream, g: Shared) {
             return;
         }
         ("GET", "/api/cards") => Ok(cards_json()),
+        ("GET", "/ranks") | ("GET", "/ranks.html") | ("GET", "/ranks.json") => {
+            // The bird ranking list (web/ranks.html) and its data, written by
+            // `tools/bird_rank.py page`; both read from disk on each request.
+            let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+            let (f, ctype) = if req.path == "/ranks.json" {
+                (root.join("data/birdrank/ranks.json"), "application/json")
+            } else {
+                (root.join("web/ranks.html"), "text/html; charset=utf-8")
+            };
+            match std::fs::read(&f) {
+                Ok(b) => respond(&mut s, 200, ctype, &b),
+                Err(_) => respond(&mut s, 404, "text/plain", b"not made yet: python3 tools/bird_rank.py page"),
+            }
+            return;
+        }
         ("GET", "/api/birdrank") => {
             // Written by tools/bird_rank.py (one file per card-set combination);
             // read each time so a rerun shows up on reload. Falls back to the

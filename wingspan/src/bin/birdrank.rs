@@ -53,6 +53,11 @@ const N: usize = 15;
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let get = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
+    if args.iter().any(|a| a == "--cards") {
+        // Card data for tools/bird_rank.py's ranking page (the GUI's /api/cards).
+        println!("{}", wingspan::ui::session::cards_json());
+        return;
+    }
     let Some(spec) = get("--agent") else {
         eprintln!("usage: birdrank --agent SPEC --games N --out FILE.jsonl [--threads 2] [--players 4] [--sets all] [--seed 1]");
         std::process::exit(2)

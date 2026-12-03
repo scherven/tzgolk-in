@@ -5,6 +5,9 @@
     python3 tools/bird_rank.py play --run v2-core --games 1000 --threads 3 [--sims 100]
     python3 tools/bird_rank.py rank --run v2a [--net-name gen0012]
     python3 tools/bird_rank.py list            # every rating made so far
+    python3 tools/bird_rank.py drift --run v2a --batches gen0012,gen0012-b   # two independent batches compared
+    python3 tools/bird_rank.py rank --run v2a --net-name gen0012-2k --merge gen0012,gen0012-b
+    python3 tools/bird_rank.py page            # data/birdrank/ranks.json for the ranking list (GUI /ranks)
 
 Ratings are kept per training run, and so per card-set combination: games
 are played with the run's own sets (config.json `sets`; --sets overrides).
@@ -117,20 +120,12 @@ def pct_ranks(vals: dict[int, float]) -> dict[int, int]:
     return out
 
 
-def cmd_rank(a) -> int:
-    if a.net_name:
-        name = a.net_name
-    else:
-        net = Path(a.net) if a.net else best_net(a.run)
-        name = net.name.removesuffix(".safetensors")
-    d = OUT / a.run / name
-    games = d / "games.jsonl"
-    if not games.exists():
-        sys.exit(f"bird_rank: no {games}; run `play` first")
+def rate(files: list[Path]) -> tuple[dict, int, int]:
+    """Rate every bird from the game logs `files`: (birds, games, players)."""
     tot: dict[int, list[float]] = {}
     n_games = 0
     players = 4
-    for line in games.read_text().splitlines():
+    for line in (ln for f in files for ln in f.read_text().splitlines()):
         try:
             g = json.loads(line)
         except ValueError:
@@ -186,26 +181,143 @@ def cmd_rank(a) -> int:
         n_obs = sum(v.get("n", 0) for v in sc.values())
         birds[str(c)] = {"overall": overall[c], "scales": sc, "observations": n_obs,
                          "low_data": n_obs < 15}
-    meta = json.loads((d / "meta.json").read_text()) if (d / "meta.json").exists() else {}
+    return birds, n_games, players
+
+
+def bird_names() -> dict[int, str]:
+    try:
+        return {b["id"]: b["name"] for b in cards()["birds"]}
+    except Exception:
+        return {}
+
+
+def cards(binp: str | None = None) -> dict:
+    """The engine's card data (birdrank --cards; the GUI's /api/cards)."""
+    for b in [binp, str(ROOT / "data.nosync" / "target-gui" / "release" / "birdrank"), str(ROOT / "target" / "release" / "birdrank")]:
+        if b and Path(b).exists():
+            r = subprocess.run([b, "--cards"], capture_output=True, text=True)
+            if r.returncode == 0:
+                return json.loads(r.stdout)
+    raise RuntimeError("no birdrank binary for card data")
+
+
+def cmd_rank(a) -> int:
+    if a.net_name:
+        name = a.net_name
+    else:
+        net = Path(a.net) if a.net else best_net(a.run)
+        name = net.name.removesuffix(".safetensors")
+    d = OUT / a.run / name
+    srcs = [OUT / a.run / m for m in a.merge.split(",")] if a.merge else [d]
+    files = [s / "games.jsonl" for s in srcs]
+    for f in files:
+        if not f.exists():
+            sys.exit(f"bird_rank: no {f}; run `play` first")
+    d.mkdir(parents=True, exist_ok=True)
+    birds, n_games, players = rate(files)
+    meta_src = srcs[0] / "meta.json"
+    meta = json.loads(meta_src.read_text()) if meta_src.exists() else {}
+    if a.merge:
+        meta["merged"] = a.merge.split(",")
+        put(d / "meta.json", meta)
     sets = meta.get("sets") or run_sets(a.run)
     doc = {"run": a.run, "sets": sets, "net": name, "agent": meta.get("agent"), "games": n_games, "players": players,
            "made": time.strftime("%Y-%m-%d %H:%M"), "labels": LABELS, "weights": WEIGHTS,
            "note": "Absolute rating: percentile among the birds with data, over every situation in the games. "
                    "Results is correlation, not cause.",
            "birds": birds}
+    if a.merge:
+        doc["merged"] = a.merge.split(",")
     put(d / "ranking.json", doc)
     put(OUT / a.run / "latest.json", doc)
     put(OUT / "by-sets" / f"{sets}.json", doc)
     write_index()
     top = sorted(birds.items(), key=lambda kv: -kv[1]["overall"])
     print(f"bird_rank: {len(birds)} birds rated from {n_games} games of {a.run}/{name} ({sets}) -> {OUT / 'by-sets' / (sets + '.json')}")
-    try:
-        names = {b["id"]: b["name"] for b in json.loads(subprocess.run(
-            ["curl", "-s", "127.0.0.1:8792/api/cards"], capture_output=True, text=True, timeout=5).stdout)["birds"]}
-    except Exception:
-        names = {}
+    names = bird_names()
     for c, v in top[:10]:
         print(f"  {v['overall']:3d}  {names.get(int(c), c)}")
+    return 0
+
+
+def spearman(x: list[float], y: list[float]) -> float:
+    def rk(v):
+        o = sorted(range(len(v)), key=lambda i: v[i])
+        r = [0.0] * len(v)
+        i = 0
+        while i < len(o):
+            j = i
+            while j + 1 < len(o) and v[o[j + 1]] == v[o[i]]:
+                j += 1
+            for k in range(i, j + 1):
+                r[o[k]] = (i + j) / 2
+            i = j + 1
+        return r
+    rx, ry = rk(x), rk(y)
+    mx, my = sum(rx) / len(rx), sum(ry) / len(ry)
+    cov = sum((a - mx) * (b - my) for a, b in zip(rx, ry))
+    vx = sum((a - mx) ** 2 for a in rx) ** 0.5
+    vy = sum((b - my) ** 2 for b in ry) ** 0.5
+    return cov / (vx * vy) if vx and vy else float("nan")
+
+
+def cmd_drift(a) -> int:
+    """How much two independent batches of games disagree (`--batches A,B`)."""
+    names_ = a.batches.split(",")
+    if len(names_) != 2:
+        sys.exit("bird_rank: drift needs --batches A,B")
+    ra, ga, _ = rate([OUT / a.run / names_[0] / "games.jsonl"])
+    rb, gb, _ = rate([OUT / a.run / names_[1] / "games.jsonl"])
+    common = sorted(set(ra) & set(rb), key=int)
+    names = bird_names()
+    out = {"run": a.run, "batches": names_, "games": [ga, gb], "birds": len(common)}
+    x = [ra[c]["overall"] for c in common]
+    y = [rb[c]["overall"] for c in common]
+    diff = [abs(p - q) for p, q in zip(x, y)]
+    out["overall"] = {"spearman": round(spearman(x, y), 3), "mean_abs_diff": round(sum(diff) / len(diff), 1),
+                      "median_abs_diff": sorted(diff)[len(diff) // 2],
+                      "share_within_10": round(sum(d <= 10 for d in diff) / len(diff), 3)}
+    for k in WEIGHTS:
+        cc = [c for c in common if k in ra[c]["scales"] and k in rb[c]["scales"]]
+        if len(cc) > 2:
+            out[k] = round(spearman([ra[c]["scales"][k]["score"] for c in cc], [rb[c]["scales"][k]["score"] for c in cc]), 3)
+    for n in (10, 50):
+        ta = {c for c, _ in sorted(ra.items(), key=lambda kv: -kv[1]["overall"])[:n]}
+        tb = {c for c, _ in sorted(rb.items(), key=lambda kv: -kv[1]["overall"])[:n]}
+        ba = {c for c, _ in sorted(ra.items(), key=lambda kv: kv[1]["overall"])[:n]}
+        bb = {c for c, _ in sorted(rb.items(), key=lambda kv: kv[1]["overall"])[:n]}
+        out[f"top{n}_overlap"] = len(ta & tb)
+        out[f"bottom{n}_overlap"] = len(ba & bb)
+    big = sorted(common, key=lambda c: -abs(ra[c]["overall"] - rb[c]["overall"]))[:10]
+    out["largest_moves"] = [{"bird": names.get(int(c), c), "a": ra[c]["overall"], "b": rb[c]["overall"],
+                             "obs": [ra[c]["observations"], rb[c]["observations"]]} for c in big]
+    put(OUT / a.run / f"drift-{names_[0]}-vs-{names_[1]}.json", out)
+    print(json.dumps(out, indent=1))
+    return 0
+
+
+def cmd_page(a) -> int:
+    """data/birdrank/ranks.json: the newest rating of each card-set combination plus the
+    card data, for web/ranks.html (served by the GUI at /ranks)."""
+    cd = cards(a.bin)
+    foods = cd.get("foods", [])
+    birds = []
+    for b in cd["birds"]:
+        f = b["cost"]["food"]
+        parts = [f"{n} {foods[i] if i < len(foods) else i}" for i, n in enumerate(f) if n]
+        if b["cost"].get("wild"):
+            parts.append(f"{b['cost']['wild']} any")
+        cost = (" or " if b["cost"].get("either") else " + ").join(parts) or "free"
+        birds.append({"id": b["id"], "name": b["name"], "set": b["set"], "points": b["points"], "color": b["color"],
+                      "habitats": b["habitats"], "cost": cost, "power": b["power"], "nest": b["nest"],
+                      "eggs": b["egg_limit"], "wingspan": b["wingspan"]})
+    ratings = []
+    for f in sorted((OUT / "by-sets").glob("*.json")):
+        doc = json.loads(f.read_text())
+        ratings.append(doc)
+    page = {"made": time.strftime("%Y-%m-%d %H:%M"), "habitats": cd.get("habitats", []), "birds": birds, "ratings": ratings}
+    put(OUT / "ranks.json", page)
+    print(f"bird_rank: {OUT / 'ranks.json'}: {len(ratings)} rating(s), {len(birds)} birds")
     return 0
 
 
@@ -240,7 +352,9 @@ def cmd_list(a) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", nargs="?", default="all", choices=["all", "play", "rank", "list"])
+    ap.add_argument("what", nargs="?", default="all", choices=["all", "play", "rank", "list", "drift", "page"])
+    ap.add_argument("--merge", help="rank: pool the games of these batch folders (comma-separated) under --net-name")
+    ap.add_argument("--batches", help="drift: two batch folders A,B of the same net")
     ap.add_argument("--run", default="v2a", help="take the run's current best net (default v2a)")
     ap.add_argument("--net", help="a .safetensors net instead of the run's best")
     ap.add_argument("--net-name", help="name of the output folder (default: the net's file name)")
@@ -254,6 +368,10 @@ def main() -> int:
     a = ap.parse_args()
     if a.what == "list":
         return cmd_list(a)
+    if a.what == "drift":
+        return cmd_drift(a)
+    if a.what == "page":
+        return cmd_page(a)
     if a.what in ("all", "play"):
         r = cmd_play(a)
         if r != 0 or a.what == "play":
