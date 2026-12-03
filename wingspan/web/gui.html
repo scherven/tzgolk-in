@@ -125,6 +125,8 @@ details summary { cursor: pointer; color: var(--muted); }
 #pop .card .pw { max-height: none; font-size: 12px; color: #333; margin-top: 6px; }
 #pop .row { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; color: #444; }
 #pop .tags { margin-top: 4px; color: var(--muted); font-size: 11px; }
+.followbtn { font: inherit; font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--pc); background: #fff; color: var(--pc); cursor: pointer; }
+.followed .followbtn { background: var(--pc); color: #fff; }
 #players .followed { box-shadow: 0 0 0 3px var(--pc); }
 @media (max-width: 1100px) { #decision { position: static !important; max-height: none !important; } }
 #seatsel select { max-width: 260px; }
@@ -369,7 +371,7 @@ function render() {
     `<span>steps ${ST.steps_applied} · undo depth ${ST.history}</span><span id="err"></span>`;
 
   // players
-  const fs = followSeat(d);
+  const fs = followSeat(d) ?? (ST.viewer ?? null);
   const order = fs === null ? ST.players : [ST.players[fs], ...ST.players.filter((p) => p.seat !== fs)];
   $("players").innerHTML = order.map((pl) => playerHTML(pl, d, pl.seat === fs)).join("");
   $("asWho").textContent = fs === null ? "the mover" : `P${fs + 1}`;
@@ -463,7 +465,8 @@ function playerHTML(pl, d, followed) {
   const p = pl.seat;
   const isMover = d.kind === "decision" && d.seat === p;
   let h = `<div class="panel player ${ST.active === p ? "active" : ""} ${isMover ? "mover" : ""} ${followed ? "followed" : ""}" style="--pc:${pc(p)}">`;
-  h += `<div class="phead" data-t="seat:${p}"><span class="who">P${p + 1}</span><span class="spec" title="${esc(pl.spec)}">${esc(shortSpec(pl.spec))}${ST.first === p ? " · first player" : ""}</span>` +
+  h += `<div class="phead" data-t="seat:${p}"><span class="who">P${p + 1}</span>` +
+    `<button class="followbtn" data-follow="${p}" title="${followed ? "Stop following" : "Keep this board on top"}">${followed ? "★ following" : "☆ follow"}</button>` + `<span class="spec" title="${esc(pl.spec)}">${esc(shortSpec(pl.spec))}${ST.first === p ? " · first player" : ""}</span>` +
     `<span class="foods">${foodChips(pl.food, p)}</span><span title="action cubes left this round">🟦 ${pl.cubes}</span>` +
     `<span title="cards in hand">🂠 ${pl.hand_size}</span>` +
     (pl.setup_food.some((x) => x) ? `<span class="muted">discarding ${pl.setup_food.map((k, f) => (k ? FOOD_ICON[f] + k : "")).join(" ")}</span>` : "") +
@@ -613,6 +616,13 @@ function renderAdvice() {
 
 // ---- events ----------------------------------------------------------------
 document.addEventListener("click", (ev) => {
+  const fb = ev.target.closest(".followbtn");
+  if (fb) {
+    ev.stopPropagation();
+    const v = $("follow").value === fb.dataset.follow ? "" : fb.dataset.follow;
+    $("follow").value = v; $("follow").onchange();
+    return;
+  }
   if (AT !== null && ev.target.closest("#steps button, .advt tr[data-i], .legal[data-step]")) return;
   const btn = ev.target.closest("#steps button");
   if (btn) { act("POST", "/api/apply", { i: btn.dataset.i }); return; }
