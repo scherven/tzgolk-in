@@ -118,13 +118,23 @@ details summary { cursor: pointer; color: var(--muted); }
 #hboard .slot { min-height: 40px; width: 120px; background: #e9e3d6; }
 #hboard .pile { padding: 2px 7px; border-radius: 5px; background: #e9e3d6; color: var(--ink); }
 .bn { text-decoration: underline dotted #888; text-underline-offset: 2px; cursor: help; }
-#pop { position: fixed; z-index: 50; pointer-events: none; width: 300px; display: none; }
+#pop { position: fixed; z-index: 50; pointer-events: none; width: 360px; display: none; }
 #pop .card { font-size: 13px; padding: 8px 10px 10px; border-top-width: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
 #pop .card .nm { font-size: 16px; white-space: normal; padding-right: 34px; }
 #pop .card .vp { font-size: 18px; right: 8px; top: 6px; }
 #pop .card .pw { max-height: none; font-size: 12px; color: #333; margin-top: 6px; }
 #pop .row { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; color: #444; }
 #pop .tags { margin-top: 4px; color: var(--muted); font-size: 11px; }
+#pop .rank { margin-top: 8px; border-top: 1px solid #ddd; padding-top: 6px; font-size: 12px; }
+#pop .rank .big { font-size: 15px; font-weight: 600; }
+#pop .bar { display: inline-block; vertical-align: middle; width: 60px; height: 7px; background: #e6e6e6; border-radius: 4px; overflow: hidden; margin: 0 6px; }
+#pop .bar i { display: block; height: 100%; background: var(--bc, #3a7); }
+#pop .rank table { border-collapse: collapse; margin-top: 3px; width: 100%; }
+#pop .rank td { padding: 1px 3px 1px 0; white-space: nowrap; }
+#pop .rank td.raw { color: var(--muted); font-size: 11px; white-space: normal; }
+#pop .bcard { background: #fbf4df; border: 1px solid #c9b98f; border-top: 10px solid #c9b98f; border-radius: 8px; padding: 8px 10px 10px; font-size: 13px; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+#pop .bcard .nm { font-size: 16px; font-weight: 600; }
+#pop .bcard .q { margin-top: 4px; }
 .followbtn { font: inherit; font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--pc); background: #fff; color: var(--pc); cursor: pointer; }
 .followed .followbtn { background: var(--pc); color: #fff; }
 #players .followed { box-shadow: 0 0 0 3px var(--pc); }
@@ -178,6 +188,7 @@ details summary { cursor: pointer; color: var(--muted); }
   <button id="btnNext" title="Next position (→)">▶</button>
   <button id="btnNextDec" title="Next searched decision (shift + →)">decision ▶▶</button>
   <button id="btnLive" title="Back to the live position (End)">Live ⏭</button>
+  <span id="seatdec" style="display:none"><button id="btnSeatPrev" title="The followed player's previous decision ([)">◀ <span class="sdn"></span></button><button id="btnSeatNext" title="The followed player's next decision (])"><span class="sdn"></span> next decision ▶</button></span>
   <span id="posl" class="muted"></span>
   <label title="Draw the board only with what one seat could know (others' hands and bonus cards hidden): the followed player, else whoever is deciding"><input id="asMover" type="checkbox"> only what <span id="asWho">the mover</span> could see</label>
   <label title="New watch games audit each search: re-run with another seed, and on a re-dealt world"><input id="audit" type="checkbox" checked> audit new games</label>
@@ -488,7 +499,7 @@ function playerHTML(pl, d, followed) {
     Array.from({ length: hidden }, () => `<div class="hidden-card" title="hidden card"></div>`).join("") + `</div>`;
   // bonus
   h += `<div class="sub"><span class="lbl">Bonus</span>` +
-    pl.bonus.map((b) => `<span class="bonus" data-t="bonus:${b.id}" title="${esc(b.rule)}">${esc(b.name)} <span class="muted">${b.count} → ${b.points} VP</span></span>`).join("") +
+    pl.bonus.map((b) => `<span class="bonus" data-t="bonus:${b.id}" data-bonus="${b.id}" data-seat="${p}">${esc(b.name)} <span class="muted">${b.count} → ${b.points} VP</span></span>`).join("") +
     (pl.bonus_hidden ? `<span class="muted">${pl.bonus_hidden} hidden</span>` : "") +
     (!pl.bonus_size ? `<span class="muted">none</span>` : "") + `</div>`;
   h += `</div>`;
@@ -640,6 +651,8 @@ document.addEventListener("keydown", (ev) => {
   if (ev.target.tagName === "INPUT" || ev.target.tagName === "SELECT") return;
   if (ev.key === "ArrowLeft") { ev.preventDefault(); ev.shiftKey ? stepDecision(-1) : gotoPos((AT ?? ST.positions) - 1); return; }
   if (ev.key === "ArrowRight") { ev.preventDefault(); ev.shiftKey ? stepDecision(1) : gotoPos((AT ?? ST.positions) + 1); return; }
+  if (ev.key === "]") { stepSeatDecision(1); return; }
+  if (ev.key === "[") { stepSeatDecision(-1); return; }
   if (ev.key === "Home") { gotoPos(0); return; }
   if (ev.key === "End") { gotoPos(null); return; }
   if (ev.key === "s") act("POST", "/api/step");
@@ -684,17 +697,18 @@ function followSeat(d) {
 $("follow").onchange = () => { localStorage.setItem("follow", $("follow").value); if (AT !== null && $("asMover").checked) gotoPos(AT); else render(); window.scrollTo(0, 0); };
 
 // ---- bird names and the card popover ----------------------------------------
-let BIRD_RE = null, BIRD_BY_NAME = null;
+let BIRD_RE = null, BIRD_BY_NAME = null, BONUS_BY_NAME = null;
 function birdIndex() {
   BIRD_BY_NAME = new Map(CARDS.birds.map((b) => [esc(b.name), b.id]));
-  const names = [...BIRD_BY_NAME.keys()].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  BONUS_BY_NAME = new Map(CARDS.bonus.map((b) => [esc(b.name), b.id]).filter(([n]) => !BIRD_BY_NAME.has(n)));
+  const names = [...BIRD_BY_NAME.keys(), ...BONUS_BY_NAME.keys()].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   BIRD_RE = new RegExp(`(?<![\\w'])(${names.join("|")})(?![\\w'])`, "g");
 }
 // Escape `text` and mark every bird name in it for the hover card.
 function birdify(text) {
   const e = esc(text);
   if (!BIRD_RE) return e;
-  return e.replace(BIRD_RE, (m) => `<span class="bn" data-bird="${BIRD_BY_NAME.get(m)}">${m}</span>`);
+  return e.replace(BIRD_RE, (m) => BIRD_BY_NAME.has(m) ? `<span class="bn" data-bird="${BIRD_BY_NAME.get(m)}">${m}</span>` : `<span class="bn" data-bonus="${BONUS_BY_NAME.get(m)}">${m}</span>`);
 }
 function birdSpan(id) { const b = bird(id); return b ? `<span class="bn" data-bird="${id}">${esc(b.name)}</span>` : `#${id}`; }
 function popHTML(id) {
@@ -705,13 +719,60 @@ function popHTML(id) {
     `<div class="row"><span>Cost: ${costText(b.cost)}</span><span>${b.habitats.map((h) => HAB_ICON[h] + " " + HAB_NAME[h]).join(", ")}</span></div>` +
     `<div class="row"><span>Nest: ${NEST[b.nest] || b.nest}</span><span>Egg limit ${b.egg_limit}</span><span>Wingspan ${b.wingspan} cm</span></div>` +
     `<div class="pw"><b>${esc(b.color === "NoPower" ? "No power" : b.color + " power")}</b>${b.power === "None" ? "" : ": " + esc(b.power)}</div>` +
-    `<div class="tags">${esc(tags)}</div></div>`;
+    `<div class="tags">${esc(tags)}</div>` +
+    ((BONUS_OF_BIRD && BONUS_OF_BIRD.get(id)) ? `<div class="tags">Counts for: ${BONUS_OF_BIRD.get(id).map((x) => esc(CARDS.bonus[x].name)).join(", ")}</div>` : "") +
+    rankHTML(id) + `</div>`;
+}
+// ---- AI ratings (tools/bird_rank.py -> /api/birdrank) and bonus cards ------
+let RANK = null, BONUS_OF_BIRD = null;
+const rankColor = (x) => (x >= 67 ? "#2a9d55" : x >= 34 ? "#d9a520" : "#c8553d");
+const bar = (x) => `<span class="bar" style="--bc:${rankColor(x)}"><i style="width:${x}%"></i></span>`;
+function rankHTML(id) {
+  if (!RANK || !RANK.birds) return "";
+  const r = RANK.birds[id];
+  if (!r) return `<div class="rank muted">AI rating: not seen in ${RANK.games} games of ${esc(RANK.net)}</div>`;
+  const rows = Object.entries(r.scales).map(([k, s]) => {
+    const extra = s.chosen !== undefined ? `, chosen ${s.chosen}` : s.taken !== undefined ? `, taken ${s.taken}` : s.margin !== undefined ? `, margin ${s.margin}` : "";
+    return `<tr><td>${esc((RANK.labels || {})[k] || k)}</td><td>${bar(s.score)}</td><td>${s.score}</td><td class="raw">${s.raw} ${esc(s.unit)} · n=${s.n}${extra}</td></tr>`;
+  }).join("");
+  return `<div class="rank"><span class="big">AI rating ${r.overall}/100</span>${bar(r.overall)}` +
+    `${r.low_data ? `<span class="muted">few observations</span>` : ""}<table>${rows}</table>` +
+    `<div class="tags">${esc(RANK.net)} · ${RANK.games} self-play games · percentile among ${Object.keys(RANK.birds).length} birds (100 = best)</div></div>`;
+}
+function bonusIndex() {
+  BONUS_OF_BIRD = new Map();
+  for (const b of CARDS.bonus) for (const id of b.birds || []) { if (!BONUS_OF_BIRD.has(id)) BONUS_OF_BIRD.set(id, []); BONUS_OF_BIRD.get(id).push(b.id); }
+}
+function bonusSpan(id) { const b = CARDS.bonus[id]; return b ? `<span class="bn" data-bonus="${id}">${esc(b.name)}</span>` : `bonus #${id}`; }
+function bonusPopHTML(id, seat, chip) {
+  const b = CARDS.bonus[id];
+  if (!b) return "";
+  let h = `<div class="bcard"><div class="nm">${esc(b.name)}</div><div class="tags">bonus card · ${esc(b.set)}</div>` +
+    `<div class="q"><b>Counts:</b> ${esc(b.counts)}</div><div class="q"><b>Scores:</b> ${esc(b.pays)}</div>`;
+  if (chip) h += `<div class="q"><b>Now:</b> ${esc(chip)}</div>`;
+  if (b.birds && b.birds.length) {
+    const pl = seat !== undefined && seat !== "" && ST ? ST.players[+seat] : null;
+    if (pl) {
+      const set = new Set(b.birds);
+      const mine = pl.mat.flat().map((s) => s.card).filter((c) => set.has(c));
+      const hand = pl.hand.map((c) => c.card).filter((c) => set.has(c));
+      h += `<div class="q"><b>P${+seat + 1}'s qualifying birds:</b> ${mine.length ? mine.map((c) => esc(bird(c).name)).join(", ") : "none on the mat"}</div>`;
+      if (hand.length) h += `<div class="q muted">in hand: ${hand.map((c) => esc(bird(c).name)).join(", ")}</div>`;
+    }
+    h += `<div class="tags">${b.birds.length} birds in the game qualify</div>`;
+  }
+  return h + `</div>`;
 }
 document.addEventListener("mousemove", (ev) => {
   const pop = $("pop");
-  const el = ev.target.closest && ev.target.closest("[data-bird]");
+  const el = ev.target.closest && ev.target.closest("[data-bird],[data-bonus]");
   if (!el || !CARDS) { pop.style.display = "none"; pop.dataset.id = ""; return; }
-  if (pop.dataset.id !== el.dataset.bird) { pop.innerHTML = popHTML(+el.dataset.bird); pop.dataset.id = el.dataset.bird; }
+  const key = el.dataset.bird !== undefined ? "b" + el.dataset.bird : "x" + el.dataset.bonus + ":" + (el.dataset.seat ?? "") + ":" + (ST && ST.steps_applied);
+  if (pop.dataset.id !== key) {
+    pop.innerHTML = el.dataset.bird !== undefined ? popHTML(+el.dataset.bird)
+      : bonusPopHTML(+el.dataset.bonus, el.dataset.seat, el.classList.contains("bonus") ? (el.querySelector(".muted") || {}).textContent : "");
+    pop.dataset.id = key;
+  }
   pop.style.display = "block";
   const w = pop.offsetWidth, h = pop.offsetHeight;
   let x = ev.clientX + 16, y = ev.clientY + 16;
@@ -736,7 +797,23 @@ function stepDecision(dir) {
   const k = dir > 0 ? list.find((x) => x > cur) : [...list].reverse().find((x) => x < cur);
   if (k !== undefined) gotoPos(k); else if (dir > 0) gotoPos(null);
 }
+// The followed seat's previous/next real decision (more than one legal step).
+function fixedFollow() { const v = $("follow").value; return v === "" || v === "mover" ? null : +v; }
+function stepSeatDecision(dir) {
+  const p = fixedFollow(), ds = (ST.audit && ST.audit.decision_seats) || [];
+  if (p === null) return;
+  const cur = AT ?? ST.positions;
+  let k = cur + dir;
+  while (k >= 0 && k < ds.length && ds[k] !== p) k += dir;
+  if (k >= 0 && k < ds.length) gotoPos(k);
+  else if (dir > 0) gotoPos(null);
+}
+$("btnSeatPrev").onclick = () => stepSeatDecision(-1);
+$("btnSeatNext").onclick = () => stepSeatDecision(1);
 function renderReplayBar() {
+  const fp = fixedFollow();
+  $("seatdec").style.display = fp === null ? "none" : "";
+  document.querySelectorAll("#seatdec .sdn").forEach((e) => (e.textContent = fp === null ? "" : `P${fp + 1}'s`));
   const r = $("pos");
   r.max = String(ST.positions);
   r.value = String(AT ?? ST.positions);
@@ -800,6 +877,8 @@ $("asMover").onchange = () => { if (AT !== null) gotoPos(AT); };
 (async () => {
   CARDS = await (await fetch("/api/cards")).json();
   birdIndex();
+  bonusIndex();
+  fetch("/api/birdrank").then((r) => r.json()).then((j) => { RANK = j && j.birds ? j : null; }).catch(() => {});
   ST = await api("GET", "/api/state");
   followSelect();
   seatSelectsFromState();

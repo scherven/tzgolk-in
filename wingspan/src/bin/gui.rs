@@ -203,6 +203,13 @@ fn handle(mut s: TcpStream, g: Shared) {
             return;
         }
         ("GET", "/api/cards") => Ok(cards_json()),
+        ("GET", "/api/birdrank") => {
+            // Written by tools/bird_rank.py; read each time so a rerun shows up on reload.
+            let f = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/birdrank/latest.json");
+            let body = std::fs::read(f).unwrap_or_else(|_| b"{}".to_vec());
+            respond(&mut s, 200, "application/json", &body);
+            return;
+        }
         ("GET", "/api/state") => {
             let at = q("at").and_then(|v| v.parse::<usize>().ok());
             let as_seat = q("as").and_then(|v| if v == "mover" { Some(255) } else { v.parse::<u8>().ok() }).map(wingspan::ids::Seat);

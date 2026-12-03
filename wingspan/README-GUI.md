@@ -70,6 +70,37 @@ decision needs **Reveal all** (it would use that seat's private cards).
   discard / bonus-deck counts, round / turn / active / first player, the four
   goals with each player's count and points (scored, or "if the round ended
   now"), the score breakdown, and a log of every step and chance event.
+- **Replay**: the bar under the header steps through every position of the
+  game so far (◀ ▶ or ←/→, searched decisions with ◀◀ ▶▶ or shift+←/→,
+  Home/End). At a searched decision the Decision panel shows what the agent
+  considered: visits, Q, prior per step and the step it chose. With **audit
+  new games** on, each search is also re-run with another seed on the true
+  state (B) and on a re-dealt world (C); a search that peeked at hidden cards
+  would agree with B more than with C. **Only what P_ could see** draws the
+  board from one seat's view.
+- **Follow** a player (the Follow menu or ☆ on a board): that board goes on
+  top, next to the Decision panel. When following one fixed player, **◀ P_'s**
+  / **P_'s next decision ▶** (keys `[` / `]`) jump to that player's previous
+  / next real decision (more than one legal step).
+- **Hover cards**: hover any bird (on a board, in the tray, in a step or the
+  log) for its full card, the bonus cards it counts for, and its **AI rating**
+  (below). Hover a bonus card (a player's chips, or a bonus name in text) for
+  what it counts and scores, in our own words, and which of that player's
+  birds qualify.
+
+### AI bird ratings
+
+`python3 tools/bird_rank.py` plays games with the current best net (run v2a's
+`best` in status.json; `--net` for another) in every seat through
+`src/bin/birdrank.rs`, then writes `data/birdrank/<net>/ranking.json` and
+`data/birdrank/latest.json`, which `GET /api/birdrank` serves (reload the
+page to pick up a new one). `play` is resumable and Ctrl-C keeps finished
+games; `rank` alone re-rates from the games so far. Rerun both when a better
+net is accepted. Each scale is a percentile among the birds with data (100 =
+best); the docstring of `tools/bird_rank.py` says what each one measures.
+Build the binary with `cargo build --release --bin birdrank` (while a training
+run uses `target/release`, build into another `CARGO_TARGET_DIR` and pass
+`--bin`).
 
 ## Code
 
@@ -100,8 +131,9 @@ The only change to existing engine files is `pub mod ui;` in `src/lib.rs`.
 | | |
 |---|---|
 | `GET /api/cards` | static bird / bonus tables, food / habitat names, agent specs |
-| `GET /api/state` | the snapshot |
-| `POST /api/new?seats=human,random,flatmc:8&seed=N&sets=all` | new game (2-5 seats; separate seats with `\|` when a spec has options) |
+| `GET /api/state[?at=K&as=N\|mover]` | the snapshot (at history position K, seen by seat N) |
+| `GET /api/birdrank` | `data/birdrank/latest.json` (the AI bird ratings), `{}` if none |
+| `POST /api/new?seats=human,random,flatmc:8&seed=N&sets=all[&audit=1]` | new game (2-5 seats; separate seats with `\|` when a spec has options) |
 | `GET /api/advice?spec=S&sims=N` | the advisor's view of the pending decision (`src/ui/advice.rs`) |
 | `POST /api/apply?i=K` | apply legal step K of the pending decision |
 | `POST /api/step` | the agent on move takes one step (no-op at a human decision) |
@@ -115,7 +147,7 @@ The only change to existing engine files is `pub mod ui;` in `src/lib.rs`.
   (`describe::power_desc`, e.g. "gain 1 seed die from the birdfeeder; you may
   cache it here"), not the printed card text (the data has no card text, by
   design); the colour/timing comes from the card's colour.
-- No game record save/load, no replay scrubber (undo goes back step by step).
+- No game record save/load (the replay covers the game in memory only).
 - Agents run inside the request; a slow agent (big `flatmc:N`) blocks the page
   until it answers. Fine for the built-in agents.
 - If the engine panics on a step, that request fails and the session may be

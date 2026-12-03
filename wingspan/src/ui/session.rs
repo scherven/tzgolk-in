@@ -582,6 +582,19 @@ impl Session {
             .set("same_pick_reseed", m(sr as f64))
             .set("same_pick_redealt", m(sd as f64))
             .set("searched_positions", decs)
+            .set("decision_seats", self.decision_seats())
+    }
+
+    /// For each history position: the seat deciding there if it had a real
+    /// choice (more than one legal step), else -1.
+    fn decision_seats(&self) -> Vec<J> {
+        self.history
+            .iter()
+            .map(|h| match engine::node(&h.s) {
+                Node::Decision(p) if engine::legal_steps(&h.s).len() > 1 => J::from(p.0 as i64),
+                _ => J::from(-1i64),
+            })
+            .collect()
     }
 }
 
@@ -614,7 +627,26 @@ pub fn cards_json() -> J {
     let bonus: Vec<J> = BONUS_CARDS
         .iter()
         .enumerate()
-        .map(|(i, b)| J::obj().set("id", i).set("name", b.name).set("rule", format!("{:?} / {:?}", b.count, b.vp)))
+        .map(|(i, b)| {
+            let (what, pays) = d::bonus_text(BonusId(i as u8));
+            let birds: Vec<J> = match b.count {
+                data::BonusCount::Flag(f) => data::BIRDS
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, x)| x.has_bonus_flag(f))
+                    .map(|(k, _)| J::from(k))
+                    .collect(),
+                _ => Vec::new(),
+            };
+            J::obj()
+                .set("id", i)
+                .set("name", b.name)
+                .set("set", format!("{:?}", b.set))
+                .set("rule", format!("{:?} / {:?}", b.count, b.vp))
+                .set("counts", what)
+                .set("pays", pays)
+                .set("birds", birds)
+        })
         .collect();
     J::obj()
         .set("birds", birds)

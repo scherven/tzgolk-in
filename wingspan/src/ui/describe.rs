@@ -2562,3 +2562,43 @@ pub fn power_desc(pw: crate::data::powers::Power) -> Option<String> {
     };
     Some(s)
 }
+
+/// What a bonus card counts and pays, in our own words (from the engine's
+/// `BonusCount` / `BonusVp`, not the printed card).
+pub fn bonus_text(b: BonusId) -> (String, String) {
+    use crate::data::{BonusCount as C, BonusVp as V};
+    let Some(d) = BONUS_CARDS.get(b.0 as usize) else { return ("?".into(), "?".into()) };
+    let hab = habitat;
+    let rg = |a: u8, b: u8| if b <= a + 1 { format!("{a}") } else { format!("{a}–{}", b - 1) };
+    let what = match d.count {
+        C::Flag(_) => "Your birds that qualify for this card (the qualifying birds are marked in the card data)".into(),
+        C::EggsAtLeast(n) => format!("Your birds holding at least {}", count(n as u32, "egg", "eggs")),
+        C::FewestHabitat => "Birds in your habitat with the fewest birds".into(),
+        C::InHand => "Bird cards in your hand at game end".into(),
+        C::Tucked => "Your birds with at least 1 tucked card".into(),
+        C::ColourColumns => "Columns whose 3 birds have 3 different power colours".into(),
+        C::ColoursInOneRow => "Different power colours in your best single habitat".into(),
+        C::WingspanRun(h) => format!("Longest run of neighbouring birds in your {} with steadily rising or falling wingspans (no-wingspan birds are wild)", hab(h)),
+        C::NestSets => "Complete sets of the 4 nest types (a star nest can fill one gap per set)".into(),
+        C::MatchingNestColumns => "Columns with matching nests: 2 matching score 1, 3 matching score 3".into(),
+        C::FullNests => "Your birds holding as many eggs as their egg limit".into(),
+        C::NestTypesIn(h) => format!("Different nest types among your {} birds (star nests are wild)", hab(h)),
+        C::PointsRun(h) => format!("Longest run of neighbouring birds in your {} with strictly rising or falling printed points", hab(h)),
+        C::CachedFood(_) => "Food of the card's types cached on your birds".into(),
+        C::FoodInSupply => "Food tokens in your supply at game end".into(),
+        C::TrackValue(g) => format!("Points your token is worth in hummingbird group {}", g + 1),
+        C::TrackSpread => "Highest minus lowest point value among your hummingbird tokens".into(),
+        C::TrackIcons => "Hummingbird spaces your tokens reached or passed".into(),
+        C::TokensWorth(n) => format!("Hummingbird tokens worth at least {n} points"),
+    };
+    let pays = match d.vp {
+        V::PerBird(v) => format!("{} each", count(v as u32, "point", "points")),
+        V::Tiered(a, va, b, vb) => format!("{}: {va} pts · {b}+: {vb} pts", rg(a, b)),
+        V::Tiered3(a, va, b, vb, c, vc) => {
+            format!("{}: {va} pts · {}: {vb} pts · {c}+: {vc} pts", rg(a, b), rg(b, c))
+        }
+        V::AtMost(a, va, b, vb) => format!("≤{a}: {va} pts · ≤{b}: {vb} pts · more: 0"),
+    };
+    let pays = if matches!(d.count, C::MatchingNestColumns) { "as above".into() } else { pays };
+    (what, if d.vp_provisional { format!("{pays} (provisional value)") } else { pays })
+}
