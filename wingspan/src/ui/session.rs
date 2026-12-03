@@ -460,6 +460,17 @@ impl Session {
                     })
                     .collect();
                 let bd = score::breakdown(&v, seat);
+                // Hummingbirds and the track are public (Americas).
+                let hum = J::arr(tp.hum.map(|x| if x == crate::state::NO_HUM { J::Null } else { J::from(x) }));
+                let icons: Vec<J> = (0..5u8)
+                    .map(|g| J::arr((0..9u8).map(|k| data::track_icon(tp.track_side, g, k)).collect::<Vec<_>>()))
+                    .collect();
+                let track = J::obj()
+                    .set("pos", J::arr(tp.track))
+                    .set("max", J::arr(tp.track_max))
+                    .set("side", tp.track_side)
+                    .set("icons", icons)
+                    .set("points", crate::hum::track_points(tp));
                 let hidden_bonus = tp.bonus.len() - vp.bonus.len();
                 J::obj()
                     .set("seat", p)
@@ -477,6 +488,9 @@ impl Session {
                     .set("bonus_size", tp.bonus.len())
                     .set("bonus_hidden", hidden_bonus)
                     .set("goal_points", J::arr(tp.goal_points))
+                    .set("hum", hum)
+                    .set("track", track)
+                    .set("spent_nectar", J::arr(tp.spent_nectar))
                     .set(
                         "score",
                         J::obj()
@@ -486,6 +500,8 @@ impl Session {
                             .set("eggs", bd.eggs)
                             .set("cached", bd.cached)
                             .set("tucked", bd.tucked)
+                            .set("nectar", bd.nectar)
+                            .set("hum", bd.hum)
                             .set("total", bd.total())
                             .set("partial", hidden_bonus > 0),
                     )
@@ -525,7 +541,22 @@ impl Session {
 
         J::obj()
             .set("seed", self.seed)
-            .set("sets", if self.sets == Config::core(2).sets { "core" } else { "all" })
+            .set("sets", if self.sets == crate::agent::implemented_sets() { "all".to_string() } else { crate::agent::sets_name(self.sets) })
+            .set("americas", s.cfg.americas())
+            .set("oceania", s.cfg.oceania())
+            .set("garden", {
+                let g: Vec<J> = s
+                    .garden
+                    .iter()
+                    .map(|&m| {
+                        let mut ids: Vec<u8> = (0..data::N_HUM as u8).filter(|&i| m >> i & 1 == 1).collect();
+                        ids.sort_by_key(|&i| s.hum_h[i as usize]);
+                        J::arr(ids) // bottom first; the last is the top
+                    })
+                    .collect();
+                g
+            })
+            .set("hum_deck", s.hum_deck.count_ones())
             .set("n", n)
             .set("mode", if self.any_human() { "play" } else { "watch" })
             .set("viewer", viewer.map(|p| p.0))
@@ -648,9 +679,27 @@ pub fn cards_json() -> J {
                 .set("birds", birds)
         })
         .collect();
+    let hums: Vec<J> = data::HUMMINGBIRDS
+        .iter()
+        .enumerate()
+        .map(|(i, h)| {
+            J::obj()
+                .set("id", i)
+                .set("name", h.name)
+                .set("group", h.group)
+                .set("benefit", d::hum_benefit_text(h.benefit))
+        })
+        .collect();
     J::obj()
         .set("birds", birds)
         .set("bonus", bonus)
+        .set("hums", hums)
+        .set("hum_groups", J::arr(d::HUM_GROUP_NAMES))
+        .set("track_values", J::arr(data::TRACK_VALUE))
+        .set(
+            "set_names",
+            J::arr(crate::agent::SET_NAMES.iter().filter(|(_, s)| crate::agent::set_implemented(*s)).map(|(n, _)| *n).collect::<Vec<_>>()),
+        )
         .set("foods", J::arr(d::FOOD_NAMES))
         .set("faces", J::arr(d::FACE_NAMES))
         .set("habitats", J::arr(d::HABITAT_NAMES))

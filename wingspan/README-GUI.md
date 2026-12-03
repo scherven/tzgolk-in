@@ -88,6 +88,16 @@ decision needs **Reveal all** (it would use that seat's private cards).
   what it counts and scores, in our own words, and which of that player's
   birds qualify.
 
+- **Hummingbirds (Americas)**: each row ends in a hummingbird space, the
+  board shows the player's hummingbird track (token per column, ✦ = space
+  that gives another hummingbird action, outline = highest space reached),
+  and the header shows the garden (top of each stack) and the hummingbird
+  deck. Hover a hummingbird for its benefit. Nectar spent per habitat
+  (Oceania) is shown in the row headers; the score table adds nectar
+  majorities and the track.
+- **Cards** (header) picks the expansions for a new game, one by one. The v2a
+  nets were trained only on games with every expansion.
+
 ### AI bird ratings
 
 `python3 tools/bird_rank.py` plays games with the current best net (run v2a's

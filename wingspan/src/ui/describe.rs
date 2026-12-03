@@ -2602,3 +2602,14 @@ pub fn bonus_text(b: BonusId) -> (String, String) {
     let pays = if matches!(d.count, C::MatchingNestColumns) { "as above".into() } else { pays };
     (what, if d.vp_provisional { format!("{pays} (provisional value)") } else { pays })
 }
+
+/// What a hummingbird gives when attracted (our wording, RULES-AMERICAS §AM-2.1).
+pub fn hum_benefit_text(b: data::HumBenefit) -> &'static str {
+    match b {
+        data::HumBenefit::Card => "draw 1 card (tray or deck)",
+        data::HumBenefit::Nectar => "gain 1 nectar",
+        data::HumBenefit::Egg => "lay 1 egg on any of your birds",
+        data::HumBenefit::Row => "by its row: forest 1 die from the feeder, grassland lay 1 egg, wetland draw 1 card",
+        data::HumBenefit::Advance => "move any 1 of your tokens up the hummingbird track",
+    }
+}
