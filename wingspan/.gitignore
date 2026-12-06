@@ -5,3 +5,4 @@ fuzz-last*.txt
 /data.nosync/
 train/.venv/
 __pycache__/
+target-plan/

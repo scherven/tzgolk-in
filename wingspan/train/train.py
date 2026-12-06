@@ -195,7 +195,7 @@ class Prefetch:
         return self.state
 
 
-def utility_target(b: dict, beta: float, temp: float) -> torch.Tensor:
+def utility_target(b: dict, beta: float, temp: float, value_q: float = 0.0) -> torch.Tensor:
     n = b["n_players"]
     seats = np.arange(5)[None, :] < n[:, None]
     sc = np.where(seats, b["score"], -1e9)
@@ -203,6 +203,19 @@ def utility_target(b: dict, beta: float, temp: float) -> torch.Tensor:
     soft = np.exp(sc / temp) * seats
     soft = soft / soft.sum(axis=1, keepdims=True)
     u = (1 - beta) * b["win"] + beta * soft
+    if value_q > 0:
+        # --value-q: blend the outcome with the search's root value for the
+        # mover (relative seat 0, same utility). The other seats share the
+        # rest in the outcome's proportions (uniform if the outcome gives
+        # them nothing). Records with no search value (sims 0) keep the outcome.
+        q = np.clip(b["root_value"].astype(np.float64), 0.0, 1.0)
+        rest = u[:, 1:] * seats[:, 1:]
+        rs = rest.sum(axis=1, keepdims=True)
+        uni = seats[:, 1:] / np.maximum(seats[:, 1:].sum(axis=1, keepdims=True), 1)
+        share = np.where(rs > 1e-9, rest / np.maximum(rs, 1e-9), uni)
+        qv = np.concatenate([q[:, None], (1 - q)[:, None] * share], axis=1)
+        has = (b["sims"] > 0)[:, None] if "sims" in b else np.ones((len(q), 1), bool)
+        u = np.where(has, (1 - value_q) * u + value_q * qv, u)
     return torch.from_numpy(u.astype(np.float32)), torch.from_numpy(seats)
 
 
@@ -237,7 +250,7 @@ def value_weights(b: dict, per_game: bool, positions: int) -> torch.Tensor | Non
 def losses(model, b: dict, beta: float, temp: float, card_drop: float = 0.0, value_weight: float = 1.0,
            drop_mode: str = "plain", value_per_game: bool = False, value_positions: int = 0,
            card_scale: float = 1.0, counts: dict | None = None, lazy_stats: bool = False,
-           keep: list | None = None):
+           keep: list | None = None, value_q: float = 0.0):
     """card_scale != 1 (eval only, ab_train's F1 size check): every card
     embedding row is multiplied by it. counts, if a dict, receives
     "policy_rows": the records whose policy target has visits (V1(b)).
@@ -272,7 +285,8 @@ def losses(model, b: dict, beta: float, temp: float, card_drop: float = 0.0, val
     pid = torch.from_numpy(b["pol_id"])
     pmask = torch.from_numpy(b["pol_mask"])
     pol_n = torch.from_numpy(b["pol_n"])
-    u, seats = utility_target(b, beta, temp)
+    # The blended target trains only: held-out losses stay against the outcome.
+    u, seats = utility_target(b, beta, temp, value_q if model.training else 0.0)
     st = torch.from_numpy(b["score"])
     vw = value_weights(b, value_per_game, value_positions) if model.training else None
     dev = model_device(model)
@@ -516,6 +530,8 @@ def main():
     ap.add_argument("--drop-mode", choices=["plain", "rescale", "random"], default="plain")
     ap.add_argument("--value-per-game", type=int, choices=[0, 1], default=0)
     ap.add_argument("--value-positions", type=int, default=0)
+    ap.add_argument("--value-q", type=float, default=0.0,
+                    help="value target = (1-q)*outcome + q*search root value (training only)")
     ap.add_argument("--early-floor", type=float, default=0.25)
     ap.add_argument("--early-metric", choices=["total", "per-head"], default="total")
     ap.add_argument("--per-head-tol", type=float, default=0.01)
@@ -712,7 +728,7 @@ def main():
             keep = [] if flight is not None else None
             loss, stats = losses(model, b, a.beta, a.temp, a.card_drop, a.value_weight,
                                  a.drop_mode, bool(a.value_per_game), a.value_positions,
-                                 lazy_stats=dev.type != "cpu", keep=keep)
+                                 lazy_stats=dev.type != "cpu", keep=keep, value_q=a.value_q)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             clip_grads(model, 5.0, dev)

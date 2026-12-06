@@ -140,6 +140,56 @@ def run_progress(r: dict) -> dict | None:
             "updated": time.strftime("%Y-%m-%d %H:%M:%S")}
 
 
+# Fixed reference matches vs their net (2026-12-03, data.nosync/xarena/), so the
+# per-generation rows have something to stand against.
+XARENA_REFS = [
+    ("greedy3", 16, 49.5, 96.2, 0.0),
+    ("mcts:200:rollout,greedy3=0", 20, 60.2, 90.9, 0.0),
+    ("mcts:2000:rollout,greedy3=0", 10, 75.4, 91.3, 0.1),
+]
+
+
+def branched_at(name: str) -> int:
+    """A run made by tools/branch_run.sh carries its source's generations up to
+    this one (BRANCH.json); they are shown once, under the source run."""
+    b = snapshot.jload(snapshot.RUNS / name / "BRANCH.json") or {}
+    return int(b.get("at_gen") or 0)
+
+
+def xarena_rows(runs: list[dict], now: str) -> list[dict]:
+    """One row per generation measured against their net (data/runs/RUN/xarena/),
+    plus the fixed reference matches."""
+    rows = [{"who": f"ref: {a}", "run": "", "gen": None, "accepted": None, "games": n, "our_points": us,
+             "their_points": them, "margin": round(us - them, 1), "margin_ci95": None, "win_share": w,
+             "win_ci95": None, "fallback_rate": None, "done": True, "updated": "2026-12-03"}
+            for a, n, us, them, w in XARENA_REFS]
+    for r in runs:
+        d = snapshot.RUNS / r["name"] / "xarena"
+        if not d.is_dir():
+            continue
+        acc = {g["gen"]: g.get("accepted") for g in r["generations"]}
+        for f in sorted(d.glob("gen*.jsonl")):
+            if f.name.endswith(".notes.jsonl"):
+                continue
+            g = int(f.stem[3:])
+            if g <= branched_at(r["name"]):
+                continue
+            s = snapshot.jload(f.with_suffix(".summary.json"))
+            if s:
+                rows.append({"who": f"{r['name']} gen{g}", "run": r["name"], "gen": g, "accepted": acc.get(g),
+                             "games": s["games"], "our_points": round(s["our_mean_score"], 1),
+                             "their_points": round(s["their_mean_score"], 1),
+                             "margin": round(s["our_margin"][0], 1), "margin_ci95": round(s["our_margin"][1] or 0, 1),
+                             "win_share": round(s["our_win_share"][0], 3), "win_ci95": round(s["our_win_share"][1] or 0, 3),
+                             "fallback_rate": round(s["fallback_rate"], 4), "done": True, "updated": now})
+            else:
+                n = lines(f)
+                rows.append({"who": f"{r['name']} gen{g} (playing)", "run": r["name"], "gen": g, "accepted": acc.get(g),
+                             "games": n, "our_points": None, "their_points": None, "margin": None, "margin_ci95": None,
+                             "win_share": None, "win_ci95": None, "fallback_rate": None, "done": False, "updated": now})
+    return rows
+
+
 def main() -> int:
     out = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
     out.mkdir(parents=True, exist_ok=True)
@@ -169,8 +219,11 @@ def main() -> int:
     runs = []
     for r in snap["runs"]:
         for g in r["generations"]:
+            if g["gen"] <= branched_at(r["name"]):
+                continue
             runs.append({"run": r["name"], "alive": r["alive"], **{k: v for k, v in g.items() if k != "panel"}})
     progress = [p for r in snap["runs"] if r["alive"] for p in [run_progress(r)] if p]
+    xarena = xarena_rows(snap["runs"], now)
     exps = [{k: e.get(k) for k in ("when", "id", "tier", "hypothesis", "flag", "baseline", "metric", "result", "ci",
                                      "threshold", "decision", "commit")} for e in snap["experiments"]]
     files = {
@@ -182,6 +235,10 @@ def main() -> int:
         "progress.json": {"rows": progress, "meta": [{"label": "Exported", "value": now},
                                                       {"label": "Overall bar", "value": "stage weights " + json.dumps(STAGE_WEIGHT)}]},
         "experiments.json": {"rows": exps, "meta": [{"label": "Exported", "value": now}]},
+        "xarena.json": {"rows": xarena, "meta": [
+            {"label": "Opponent", "value": "bmboucher/wingspan bundled 2-player net (greedy), our engine refereeing; tools/xbridge/README.md"},
+            {"label": "Calibration", "value": "their net vs itself: 87.6 in our engine, 87.7 in theirs (200 games each)"},
+            {"label": "Exported", "value": now}]},
     }
     for name, doc in files.items():
         (out / name).write_text(json.dumps(doc, indent=1))

@@ -133,6 +133,14 @@ OPTIONAL = {
     "full_prob_minor": "",   # I6  --full-prob-minor P
     "skip_confident": "",    # I6  --skip-confident X
     "policy_target": "",     # I5  --policy-target visits|improved
+    "plan_eps": "",          #     --plan-eps E (net_opts planner=1): random plan with prob E per seat per round
+    "explore_eps": "",       #     --explore-eps E: uniform step with prob E at actions/upgrades/brown offers
+    "bootstrap_agent": "",   #     while no net is accepted, self-play and gate with this instead of the
+                             #     rollout agent: "uniform" (mcts:SIMS:uniform, no playouts) or a spec;
+                             #     the anchor stays the rollout agent
+    "value_q": 0.0,          #     train.py --value-q Q: value target blends the search root value
+    "fresh_steps": 0,        #     steps for a generation trained from scratch because the best
+                             #     net's width/blocks differ from the config (0 = `steps`)
     "net_opts": "",          #     extra agent-spec options for every net agent (self-play, value-only,
                              #     gate, opponent "prev"), e.g. "blas=1,fastdet=1" (speed) or
                              #     Tier-2 keepers like "qnorm=1,f6=1"; the rollout bootstrap/anchor
@@ -144,6 +152,7 @@ SELFPLAY_OPTIONAL = dict(OPTIONAL)
 TRAIN_OPTIONAL = {
     "device": "cpu",         #     train.py --device cpu|mps (mps: Apple GPU)
     "train_prefetch": 0,     #     N: train.py --prefetch N (batches built ahead, N reader threads)
+    "compress_replay": 1,    #     1: zstd-compress finished replay dirs to .wsz (train/wsz.py, ~40x); 0: keep .wsr
 }
 OPTIONAL.update(TRAIN_OPTIONAL)
 ALL_KEYS = {**DEFAULTS, **OPTIONAL}
@@ -333,6 +342,16 @@ def agent_spec(run: Run, who: str, c: dict) -> str:
     return net_spec(run.net(who), c)
 
 
+def best_spec(run: Run, who: str, c: dict) -> str:
+    """The agent that self-plays and is gated against: `who`'s, except that
+    with `bootstrap_agent` set the rollout agent's place (no net accepted yet)
+    goes to the bootstrap agent."""
+    b = str(c.get("bootstrap_agent") or "")
+    if who == "rollout" and b:
+        return f"mcts:{c['sims']}:uniform" if b == "uniform" else b
+    return agent_spec(run, who, c)
+
+
 def threads(c: dict) -> int:
     return c["threads"] or os.cpu_count() or 4
 
@@ -391,6 +410,10 @@ def selfplay_extra(run: Run, c: dict) -> list:
         out += ["--skip-confident", c["skip_confident"]]
     if str(c.get("policy_target", "")) != "":
         out += ["--policy-target", c["policy_target"]]
+    if str(c.get("plan_eps", "")) != "":
+        out += ["--plan-eps", c["plan_eps"]]
+    if str(c.get("explore_eps", "")) != "":
+        out += ["--explore-eps", c["explore_eps"]]
     return out
 
 
@@ -401,7 +424,7 @@ def selfplay_cmds(run: Run, c: dict, g: int) -> list[tuple[str, Path, int, list]
     rp = run.replay(k)
     want = c["bootstrap_games"] if k == 0 else c["games"]
     best = run.best()
-    cmd = [run.bin / "selfplay", "--out", rp, "--games", want, "--agent", agent_spec(run, best, c),
+    cmd = [run.bin / "selfplay", "--out", rp, "--games", want, "--agent", best_spec(run, best, c),
            "--threads", threads(c), "--players", c["players"], "--sets", c["sets"],
            "--temp-moves", c["temp_moves"], "--full-prob", c["full_prob"],
            "--beta", c["beta"], "--temp", c["temp"], "--seed", 1000 + k] + selfplay_extra(run, c)
@@ -410,7 +433,7 @@ def selfplay_cmds(run: Run, c: dict, g: int) -> list[tuple[str, Path, int, list]
         rv = run.replay_v(k)
         nv = int(c["value_only_games"])
         out.append(("value-only", rv, nv,
-                    [run.bin / "selfplay", "--out", rv, "--games", nv, "--agent", agent_spec(run, best, c),
+                    [run.bin / "selfplay", "--out", rv, "--games", nv, "--agent", best_spec(run, best, c),
                      "--threads", threads(c), "--players", c["players"], "--sets", c["sets"],
                      "--temp-moves", c["temp_moves"], "--full-prob", 0, "--fast-sims", c["value_only_sims"],
                      "--value-only", c["value_only_k"],
@@ -461,7 +484,16 @@ def warm_start(run: Run, c: dict, g: int) -> Path | None:
         p = run.dir / "nets" / f"{gid(g - 1)}.pt"
     else:
         raise ValueError(f"warm_from must be newest|best, not {c['warm_from']!r}")
-    return p if p is not None and p.exists() else None
+    if p is None or not p.exists():
+        return None
+    # A best net of another shape (width/blocks changed in the config) cannot
+    # warm-start this one: train from scratch on the replay window instead.
+    for r in run.rows():
+        if p.stem == gid(r["gen"]):
+            rc = r.get("config") or {}
+            if (rc.get("width"), rc.get("blocks")) != (c["width"], c["blocks"]):
+                return None
+    return p
 
 
 def train_cmd(run: Run, c: dict, g: int, py: str) -> tuple[list, dict]:
@@ -471,7 +503,8 @@ def train_cmd(run: Run, c: dict, g: int, py: str) -> tuple[list, dict]:
     # value_only_games) right after its main games.
     dirs = [d for k in range(g - 1, -1, -1) for d in (run.replay(k), run.replay_v(k)) if d.is_dir()]
     prev = warm_start(run, c, g)
-    cmd = [py, TRAIN / "train.py", "--replay", *dirs, "--out", w, "--steps", c["steps"],
+    steps = c["fresh_steps"] if prev is None and g > 1 and c["fresh_steps"] > 0 else c["steps"]
+    cmd = [py, TRAIN / "train.py", "--replay", *dirs, "--out", w, "--steps", steps,
            "--batch", c["batch"], "--lr", c["lr"], "--wd", c["wd"],
            "--card-drop", c["card_drop"], "--value-weight", c["value_weight"], "--window", c["window"], "--width", c["width"],
            "--blocks", c["blocks"], "--beta", c["beta"], "--temp", c["temp"],
@@ -486,6 +519,8 @@ def train_cmd(run: Run, c: dict, g: int, py: str) -> tuple[list, dict]:
         cmd += ["--device", c["device"]]
     if c["train_prefetch"] != TRAIN_OPTIONAL["train_prefetch"]:
         cmd += ["--prefetch", c["train_prefetch"]]
+    if c["value_q"] > 0:
+        cmd += ["--value-q", c["value_q"]]
     share = reservoir_share(c, g)
     if c["reservoir"]:
         for d in c["reservoir"]:
@@ -497,6 +532,22 @@ def train_cmd(run: Run, c: dict, g: int, py: str) -> tuple[list, dict]:
             "init": str(prev) if prev else None, "warm_from": c["warm_from"],
             "reservoir": [str(d) for d in c["reservoir"]], "reservoir_share": share if c["reservoir"] else None}
     return cmd, info
+
+
+def stage_compress(run: Run, c: dict, g: int, py: str, log: Path) -> None:
+    """Compress replay dirs that nothing writes or reads raw any more: all but
+    replay/g{g-1} (self-play just wrote it; parity.py and netcheck read its
+    .wsr after training). Training reads .wsr and .wsz alike. Idempotent; a
+    failure is logged and leaves the .wsr in place (it never stops the run)."""
+    if not c.get("compress_replay"):
+        return
+    dirs = [d for k in range(g - 2, -1, -1) for d in (run.replay(k), run.replay_v(k))
+            if d.is_dir() and any(d.glob("*.wsr"))]
+    if not dirs:
+        return
+    say(f"[2/5] compress   {', '.join(d.name for d in dirs)}")
+    if run_child([py, TRAIN / "wsz.py", *dirs], log) != 0:
+        say("compress: wsz.py failed (see the log); those dirs stay uncompressed")
 
 
 def stage_train(run: Run, c: dict, g: int, py: str, log: Path) -> None:
@@ -634,15 +685,15 @@ def stage_arena(run: Run, c: dict, g: int, net: Path, log: Path) -> tuple[dict, 
     sprt = None
     if c["gate"] == "sprt":
         say(f"[4/5] arena      {gid(g)} vs {best} (SPRT {c['sprt_p0']} vs {c['sprt_p1']}, <= {c['sprt_max_blocks']} blocks)")
-        gate, sprt = sprt_gate(run, c, g, cand, agent_spec(run, best, c), w / "arena-best.jsonl", log, 77 + g)
+        gate, sprt = sprt_gate(run, c, g, cand, best_spec(run, best, c), w / "arena-best.jsonl", log, 77 + g)
     elif c["gate"] == "fixed":
         say(f"[4/5] arena      {gid(g)} vs {best} ({c['arena_blocks']} blocks)")
-        gate = arena(run, c, cand, agent_spec(run, best, c), c["arena_blocks"], w / "arena-best.jsonl", log, 77 + g)
+        gate = arena(run, c, cand, best_spec(run, best, c), c["arena_blocks"], w / "arena-best.jsonl", log, 77 + g)
     else:
         raise ValueError(f"gate must be fixed|sprt, not {c['gate']!r}")
     say(f"      vs {best}: {fmt(gate)}")
     anchor = None
-    if c["anchor_blocks"] > 0 and best != "rollout":
+    if c["anchor_blocks"] > 0 and (best != "rollout" or c.get("bootstrap_agent")):
         anchor = arena(run, c, cand, agent_spec(run, "rollout", c), c["anchor_blocks"],
                        w / "arena-anchor.jsonl", log, 5)
         say(f"      vs anchor rollout: {fmt(anchor)}")
@@ -749,6 +800,7 @@ def step(run: Run) -> int:
     t0 = time.time()
     try:
         stage_selfplay(run, c, g, log)
+        stage_compress(run, c, g, py, log)
         stage_train(run, c, g, py, log)
         net = stage_export(run, c, g, py, log)
         gate, anchor, sprt = stage_arena(run, c, g, net, log)
@@ -802,6 +854,12 @@ def main() -> int:
             sys.exit(f"ladder: run {run.name} exists ({run.cfg_path}); use `config --set` to change it")
         c = dict(DEFAULTS)
         c.update(over)
+        # The SPRT defaults (0.25 vs 0.29) are for 4 players; equal strength is
+        # 1/players. c2a ran gens 1-5 at 2 players with 0.25 vs 0.29, which
+        # accepts any candidate that is not far worse than the best.
+        if c["players"] != 4 and "sprt_p0" not in over and "sprt_p1" not in over:
+            c["sprt_p0"] = round(1.0 / c["players"], 4)
+            c["sprt_p1"] = round(c["sprt_p0"] + (0.05 if c["players"] < 4 else 0.03), 4)
         atomic_write(run.cfg_path, json.dumps(stored(c), indent=2) + "\n")
         build_and_pin(run)
         # The engine decides which sets exist and are implemented (Config.sets).
