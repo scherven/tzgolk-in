@@ -15,6 +15,7 @@ pub mod hum;
 pub mod ids;
 pub mod invariants;
 pub mod mcts;
+pub mod plan;
 pub mod nn;
 pub mod pay;
 pub mod power;
@@ -22,6 +23,7 @@ pub mod record;
 pub mod score;
 pub mod state;
 pub mod ui;
+pub mod xbridge;
 
 pub use engine::{apply_chance, apply_step, chance_outcomes, legal_steps, new_game, node, sample_chance, Node};
 pub use frame::{Outcome, Step};

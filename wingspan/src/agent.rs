@@ -13,10 +13,19 @@
 //!         greedy=EPS  playouts use the I4 heuristic instead of uniform steps
 //!         greedy2=EPS playouts use the food-aware heuristic
 //!         greedy3=EPS playouts use greedy3
+//!         xp=E xpr=R  (with greedy3) explore early: before round R (default 2)
+//!                     uniform steps with prob E, uniform bird choice
 //!         qnorm=1     min-max normalised child values in PUCT (I5)
 //!         gumbel=M    Gumbel top-M root with sequential halving (I5);
 //!                     cvisit=50 cscale=1.0 set its σ
 //!                     gnoise=1 scales its root noise (0 for play)
+//!         forced=K    KataGo forced playouts + target pruning (root, self-play's
+//!                     noisy full searches only; K = 2 in KataGo)
+//!         plan=K      strategy plan K (src/plan.rs: 1 engine, 2 eggs, 3 birds,
+//!                     4 brown, 5 theirs) tilts our own priors; plank=S strength (0.7)
+//!         planner=1   plan-conditioned net: each round commit to the plan whose
+//!                     value (net, plan as input) is highest; the search tilts
+//!                     the plan-free prior by it (self-play: --plan-eps explores)
 //!         f6=1        renormalise priors when a determinization adds steps (F6)
 //!         reuse=1     keep the tree between the player's own decisions (I7)
 //!         fastdet=1   cheaper determinization, same distribution (a
@@ -71,6 +80,7 @@ impl AgentSpec {
         let mut mix = 0.0;
         let mut playout = Playout::Random;
         let mut blas = false;
+        let (mut xp, mut xpr): (Option<f32>, u8) = (None, 2);
         let (head, opts) = match spec.split_once(',') {
             Some((h, o)) => (h, o),
             None => (spec, ""),
@@ -85,6 +95,8 @@ impl AgentSpec {
                 "greedy" => playout = Playout::Greedy(x),
                 "greedy2" => playout = Playout::Greedy2(x),
                 "greedy3" => playout = Playout::Greedy3(x),
+                "xp" => xp = Some(x),
+                "xpr" => xpr = x as u8,
                 "qnorm" => cfg.qnorm = x != 0.0,
                 "gumbel" => {
                     if x < 0.0 || x.fract() != 0.0 {
@@ -95,11 +107,26 @@ impl AgentSpec {
                 "cvisit" => cfg.c_visit = x,
                 "cscale" => cfg.c_scale = x,
                 "gnoise" => cfg.gumbel_noise = x,
+                "forced" => cfg.forced_k = x,
+                "plan" => {
+                    if crate::plan::plan(x as u8).is_none() && x != 0.0 {
+                        return Err(format!("plan=K: K in 1..={} ({kv:?})", crate::plan::PLANS.len()));
+                    }
+                    cfg.plan = x as u8
+                }
+                "plank" => cfg.plan_k = x,
+                "planner" => cfg.planner = x != 0.0,
                 "f6" => cfg.f6 = x != 0.0,
                 "reuse" => cfg.reuse = x != 0.0,
                 "blas" => blas = x != 0.0,
                 "fastdet" => cfg.fastdet = x != 0.0,
                 _ => return Err(format!("unknown option {k:?} in {spec:?}")),
+            }
+        }
+        if let Some(early) = xp {
+            match playout {
+                Playout::Greedy3(eps) => playout = Playout::Greedy3X { eps, early, rounds: xpr },
+                _ => return Err(format!("xp= needs greedy3= playouts in {spec:?}")),
             }
         }
         let load = |p: &str| -> Result<Arc<Net>, String> { Net::load(p).map(Arc::new).map_err(|e| format!("{p}: {e}")) };
@@ -157,6 +184,10 @@ impl AgentSpec {
             tree: Default::default(),
             log: Default::default(),
             reuse_hits: 0,
+            plan: [0; MAX_PLAYERS],
+            plan_round: [u8::MAX; MAX_PLAYERS],
+            plan_eps: 0.0,
+            plan_counts: [0; 8],
         }
     }
 }
@@ -176,6 +207,14 @@ pub struct Player {
     log: [Vec<Event>; MAX_PLAYERS],
     /// `reuse=1`: searches that continued the previous tree.
     pub reuse_hits: u32,
+    /// `planner=1`: each seat's committed plan and the round it was chosen in.
+    pub plan: [u8; MAX_PLAYERS],
+    plan_round: [u8; MAX_PLAYERS],
+    /// `planner=1`: probability of a uniformly random plan (self-play's
+    /// `--plan-eps`; 0 in arenas).
+    pub plan_eps: f32,
+    /// Plans chosen so far, by plan (0 = none), for the run's log.
+    pub plan_counts: [u32; 8],
 }
 
 /// One search; with `reuse=1`, continuing `tree` along `log` when it matches.
@@ -207,7 +246,67 @@ fn go<E: Evaluator>(
 impl Player {
     /// Search the position (a decision for its mover) with `sims` simulations.
     /// `None` for agents that do not search.
+    /// `s` with the mover's committed plan (`planner=1`; choosing it at the
+    /// mover's first decision of each round). Without a planner, `s` itself.
+    pub fn planned(&mut self, s: &GameState) -> GameState {
+        let mut t = *s;
+        if !self.spec.cfg.planner {
+            return t;
+        }
+        let m = match engine::node(s) {
+            engine::Node::Decision(m) => m,
+            _ => return t,
+        };
+        let i = m.idx();
+        if self.plan_round[i] != s.round {
+            self.plan_round[i] = s.round;
+            self.plan[i] = self.choose_plan(s, m);
+            self.plan_counts[self.plan[i] as usize] += 1;
+        }
+        t.plan[i] = self.plan[i];
+        t
+    }
+
+    fn choose_plan(&mut self, s: &GameState, m: Seat) -> u8 {
+        let k = crate::plan::PLANS.len() as u8;
+        if self.plan_eps > 0.0 && self.rng.gen::<f32>() < self.plan_eps {
+            return self.rng.gen_range(0..=k);
+        }
+        let Kind::MctsNet(net) = &self.spec.kind else { return 0 };
+        let legal = engine::legal_steps(s);
+        let (mut best, mut bv) = (0u8, f32::NEG_INFINITY);
+        for p in 0..=k {
+            let mut t = *s;
+            t.plan[m.idx()] = p;
+            let v = net.evaluate(&t, m, &legal, &mut self.scratch).value[m.idx()];
+            if v > bv {
+                bv = v;
+                best = p;
+            }
+        }
+        best
+    }
+
+    /// The raw net's value (utility share) and predicted final score per
+    /// absolute seat at a decision node, from the mover's encoding (with its
+    /// plan, `planner=1`). `None` without a net or at a non-decision node.
+    pub fn net_value(&mut self, s: &GameState) -> Option<([f32; MAX_PLAYERS], [f32; MAX_PLAYERS])> {
+        let engine::Node::Decision(m) = engine::node(s) else { return None };
+        let t = self.planned(s);
+        let Kind::MctsNet(net) = &self.spec.kind else { return None };
+        let legal = engine::legal_steps(&t);
+        let e = net.evaluate(&t, m, &legal, &mut self.scratch);
+        Some((e.value, e.score))
+    }
+
     pub fn search(&mut self, s: &GameState, sims: u32, noise: bool) -> Option<SearchResult> {
+        let planned;
+        let s = if self.spec.cfg.planner {
+            planned = self.planned(s);
+            &planned
+        } else {
+            s
+        };
         let mut cfg = self.spec.cfg;
         cfg.sims = sims;
         cfg.root_noise = noise;

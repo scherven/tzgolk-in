@@ -1,7 +1,7 @@
 """Read self-play shards (`src/record.rs`) as numpy, without copying them.
 
 Each replay directory holds `schema.json` and `*.wsr` shards of fixed-size
-records. `Window` memory-maps the newest records across directories (newest
+records, or their compressed form `*.wsz` (train/wsz.py), read the same way. `Window` memory-maps the newest records across directories (newest
 directory first) up to a cap and samples batches from them.
 """
 
@@ -12,6 +12,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
+
+from wsz import WszShard, wsz_games
 
 MAGIC = int.from_bytes(b"WSR1", "little")
 
@@ -35,6 +37,8 @@ def complete_records(path: Path, rs: int, games: list | None = None) -> int:
     """Records in `path` that belong to complete games (mirrors record::repair,
     read-only: self-play may be appending to the file right now). If `games`
     is a list, (first record, records in game, uid) is appended per game."""
+    if Path(path).suffix == ".wsz":
+        return wsz_games(path, games)
     n = path.stat().st_size // rs
     if n == 0:
         return 0
@@ -59,10 +63,35 @@ def complete_records(path: Path, rs: int, games: list | None = None) -> int:
     return good
 
 
+def shards(d: Path) -> list[Path]:
+    """The shards of one replay dir: each `.wsr`, or its `.wsz` once
+    compressed (both exist only for a moment while compressing)."""
+    d = Path(d)
+    z = {p.stem: p for p in d.glob("*.wsz")}
+    return list(z.values()) + [p for p in d.glob("*.wsr") if p.stem not in z]
+
+
 def count_records(d: Path) -> int:
     """Complete records in every shard of one replay dir."""
     s = load_schema(d)
-    return sum(complete_records(p, s["record_size"]) for p in Path(d).glob("*.wsr"))
+    return sum(complete_records(p, s["record_size"]) for p in shards(d))
+
+
+def _open(p: Path, rs: int, games: list) -> tuple[int, Path]:
+    """complete_records() on p; if p is a .wsr compressed away meanwhile, its .wsz."""
+    try:
+        return complete_records(p, rs, games), p
+    except FileNotFoundError:
+        z = p.with_suffix(".wsz")
+        games.clear()
+        return complete_records(z, rs, games), z
+
+
+def _mtime(p: Path) -> float:
+    try:
+        return p.stat().st_mtime
+    except FileNotFoundError:  # a .wsr compressed away meanwhile (same mtime)
+        return p.with_suffix(".wsz").stat().st_mtime
 
 
 class Window:
@@ -92,20 +121,19 @@ class Window:
         self.pol_cap = s["pol_cap"]
         self.io_pool: ThreadPoolExecutor | None = None
         self.io_threads = 1
-        self.maps: list[np.memmap] = []
+        self.maps: list = []  # np.memmap or WszShard
         games: list[tuple[int, int, int]] = []
         total = 0
         n_games = 0
         for d in dirs:
-            shards = sorted(d.glob("*.wsr"), key=lambda p: p.stat().st_mtime, reverse=True)
-            for p in shards:
+            for p in sorted(shards(d), key=_mtime, reverse=True):
                 if max_games > 0:
                     if n_games >= max_games:
                         break
                 elif total >= max_records:
                     break
                 g: list = []
-                n = complete_records(p, self.rs, g)
+                n, p = _open(p, self.rs, g)
                 if n == 0:
                     continue
                 start = 0
@@ -113,7 +141,13 @@ class Window:
                     # Keep only the newest games of this shard (appended last).
                     g = g[len(g) - (max_games - n_games):]
                     start = g[0][0]
-                mm = np.memmap(p, dtype=np.uint8, mode="r", offset=start * self.rs, shape=(n - start, self.rs))
+                if p.suffix == ".wsz":
+                    mm = WszShard(p, start)
+                else:
+                    try:
+                        mm = np.memmap(p, dtype=np.uint8, mode="r", offset=start * self.rs, shape=(n - start, self.rs))
+                    except FileNotFoundError:
+                        mm = WszShard(p.with_suffix(".wsz"), start)
                 self.maps.append(mm)
                 games.extend((total + i - start, k, uid) for i, k, uid in g)
                 total += n - start
@@ -225,6 +259,7 @@ class Window:
             "win": r[:, 32:52].copy().view("<f4"),
             "score": r[:, 52:72].copy().view("<f4"),
             "root_value": r[:, 28:32].copy().view("<f4")[:, 0],
+            "sims": r[:, 26:28].copy().view("<u2")[:, 0].astype(np.int64),
             "uid": r[:, 8:16].copy().view("<u8")[:, 0],
             "ply": r[:, 16:18].copy().view("<u2")[:, 0].astype(np.int64),
             "n_in_game": r[:, 18:20].copy().view("<u2")[:, 0].astype(np.int64),

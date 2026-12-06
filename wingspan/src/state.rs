@@ -377,6 +377,10 @@ pub struct GameState {
     /// choice is pending (Red Knot, Audouin's Gull), owned by `drawn_owner`.
     pub drawn: CardSet,
     pub drawn_owner: Seat,
+    /// Each seat's committed strategy plan (crate::plan, 0 = none): an input
+    /// to plan-conditioned nets (encode) and the search's prior tilt. Private:
+    /// `view` and determinization keep only the observer's own.
+    pub plan: [u8; MAX_PLAYERS],
     /// The publicly known cards (taken from the tray) in `aside` and `drawn`.
     pub held_public: CardSet,
     /// Food types (bit = `Food`) the active player gained this turn

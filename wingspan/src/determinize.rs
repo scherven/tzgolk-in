@@ -79,8 +79,18 @@ enum Pos {
 
 /// A state consistent with everything `o` can see, with all hidden cards
 /// redealt at random.
+/// Only `o`'s own plan is known to `o`.
+fn own_plan_only(t: &mut GameState, o: Seat) {
+    for q in 0..MAX_PLAYERS {
+        if q != o.idx() {
+            t.plan[q] = 0;
+        }
+    }
+}
+
 pub fn determinize<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameState {
     let mut t = *s;
+    own_plan_only(&mut t, o);
 
     // ---- birds ---------------------------------------------------------
     let hidden = hidden_birds(s, o);
@@ -209,6 +219,7 @@ fn determinize_bonus<R: Rng>(s: &GameState, o: Seat, t: &mut GameState, rng: &mu
 /// stream differs, so the two are not interchangeable bit for bit.
 pub fn determinize_fast<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameState {
     let mut t = *s;
+    own_plan_only(&mut t, o);
     let hidden = hidden_birds(s, o);
     let mut pool: Vec<CardId> = Vec::with_capacity(hidden.len() as usize);
     let mut fixed: Vec<(Pos, CardId)> = Vec::new();
@@ -275,6 +286,7 @@ pub fn determinize_fast<R: Rng>(s: &GameState, o: Seat, rng: &mut R) -> GameStat
 /// never changes them (and, later, for the network encoder).
 pub fn view(s: &GameState, o: Seat) -> GameState {
     let mut v = *s;
+    own_plan_only(&mut v, o);
     let hidden = hidden_birds(s, o);
     let hb = hidden_bonus(s, o);
     v.deck = v.deck.minus(&hidden);

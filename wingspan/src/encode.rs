@@ -244,8 +244,11 @@ pub const OFF_SEATS: usize = OFF_GLOBAL + G_W;
 pub const OFF_SLOTS: usize = OFF_SEATS + MAX_PLAYERS * P_W;
 pub const OFF_OWN: usize = OFF_SLOTS + MAX_PLAYERS * 15 * S_W;
 pub const OFF_CTX: usize = OFF_OWN + O_W;
-const D_USED: usize = OFF_CTX + C_W;
-/// Dense width, rounded up to a multiple of 8 (the tail is always zero).
+pub const D_USED: usize = OFF_CTX + C_W;
+/// The observer's committed plan (crate::plan), one-hot, in the zero tail:
+/// a state with no plan encodes exactly as before (old nets unaffected).
+pub const OFF_PLAN: usize = D_USED;
+/// Dense width, rounded up to a multiple of 8 (the tail is zero unless a plan is set).
 pub const D_DENSE: usize = (D_USED + 7) / 8 * 8;
 
 // Card sections: each is `N_CARD_IDS` rows (bird ids) or `N_BONUS_IDS` rows.
@@ -2464,6 +2467,11 @@ pub fn encode(s: &GameState, me: Seat) -> Obs {
     if o.cards.len() > CARD_CAP {
         o.cards.truncate(CARD_CAP);
         o.truncated = true;
+    }
+    // ---- plan (plan-conditioned nets) ---------------------------------------
+    let k = s.plan[me.idx()] as usize;
+    if k > 0 {
+        o.set(OFF_PLAN + k - 1, 1);
     }
     o
 }

@@ -95,6 +95,13 @@ struct Mode {
     opponent_prob: f32,
     policy_target: PolicyTarget,
     fixed_seed: bool,
+    /// --explore-eps E: at an action choice, a habitat-bonus upgrade or a brown
+    /// power offer, play a uniform legal step with probability E (the record
+    /// keeps the search's policy target). Its own random stream.
+    explore_eps: Option<f32>,
+    /// --plan-eps E (agents with planner=1): a uniformly random plan with
+    /// probability E at each seat's per-round plan choice.
+    plan_eps: f32,
 }
 
 /// Parse the optional modes from the command line (shared by runs and `--replay`).
@@ -138,6 +145,12 @@ fn parse_mode(a: &[String], full_prob: f32, util: Utility) -> Result<Mode, Strin
         opponent_prob,
         policy_target,
         fixed_seed: has("--fixed-seed"),
+        plan_eps: f("--plan-eps")?.unwrap_or(0.0),
+        explore_eps: match f("--explore-eps")? {
+            None => None,
+            Some(e) if (0.0..=1.0).contains(&e) => Some(e),
+            Some(e) => return Err(format!("bad --explore-eps {e} (0..1)")),
+        },
     })
 }
 
@@ -146,7 +159,7 @@ impl Mode {
     fn json(&self) -> String {
         let opt = |x: Option<String>| x.unwrap_or_else(|| "null".into());
         format!(
-            "\"value_only\":{},\"full_by_kind\":{},\"full_prob_minor\":{},\"skip_confident\":{},\"opponent\":{},\"opponent_prob\":{},\"policy_target\":{:?},\"fixed_seed\":{}",
+            "\"value_only\":{},\"full_by_kind\":{},\"full_prob_minor\":{},\"skip_confident\":{},\"opponent\":{},\"opponent_prob\":{},\"policy_target\":{:?},\"fixed_seed\":{},\"explore_eps\":{},\"plan_eps\":{}",
             opt(self.value_only.map(|k| k.to_string())),
             self.full_by_kind,
             self.full_prob_minor,
@@ -157,7 +170,9 @@ impl Mode {
                 PolicyTarget::Visits => "visits",
                 PolicyTarget::Improved => "improved",
             },
-            self.fixed_seed
+            self.fixed_seed,
+            opt(self.explore_eps.map(|x| x.to_string())),
+            self.plan_eps,
         )
     }
 }
@@ -497,9 +512,11 @@ fn play_one(
 ) -> Result<(GameState, Vec<Pending>, GameStats), (String, GameState)> {
     let mut rng = SmallRng::seed_from_u64(game_seed);
     player.rng = SmallRng::seed_from_u64(game_seed ^ 0x5EA2_C4ED_0F5E_ED00);
+    player.plan_eps = mode.plan_eps;
     // The optional modes draw from streams of their own: with every mode off,
     // `rng` and `player.rng` see exactly the draws they always did.
     let mut side = SmallRng::seed_from_u64(game_seed ^ 0x51DE_57EA_0D00_0001);
+    let mut xrng = SmallRng::seed_from_u64(game_seed ^ 0xE4B1_0BE5_0D00_0003);
     // reuse=1: never continue another game's tree (or a panicked game's).
     player.reset_tree();
     if let Some(opp) = extra.opponent.as_mut() {
@@ -561,9 +578,16 @@ fn play_one(
                 };
                 let full = rng.gen::<f32>() < p;
                 let sims = if full { player.default_sims() } else { fast_sims };
+                // planner=1: the mover's committed plan is part of what it sees.
+                let sp = player.planned(&s);
                 let res = player.search(&s, sims, full).expect("searching agent");
                 let temp = if dec < temp_moves { 1.0 } else { 0.0 };
-                let step = res.sample(temp, &mut rng);
+                let mut step = res.sample(temp, &mut rng);
+                if let Some(e) = mode.explore_eps {
+                    if res.steps.len() > 1 && explore_frame(&s) && xrng.gen::<f32>() < e {
+                        step = res.steps[xrng.gen_range(0..res.steps.len())].0;
+                    }
+                }
                 if let Some(k) = mode.value_only {
                     if res.steps.len() > 1 {
                         vo_seen += 1;
@@ -575,7 +599,7 @@ fn play_one(
                         };
                         if let Some(slot) = slot {
                             let rec = Pending {
-                                obs: encode(&s, m),
+                                obs: encode(&sp, m),
                                 n_players: s.n(),
                                 mover: m.0,
                                 sims: 0,
@@ -598,7 +622,7 @@ fn play_one(
                         st.skipped += 1;
                     } else {
                         pend.push(Pending {
-                            obs: encode(&s, m),
+                            obs: encode(&sp, m),
                             n_players: s.n(),
                             mover: m.0,
                             sims: sims.min(65535) as u16,
@@ -644,6 +668,13 @@ fn observe(player: &mut Player, extra: &mut Extra, e: Event) {
 
 /// `--full-by-kind`: decisions that always get a full search: the turn's
 /// action choice, which bird to play, and any bonus-card choice.
+/// The decisions --explore-eps perturbs: the turn's action, the habitat-bonus
+/// upgrades and brown-power offers.
+fn explore_frame(s: &GameState) -> bool {
+    let f = format!("{:?}", s.stack.top().unwrap());
+    ["ChooseAction", "FoodBonus", "EggBonus", "CardBonus"].iter().any(|k| f.starts_with(k)) || f.contains("OfferBrown")
+}
+
 fn major_decision(s: &GameState) -> bool {
     match s.stack.top() {
         Some(Frame::ChooseAction) | Some(Frame::PlayPick { .. }) | Some(Frame::SetupKeepBonus { .. }) => true,

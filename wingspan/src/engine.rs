@@ -106,6 +106,7 @@ pub fn new_game(cfg: Config) -> GameState {
         aside_keeps: 0,
         drawn: CardSet::EMPTY,
         drawn_owner: Seat(0),
+        plan: [0; MAX_PLAYERS],
         held_public: CardSet::EMPTY,
         turn_gained: 0,
         pending_tuck: 0,

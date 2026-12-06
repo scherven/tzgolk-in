@@ -144,6 +144,12 @@ pub enum Playout {
     Greedy2(f32),
     /// `greedy3_step` (food-aware, row-aware) with this exploration rate.
     Greedy3(f32),
+    /// greedy3 that explores early (`xp=`, `xpr=`): before round `rounds`
+    /// each step is uniform with probability `early`, and the bird to play is
+    /// uniform over the playable ones instead of the most printed points (so
+    /// low-point engine birds get played in playouts). From round `rounds` on,
+    /// greedy3 with `eps`.
+    Greedy3X { eps: f32, early: f32, rounds: u8 },
 }
 
 /// The I4 heuristic, exactly as IMPROVEMENT-PLAN.md states it. With
@@ -393,6 +399,39 @@ pub fn greedy3_step<R: Rng>(s: &GameState, legal: &[Step], eps: f32, rng: &mut R
     }
 }
 
+/// `Playout::Greedy3X`: exploratory greedy3 in the first `rounds` rounds.
+fn explore_playout<R: Rng>(s: &mut GameState, rng: &mut R, eps: f32, early: f32, rounds: u8) {
+    loop {
+        match engine::node(s) {
+            Node::Terminal => return,
+            Node::Chance => {
+                let o = engine::sample_chance(s, rng);
+                engine::apply_chance(s, o);
+            }
+            Node::Decision(_) => {
+                let ls = engine::legal_steps(s);
+                assert!(!ls.is_empty(), "no legal step at a decision: stack {:?}", s.stack);
+                let st = if s.round < rounds {
+                    let cards = ls.iter().filter(|x| matches!(x, Step::Card(_))).count();
+                    let bird_pick = matches!(s.stack.top(), Some(Frame::ChooseAction) | Some(Frame::PlayPick { .. }));
+                    if ls.len() > 1 && rng.gen::<f32>() < early {
+                        ls[rng.gen_range(0..ls.len())]
+                    } else if bird_pick && cards > 0 {
+                        // Any playable bird, not the most points.
+                        let k = rng.gen_range(0..cards);
+                        *ls.iter().filter(|x| matches!(x, Step::Card(_))).nth(k).unwrap()
+                    } else {
+                        greedy3_step(s, &ls, 0.0, rng)
+                    }
+                } else {
+                    greedy3_step(s, &ls, eps, rng)
+                };
+                engine::apply_step(s, st);
+            }
+        }
+    }
+}
+
 /// Play to the end with `policy` at every decision.
 pub fn playout<R: Rng>(s: &mut GameState, rng: &mut R, policy: Playout) {
     let (eps, v2) = match policy {
@@ -400,6 +439,7 @@ pub fn playout<R: Rng>(s: &mut GameState, rng: &mut R, policy: Playout) {
         Playout::Greedy(e) => (e, 1u8),
         Playout::Greedy2(e) => (e, 2u8),
         Playout::Greedy3(e) => (e, 3u8),
+        Playout::Greedy3X { eps, early, rounds } => return explore_playout(s, rng, eps, early, rounds),
     };
     loop {
         match engine::node(s) {
@@ -539,6 +579,19 @@ pub struct SearchConfig {
     pub reuse: bool,
     /// `fastdet=1`: `determinize_fast` (same distribution, cheaper).
     pub fastdet: bool,
+    /// `forced=K` (KataGo forced playouts), only with root noise (self-play's
+    /// full searches): a root child with fewer than sqrt(K · prior · N)
+    /// visits is visited next; the result's visits are then pruned of those
+    /// forced visits wherever the child would not have earned them by PUCT,
+    /// and children left with one visit drop to 0. 0 = off.
+    pub forced_k: f32,
+    /// `plan=K` (crate::plan): tilt the searcher's own priors by strategy K
+    /// with strength `plank=S`. 0 = off.
+    pub plan: u8,
+    pub plan_k: f32,
+    /// `planner=1` (agent::Player): commit to a plan per seat per round, the
+    /// one the net values most (plan-conditioned nets), and search with it.
+    pub planner: bool,
 }
 
 impl Default for SearchConfig {
@@ -558,6 +611,10 @@ impl Default for SearchConfig {
             gumbel_noise: 1.0,
             f6: false,
             reuse: false,
+            forced_k: 0.0,
+            plan: 0,
+            plan_k: 0.7,
+            planner: false,
             fastdet: false,
         }
     }
@@ -927,11 +984,13 @@ pub struct Search<'a, E: Evaluator, R: Rng> {
     pub rng: &'a mut R,
     nodes: Vec<TNode>,
     priors: Vec<f32>,
+    /// The searcher's seat (set by `run_from`; `plan=K` tilts its moves only).
+    me: Seat,
 }
 
 impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
     pub fn new(cfg: SearchConfig, eval: &'a mut E, rng: &'a mut R) -> Self {
-        Search { cfg, eval, rng, nodes: Vec::new(), priors: Vec::new() }
+        Search { cfg, eval, rng, nodes: Vec::new(), priors: Vec::new(), me: Seat(0) }
     }
 
     fn new_node(&mut self) -> u32 {
@@ -942,6 +1001,24 @@ impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
     /// Expand `ni` at state `s` (a decision for `mover`); returns its value.
     fn expand(&mut self, ni: u32, s: &GameState, mover: Seat, legal: &[Step]) -> Values {
         let v = self.eval.evaluate(s, mover, legal, &mut self.priors);
+        // A fixed plan (`plan=K`, the searcher's moves) or the mover's committed
+        // plan in the state (plan-conditioned self-play; determinization keeps
+        // only the searcher's own).
+        let k = if mover == self.me && self.cfg.plan > 0 { self.cfg.plan } else { s.plan[mover.idx()] };
+        if let Some(p) = crate::plan::plan(k) {
+            if s.plan[mover.idx()] > 0 {
+                // Anchored tilt: tilt the plan-free prior, not the net's
+                // plan-conditioned one (which learned last generation's tilt),
+                // so plan behaviour does not compound across generations. The
+                // value stays the plan-conditioned one.
+                let mut t = *s;
+                t.plan[mover.idx()] = 0;
+                let mut pri = std::mem::take(&mut self.priors);
+                let _ = self.eval.evaluate(&t, mover, legal, &mut pri);
+                self.priors = pri;
+            }
+            crate::plan::tilt(p, self.cfg.plan_k, s, legal, &mut self.priors[..legal.len()]);
+        }
         let node = &mut self.nodes[ni as usize];
         node.expanded = true;
         node.v0 = v;
@@ -1085,6 +1162,7 @@ impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
             n => panic!("search from a non-decision node {n:?}"),
         };
         let root_legal = engine::legal_steps(root);
+        self.me = me;
         let reused = match prev {
             Some((t, log)) => self.adopt(t, log, root, me, &root_legal),
             None => false,
@@ -1206,6 +1284,9 @@ impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
                 }
                 let ei = match forced_root {
                     Some(r) if ni == 0 => r,
+                    _ if ni == 0 && self.cfg.forced_k > 0.0 && self.cfg.root_noise => {
+                        self.forced_root_child(&legal).unwrap_or_else(|| self.select(ni, mover, &legal))
+                    }
                     _ => self.select(ni, mover, &legal),
                 };
                 path.push((ni, ei));
@@ -1261,11 +1342,17 @@ impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
         });
         let root_node = &self.nodes[0];
         let m = me.idx();
+        let visits = if self.cfg.forced_k > 0.0 && self.cfg.root_noise {
+            self.pruned_root_visits(me)
+        } else {
+            root_node.edges.iter().map(|e| e.n).collect()
+        };
         SearchResult {
             steps: root_node
                 .edges
                 .iter()
-                .map(|e| (e.step, e.n, if e.n > 0 { e.w[m] / e.n as f32 } else { 0.0 }))
+                .zip(visits.iter())
+                .map(|(e, &n)| (e.step, n, if e.n > 0 { e.w[m] / e.n as f32 } else { 0.0 }))
                 .collect(),
             root_value: root_node.wsum[m] / root_node.n.max(1) as f32,
             priors: root_node.edges.iter().map(|e| e.prior).collect(),
@@ -1275,6 +1362,56 @@ impl<'a, E: Evaluator, R: Rng> Search<'a, E, R> {
             c_scale: self.cfg.c_scale,
             reused: carried,
         }
+    }
+
+    /// forced=K: the legal root child furthest below its forced-visit quota
+    /// sqrt(K · prior · N), if any is below it.
+    fn forced_root_child(&self, legal: &[Step]) -> Option<usize> {
+        let edges = &self.nodes[0].edges;
+        let total: u32 = edges.iter().filter(|e| legal.contains(&e.step)).map(|e| e.n).sum();
+        let mut best = None;
+        let mut gap = 0.0f32;
+        for (i, e) in edges.iter().enumerate() {
+            if !legal.contains(&e.step) {
+                continue;
+            }
+            let quota = (self.cfg.forced_k * e.prior * total as f32).sqrt();
+            let d = quota - e.n as f32;
+            if d > gap {
+                gap = d;
+                best = Some(i);
+            }
+        }
+        best
+    }
+
+    /// forced=K: root visits with forced playouts taken back (KataGo policy
+    /// target pruning). The most visited child keeps its visits; another
+    /// gives back up to its quota while its PUCT score stays below the best's.
+    fn pruned_root_visits(&self, me: Seat) -> Vec<u32> {
+        let m = me.idx();
+        let edges = &self.nodes[0].edges;
+        let total: u32 = edges.iter().map(|e| e.n).sum();
+        let sq = ((total + 1) as f32).sqrt();
+        let c = self.cfg.c_puct;
+        let Some(bi) = (0..edges.len()).max_by_key(|&i| edges[i].n) else { return Vec::new() };
+        let q = |e: &Edge| if e.n > 0 { e.w[m] / e.n as f32 } else { 0.0 };
+        let bs = q(&edges[bi]) + c * edges[bi].prior * sq / (1.0 + edges[bi].n as f32);
+        edges
+            .iter()
+            .enumerate()
+            .map(|(i, e)| {
+                if i == bi || e.n == 0 {
+                    return e.n;
+                }
+                let quota = (self.cfg.forced_k * e.prior * total as f32).sqrt().floor() as u32;
+                let mut n = e.n;
+                while n > 0 && e.n - n < quota && q(e) + c * e.prior * sq / (1.0 + (n - 1) as f32) < bs {
+                    n -= 1;
+                }
+                if n <= 1 { 0 } else { n }
+            })
+            .collect()
     }
 
     /// Sort the Gumbel candidates best first by g + logit + σ(completed Q).
