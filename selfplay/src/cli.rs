@@ -318,7 +318,7 @@ fn collect<G: Game>(a: &Args) {
     let planned = Mutex::new((0u64, 0u64, 0.0f64));
     // Opponent games: (games, summed mean margin of the recorded seats);
     // explore and start game counts.
-    let opp_stat = Mutex::new((0u64, 0.0f64, 0u64, 0u64));
+    let opp_stat = Mutex::new((0u64, 0.0f64, 0u64, 0u64, 0.0f64));
     run_parallel::<G>(&spec, &agents, setups, threads, lanes, seed, &|t, r: GameResult| {
         let mut w = writers[t].lock().unwrap();
         w.0.add(&r).unwrap_or_else(|e| die(&e.to_string()));
@@ -331,6 +331,8 @@ fn collect<G: Game>(a: &Args) {
                 let mine: Vec<usize> = (0..r.scores.len()).filter(|&s| r.setup.record[s]).collect();
                 o.0 += 1;
                 o.1 += mine.iter().map(|&s| margin(&r.scores, s)).sum::<f64>() / mine.len().max(1) as f64;
+                let theirs: Vec<usize> = (0..r.scores.len()).filter(|&s| r.setup.seat_policy[s] == 2).collect();
+                o.4 += theirs.iter().map(|&s| margin(&r.scores, s)).sum::<f64>() / theirs.len().max(1) as f64;
             }
             o.2 += r.setup.explore.is_some() as u64;
             o.3 += !r.setup.prefix.is_empty() as u64;
@@ -344,7 +346,7 @@ fn collect<G: Game>(a: &Args) {
         }
     });
     let (pg, pf, pm) = planned.into_inner().unwrap();
-    let (og, om, eg, sg) = opp_stat.into_inner().unwrap();
+    let (og, om, eg, sg, os) = opp_stat.into_inner().unwrap();
     let (mut recs, mut gs) = (0u64, 0u64);
     for w in writers {
         let (sw, gw) = w.into_inner().unwrap();
@@ -361,6 +363,7 @@ fn collect<G: Game>(a: &Args) {
         "rules_version": spec.rules_version, "encoder_version": spec.encoder_version,
         "plan_games": pg, "plan_forced": pf, "plan_margin": if pg > 0 { pm / pg as f64 } else { 0.0 },
         "opp_games": og, "opp_margin": if og > 0 { om / og as f64 } else { 0.0 },
+        "opp_seat_margin": if og > 0 { os / og as f64 } else { 0.0 },
         "explore_games": eg, "start_games": sg,
     });
     std::fs::write(out.join("done"), serde_json::to_string(&done).unwrap()).unwrap_or_else(|e| die(&e.to_string()));

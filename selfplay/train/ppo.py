@@ -47,6 +47,16 @@ Exploiters and diversity (selfplay/LEAGUE.md):
      decisions at a random point below decision M instead.
   --starts FILE --start-prob P: a share P of games start from archived
      positions (brass/ai `starts` writes FILE; Go-Explore-style restarts).
+  --league FILE [--league-prob 0.2]: instead of the past-net pool, one seat
+     of that share of games is an opponent picked each iteration from the
+     league file by quality (train/league.py: PFSP over the main net's
+     measured win share against each).
+  --freeze-gain VP / --freeze-after N [--freeze-to LEAGUE.json]
+     [--reset-from STATE.pt]: exploiter lifecycle (train/league.py): freeze
+     the net into the league once its eval vs --eval-vs gains VP (lower CI
+     bound) or after N iterations, then reset its weights.
+  Specs for --opp, --eval-vs and league entries may be `latest:RUN_DIR`
+  (that run's newest kept net, re-resolved every iteration).
 
 Search-guided mode (--search OPTS, e.g. "sims=16,k=4,turns=10,all=1";
 options in selfplay/src/search.rs): every recorded move is chosen by the
@@ -87,8 +97,9 @@ import torch
 import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from model import Net, export  # noqa: E402
+from model import EXPORTED, Net, export  # noqa: E402
 from shards import Ragged, concat_iterations, load_iteration  # noqa: E402
+from league import League, Lifecycle, eval_name, resolve_spec  # noqa: E402
 
 NEW_HEADS = ("critic_lead.",)  # heads --init may lack
 # Training-only critic parameters: they never reach the policy, so --warmup
@@ -185,6 +196,22 @@ def gae(game: np.ndarray, mover: np.ndarray, real: np.ndarray, v: np.ndarray, la
     return adv, adv + v
 
 
+def init_weights(path: str) -> tuple[dict, dict]:
+    """--init: (state dict, arch) from a state.pt or a play-time .safetensors
+    net (which holds only the exported tensors)."""
+    if path.endswith(".safetensors"):
+        from safetensors import safe_open
+        with safe_open(path, "pt") as f:
+            meta = f.metadata()
+            sd = {k: f.get_tensor(k) for k in f.keys()}
+        if any(not k.startswith(EXPORTED) for k in sd):
+            raise SystemExit(f"{path}: unexpected tensors")
+        return sd, {"width": int(meta["width"]), "blocks": int(meta["blocks"]), "residual": meta["residual"] == "1",
+                    "head": int(sd["value1.weight"].shape[0])}
+    st = torch.load(path, weights_only=False, map_location="cpu")
+    return st["model"], st["arch"]
+
+
 def keep_logs(d: Path, dst: Path):
     """Concatenate an iteration's game logs (zstd frames) into dst, atomically."""
     if dst.exists():
@@ -261,6 +288,12 @@ def main():
     ap.add_argument("--explore-mid", type=int, default=0)
     ap.add_argument("--starts", default=None, help="start-position archive (JSONL)")
     ap.add_argument("--start-prob", type=float, default=0.0)
+    ap.add_argument("--league", default=None, help="league file: quality-sampled opponents (train/league.py)")
+    ap.add_argument("--league-prob", type=float, default=0.2)
+    ap.add_argument("--freeze-gain", type=float, default=None, help="exploiter: freeze at this eval gain (VP)")
+    ap.add_argument("--freeze-after", type=int, default=None, help="exploiter: freeze after this many iterations")
+    ap.add_argument("--freeze-to", default=None, help="league file that frozen exploiters join")
+    ap.add_argument("--reset-from", default=None, help="STATE.pt to reset to after a freeze (default --init)")
     ap.add_argument("--stop-at", type=float, default=None,
                     help="unix time: stop after the iteration that passes it (also respected on resume)")
     a = ap.parse_args()
@@ -309,7 +342,7 @@ def main():
         cfg = {"kind": "search" if a.search else "ppo", **vars(a), "bin": str(pinned), "first_start": time.time()}
         if a.init:
             # The architecture comes from the weights we start from.
-            cfg.update(torch.load(a.init, weights_only=False, map_location="cpu")["arch"])
+            cfg.update(init_weights(a.init)[1])
         cfg["iters"] = cfg["iters"] if cfg["iters"] is not None else 300
         atomic_write(cfg_path, json.dumps(cfg, indent=1) + "\n")
     if not cfg.get("eval_vs"):
@@ -337,23 +370,31 @@ def main():
         rng = np.random.default_rng()
         rng.bit_generator.state = st["rng"]
         torch.set_rng_state(st["torch_rng"])
+        life_state = st.get("life")
         say(f"resumed at iteration {it}", log)
     else:
         torch.manual_seed(cfg["seed"])
         model = Net(spec, width=cfg["width"], blocks=cfg["blocks"], head=cfg["head"], residual=cfg["residual"],
                     lead=cfg.get("target") == "lead").to(dev)
         if cfg.get("init"):
-            missing, unexpected = model.load_state_dict(
-                torch.load(cfg["init"], weights_only=False, map_location="cpu")["model"], strict=False)
-            if unexpected or any(not k.startswith(NEW_HEADS) for k in missing):
+            sd, _ = init_weights(cfg["init"])
+            missing, unexpected = model.load_state_dict(sd, strict=False)
+            # A play-time net file has no critic or aux heads: those start fresh.
+            fresh_ok = NEW_HEADS if cfg["init"].endswith(".pt") else ("",)
+            if unexpected or any(not k.startswith(fresh_ok) for k in missing):
                 raise SystemExit(f"--init weights don't fit: missing {missing}, unexpected {unexpected}")
             if missing:
-                say(f"new heads start fresh: {sorted(missing)}", log)
+                say(f"start fresh: {sorted(missing)}" + ("" if cfg.get("warmup") else
+                    "  (consider --warmup so the new critic settles before the policy moves)"), log)
             say(f"initialised from {cfg['init']}", log)
         opt = torch.optim.Adam(model.parameters(), lr=cfg["lr"])
         it = 0
+        life_state = None
         rng = np.random.default_rng(cfg["seed"])
         say(f"new run {run.name}: {json.dumps({k: v for k, v in cfg.items() if k != 'changes'})}", log)
+
+    league = League(cfg["league"], run) if cfg.get("league") else None
+    life = Lifecycle(cfg, run, life_state) if (cfg.get("freeze_gain") is not None or cfg.get("freeze_after")) else None
 
     def lr_at(i):
         if cfg.get("lr_final") is None or not cfg.get("anneal_iters"):
@@ -387,7 +428,12 @@ def main():
         d = run / "iters" / f"i{it:05d}"
         if d.exists() and not (d / "done").exists():
             shutil.rmtree(d)
+        pick_f = d / "league_pick.json"
         if not d.exists():
+            pick = league.pick(rng, pool) if league else None
+            if pick:
+                d.mkdir(parents=True)
+                atomic_write(pick_f, json.dumps(pick))
             cmd = [str(pinned), "collect", "--net", str(net), "--out", str(d), "--games", str(cfg["games"]),
                    "--players", str(cfg["players"]), "--threads", str(a.threads), "--lanes", str(a.lanes),
                    "--seed", str(cfg["seed"] * 1_000_003 + it)]
@@ -395,8 +441,10 @@ def main():
                 cmd += ["--search", cfg["search"]]
             if cfg.get("plan"):
                 cmd += ["--plan", str(cfg["plan"]), "--plan-prob", str(cfg["plan_prob"])]
-            if cfg.get("opp"):
-                cmd += ["--opp", cfg["opp"], "--opp-prob", str(cfg["opp_prob"])]
+            if pick:
+                cmd += ["--opp", pick[1], "--opp-seats", "1", "--opp-prob", str(cfg["league_prob"])]
+            elif cfg.get("opp"):
+                cmd += ["--opp", resolve_spec(cfg["opp"], run), "--opp-prob", str(cfg["opp_prob"])]
                 if cfg.get("opp_seats") is not None:
                     cmd += ["--opp-seats", str(cfg["opp_seats"])]
             if cfg.get("explore_prob"):
@@ -404,7 +452,7 @@ def main():
                         "--explore-temp", str(cfg["explore_temp"]), "--explore-mid", str(cfg["explore_mid"])]
             if cfg.get("starts") and cfg.get("start_prob"):
                 cmd += ["--starts", cfg["starts"], "--start-prob", str(cfg["start_prob"])]
-            if pool and cfg["past_prob"] > 0:
+            if pool and cfg["past_prob"] > 0 and not league:
                 cmd += ["--past", str(pool[int(rng.integers(len(pool)))]), "--past-prob", str(cfg["past_prob"])]
             CHILD["p"] = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
             _, err = CHILD["p"].communicate()
@@ -415,6 +463,7 @@ def main():
                     break
                 raise RuntimeError(f"collect failed ({rc}): {err[-2000:]}")
         coll = json.loads((d / "done").read_text())
+        pick = json.loads(pick_f.read_text()) if pick_f.exists() else None
         t1 = time.time()
 
         b = load_iteration(d, spec)
@@ -583,10 +632,16 @@ def main():
         stats = {kk: v / k for kk, v in stats.items()}
         # Keep the game logs (small) before the state moves on.
         keep_logs(d, run / "games" / f"i{it:05d}.bin.zst")
+        if pick:
+            league.update(pick[0], coll.get("opp_seat_margin", 0.0), coll.get("opp_games", 0))
         it += 1
-        atomic_torch_save({"model": {kk: v.detach().cpu() for kk, v in model.state_dict().items()},
-                           "arch": model.arch(), "opt": opt.state_dict(), "iter": it,
-                           "rng": rng.bit_generator.state, "torch_rng": torch.get_rng_state()}, st_path)
+
+        def save_state():
+            atomic_torch_save({"model": {kk: v.detach().cpu() for kk, v in model.state_dict().items()},
+                               "arch": model.arch(), "opt": opt.state_dict(), "iter": it,
+                               "rng": rng.bit_generator.state, "torch_rng": torch.get_rng_state(),
+                               **({"life": life.state()} if life else {})}, st_path)
+        save_state()
 
         if searching:
             # Keep this iteration's shards for the window; drop the one leaving it.
@@ -616,7 +671,8 @@ def main():
                "parity_max_abs": parity, "lr": lr_at(it - 1), "collect_s": round(t1 - t0, 1),
                "update_s": round(time.time() - t1, 1), "games_per_s": coll["games_per_s"],
                **{kk: round(v, 5) for kk, v in stats.items()}, "groups": groups,
-               **{kk: coll[kk] for kk in ("opp_games", "opp_margin", "explore_games", "start_games") if coll.get(kk)},
+               **{kk: coll[kk] for kk in ("opp_games", "opp_margin", "opp_seat_margin", "explore_games", "start_games") if coll.get(kk)},
+               **({"league_opp": pick[0]} if pick else {}),
                **({"plan_games": coll["plan_games"], "plan_forced": coll["plan_forced"],
                    "plan_margin": round(coll["plan_margin"], 2), "main_decisions": int(acts_main.sum())}
                   if cfg.get("plan") else {})}
@@ -638,12 +694,28 @@ def main():
         if parity > 1e-3:
             say(f"WARNING: Rust and PyTorch disagree on log-probs by {parity:.2e}", log)
 
+        # Before this iteration's eval exports the net: a reset changes it.
+        if life:
+            why = life.due(it)
+            if why:
+                tmp_net = run / "frozen" / "current.safetensors"
+                tmp_net.parent.mkdir(exist_ok=True)
+                export(model, tmp_net, f"ppo {run.name} iteration {it} (frozen)", it)
+                name = life.freeze(it, tmp_net, why)
+                tmp_net.unlink()
+                src = cfg.get("reset_from") or cfg.get("init")
+                if src:
+                    model.load_state_dict(init_weights(src)[0], strict=False)
+                    opt = torch.optim.Adam(model.parameters(), lr=lr_at(it))
+                save_state()
+                say(f"froze {name} ({why['why']}, eval margin {why.get('margin', float('nan')):+.1f}); "
+                    f"reset from {src or 'nothing (keeps training)'}", log)
         if it % cfg["eval_every"] == 0:
             enet = run / "nets" / f"i{it:05d}.safetensors"
             export(model, enet, f"ppo {run.name} iteration {it}", it)
             ev_threads = 2
-            run_arena(pinned, f"net:{enet}", cfg["eval_vs"], cfg["eval_deals"], cfg["players"],
-                      run / "eval" / f"i{it:05d}-vs-{cfg['eval_vs'].replace(':', '_').replace('/', '_')}.json", ev_threads, 7)
+            run_arena(pinned, f"net:{enet}", resolve_spec(cfg["eval_vs"], run), cfg["eval_deals"], cfg["players"],
+                      run / "eval" / eval_name(it, cfg["eval_vs"]), ev_threads, 7)
             panel = [p for p in PANEL if p < it and (run / "nets" / f"i{p:05d}.safetensors").exists()]
             if panel:
                 pn = run / "nets" / f"i{panel[-1]:05d}.safetensors"
