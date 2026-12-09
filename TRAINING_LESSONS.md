@@ -155,3 +155,68 @@ below takes an hour or less. A new run costs about a day to say anything.
 
 Only start a new run when one of these names a cause, and change that one
 thing.
+
+## Search-guided training: check the target is sharper than the prior
+
+Brass, 2026-12 (`brass/`, run `search1`). Started from the 2-player PPO net,
+the setup was Gumbel root search with 16 sims and k = 4, 10 turns of lookahead
+per sim, and cross-entropy to the improved policy.
+
+**What went wrong.** The net got steadily worse against its own starting
+point:
+
+| iteration | 3 | 9 | 15 | 24 |
+|---|---|---|---|---|
+| margin (VP) | −1.0 | −0.6 | −5.4 | −8.8 ± 1.3 |
+
+Over the same run:
+- policy entropy rose from 0.54 to 1.38;
+- KL(target‖policy) rose from 0.66 to 0.94, so the net was not fitting its
+  targets;
+- self-play scores fell from 174 to 150.
+
+Search on top of the trained net then lost to the untrained net (−4 VP),
+while the same search on the starting net won by +15.
+
+**Why.** The improved policy is softmax(prior + σ(q)).
+- With 16 sims each candidate's q averages about 4 noisy rollouts of a
+  stochastic game, roughly ±5 VP.
+- At our scale (σ ≈ 1.1 logits per VP), that is ±5 logits, more than the
+  real gaps between the top candidates.
+- On a confident prior the noise is lopsided: a low q takes most of the
+  probability off the top move, a high q adds little. The net fits the
+  average of that noise, a flat mix of the top moves.
+- No entropy bonus was involved; the targets themselves were flatter than
+  the prior.
+
+**Rules:**
+- **Measure target entropy vs prior entropy on the first iteration's rows.**
+  If the targets are flatter on average, the search signal is mostly noise.
+  Stop and fix the search before training on it.
+- **Divide σ by the noise in q, not just the score scale.** Use enough sims
+  per candidate that the standard error of q is well below the real
+  differences, or shrink σ.
+- **A play-time gain does not mean the targets are good.** Here search gained
+  +6 VP at play time against a different net. Choosing the argmax of a noisy
+  q helps; learning the full noisy distribution hurts.
+- **Measure search gain against a different net.** Against its own raw net
+  it reads +15; against an independent net, +6.
+- **A weak value head limits everything built on it.** Here explained
+  variance was 0.3–0.4, with an error of about 10 VP. Improve the value
+  before relying on search, and use search depth rather than more sims to
+  get around it.
+
+## Infrastructure lessons (Brass, 2026-12)
+
+- **Run every periodic job once at iteration 0.** An eval crashed on
+  iterations 3, 6 and 9 because the opponent's path ended up in a filename.
+  Automatic retries hid it until the run was one crash from giving up.
+- **Rotate seats and use paired deals in every evaluation.** Without them,
+  results from a few hundred games are too noisy to compare.
+- **Check an outside benchmark through a bridge before trusting it.** The
+  BrassZero bridge does this by playing their engine and ours in lockstep,
+  matching every move by its effect. The same lockstep found three rules
+  differences:
+  - a mandatory Gloucester bonus;
+  - £0 tiles in shortfalls, now adopted as our ruling 13;
+  - the order in which shortfalls are settled, which is harmless.
