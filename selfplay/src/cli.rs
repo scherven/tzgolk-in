@@ -8,6 +8,19 @@
 //!               [--plan P --plan-prob F --plan-seats 1]   (in a fraction F of
 //!               games, that many recorded seats follow forced plan P:
 //!               `Game::plan_moves`)
+//!               [--opp SPEC --opp-seats N --opp-prob 1]   (in that share of
+//!               games, N random seats (default all but one) are played by
+//!               SPEC and not recorded: exploiter runs)
+//!               [--explore-prob F --explore-len 12 --explore-temp inf
+//!                --explore-mid 0]   (untrained windows: in a share F of
+//!               games the first r decisions, r ~ exponential with mean
+//!               --explore-len, are played at --explore-temp (inf = uniform)
+//!               and not recorded; with --explore-mid M > 0, instead 1-3
+//!               decisions starting at a random decision below M)
+//!               [--starts FILE.jsonl --start-prob P]   (a share P of games
+//!               start from an archived position: lines {"cell","n","deal",
+//!               "prefix":[actions]}; a cell is picked uniformly, then a
+//!               position in it)
 //! <bin> arena --a SPEC --b SPEC [--deals 200] [--players 2] [--threads 12]
 //!             [--seed 7] [--out FILE.json] [--log GAMES.bin.zst] [--quiet]
 //!             [--a-until PHASE --a-then SPEC]   (A's seat is played by the
@@ -24,7 +37,10 @@
 //!
 //! **collect** writes DIR/sNN/ (training shards, one per thread),
 //! DIR/games-NN.bin.zst (game logs) and, last, DIR/done (JSON). A DIR
-//! without `done` is incomplete and should be deleted.
+//! without `done` is incomplete and should be deleted. A logged game's tag
+//! is its index, plus (in the upper 32 bits) how many leading decisions
+//! were not the trained policy's (a start prefix, an explore window from
+//! the start), so tools can skip them.
 //!
 //! **arena** plays paired deals: each deal is played once per seat
 //! rotation, with A in one seat and B in every other, so both sides get the
@@ -212,12 +228,31 @@ fn collect<G: Game>(a: &Args) {
         None => Agent::<G>::Net(cur_net, temp, None),
     };
     let past = a.get("past").map(|p| Agent::<G>::Net(Net::load(p, &spec).unwrap_or_else(|e| die(&e.to_string())), temp, None));
+    let opp = a.get("opp").map(|s| Agent::<G>::parse(s, &spec));
+    let opp_seats: usize = a.num("opp-seats", n as usize - 1).min(n as usize - 1);
+    let opp_prob: f64 = a.num("opp-prob", 1.0);
+    let explore_prob: f64 = a.num("explore-prob", 0.0);
+    let explore_len: f64 = a.num("explore-len", 12.0);
+    let explore_temp: f32 = a.num("explore-temp", f32::INFINITY);
+    let explore_mid: u32 = a.num("explore-mid", 0);
+    let start_prob: f64 = a.num("start-prob", 0.0);
+    let starts = a.get("starts").map(|p| load_starts(p, n)).unwrap_or_default();
+    if start_prob > 0.0 && starts.is_empty() {
+        die("--start-prob needs --starts with positions for this player count");
+    }
     let mut rng = SmallRng::seed_from_u64(seed);
     let setups: Vec<Setup> = (0..games)
         .map(|i| {
             let mut seat_policy = vec![0u8; n as usize];
             let mut record = vec![true; n as usize];
-            if past.is_some() && rng.gen_bool(past_prob) {
+            if opp.is_some() && rng.gen_bool(opp_prob) {
+                let mut seats: Vec<usize> = (0..n as usize).collect();
+                for _ in 0..opp_seats {
+                    let s = seats.swap_remove(rng.gen_range(0..seats.len()));
+                    seat_policy[s] = 2;
+                    record[s] = false;
+                }
+            } else if past.is_some() && rng.gen_bool(past_prob) {
                 let s = rng.gen_range(0..n as usize);
                 seat_policy[s] = 1;
                 record[s] = false;
@@ -230,12 +265,44 @@ fn collect<G: Game>(a: &Args) {
                     plans[s] = plan;
                 }
             }
-            Setup { deal: rng.gen(), n_players: n, seat_policy, record, plan: plans, switch: vec![None; n as usize], tag: i as u64 }
+            let mut s = Setup::new(rng.gen(), n, seat_policy, record, i as u64);
+            s.plan = plans;
+            if start_prob > 0.0 && rng.gen_bool(start_prob) {
+                let cell = &starts[rng.gen_range(0..starts.len())];
+                let (deal, prefix) = &cell[rng.gen_range(0..cell.len())];
+                s.deal = *deal;
+                s.prefix = prefix.clone();
+            }
+            let p0 = s.prefix.len() as u32;
+            let mut skip = p0;
+            if explore_prob > 0.0 && rng.gen_bool(explore_prob) {
+                let (from, len) = if explore_mid > 0 {
+                    (p0 + rng.gen_range(0..explore_mid), rng.gen_range(1..=3))
+                } else {
+                    (p0, (-explore_len * (1.0 - rng.gen::<f64>()).ln()).ceil().max(1.0) as u32)
+                };
+                s.explore = Some((from, from + len, explore_temp));
+                if from == p0 {
+                    skip = from + len;
+                }
+            }
+            s.tag |= (skip as u64) << 32;
+            s
         })
         .collect();
+    // Agent indices: 0 = the current net, 1 = the past net, 2 = --opp.
     let mut agents: Vec<&Agent<G>> = vec![&cur];
-    if let Some(p) = &past {
-        agents.push(p);
+    let placeholder;
+    match (&past, &opp) {
+        (Some(p), _) => agents.push(p),
+        (None, Some(_)) => {
+            placeholder = Agent::<G>::Random;
+            agents.push(&placeholder);
+        }
+        _ => {}
+    }
+    if let Some(o) = &opp {
+        agents.push(o);
     }
     std::fs::create_dir_all(&out).unwrap_or_else(|e| die(&e.to_string()));
     let writers: Vec<Mutex<(ShardWriter, GameLogWriter)>> = (0..threads)
@@ -249,12 +316,25 @@ fn collect<G: Game>(a: &Args) {
     let scores = Mutex::new(Vec::<f32>::new());
     // Planned seats: (games, forced decisions, summed margin over the others).
     let planned = Mutex::new((0u64, 0u64, 0.0f64));
+    // Opponent games: (games, summed mean margin of the recorded seats);
+    // explore and start game counts.
+    let opp_stat = Mutex::new((0u64, 0.0f64, 0u64, 0u64));
     run_parallel::<G>(&spec, &agents, setups, threads, lanes, seed, &|t, r: GameResult| {
         let mut w = writers[t].lock().unwrap();
         w.0.add(&r).unwrap_or_else(|e| die(&e.to_string()));
         w.1.add(&r).unwrap_or_else(|e| die(&e.to_string()));
         scores.lock().unwrap().extend(r.scores.iter().copied());
         // Planned seats' margins, averaged within each game.
+        {
+            let mut o = opp_stat.lock().unwrap();
+            if r.setup.seat_policy.contains(&2) {
+                let mine: Vec<usize> = (0..r.scores.len()).filter(|&s| r.setup.record[s]).collect();
+                o.0 += 1;
+                o.1 += mine.iter().map(|&s| margin(&r.scores, s)).sum::<f64>() / mine.len().max(1) as f64;
+            }
+            o.2 += r.setup.explore.is_some() as u64;
+            o.3 += !r.setup.prefix.is_empty() as u64;
+        }
         let seats: Vec<usize> = (0..r.setup.plan.len()).filter(|&s| r.setup.plan[s] != 0).collect();
         if !seats.is_empty() {
             let mut pl = planned.lock().unwrap();
@@ -264,6 +344,7 @@ fn collect<G: Game>(a: &Args) {
         }
     });
     let (pg, pf, pm) = planned.into_inner().unwrap();
+    let (og, om, eg, sg) = opp_stat.into_inner().unwrap();
     let (mut recs, mut gs) = (0u64, 0u64);
     for w in writers {
         let (sw, gw) = w.into_inner().unwrap();
@@ -279,8 +360,27 @@ fn collect<G: Game>(a: &Args) {
         "threads": threads, "players": n, "mean_score": sc.iter().sum::<f32>() / sc.len().max(1) as f32,
         "rules_version": spec.rules_version, "encoder_version": spec.encoder_version,
         "plan_games": pg, "plan_forced": pf, "plan_margin": if pg > 0 { pm / pg as f64 } else { 0.0 },
+        "opp_games": og, "opp_margin": if og > 0 { om / og as f64 } else { 0.0 },
+        "explore_games": eg, "start_games": sg,
     });
     std::fs::write(out.join("done"), serde_json::to_string(&done).unwrap()).unwrap_or_else(|e| die(&e.to_string()));
+}
+
+/// Archived start positions for this player count, grouped by cell:
+/// JSONL lines {"cell", "n", "deal", "prefix": [actions]}.
+fn load_starts(path: &str, n: u8) -> Vec<Vec<(u64, Vec<u16>)>> {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| die(&format!("{path}: {e}")));
+    let mut cells: std::collections::BTreeMap<String, Vec<(u64, Vec<u16>)>> = Default::default();
+    for (i, line) in text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
+        let v: serde_json::Value = serde_json::from_str(line).unwrap_or_else(|e| die(&format!("{path}:{}: {e}", i + 1)));
+        if v["n"].as_u64() != Some(n as u64) {
+            continue;
+        }
+        let deal = v["deal"].as_u64().unwrap_or_else(|| die(&format!("{path}:{}: no deal", i + 1)));
+        let prefix = v["prefix"].as_array().unwrap_or_else(|| die(&format!("{path}:{}: no prefix", i + 1))).iter().map(|x| x.as_u64().unwrap_or(0) as u16).collect();
+        cells.entry(v["cell"].as_str().unwrap_or("").to_string()).or_default().push((deal, prefix));
+    }
+    cells.into_values().collect()
 }
 
 /// Margin of seat `s`: its score minus the mean of the others.
@@ -313,7 +413,9 @@ pub fn arena<G: Game>(a: &Args) -> serde_json::Value {
             if let Some(p) = a_until {
                 switch[rot] = Some((p, 2u8));
             }
-            setups.push(Setup { deal, n_players: n, seat_policy, record: vec![false; n as usize], plan: vec![0; n as usize], switch, tag: (d * n as usize + rot) as u64 });
+            let mut s = Setup::new(deal, n, seat_policy, vec![false; n as usize], (d * n as usize + rot) as u64);
+            s.switch = switch;
+            setups.push(s);
         }
     }
     let total = setups.len() as u64;

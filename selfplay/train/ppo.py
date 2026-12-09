@@ -29,6 +29,25 @@ Each iteration:
   4. Every --eval-every iterations, in the background: the argmax policy vs
      --eval-vs, and vs the latest panel net, on paired deals (arena).
 
+Exploiters and diversity (selfplay/LEAGUE.md):
+  --opp SPEC [--opp-seats N] [--opp-prob 1]: N seats (default all but one)
+     of that share of games are SPEC (e.g. a frozen target's net), never
+     trained on. An exploiter run: --init TARGET.state.pt --opp net:TARGET
+     --past-prob 0 --eval-vs net:TARGET (the eval is then the deviation gain).
+     Only one seat records, so use about 4x --games for the same records.
+  --shape TARGET.state.pt [--shape-coef 1]: potential-based reward shaping
+     (Minimax Exploiter): each recorded decision also gets coef x (phi(next)
+     - phi(now)), phi = the frozen net's critic estimate of the seat's
+     margin (0 at the end). It doesn't change the best policy (gamma 1), but
+     gives credit along long chains.
+  --explore-prob F [--explore-len 12] [--explore-temp inf] [--explore-mid 0]:
+     untrained windows (KataGo-style): in a share F of games the first r
+     decisions (r ~ exponential, mean --explore-len) are played at that
+     temperature (inf = uniform) and not recorded; with --explore-mid M, 1-3
+     decisions at a random point below decision M instead.
+  --starts FILE --start-prob P: a share P of games start from archived
+     positions (brass/ai `starts` writes FILE; Go-Explore-style restarts).
+
 Search-guided mode (--search OPTS, e.g. "sims=16,k=4,turns=10,all=1";
 options in selfplay/src/search.rs): every recorded move is chosen by the
 Gumbel root search, which also records its improved policy over the legal
@@ -143,9 +162,12 @@ def margin_rel(score_rel: np.ndarray, n: np.ndarray) -> np.ndarray:
     return score_rel[:, 0] - others / np.maximum(n - 1, 1)
 
 
-def gae(game: np.ndarray, mover: np.ndarray, real: np.ndarray, v: np.ndarray, lam: float):
+def gae(game: np.ndarray, mover: np.ndarray, real: np.ndarray, v: np.ndarray, lam: float,
+        phi: np.ndarray | None = None, coef: float = 0.0):
     """GAE (gamma 1) over each (game, seat) decision sequence in record order;
-    reward `real` at the seat's last decision."""
+    reward `real` at the seat's last decision. With `phi`, each decision also
+    gets coef x (phi(next decision) - phi(this one)), phi = 0 after the last
+    (potential-based shaping)."""
     order = np.lexsort((np.arange(len(game)), mover, game))
     adv = np.zeros(len(game), dtype=np.float32)
     g, m = game[order], mover[order]
@@ -155,7 +177,10 @@ def gae(game: np.ndarray, mover: np.ndarray, real: np.ndarray, v: np.ndarray, la
         for j in range(len(seq) - 1, -1, -1):
             i = seq[j]
             nxt = real[i] if j == len(seq) - 1 else v[seq[j + 1]]
-            last = (nxt - v[i]) + lam * last
+            r = 0.0
+            if phi is not None:
+                r = coef * ((0.0 if j == len(seq) - 1 else phi[seq[j + 1]]) - phi[i])
+            last = (r + nxt - v[i]) + lam * last
             adv[i] = last
     return adv, adv + v
 
@@ -225,6 +250,17 @@ def main():
     ap.add_argument("--init", default=None, help="start from these weights (another run's state.pt)")
     ap.add_argument("--plan", type=int, default=0, help="forced exploration plan id (the game's plan_moves); 0 = none")
     ap.add_argument("--plan-prob", type=float, default=0.0, help="share of games with one seat on --plan")
+    ap.add_argument("--opp", default=None, help="opponent SPEC for --opp-seats seats (never trained on)")
+    ap.add_argument("--opp-seats", type=int, default=None, help="default: all but one")
+    ap.add_argument("--opp-prob", type=float, default=1.0)
+    ap.add_argument("--shape", default=None, help="frozen STATE.pt whose critic shapes the reward (exploiters)")
+    ap.add_argument("--shape-coef", type=float, default=1.0)
+    ap.add_argument("--explore-prob", type=float, default=0.0)
+    ap.add_argument("--explore-len", type=float, default=12.0)
+    ap.add_argument("--explore-temp", default="inf")
+    ap.add_argument("--explore-mid", type=int, default=0)
+    ap.add_argument("--starts", default=None, help="start-position archive (JSONL)")
+    ap.add_argument("--start-prob", type=float, default=0.0)
     ap.add_argument("--stop-at", type=float, default=None,
                     help="unix time: stop after the iteration that passes it (also respected on resume)")
     a = ap.parse_args()
@@ -280,6 +316,14 @@ def main():
         cfg["eval_vs"] = spec.get("eval_opponent", "random")
     dev = torch.device(a.device)
     scale = spec["score_scale"]
+    shaper = None
+    if cfg.get("shape"):
+        sst = torch.load(cfg["shape"], weights_only=False, map_location="cpu")
+        shaper = Net(spec, **sst["arch"])
+        shaper.load_state_dict(sst["model"])
+        shaper.to(dev).eval()
+        for p_ in shaper.parameters():
+            p_.requires_grad_(False)
 
     st_path = run / "state.pt"
     if st_path.exists():
@@ -351,6 +395,15 @@ def main():
                 cmd += ["--search", cfg["search"]]
             if cfg.get("plan"):
                 cmd += ["--plan", str(cfg["plan"]), "--plan-prob", str(cfg["plan_prob"])]
+            if cfg.get("opp"):
+                cmd += ["--opp", cfg["opp"], "--opp-prob", str(cfg["opp_prob"])]
+                if cfg.get("opp_seats") is not None:
+                    cmd += ["--opp-seats", str(cfg["opp_seats"])]
+            if cfg.get("explore_prob"):
+                cmd += ["--explore-prob", str(cfg["explore_prob"]), "--explore-len", str(cfg["explore_len"]),
+                        "--explore-temp", str(cfg["explore_temp"]), "--explore-mid", str(cfg["explore_mid"])]
+            if cfg.get("starts") and cfg.get("start_prob"):
+                cmd += ["--starts", cfg["starts"], "--start-prob", str(cfg["start_prob"])]
             if pool and cfg["past_prob"] > 0:
                 cmd += ["--past", str(pool[int(rng.integers(len(pool)))]), "--past-prob", str(cfg["past_prob"])]
             CHILD["p"] = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
@@ -436,6 +489,7 @@ def main():
         model.eval()
         old_lp = torch.zeros(n, device=dev)
         v_m = np.zeros(n, dtype=np.float32)
+        phi = np.zeros(n, dtype=np.float32) if shaper is not None else None
         ent_k = np.zeros(n, dtype=np.float32)
         with torch.no_grad():
             for i in range(0, n, 8192):
@@ -446,10 +500,20 @@ def main():
                 v_m[sl] = cn[:, P_] if lead_t else margin_rel(cn, b["n"][sl])
                 pe = lp.exp()
                 ent_k[sl] = (-(pe * lp.masked_fill(~lmask, 0)).sum(1)).cpu().numpy()
+                if shaper is not None:
+                    rr = np.arange(sl.start, sl.stop)
+
+                    def sparse_s(r):
+                        if r is None:
+                            return None
+                        v_, ri, _, _ = r.take(rr)
+                        return torch.from_numpy(v_).to(dev), torch.from_numpy(ri).to(dev)
+                    _, _, cs, _ = shaper(obs[sl], hid[sl], base[sl], sparse_s(sp_r), sparse_s(hsp_r))
+                    phi[sl] = margin_rel(cs[:, :P_].cpu().numpy(), b["n"][sl])
         # Rust inference vs PyTorch on the very same decisions.
         # (In search mode the recorded log-prob is the search's, not the net's.)
         parity = 0.0 if searching else float(np.abs(old_lp.cpu().numpy() - b["logp"]).max())
-        adv, ret = gae(b["game"], b["mover"], real, v_m, cfg["gae"])
+        adv, ret = gae(b["game"], b["mover"], real, v_m, cfg["gae"], phi, cfg.get("shape_coef", 0.0))
         ev = 1.0 - np.var(real - v_m) / max(np.var(real), 1e-9)
         advn = (adv - adv.mean()) / (adv.std() + 1e-8)
         t_adv = torch.from_numpy(advn.astype(np.float32)).to(dev)
@@ -552,6 +616,7 @@ def main():
                "parity_max_abs": parity, "lr": lr_at(it - 1), "collect_s": round(t1 - t0, 1),
                "update_s": round(time.time() - t1, 1), "games_per_s": coll["games_per_s"],
                **{kk: round(v, 5) for kk, v in stats.items()}, "groups": groups,
+               **{kk: coll[kk] for kk in ("opp_games", "opp_margin", "explore_games", "start_games") if coll.get(kk)},
                **({"plan_games": coll["plan_games"], "plan_forced": coll["plan_forced"],
                    "plan_margin": round(coll["plan_margin"], 2), "main_decisions": int(acts_main.sum())}
                   if cfg.get("plan") else {})}

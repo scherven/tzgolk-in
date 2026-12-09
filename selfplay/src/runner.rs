@@ -35,8 +35,24 @@ pub struct Setup {
     /// Per absolute seat: from game phase P on (`Game::phase`), this seat is
     /// played by policy index I instead of `seat_policy`. None = never.
     pub switch: Vec<Option<(u32, u8)>>,
+    /// Actions applied before play starts: the game begins at the position
+    /// they reach (restarts from an archive). They are logged with the game,
+    /// so logs still replay from the deal, and never recorded.
+    pub prefix: Vec<u16>,
+    /// Untrained window (from, to, temp) over the game's decision index
+    /// (prefix included): those decisions, by every seat, are played at
+    /// temperature `temp` (infinite = uniformly at random) and never recorded.
+    pub explore: Option<(u32, u32, f32)>,
     /// Caller's tag, returned in the result.
     pub tag: u64,
+}
+
+impl Setup {
+    /// A plain game: no plans, switches, prefix or explore window.
+    pub fn new(deal: u64, n_players: u8, seat_policy: Vec<u8>, record: Vec<bool>, tag: u64) -> Setup {
+        let n = n_players as usize;
+        Setup { deal, n_players, seat_policy, record, plan: vec![0; n], switch: vec![None; n], prefix: Vec::new(), explore: None, tag }
+    }
 }
 
 /// One training record: a decision by a recorded seat.
@@ -110,10 +126,7 @@ pub fn play<G: Game, R: Rng>(
         // Refill lanes and advance every lane to its next decision.
         while live.len() < lanes {
             match todo.next() {
-                Some(setup) => {
-                    let g = G::new(setup.n_players, setup.deal);
-                    live.push(Lane { g, setup, actions: Vec::new(), records: Vec::new(), legal: Vec::new(), mover: 0, forced: 0 });
-                }
+                Some(setup) => live.push(start_lane(setup)),
                 None => break,
             }
         }
@@ -140,8 +153,7 @@ pub fn play<G: Game, R: Rng>(
                     }
                     done(GameResult { scores: l.g.scores(), aux, setup: l.setup, actions: l.actions, records: l.records, forced: l.forced });
                     if let Some(setup) = todo.next() {
-                        let g = G::new(setup.n_players, setup.deal);
-                        live.push(Lane { g, setup, actions: Vec::new(), records: Vec::new(), legal: Vec::new(), mover: 0, forced: 0 });
+                        live.push(start_lane(setup));
                     }
                 }
             }
@@ -154,8 +166,19 @@ pub fn play<G: Game, R: Rng>(
         let mut targets: Vec<Vec<f32>> = vec![Vec::new(); live.len()];
         let mut allowed: Vec<usize> = Vec::new();
         let mut forced_now = vec![false; live.len()];
+        // Explore windows: uniform ones are decided here, the rest by their
+        // seat's policy at the window's temperature.
+        let wild: Vec<Option<f32>> = live.iter().map(explore_temp).collect();
+        for k in 0..live.len() {
+            if wild[k].is_some_and(|t| !t.is_finite() || !policies_net(policies, seat_policy_now(&live[k]))) {
+                let n = live[k].legal.len();
+                choice[k] = (rng.gen_range(0..n), -(n as f32).ln());
+            }
+        }
         for (pi, pol) in policies.iter().enumerate() {
-            let idx: Vec<usize> = (0..live.len()).filter(|&k| seat_policy_now(&live[k]) == pi).collect();
+            let idx: Vec<usize> = (0..live.len())
+                .filter(|&k| seat_policy_now(&live[k]) == pi && !wild[k].is_some_and(|t| !t.is_finite() || !policies_net(policies, pi)))
+                .collect();
             if idx.is_empty() {
                 continue;
             }
@@ -177,6 +200,7 @@ pub fn play<G: Game, R: Rng>(
                             }
                             None => raw,
                         };
+                        let temp = &wild[k].unwrap_or(*temp);
                         let t = if *temp > 0.0 { *temp } else { 1.0 };
                         softmax(lg, t, &mut probs);
                         // A forced plan narrows the choice to its moves; the seat
@@ -243,7 +267,7 @@ pub fn play<G: Game, R: Rng>(
             let (j, logp) = choice[k];
             l.forced += forced_now[k] as u32;
             let a = l.legal[j];
-            if l.setup.record[l.mover as usize] {
+            if l.setup.record[l.mover as usize] && wild[k].is_none() {
                 let n = l.g.n_players() as usize;
                 let mut o = vec![0u8; spec.d_obs];
                 l.g.encode(&mut o);
@@ -271,6 +295,38 @@ pub fn play<G: Game, R: Rng>(
             l.g.apply(a);
         }
     }
+}
+
+/// A new lane at the setup's start: the deal, then its prefix (a prefix that
+/// doesn't replay is dropped with a warning, and the game starts fresh).
+fn start_lane<G: Game>(mut setup: Setup) -> Lane<G> {
+    let mut g = G::new(setup.n_players, setup.deal);
+    let mut legal = Vec::new();
+    for (i, &a) in setup.prefix.iter().enumerate() {
+        legal.clear();
+        if g.to_move().is_some() {
+            g.legal(&mut legal);
+        }
+        if !legal.contains(&a) {
+            eprintln!("warning: start prefix of deal {} breaks at action {i}; playing the deal from the start", setup.deal);
+            setup.prefix.clear();
+            g = G::new(setup.n_players, setup.deal);
+            break;
+        }
+        g.apply(a);
+    }
+    let actions = setup.prefix.clone();
+    Lane { g, setup, actions, records: Vec::new(), legal: Vec::new(), mover: 0, forced: 0 }
+}
+
+/// The explore window's temperature if this lane's next decision is in it.
+fn explore_temp<G: Game>(l: &Lane<G>) -> Option<f32> {
+    let d = l.actions.len() as u32;
+    l.setup.explore.filter(|&(a, b, _)| d >= a && d < b).map(|e| e.2)
+}
+
+fn policies_net<G: Game>(policies: &[Policy<G>], pi: usize) -> bool {
+    matches!(policies.get(pi), Some(Policy::Net { .. }))
 }
 
 /// The policy index playing this lane's mover right now (`Setup::switch`).
