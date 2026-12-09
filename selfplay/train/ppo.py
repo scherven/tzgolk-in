@@ -1,0 +1,596 @@
+#!/usr/bin/env python3
+"""PPO self-play for any game layer that implements selfplay's Game trait.
+
+    ppo.py --bin PATH/TO/<game>-sp --run DIR [--players 2] [--games 1000] [--iters 300]
+           [--width 256] [--blocks 6] [--head 128] [--residual]
+           [--lr 3e-4] [--lr-final X --anneal-start I --anneal-iters N]
+           [--epochs 3] [--minibatch 4096] [--clip 0.2] [--ent 0.01]
+           [--vcoef 1.0] [--pvcoef 0.5] [--auxcoef 0.1] [--gae 0.95]
+           [--past-prob 0.2] [--past-every 10] [--eval-every 25] [--eval-deals 100]
+           [--eval-vs SPEC] [--threads 12] [--lanes 64] [--device mps] [--seed 1]
+
+The game binary provides `spec`, `collect` and `arena` (selfplay/src/cli.rs);
+this script never imports game code.
+
+Each iteration:
+  1. Export the current net (DIR/nets/iNNNNN.safetensors).
+  2. Collect --games games, sampling the policy at temperature 1. With
+     --past-prob, one seat of a game is a past net (saved every --past-every
+     iterations), chosen at random from the pool; its moves are not trained on.
+  3. Run a PPO update on those records:
+     - Clipped policy loss with normalised GAE advantages and an entropy bonus.
+     - Reward: final score margin / score_scale at each seat's last decision.
+       Margin is own score minus the mean of the others. There is no win
+       term (TRAINING_LESSONS.md).
+     - V for the advantages: the critic (it sees hidden information),
+       predicting each seat's final score.
+     - Also trained: the public value head (same target, no hidden input; for
+       search later) and the auxiliary heads (the game's aux targets).
+  4. Every --eval-every iterations, in the background: the argmax policy vs
+     --eval-vs, and vs the latest panel net, on paired deals (arena).
+
+Search-guided mode (--search OPTS, e.g. "sims=16,k=4,turns=10,all=1";
+options in selfplay/src/search.rs): every recorded move is chosen by the
+Gumbel root search, which also records its improved policy over the legal
+actions. The update then trains the policy toward those targets
+(cross-entropy) instead of PPO, and the value heads toward the final scores
+as before; the public value head (--pvcoef) is what the search uses at its
+leaves. Collection is ~200x slower than plain play, so each update trains on
+the last --window iterations (a replay window; their shards are kept until
+they leave it). --init STATE.pt starts from another run's weights.
+
+Runs live in DIR. The state (model, optimiser, iteration, RNG) is saved
+atomically each iteration, so rerunning the same command resumes.
+- Game logs: DIR/games/iNNNNN.bin.zst, about 2 bytes per decision. They are
+  kept, and replay exactly.
+- Training shards are deleted after each update.
+- DIR/status.json and DIR/log.jsonl track progress (tools/watch.py draws the
+  bar).
+
+Ctrl-C (or SIGTERM) once: stop after the current iteration. Twice: exit now
+(the last saved iteration is kept).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from model import Net, export  # noqa: E402
+from shards import Ragged, concat_iterations, load_iteration  # noqa: E402
+
+NEW_HEADS = ("critic_lead.",)  # heads --init may lack
+# Training-only critic parameters: they never reach the policy, so --warmup
+# trains them (and only them) while the policy stays put.
+CRITIC_ONLY = ("critic1.", "critic2.", "critic_lead.", "hid_stem.", "hsparse.")
+LOGP_FLOOR = float(np.log(1e-3))  # plan runs: no further push-down below 0.1%
+
+STOP = {"n": 0}
+CHILD = {"p": None}
+PANEL = (10, 30, 100, 300, 1000, 3000, 10000)
+
+
+def on_signal(sig, frame):
+    STOP["n"] += 1
+    if STOP["n"] >= 2:
+        if CHILD["p"] is not None:
+            CHILD["p"].kill()
+        os._exit(130)
+
+
+def say(msg: str, log: Path | None = None):
+    line = f"{time.strftime('%F %T')}  {msg}"
+    print(line, flush=True)
+    if log:
+        with open(log, "a") as f:
+            f.write(line + "\n")
+
+
+def atomic_write(path: Path, text: str):
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+def atomic_torch_save(obj, path: Path):
+    tmp = path.with_name(path.name + ".tmp")
+    torch.save(obj, tmp)
+    with open(tmp, "rb") as f:
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def hms(s: float) -> str:
+    s = max(0, int(s))
+    return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}"
+
+
+def bar(done: int, total: int, width: int = 30) -> str:
+    f = done / max(1, total)
+    k = round(f * width)
+    return "[" + "#" * k + "-" * (width - k) + f"] {done}/{total} {100 * f:5.1f}%"
+
+
+def lead_rel(score_rel: np.ndarray, n: np.ndarray) -> np.ndarray:
+    """Per relative seat: its score minus the best other present seat's."""
+    P = score_rel.shape[1]
+    present = np.arange(P)[None, :] < n[:, None]
+    s = np.where(present, score_rel, -np.inf)
+    out = np.zeros_like(score_rel)
+    for r in range(P):
+        others = np.delete(s, r, axis=1).max(1)
+        out[:, r] = np.where(present[:, r], score_rel[:, r] - others, 0.0)
+    return out
+
+
+def margin_rel(score_rel: np.ndarray, n: np.ndarray) -> np.ndarray:
+    """Seat 0's score minus the mean of the other present seats."""
+    P = score_rel.shape[1]
+    present = np.arange(P)[None, :] < n[:, None]
+    others = (score_rel * present).sum(1) - score_rel[:, 0]
+    return score_rel[:, 0] - others / np.maximum(n - 1, 1)
+
+
+def gae(game: np.ndarray, mover: np.ndarray, real: np.ndarray, v: np.ndarray, lam: float):
+    """GAE (gamma 1) over each (game, seat) decision sequence in record order;
+    reward `real` at the seat's last decision."""
+    order = np.lexsort((np.arange(len(game)), mover, game))
+    adv = np.zeros(len(game), dtype=np.float32)
+    g, m = game[order], mover[order]
+    brk = np.flatnonzero((g[1:] != g[:-1]) | (m[1:] != m[:-1])) + 1
+    for seq in np.split(order, brk):
+        last = 0.0
+        for j in range(len(seq) - 1, -1, -1):
+            i = seq[j]
+            nxt = real[i] if j == len(seq) - 1 else v[seq[j + 1]]
+            last = (nxt - v[i]) + lam * last
+            adv[i] = last
+    return adv, adv + v
+
+
+def keep_logs(d: Path, dst: Path):
+    """Concatenate an iteration's game logs (zstd frames) into dst, atomically."""
+    if dst.exists():
+        return
+    tmp = dst.with_name(dst.name + ".tmp")
+    with open(tmp, "wb") as f:
+        for lf in sorted(d.glob("games-*.bin.zst")):
+            f.write(lf.read_bytes())
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, dst)
+
+
+def run_arena(bin_: Path, a: str, b: str, deals: int, players: int, out: Path, threads: int, seed: int):
+    """Detached arena; writes OUT (JSON) when done."""
+    out.parent.mkdir(exist_ok=True)
+    cmd = [str(bin_), "arena", "--a", a, "--b", b, "--deals", str(deals), "--players", str(players),
+           "--threads", str(threads), "--seed", str(seed), "--quiet"]
+    # $0.. are the command; the wrapper only renames the result into place.
+    sh = 'out="$1"; shift; "$@" > "$out.tmp" 2> "$out.err" && mv "$out.tmp" "$out" && rm -f "$out.err"'
+    subprocess.Popen(["/bin/sh", "-c", sh, "arena", str(out), *cmd], stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--bin", required=True, help="the game layer's binary (spec/collect/arena)")
+    ap.add_argument("--run", required=True, help="run directory (put it under a *.nosync dir)")
+    ap.add_argument("--players", type=int, default=2)
+    ap.add_argument("--games", type=int, default=1000)
+    ap.add_argument("--iters", type=int, default=None, help="default 300 for a new run; on resume, keeps the run's value unless given")
+    ap.add_argument("--width", type=int, default=256)
+    ap.add_argument("--blocks", type=int, default=6)
+    ap.add_argument("--head", type=int, default=128)
+    ap.add_argument("--residual", action="store_true", help="value/critic predict the remainder over the game's baseline")
+    ap.add_argument("--warmup", type=int, default=0,
+                    help="first N iterations train only the value heads (e.g. after adding a head to --init weights)")
+    ap.add_argument("--target", choices=("mean", "lead"), default="mean",
+                    help="reward: own score minus the mean of the others (mean) or minus the best other (lead)")
+    ap.add_argument("--lr", type=float, default=3e-4)
+    ap.add_argument("--lr-final", type=float, default=None)
+    ap.add_argument("--anneal-start", type=int, default=None)
+    ap.add_argument("--anneal-iters", type=int, default=None)
+    ap.add_argument("--epochs", type=int, default=3)
+    ap.add_argument("--minibatch", type=int, default=4096)
+    ap.add_argument("--clip", type=float, default=0.2)
+    ap.add_argument("--ent", type=float, default=0.01)
+    ap.add_argument("--vcoef", type=float, default=1.0, help="critic (hidden-info) loss weight")
+    ap.add_argument("--pvcoef", type=float, default=0.5, help="public value head loss weight")
+    ap.add_argument("--auxcoef", type=float, default=0.1)
+    ap.add_argument("--gae", type=float, default=0.95)
+    ap.add_argument("--past-prob", type=float, default=0.2)
+    ap.add_argument("--past-every", type=int, default=10)
+    ap.add_argument("--eval-every", type=int, default=25)
+    ap.add_argument("--eval-deals", type=int, default=100)
+    ap.add_argument("--eval-vs", default=None, help="arena spec; default: the game's spec eval_opponent")
+    ap.add_argument("--threads", type=int, default=12)
+    ap.add_argument("--lanes", type=int, default=64)
+    ap.add_argument("--device", default="mps")
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--search", default=None, help="search-guided mode: search options for collect (see above)")
+    ap.add_argument("--window", type=int, default=5, help="search mode: train on the last N iterations")
+    ap.add_argument("--init", default=None, help="start from these weights (another run's state.pt)")
+    ap.add_argument("--plan", type=int, default=0, help="forced exploration plan id (the game's plan_moves); 0 = none")
+    ap.add_argument("--plan-prob", type=float, default=0.0, help="share of games with one seat on --plan")
+    ap.add_argument("--stop-at", type=float, default=None,
+                    help="unix time: stop after the iteration that passes it (also respected on resume)")
+    a = ap.parse_args()
+    if a.past_every <= 0 or a.eval_every <= 0:
+        ap.error("--past-every and --eval-every must be positive")
+    signal.signal(signal.SIGINT, on_signal)
+    signal.signal(signal.SIGTERM, on_signal)
+
+    run = Path(a.run).resolve()
+    (run / "nets").mkdir(parents=True, exist_ok=True)
+    (run / "games").mkdir(exist_ok=True)
+    (run / "iters").mkdir(exist_ok=True)
+    log = run / "ppo.log"
+    (run / "ppo.pid").write_text(str(os.getpid()))
+
+    # Pin the game binary: a rebuild elsewhere can't change this run.
+    pinned = run / "bin" / Path(a.bin).name
+    if not pinned.exists():
+        pinned.parent.mkdir(exist_ok=True)
+        shutil.copy2(a.bin, pinned)
+    spec = json.loads(subprocess.run([str(pinned), "spec"], capture_output=True, text=True, check=True).stdout)
+    spec_path = run / "spec.json"
+    if spec_path.exists():
+        old = json.loads(spec_path.read_text())
+        for k in ("game", "rules_version", "encoder_version", "d_obs", "d_hidden", "n_actions", "max_players"):
+            if old[k] != spec[k]:
+                raise SystemExit(f"spec changed since this run started: {k} {old[k]} -> {spec[k]}")
+    else:
+        atomic_write(spec_path, json.dumps(spec))
+
+    cfg_path = run / "config.json"
+    if cfg_path.exists():
+        cfg = json.loads(cfg_path.read_text())
+        ch = {k: v for k, v in (("lr_final", a.lr_final), ("anneal_start", a.anneal_start),
+                                 ("anneal_iters", a.anneal_iters), ("iters", a.iters), ("stop_at", a.stop_at))
+              if v is not None and cfg.get(k) != v}
+        if ch:
+            cfg.update(ch)
+            cfg.setdefault("changes", []).append({"when": time.strftime("%F %T"), **ch})
+            atomic_write(cfg_path, json.dumps(cfg, indent=1) + "\n")
+        for k, v in vars(a).items():
+            if k in cfg and k not in ("lr_final", "anneal_start", "anneal_iters", "iters", "stop_at", "run", "bin") \
+                    and v != cfg[k] and v != ap.get_default(k):
+                say(f"note: --{k.replace('_', '-')} {v} ignored on resume (the run uses {cfg[k]})", log)
+    else:
+        cfg = {"kind": "search" if a.search else "ppo", **vars(a), "bin": str(pinned), "first_start": time.time()}
+        if a.init:
+            # The architecture comes from the weights we start from.
+            cfg.update(torch.load(a.init, weights_only=False, map_location="cpu")["arch"])
+        cfg["iters"] = cfg["iters"] if cfg["iters"] is not None else 300
+        atomic_write(cfg_path, json.dumps(cfg, indent=1) + "\n")
+    if not cfg.get("eval_vs"):
+        cfg["eval_vs"] = spec.get("eval_opponent", "random")
+    dev = torch.device(a.device)
+    scale = spec["score_scale"]
+
+    st_path = run / "state.pt"
+    if st_path.exists():
+        st = torch.load(st_path, weights_only=False, map_location="cpu")
+        model = Net(spec, **st["arch"])
+        model.load_state_dict(st["model"])
+        model.to(dev)
+        opt = torch.optim.Adam(model.parameters(), lr=cfg["lr"])
+        opt.load_state_dict(st["opt"])
+        it = st["iter"]
+        rng = np.random.default_rng()
+        rng.bit_generator.state = st["rng"]
+        torch.set_rng_state(st["torch_rng"])
+        say(f"resumed at iteration {it}", log)
+    else:
+        torch.manual_seed(cfg["seed"])
+        model = Net(spec, width=cfg["width"], blocks=cfg["blocks"], head=cfg["head"], residual=cfg["residual"],
+                    lead=cfg.get("target") == "lead").to(dev)
+        if cfg.get("init"):
+            missing, unexpected = model.load_state_dict(
+                torch.load(cfg["init"], weights_only=False, map_location="cpu")["model"], strict=False)
+            if unexpected or any(not k.startswith(NEW_HEADS) for k in missing):
+                raise SystemExit(f"--init weights don't fit: missing {missing}, unexpected {unexpected}")
+            if missing:
+                say(f"new heads start fresh: {sorted(missing)}", log)
+            say(f"initialised from {cfg['init']}", log)
+        opt = torch.optim.Adam(model.parameters(), lr=cfg["lr"])
+        it = 0
+        rng = np.random.default_rng(cfg["seed"])
+        say(f"new run {run.name}: {json.dumps({k: v for k, v in cfg.items() if k != 'changes'})}", log)
+
+    def lr_at(i):
+        if cfg.get("lr_final") is None or not cfg.get("anneal_iters"):
+            return cfg["lr"]
+        f = min(1.0, max(0.0, (i - (cfg.get("anneal_start") or 0)) / cfg["anneal_iters"]))
+        return cfg["lr"] + f * (cfg["lr_final"] - cfg["lr"])
+
+    # Finish what a crash between "state saved" and "cleanup done" left behind.
+    for old_d in (run / "iters").glob("i*"):
+        j = int(old_d.name[1:])
+        keep = cfg.get("search") and j >= it - cfg["window"] and (old_d / "done").exists()
+        if j < it and not keep:
+            if (old_d / "done").exists():
+                keep_logs(old_d, run / "games" / f"i{j:05d}.bin.zst")
+            shutil.rmtree(old_d)
+    t_start, it_start = time.time(), it
+    total = cfg["iters"]
+    stop_at = cfg.get("stop_at")
+    while it < total and STOP["n"] == 0:
+        if stop_at and time.time() >= stop_at:
+            say("reached --stop-at", log)
+            break
+        t0 = time.time()
+        for g in opt.param_groups:
+            g["lr"] = lr_at(it)
+        net = run / "nets" / f"i{it:05d}.safetensors"
+        if not net.exists():
+            export(model, net, f"ppo {run.name} iteration {it}", it)
+        pool = sorted(p for p in (run / "nets").glob("i*.safetensors")
+                      if int(p.stem[1:]) % cfg["past_every"] == 0 and int(p.stem[1:]) < it)
+        d = run / "iters" / f"i{it:05d}"
+        if d.exists() and not (d / "done").exists():
+            shutil.rmtree(d)
+        if not d.exists():
+            cmd = [str(pinned), "collect", "--net", str(net), "--out", str(d), "--games", str(cfg["games"]),
+                   "--players", str(cfg["players"]), "--threads", str(a.threads), "--lanes", str(a.lanes),
+                   "--seed", str(cfg["seed"] * 1_000_003 + it)]
+            if cfg.get("search"):
+                cmd += ["--search", cfg["search"]]
+            if cfg.get("plan"):
+                cmd += ["--plan", str(cfg["plan"]), "--plan-prob", str(cfg["plan_prob"])]
+            if pool and cfg["past_prob"] > 0:
+                cmd += ["--past", str(pool[int(rng.integers(len(pool)))]), "--past-prob", str(cfg["past_prob"])]
+            CHILD["p"] = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+            _, err = CHILD["p"].communicate()
+            rc = CHILD["p"].returncode
+            CHILD["p"] = None
+            if rc != 0 or not (d / "done").exists():
+                if STOP["n"]:
+                    break
+                raise RuntimeError(f"collect failed ({rc}): {err[-2000:]}")
+        coll = json.loads((d / "done").read_text())
+        t1 = time.time()
+
+        b = load_iteration(d, spec)
+        if len(b["act"]) != coll["records"] or b["n_games"] != coll["games"]:
+            raise RuntimeError(f"{d}: read {len(b['act'])} records / {b['n_games']} games, collect wrote {coll['records']} / {coll['games']}")
+        searching = bool(cfg.get("search"))
+        n_new = len(b["act"])
+        if searching:
+            # Replay window: this iteration plus the kept shards of the previous ones.
+            win = [run / "iters" / f"i{j:05d}" for j in range(max(0, it - cfg["window"] + 1), it)]
+            prev = [load_iteration(w, spec) for w in win if (w / "done").exists()]
+            b = concat_iterations(prev + [b])
+        n = len(b["act"])
+        new_rows = np.arange(n - n_new, n)
+        legal_r = Ragged(b["legal"].astype(np.int64), b["nlegal"])
+        tgt_r = Ragged(b["target"], b["nlegal"]) if searching else None
+        hastgt = torch.from_numpy(b["hastgt"]).to(dev) if searching else None
+        afeat_r = Ragged(b["afeat"], b["nlegal"]) if "afeat" in b else None
+        sp_r = Ragged(b["sp"], b["nsp"]) if "sp" in b else None
+        hsp_r = Ragged(b["hsp"], b["nhsp"]) if "hsp" in b else None
+        obs = torch.from_numpy(b["obs"]).to(dev)
+        hid = torch.from_numpy(b["hid"]).to(dev)
+        base = torch.from_numpy(b["base"]).to(dev)
+        act = torch.from_numpy(b["act"]).to(dev)
+        P = spec["max_players"]
+        present_np = np.arange(P)[None, :] < b["n"][:, None]
+        present = torch.from_numpy(present_np).to(dev)
+        t_score = torch.from_numpy(b["score_rel"] / scale).to(dev)
+        t_aux = torch.from_numpy(b["aux_rel"] / scale).to(dev)
+        lead_t = cfg.get("target") == "lead"
+        P_ = spec["max_players"]
+        if lead_t:
+            t_lead = torch.from_numpy(lead_rel(b["score_rel"], b["n"]) / scale).to(dev)
+            real = lead_rel(b["score_rel"], b["n"])[:, 0] / scale
+        else:
+            real = margin_rel(b["score_rel"], b["n"]) / scale
+
+        def fwd(rows: np.ndarray):
+            """Rows (numpy indices) -> log-probs over the padded legal actions,
+            their mask, value, critic, aux."""
+            sl = torch.from_numpy(rows).to(dev)
+            ids_f, row, col, L = legal_r.take(rows)
+            ids = np.zeros((len(rows), L), dtype=np.int64)
+            ids[row, col] = ids_f
+            mask = np.zeros((len(rows), L), dtype=bool)
+            mask[row, col] = True
+            ids, mask = torch.from_numpy(ids).to(dev), torch.from_numpy(mask).to(dev)
+
+            def sparse(r):
+                if r is None:
+                    return None
+                v, rr, _, _ = r.take(rows)
+                return torch.from_numpy(v).to(dev), torch.from_numpy(rr).to(dev)
+
+            z, v, c, ax = model(obs[sl], hid[sl], base[sl], sparse(sp_r), sparse(hsp_r))
+            a = None
+            if afeat_r is not None:
+                f, _, _, _ = afeat_r.take(rows)
+                a = (torch.from_numpy(f).to(dev), torch.from_numpy(row).to(dev), torch.from_numpy(col).to(dev))
+            lg = model.policy_logits(z, ids, mask, a)
+            fwd.rows_cols = (row, col)
+            return F.log_softmax(lg, dim=1), mask, v, c, ax
+
+        def targets(rows: np.ndarray, L: int):
+            """Search targets of these rows, padded like fwd's log-probs."""
+            v, row, col, _ = tgt_r.take(rows)
+            tg = np.zeros((len(rows), L), dtype=np.float32)
+            tg[row, col] = v
+            return torch.from_numpy(tg).to(dev)
+
+        # Old log-probs and critic values (the collecting net = these weights).
+        model.eval()
+        old_lp = torch.zeros(n, device=dev)
+        v_m = np.zeros(n, dtype=np.float32)
+        ent_k = np.zeros(n, dtype=np.float32)
+        with torch.no_grad():
+            for i in range(0, n, 8192):
+                sl = slice(i, min(i + 8192, n))
+                lp, lmask, _, c, _ = fwd(np.arange(sl.start, sl.stop))
+                old_lp[sl] = lp.gather(1, act[sl][:, None])[:, 0]
+                cn = c.cpu().numpy()
+                v_m[sl] = cn[:, P_] if lead_t else margin_rel(cn, b["n"][sl])
+                pe = lp.exp()
+                ent_k[sl] = (-(pe * lp.masked_fill(~lmask, 0)).sum(1)).cpu().numpy()
+        # Rust inference vs PyTorch on the very same decisions.
+        # (In search mode the recorded log-prob is the search's, not the net's.)
+        parity = 0.0 if searching else float(np.abs(old_lp.cpu().numpy() - b["logp"]).max())
+        adv, ret = gae(b["game"], b["mover"], real, v_m, cfg["gae"])
+        ev = 1.0 - np.var(real - v_m) / max(np.var(real), 1e-9)
+        advn = (adv - adv.mean()) / (adv.std() + 1e-8)
+        t_adv = torch.from_numpy(advn.astype(np.float32)).to(dev)
+
+        model.train()
+        # Warm-up: only the critic's own layers train, so a new head's early
+        # errors can't reach the shared trunk (and through it the policy).
+        warm = it < cfg.get("warmup", 0)
+        for pn, p_ in model.named_parameters():
+            p_.requires_grad_(not warm or pn.startswith(CRITIC_ONLY))
+        stats = {"pl": 0.0, "ent": 0.0, "vl": 0.0, "pvl": 0.0, "auxl": 0.0, "kl": 0.0, "clip": 0.0, "k": 0}
+        skipped = 0
+        for ep in range(cfg["epochs"]):
+            perm_np = rng.permutation(n)
+            for i in range(0, n, cfg["minibatch"]):
+                rows = perm_np[i:i + cfg["minibatch"]]
+                sl = torch.from_numpy(rows).to(dev)
+                lp, lmask, v, c, ax = fwd(rows)
+                new = lp.gather(1, act[sl][:, None])[:, 0]
+                ratio = torch.exp(new - old_lp[sl])
+                ent = -(lp.exp() * lp.masked_fill(~lmask, 0)).sum(1).mean()
+                if searching:
+                    # Cross-entropy to the search's improved policy (searched rows only).
+                    tg = targets(rows, lp.shape[1])
+                    w = hastgt[sl].float()
+                    ce = -(tg * lp.masked_fill(~lmask, 0)).sum(1)
+                    pl = (ce * w).sum() / w.sum().clamp(min=1)
+                    kl_t = ((tg * (torch.log(tg.clamp(min=1e-12)) - lp.masked_fill(~lmask, 0))).sum(1) * w).sum() / w.sum().clamp(min=1)
+                else:
+                    A = t_adv[sl]
+                    obj = torch.min(ratio * A, ratio.clamp(1 - cfg["clip"], 1 + cfg["clip"]) * A)
+                    if cfg.get("plan"):
+                        # Forced moves are mostly bad, and each iteration would
+                        # push them further down without limit (logits drift to
+                        # -inf, then NaN). Stop pushing a move down once it is
+                        # below 0.1%; it can still be learned upward.
+                        obj = obj * ~((A < 0) & (new < LOGP_FLOOR))
+                    pl = -obj.mean()
+                pm = present[sl].float()
+                vl = (((c[:, :P_] - t_score[sl]) ** 2) * pm).sum() / pm.sum()
+                if lead_t:
+                    vl = vl + (((c[:, P_:] - t_lead[sl]) ** 2) * pm).sum() / pm.sum()
+                pvl = (((v - t_score[sl]) ** 2) * pm).sum() / pm.sum()
+                auxl = (((ax - t_aux[sl]) ** 2) * pm[:, :, None]).sum() / (pm.sum() * max(1, ax.shape[2]))
+                loss = pl - (0.0 if searching else cfg["ent"]) * ent + cfg["vcoef"] * vl + cfg["pvcoef"] * pvl + cfg["auxcoef"] * auxl
+                if not torch.isfinite(loss):
+                    skipped += 1
+                    continue
+                opt.zero_grad(set_to_none=True)
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                opt.step()
+                with torch.no_grad():
+                    stats["pl"] += pl.item(); stats["ent"] += ent.item(); stats["vl"] += vl.item()
+                    stats["pvl"] += pvl.item(); stats["auxl"] += auxl.item()
+                    # PPO: drift from the collecting policy. Search: KL(target || policy).
+                    stats["kl"] += kl_t.item() if searching else (old_lp[sl] - new).mean().item()
+                    stats["clip"] += ((ratio - 1).abs() > cfg["clip"]).float().mean().item()
+                    stats["k"] += 1
+        if skipped:
+            say(f"WARNING: skipped {skipped} minibatches with a non-finite loss", log)
+        if not all(torch.isfinite(p_).all() for p_ in model.parameters()):
+            # Never save broken weights: the last good state stays on disk.
+            say(f"ERROR: non-finite weights after iteration {it + 1}; not saving, stopping", log)
+            sys.exit(3)
+        k = max(1, stats.pop("k"))
+        stats = {kk: v / k for kk, v in stats.items()}
+        # Keep the game logs (small) before the state moves on.
+        keep_logs(d, run / "games" / f"i{it:05d}.bin.zst")
+        it += 1
+        atomic_torch_save({"model": {kk: v.detach().cpu() for kk, v in model.state_dict().items()},
+                           "arch": model.arch(), "opt": opt.state_dict(), "iter": it,
+                           "rng": rng.bit_generator.state, "torch_rng": torch.get_rng_state()}, st_path)
+
+        if searching:
+            # Keep this iteration's shards for the window; drop the one leaving it.
+            gone = run / "iters" / f"i{it - cfg['window']:05d}"
+            if gone.exists():
+                shutil.rmtree(gone)
+        else:
+            shutil.rmtree(d)
+        # Statistics below describe this iteration's games only (the window's
+        # last n_new rows).
+        taken_all = legal_r.first(b["act"])[new_rows]
+        kind = b["kind"][new_rows]
+        score_new = b["score_rel"][new_rows]
+        ent_k, real, v_m = ent_k[new_rows], real[new_rows], v_m[new_rows]
+        ev = 1.0 - np.var(real - v_m) / max(np.var(real), 1e-9)
+        n = n_new
+
+        acts_main = kind == 0
+        # Share of turn-level actions in each of the game's named action groups.
+        taken = taken_all[acts_main]
+        groups = {g: float(np.isin(taken, np.array(gids)).mean()) if len(taken) else 0.0
+                  for g, gids in spec.get("action_groups", {}).items()}
+        row = {"iter": it, "games": coll["games"], "records": n, "dec_per_game": n / max(1, coll["games"]),
+               "mean_score": float(score_new[:, 0].mean()), "abs_margin": float(np.abs(real * scale).mean()),
+               "critic_ev": float(ev), "ent_act": float(ent_k[acts_main].mean()) if acts_main.any() else 0.0,
+               "ent_sub": float(ent_k[~acts_main].mean()) if (~acts_main).any() else 0.0,
+               "parity_max_abs": parity, "lr": lr_at(it - 1), "collect_s": round(t1 - t0, 1),
+               "update_s": round(time.time() - t1, 1), "games_per_s": coll["games_per_s"],
+               **{kk: round(v, 5) for kk, v in stats.items()}, "groups": groups,
+               **({"plan_games": coll["plan_games"], "plan_forced": coll["plan_forced"],
+                   "plan_margin": round(coll["plan_margin"], 2), "main_decisions": int(acts_main.sum())}
+                  if cfg.get("plan") else {})}
+        with open(run / "log.jsonl", "a") as f:
+            f.write(json.dumps(row) + "\n")
+        el = time.time() - t_start
+        rate = (it - it_start) / max(el, 1e-9)
+        eta = (total - it) / max(rate, 1e-9)
+        if stop_at:
+            eta = min(eta, max(0.0, stop_at - time.time()))
+        status = {"run": run.name, "iter": it, "iters": total, "elapsed_s": el, "eta_s": eta, "stop_at": stop_at,
+                  "first_start": cfg.setdefault("first_start", t_start),
+                  "sec_per_iter": 1 / max(rate, 1e-9), "updated": time.strftime("%F %T"), "last": row}
+        atomic_write(run / "status.json", json.dumps(status))
+        tbar = bar(it, total) if not stop_at else bar(int(time.time() - cfg["first_start"]), int(stop_at - cfg["first_start"])) + f" (time; iteration {it})"
+        say(f"{tbar}  {1 / max(rate, 1e-9):.0f}s/it  eta {hms(eta)}  "
+            f"score {row['mean_score']:.1f} ent {row['ent_act']:.2f}/{row['ent_sub']:.2f} kl {stats['kl']:.4f} "
+            f"ev {ev:.2f} parity {parity:.1e}", log)
+        if parity > 1e-3:
+            say(f"WARNING: Rust and PyTorch disagree on log-probs by {parity:.2e}", log)
+
+        if it % cfg["eval_every"] == 0:
+            enet = run / "nets" / f"i{it:05d}.safetensors"
+            export(model, enet, f"ppo {run.name} iteration {it}", it)
+            ev_threads = 2
+            run_arena(pinned, f"net:{enet}", cfg["eval_vs"], cfg["eval_deals"], cfg["players"],
+                      run / "eval" / f"i{it:05d}-vs-{cfg['eval_vs'].replace(':', '_').replace('/', '_')}.json", ev_threads, 7)
+            panel = [p for p in PANEL if p < it and (run / "nets" / f"i{p:05d}.safetensors").exists()]
+            if panel:
+                pn = run / "nets" / f"i{panel[-1]:05d}.safetensors"
+                run_arena(pinned, f"net:{enet}", f"net:{pn}", cfg["eval_deals"], cfg["players"],
+                          run / "eval" / f"i{it:05d}-vs-i{panel[-1]:05d}.json", ev_threads, 8)
+        # Keep only past-pool nets, eval nets and panel nets.
+        old = run / "nets" / f"i{it - 1:05d}.safetensors"
+        j = it - 1
+        if old.exists() and j % cfg["past_every"] != 0 and j % cfg["eval_every"] != 0 and j not in PANEL:
+            old.unlink()
+    say(f"stopped at iteration {it}", log)
+
+
+if __name__ == "__main__":
+    main()

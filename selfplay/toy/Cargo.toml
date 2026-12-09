@@ -1,0 +1,12 @@
+[package]
+name = "toy-game"
+version = "0.1.0"
+edition = "2021"
+description = "A tiny game layer: the template for new games, and a test that selfplay holds no assumptions from any one game."
+
+[dependencies]
+selfplay = { path = ".." }
+rand = { version = "0.8", default-features = false, features = ["std", "std_rng", "small_rng"] }
+
+[profile.release]
+debug = true
