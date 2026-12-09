@@ -1,0 +1,14 @@
+[package]
+name = "brass"
+version = "0.1.0"
+edition = "2021"
+description = "Brass: Birmingham rules engine for self-play search (see RULES.md)"
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+rand = { version = "0.8", default-features = false, features = ["std", "std_rng", "small_rng"] }
+
+[profile.release]
+debug = true
