@@ -1,0 +1,170 @@
+# Catching local maxima: opponents, exploiters, measurement (design, 2026-12-09)
+
+Self-play with one shared net settles into one style. Nothing in training measures how far the opponents could exploit that style, or whether other styles would do better. This document surveys what the framework would need to catch that, using Brass as the test case. No forced moves: the policy being trained always chooses its own moves.
+
+## Evidence from existing runs
+
+Every training game is kept (`RUN/games/iNNNNN.bin.zst`), so `brass/ai/src/bin/habits.rs` can replay any run's history. It replays 300 games per checkpoint, every 10th iteration, in about 20 s per run. Curves are in `brass/data.nosync/habits/`.
+
+- **Openings are inherited, not discovered.**
+  - pilot-b (2p): round-1 scouting went from 0% to 100% between iterations 500 and 1,400.
+  - In that same window cotton fell from 1.8 to 0.04 per player-game.
+  - 4p-b started from pilot-b and scouted 100% at iteration 0. It drifted to about 55% (sampled moves).
+  - 4p-a, trained from scratch at 4 players, never scouts in round 1.
+  - So one switch of style happened during self-play, and later runs inherited its result instead of rediscovering it.
+- **Chains never completed are never learned.**
+  - Pottery II is developed 0.05–0.2 times per player-game in every run.
+  - Pottery III was built 0.00–0.01 times per player-game at every checkpoint of every run. The payoff of that chain has essentially never been in the training data.
+- **Things that were tried and dropped.**
+  - Cotton: 4p-a about 1.0 → 0.16; pilot-b 1.8 → 0.04.
+  - With a field of copies, nobody can tell whether it was dropped for good reason.
+- **Cross-play (net's top choices, 200 deals with seats rotated).**
+  - 1 × 4p-a vs 3 × 4p-b: −10.0 ± 0.8 VP.
+  - 1 × 4p-b vs 3 × 4p-a: +1.7 ± 0.9 VP.
+  - 4p-b is stronger, but its edge is much smaller in a field that opens fast. The nets differ in more than the opening, so this does not isolate it (see M3).
+
+### Tests with existing nets (2026-12-09 evening)
+
+All were run with the nets' top choices, 1,000 deals with seats rotated, and the iteration-780 nets of 4p-a and 4p-b. The tools now exist: `arena --a-until PHASE --a-then SPEC` (one seat hands over at a game phase), and agent specs `net:PATH#GROUP=MULT` (an action group's odds scaled).
+
+- **pilot-b's switch (2p) was real progress.** A round-robin of iterations 300–2,600 is fully transitive. Every later net beats every earlier one; for example, iteration 1,400 (after the switch) beats 800 (cotton era) by 12 VP.
+- **Opening swap: each mid-game needs its own opening.**
+  - 4p-a's canal rounds 1–2, then 4p-b, costs 4p-b 4–6 VP in either field: in a field of 3 × 4p-a, +2.0 → −2.2; in a field of 3 × 4p-b, 0 → −5.7.
+  - 4p-b's opening, then 4p-a, costs 4p-a 7–12 VP.
+  - The opening can't be separated from the follow-up each net learned, so this does not show the fast opening is worse in itself.
+- **Biased copies (D4) barely change play.** The argmax policy is confident enough that ×8 or ×0.2 on most groups moves habits only a little (Pottery ×8: Pottery I 0.72 → 0.82; Pottery III still 0). Margins move by 0.1–0.6 VP.
+  - Only "no scout" is a real style. Alone it loses 4.5 VP; 4p-b alone among three of them gains 5.6.
+  - Biases are a weak diversity source unless much larger, which amounts to forcing. D4 is demoted.
+- **Field asymmetry.** 4p-b exploits a field of its own style minus scouting well (+5.6, while that style alone loses 4.5). Against a field of 4p-a it gains only +2.0, though 4p-a alone among 4p-b loses 11.1. Either 4p-a's field holds itself together well, or 4p-b does not adapt to opponents unlike itself. This needs the exploiter and diverse-pool tests.
+
+## Principles
+
+1. **Measure the deviation gain.** In a 4-player symmetric game the useful exploitability number is how much one seat gains by best-responding to 3 frozen copies of the main net (the per-player NashConv term). It is defined for our margin objective, and it is exactly what "the slow opening is never punished" means.
+2. **Diverse opponents must be competent.** Caricatures (scripted bots, high λ style rewards) teach the main net to beat caricatures. Keep a competence floor.
+3. **Perturb starting positions, not the trained policy.**
+   - Moves that are not trained on may come from anywhere: random play, biased play, another net, a replayed prefix.
+   - Every move that is trained on is sampled from the trained policy with its true log-prob.
+   - This is the honest version of the forced plan: it is fully on-policy from a different start state, and it avoids the logit drift that broke 4p-cotton.
+4. **Keep it game-agnostic.** The game layer supplies descriptors (habits); the framework does the rest. New local maxima to test should need only a new descriptor, not new training code.
+
+## Components
+
+Cost estimates are working time for us, roughly. "Generic" means it goes in `selfplay/`; Brass supplies hooks.
+
+### Measurement (build first: it judges everything else)
+
+**M1. Habits (behaviour descriptors).**
+- *Exists, Brass only:* `habits RUN`. It covers round-1 scout, round-2 develop, loans per era, each Pottery step, cotton, Manufacturer III+, double links, sells and money left at the end.
+- *Generic:* a `Game` hook
+  `fn habit_names() -> Vec<String>` + `fn habit(&self, action, out: &mut [f32])` (accumulated per seat during replay), and a `<bin> habits --log FILE` command.
+- *Hook into training:* `ppo.py` runs it on each eval iteration's games, logs `habits` into `log.jsonl`, and flags coverage collapse: a habit's rate falling below a floor. Also run it on arena logs, so it covers mixed tables too.
+- About ½ day.
+
+**M2. Bench tables.**
+- `arena` gets `--a-seats K` (1v3, 2v2, 3v1) and a `bench` tool.
+- The tool plays the current net against a fixed set of frozen nets (4p-a, 4p-b, exploiters, BrassZero via the bridge) in 1-vs-3 lineups.
+- It keeps the matrix M[i][j] = margin of i alone against 3 × j, and reports Nash-averaged and plain ratings.
+- The fixed tables matter: ratings against a moving pool drift. The xbench service becomes one row of this.
+- About ½ day.
+
+**M3. Handover agents.**
+- An agent spec that switches nets by game phase: `switch:NET_A@phase<2;NET_B`, with the phase supplied by the game (`Game::phase()`, e.g. canal round).
+- "4p-a's opening, then 4p-b's mid-game" against 3 × 4p-b isolates the opening, which the cross-play above could not.
+- This was a training lesson already (TRAINING_LESSONS.md, "handover by round").
+- About 2–3 h.
+
+**M4. Exploitability curve.** Comes from E1: the margin an exploiter reaches against frozen checkpoint k, plus its habits (what it found).
+
+### Exploiters and the pool
+
+**E1. Exploiter runs.**
+- *collect:* generalise the past seat to `--opp SPEC --opp-seats N --opp-prob P`. Opponent seats are not recorded.
+- *ppo.py `--exploit RUN`:* initialise from the target's net. Opponents are 3 × the target's latest net (refreshed every K iterations) or a fixed checkpoint. Only the exploiter seat is trained, so it needs about 4× games per iteration for the same records.
+- *Dense credit (Minimax Exploiter, Bairamian et al. 2024):* load the frozen target in PyTorch and shape the exploiter's reward with the target's own value head. Use the potential-based form r_t = V_target(s_{t+1}) − V_target(s_t), from the exploiter's seat.
+  - Potential-based with γ = 1, so it does not change which policy is optimal.
+  - It gives credit on every move of a long chain instead of only at the game's end.
+  - Python only.
+- *Lifecycle (AlphaStar / TStarBot-X):*
+  - Freeze into the pool when the deviation gain exceeds a threshold (e.g. +3 VP) or after a timeout.
+  - Then reset to the current main.
+  - Prefer inheriting exploiters whose margin is in a middle band over resetting all of them (TStarBot-X); short periods flood the pool with near-identical exploiters.
+- About 1 day.
+
+**E2. A pool with quality sampling.**
+- The current pool is every 10th own net, sampled uniformly, one seat in 20% of games.
+- Change it to a `league.json` of frozen nets: own past nets, exploiters, other runs' nets such as 4p-a, and logit-biased variants (D4).
+- Sample by OpenAI Five quality scores or PFSP: weight f(p) = p(1−p) or (1−p)², with p = sigmoid(margin/σ) taken from the per-opponent margins `collect` reports in `done`.
+- Opponents the main net already crushes stop being sampled. Persisted and resumable.
+- About ½ day after E1's `--opp`.
+
+### Diversity of situations and styles
+
+**D1. Untrained prefixes (KataGo-style).**
+- In a fraction of games, the first r decisions (r ~ exponential), or 1–3 decisions at a random point, are played at temperature 2 or ∞ (or by a biased or other net), and are not recorded.
+- Everything after is normal training.
+- `Setup` gets `explore: (from, to, temp)`, and the runner suppresses recording inside that window.
+- This covers odd openings, e.g. no-scout openings for 4p-b.
+- Cheap: about 2–3 h.
+
+**D2. Restarts from interesting positions (Go-Explore).**
+- A start position is just `(deal, action prefix)`: games replay exactly, so no state cloning is needed.
+- An archive keyed by habit cells (e.g. "Pottery II developed away", "2 Cotton Mills built", "no scout by round 2") collects such prefixes from all logged games. Pottery II develops already exist in the logs about 0.1 times per player-game.
+- 5–15% of games start from a sampled prefix (prefix unrecorded; play on-policy after it).
+- Cells come from M1's habits, so new questions need only a new habit.
+- This is the direct answer to "a chain nobody completes": it puts the net where continuing the chain is the obvious move, and the outcome trains the value head.
+- About 1 day.
+
+**D3. Style slots (NeuPL-lite, one net).**
+- *Inputs:* a small conditioning vector c per seat, added to the trunk's stem (Linear(d_c, width), zero-initialised so existing weights load unchanged). Needed in nn.rs, model.py, the Record and shard field `cond`, and per-seat `cond` in Setup.
+- *Slots:* slot 0 = main (pure margin, the only one deployed or evaluated). Other slots get margin + λ · w·descriptors, with weights over aux targets or habits, e.g. "pottery VP", "sell VP", "fewer loans".
+- *Baseline:* the existing aux head (per-seat aux predictions) supplies the shaped part of the value, so no new head is needed.
+- *Competence floor (DOMiNO-style):* anneal λ down while a slot's margin is below −X VP against main. Only slots above the floor become pool opponents.
+- *Options (research survey):* RPBT risk-level conditioning (an expectile value target), or z-targets from a descriptor archive (MAP-Elites style).
+- *Biggest change:* 1–2 days with Rust/PyTorch parity tests. *Risk:* slots interfering in a small 6×256 net; watch slot 0 on the bench tables.
+
+**D4. Logit-biased opponents (Pluribus).** *Tested 2026-12-09: too weak with argmax nets (see above). Keep only for sampled play or as a probe.*
+- Agent spec `net:PATH@bias=GROUP:x4`: multiply an action group's probabilities.
+- No training. This gives different-style but still competent opponents (e.g. scout ×0.2, develop ×0.2, pottery ×4).
+- Pool entries only; never trained on.
+- About 1–2 h.
+
+## Tests: the opening and Pottery (then anything else)
+
+| Question | Instrument | Success signal |
+|---|---|---|
+| Is the scout opening exploitable? | M3: 4p-a's rounds 1–2 + 4p-b mid-game vs 3 × 4p-b. E1: exploiter vs frozen 4p-b, with its habits. | Handover ≥ 0, or an exploiter gains ≥ +3 VP while dropping r1 scout. |
+| Does 4p-b's edge depend on the field? | M2: 1-vs-3 matrix over {4p-a, 4p-b, D4 variants, exploiters} | A non-transitive cycle, or a large spread in 4p-b's row |
+| Is Pottery III viable? | D2 cells "Pottery II gone" / "Pottery I built". M1: pot III+ rate. D3 "pottery" slot margin. | Pottery III chosen freely from those cells, and the pottery slot's margin ≥ −3 VP once trained. |
+| Did training improve? | M2 bench row + M4 exploitability | Main beats 4p-b in 1v3 both ways, and a new exploiter gains less against it than against 4p-b. |
+
+## Suggested order
+
+1. M1 (generic hook + logging), M2, M3: answers the opening question with existing nets, no training.
+2. E1 + M4: one exploiter against frozen 4p-b. This is the first real exploitability number.
+3. D1 + D4 + E2: cheap diversity and a quality-sampled pool, in a branch of 4p-b.
+4. D2: restarts for chains (Pottery).
+5. D3: style slots, only if 1–4 leave gaps.
+
+**CPU.** 14 cores; three runs plus xbench share them until about 07:52 Dec 10. Measurement (1) runs between iterations at low cost. An exploiter run costs about as much as one training run.
+
+## Relation to forced plans
+
+`--plan` (4p-cotton) forces the trained policy and broke it once (logit drift to NaN). D1/D2 replace it: they perturb the start, never the trained moves. Plan support can be removed once D2 exists.
+
+## Sources
+
+The research survey, summarised:
+- AlphaStar league and PFSP (Vinyals et al., 2019).
+- TStarBot-X (2020): a league collapses without diversified exploiters.
+- OpenAI Five quality scores (2019).
+- Minimax Exploiter (Bairamian et al., 2024).
+- NeuPL / Simplex-NeuPL (Liu et al., 2022).
+- DOMiNO (Zahavy et al., 2022).
+- RPBT (Jiang et al., 2024).
+- KataGo appendix D (Wu, 2019).
+- Go-Explore (Ecoffet et al., 2021).
+- Approximate exploitability (Timbers et al., 2022).
+- Nash averaging (Balduzzi et al., 2018).
+- α-Rank (Omidshafiei et al., 2019).
+
+Caveat: most guarantees are for 2-player zero-sum games, and leagues worked at very large compute.
