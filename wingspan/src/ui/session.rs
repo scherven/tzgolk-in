@@ -690,9 +690,18 @@ pub fn cards_json() -> J {
                 .set("benefit", d::hum_benefit_text(h.benefit))
         })
         .collect();
+    // Round goals by GOAL_TILES index * 2 + side (tools/bird_value.py).
+    let goals: Vec<J> = data::GOAL_TILES
+        .iter()
+        .enumerate()
+        .flat_map(|(i, t)| {
+            [(2 * i, t.1), (2 * i + 1, t.2)].map(|(k, g)| J::obj().set("id", k).set("name", format!("{g:?}")).set("set", format!("{:?}", t.0)))
+        })
+        .collect();
     J::obj()
         .set("birds", birds)
         .set("bonus", bonus)
+        .set("goals", goals)
         .set("hums", hums)
         .set("hum_groups", J::arr(d::HUM_GROUP_NAMES))
         .set("track_values", J::arr(data::TRACK_VALUE))

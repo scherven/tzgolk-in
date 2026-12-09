@@ -5,6 +5,7 @@
            [--lr 3e-4] [--lr-final X --anneal-start I --anneal-iters N] [--epochs 3] [--minibatch 4096] [--clip 0.2]
            [--ent 0.01] [--vcoef 1.0] [--gae 0.95] [--past-prob 0.2]
            [--eval-every 25] [--eval-pairs 50] [--device mps] [--threads 12]
+           [--players 2] [--sets core] [--eval-baseline SPEC]
 
 Pure self-play. Each iteration:
   1. export the current net (nets/iNNNNN.safetensors);
@@ -16,10 +17,17 @@ Pure self-play. Each iteration:
      entropy bonus, and the score head (final score / 100 per seat, MSE) as
      the critic. Advantages: GAE over each seat's own decisions, reward = final
      margin / 100 at its last decision, V = predicted margin (score head).
-     The value head is also trained (cross-entropy to sigmoid(margin/25)) so
-     the net can still drive a search later.
-  4. every --eval-every iterations: xarena, the argmax policy vs bmboucher's
-     net (benchmark only, never training data), in the background.
+     Margin = the seat's score minus the mean of the other seats' (2 players:
+     the plain difference). The value head is also trained (cross-entropy to
+     softmax over seats of score/25; 2 players: sigmoid(margin/25)) so the net
+     can still drive a search later.
+  4. every --eval-every iterations, in the background: 2 players: xarena, the
+     argmax policy vs bmboucher's net (benchmark only, never training data);
+     more players: arena, the argmax policy in one seat vs --eval-baseline in
+     the others (centred score, seats rotated).
+  5. more than 2 players: each iteration's bird log (ppo_collect birds-*.jsonl,
+     per-seat dealt/kept/drawn/played birds and scores) is kept, gzipped, in
+     birdlog/ for bird rankings (tools/bird_value.py).
 
 Everything lives in data/runs/NAME/ (data/ is data.nosync). The state
 (model, optimizer, iteration, RNG) is saved atomically after each iteration
@@ -115,10 +123,18 @@ def load_iter(d: Path):
     return out
 
 
+def margin(score: np.ndarray, n_players: np.ndarray) -> np.ndarray:
+    """Relative-seat scores (mover = 0) -> mover's score minus the mean of the
+    other present seats (2 players: score[0] - score[1])."""
+    present = np.arange(score.shape[1])[None, :] < n_players[:, None]
+    others = (score * present).sum(1) - score[:, 0]
+    return score[:, 0] - others / np.maximum(n_players - 1, 1)
+
+
 def gae(b: dict, v_margin: np.ndarray, lam: float):
     """Per seat's own decision sequence in each game: reward = final margin /
     100 at its last decision. Returns (advantages, returns)."""
-    real = (b["score"][:, 0] - b["score"][:, 1]) / 100.0
+    real = margin(b["score"], b["n_players"]) / 100.0
     order = np.lexsort((b["ply"], b["mover"], b["uid"]))
     adv = np.zeros(len(real), dtype=np.float32)
     key = np.stack([b["uid"][order].astype(np.float64), b["mover"][order]], axis=1)
@@ -140,12 +156,21 @@ def gae(b: dict, v_margin: np.ndarray, lam: float):
     return adv, adv + v_margin
 
 
-def run_eval(run_dir: Path, it: int, net: Path, pairs: int, log: Path):
-    """xarena: argmax policy vs their net, detached (benchmark only)."""
+def run_eval(run_dir: Path, it: int, net: Path, pairs: int, log: Path, cfg: dict | None = None):
+    """xarena: argmax policy vs their net, detached (benchmark only); more
+    than 2 players: arena vs cfg["eval_baseline"]."""
     out = run_dir / "eval" / f"i{it:05d}.jsonl"
     if out.with_suffix(".summary.json").exists():
         return
     out.parent.mkdir(exist_ok=True)
+    if cfg and cfg.get("players", 2) > 2:
+        cmd = [str(run_dir / "bin" / "arena"), "--candidate", f"policy:{net},blas=1", "--baseline", cfg["eval_baseline"],
+               "--blocks", str(pairs), "--players", str(cfg["players"]), "--sets", cfg.get("sets", "core"),
+               "--threads", "2", "--beta", "1", "--temp", "25", "--out", str(out)]
+        with open(run_dir / "eval" / "arena.log", "a") as f:
+            subprocess.Popen(cmd, cwd=ROOT, stdout=f, stderr=f, start_new_session=True)
+        say(f"eval i{it:05d}: arena started ({pairs} blocks)", log)
+        return
     xb = run_dir / "bin" / "xarena"
     cmd = [str(xb), "--ours", f"policy:{net},blas=1", "--theirs", "net", "--pairs", str(pairs), "--threads", "2",
            "--beta", "1", "--temp", "25", "--out", str(out)]
@@ -179,6 +204,10 @@ def main():
     ap.add_argument("--device", default="mps")
     ap.add_argument("--threads", type=int, default=12)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--players", type=int, default=2)
+    ap.add_argument("--sets", default="core")
+    ap.add_argument("--eval-baseline", default=None,
+                    help="arena baseline SPEC for the eval when --players > 2")
     ap.add_argument("--schema-from", default="data/runs/c4a/replay/g0007",
                     help="a replay dir from this build, for the record schema of a new run")
     a = ap.parse_args()
@@ -205,7 +234,7 @@ def main():
         cfg_path.write_text(json.dumps(cfg, indent=1) + "\n")
     # The pinned binaries (like ladder's): a rebuild elsewhere cannot change this run.
     (run_dir / "bin").mkdir(exist_ok=True)
-    for b in ("ppo_collect", "xarena"):
+    for b in ("ppo_collect", "xarena", "arena"):
         if not (run_dir / "bin" / b).exists():
             shutil.copy2(ROOT / "target-plan" / "release" / b, run_dir / "bin" / b)
     dev = torch.device(a.device)
@@ -262,7 +291,8 @@ def main():
             shutil.rmtree(d)
         if not d.exists():
             cmd = [str(run_dir / "bin" / "ppo_collect"), "--net", str(net), "--out", str(d), "--games", str(cfg["games"]),
-                   "--threads", str(a.threads), "--seed", str(cfg["seed"] * 1_000_003 + it)]
+                   "--threads", str(a.threads), "--seed", str(cfg["seed"] * 1_000_003 + it),
+                   "--players", str(cfg.get("players", 2)), "--sets", cfg.get("sets", "core")]
             if pool and cfg["past_prob"] > 0:
                 cmd += ["--past", str(pool[int(rng.integers(len(pool)))]), "--past-prob", str(cfg["past_prob"])]
             CHILD["p"] = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
@@ -283,7 +313,7 @@ def main():
         pmask = torch.from_numpy(b["pol_mask"])
         act = torch.from_numpy(np.argmax(b["pol_n"], axis=1))
         seats = np.arange(5)[None, :] < b["n_players"][:, None]
-        real_m = (b["score"][:, 0] - b["score"][:, 1])
+        real_m = margin(b["score"], b["n_players"])
 
         def fwd(sl):
             lg, vl, sp = model(dense[sl].to(dev), cards[sl].to(dev))
@@ -299,7 +329,7 @@ def main():
                 sl = slice(i, i + 8192)
                 lp, _, sp = fwd(sl)
                 old_lp[sl] = lp.gather(1, act[sl].to(dev)[:, None])[:, 0].cpu().numpy()
-                v_m[sl] = (sp[:, 0] - sp[:, 1]).cpu().numpy()
+                v_m[sl] = margin(sp.cpu().numpy(), b["n_players"][sl])
         adv, ret = gae(b, v_m, cfg["gae"])
         ev = 1.0 - np.var(ret - v_m) / max(np.var(ret), 1e-9)
         advn = (adv - adv.mean()) / (adv.std() + 1e-8)
@@ -307,7 +337,11 @@ def main():
         t_old = torch.from_numpy(old_lp)
         t_score = torch.from_numpy((b["score"] / 100.0).astype(np.float32))
         t_seats = torch.from_numpy(seats)
-        t_u = torch.from_numpy((1.0 / (1.0 + np.exp(-real_m / 25.0))).astype(np.float32))
+        # Value-head target: softmax over present seats of score/25 (2 players:
+        # sigmoid(margin/25) on seat 0).
+        z = np.where(seats, b["score"] / 25.0, -np.inf)
+        z = np.exp(z - z.max(1, keepdims=True))
+        t_u = torch.from_numpy((z / z.sum(1, keepdims=True)).astype(np.float32))
 
         model.train()
         stats = {"pl": 0.0, "ent": 0.0, "vl": 0.0, "kl": 0.0, "clip": 0.0, "k": 0}
@@ -326,8 +360,8 @@ def main():
                 ss = t_seats[sl].to(dev)
                 vloss = (((sp - t_score[sl].to(dev)) ** 2) * ss).sum() / ss.sum()
                 u = t_u[sl].to(dev)
-                lv = F.log_softmax(vl[:, :2], dim=1)
-                uloss = -(u * lv[:, 0] + (1 - u) * lv[:, 1]).mean()
+                lv = F.log_softmax(vl.masked_fill(~ss, -1e9), dim=1)
+                uloss = -(u * lv.masked_fill(~ss, 0)).sum(1).mean()
                 loss = pl - cfg["ent"] * ent + cfg["vcoef"] * vloss * 100.0 + cfg["uvcoef"] * uloss
                 opt.zero_grad(set_to_none=True)
                 loss.backward()
@@ -354,6 +388,14 @@ def main():
                **{kk: round(v, 5) for kk, v in stats.items()}}
         with open(run_dir / "log.jsonl", "a") as f:
             f.write(json.dumps(row) + "\n")
+        if cfg.get("players", 2) > 2:
+            import gzip
+            (run_dir / "birdlog").mkdir(exist_ok=True)
+            bl = run_dir / "birdlog" / f"i{it - 1:05d}.jsonl.gz"
+            with gzip.open(bl.with_name(bl.name + ".tmp"), "wt") as f:
+                for bf in sorted(d.glob("birds-*.jsonl")):
+                    f.write(bf.read_text())
+            os.replace(bl.with_name(bl.name + ".tmp"), bl)
         shutil.rmtree(d)
         if it % 10 == 0 or it == 1:
             say(f"i{it:05d} score {row['mean_score']:.1f} ent {stats['ent']:.3f} kl {stats['kl']:.4f} clip {stats['clip']:.3f} "
@@ -362,7 +404,7 @@ def main():
             enet = run_dir / "nets" / f"i{it:05d}.safetensors"
             export(model.cpu(), schema, it, enet, f"ppo {a.run} iteration {it}")
             model.to(dev)
-            run_eval(run_dir, it, enet, cfg["eval_pairs"], log)
+            run_eval(run_dir, it, enet, cfg["eval_pairs"], log, cfg)
         # Keep only every 10th net (the past pool) and the eval nets.
         old = run_dir / "nets" / f"i{it - 1:05d}.safetensors"
         if (it - 1) % 10 != 0 and (it - 1) % cfg["eval_every"] != 0:
