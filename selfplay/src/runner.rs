@@ -13,7 +13,8 @@ pub enum Policy<'a, G: Game> {
     /// The network's policy. `temp` 0 = argmax, else sample at that temperature.
     /// `bias`: per action id, added to the logits (log of a multiplier;
     /// -inf removes the action unless that would leave none).
-    Net { net: &'a Net, temp: f32, bias: Option<&'a [f32]> },
+    /// `style`: the net's style slot (0 = main).
+    Net { net: &'a Net, temp: f32, bias: Option<&'a [f32]>, style: u8 },
     Bot(BotFn<G>),
     Random,
     /// Gumbel root search at turn-level decisions; the raw argmax policy
@@ -76,6 +77,8 @@ pub struct Record {
     /// A search's improved policy over the legal ids (the policy target for
     /// search-guided training); empty when the decision wasn't searched.
     pub target: Vec<f32>,
+    /// The style slot the seat played in (0 = main).
+    pub style: u8,
 }
 
 pub struct GameResult {
@@ -166,9 +169,13 @@ pub fn play<G: Game, R: Rng>(
         let mut targets: Vec<Vec<f32>> = vec![Vec::new(); live.len()];
         let mut allowed: Vec<usize> = Vec::new();
         let mut forced_now = vec![false; live.len()];
+        let mut style_now = vec![0u8; live.len()];
         // Explore windows: uniform ones are decided here, the rest by their
         // seat's policy at the window's temperature.
         let wild: Vec<Option<f32>> = live.iter().map(explore_temp).collect();
+        for l in &live {
+            assert!(seat_policy_now(l) < policies.len(), "seat {} has policy {} but only {} policies were given", l.mover, seat_policy_now(l), policies.len());
+        }
         for k in 0..live.len() {
             if wild[k].is_some_and(|t| !t.is_finite() || !policies_net(policies, seat_policy_now(&live[k]))) {
                 let n = live[k].legal.len();
@@ -183,10 +190,13 @@ pub fn play<G: Game, R: Rng>(
                 continue;
             }
             match pol {
-                Policy::Net { net, temp, bias } => {
+                Policy::Net { net, temp, bias, style } => {
                     let gs: Vec<&G> = idx.iter().map(|&k| &live[k].g).collect();
                     let ls: Vec<&[u16]> = idx.iter().map(|&k| live[k].legal.as_slice()).collect();
-                    net.evaluate(&gs, &ls, &mut sc, &mut logits, &mut value);
+                    net.evaluate_style(&gs, &ls, *style, &mut sc, &mut logits, &mut value);
+                    for &k in &idx {
+                        style_now[k] = *style;
+                    }
                     let mut o = 0;
                     for (r, &k) in idx.iter().enumerate() {
                         let raw = &logits[o..o + ls[r].len()];
@@ -289,7 +299,7 @@ pub fn play<G: Game, R: Rng>(
                     l.g.action_features(&l.legal, &mut afeat);
                 }
                 let target = std::mem::take(&mut targets[k]);
-                l.records.push(Record { obs: o, hidden: h, legal: l.legal.clone(), act: j as u16, logp, mover: l.mover, kind: l.g.decision_kind(), baseline, sparse, hsparse, afeat, target });
+                l.records.push(Record { obs: o, hidden: h, legal: l.legal.clone(), act: j as u16, logp, mover: l.mover, kind: l.g.decision_kind(), baseline, sparse, hsparse, afeat, target, style: style_now[k] });
             }
             l.actions.push(a);
             l.g.apply(a);

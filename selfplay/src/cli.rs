@@ -17,6 +17,9 @@
 //!               --explore-len, are played at --explore-temp (inf = uniform)
 //!               and not recorded; with --explore-mid M > 0, instead 1-3
 //!               decisions starting at a random decision below M)
+//!               [--styles K --style-prob P]   (style slots: in a share P
+//!               of games one recorded seat plays the net's slot 1..K-1,
+//!               uniformly; its records carry the slot)
 //!               [--starts FILE.jsonl --start-prob P]   (a share P of games
 //!               start from an archived position: lines {"cell","n","deal",
 //!               "prefix":[actions]}; a cell is picked uniformly, then a
@@ -29,6 +32,7 @@
 //! ```
 //!
 //! Policy SPEC: `net:PATH` (argmax), `net:PATH@T` (sample at temperature T),
+//! `net:PATH~K` plays the net's style slot K (with @T after it if wanted),
 //! either with `#GROUP=MULT,...` appended to scale the odds of the game's
 //! action groups (`spec.action_groups`; MULT 0 removes them),
 //! `search:PATH@SIMS[,K]` or `search:PATH@key=v,...` (Gumbel root search;
@@ -134,7 +138,8 @@ fn parse_bias(s: &str, spec: &Spec) -> Vec<f32> {
 
 /// A parsed policy SPEC (nets loaded once, shared by threads).
 pub enum Agent<G: Game> {
-    Net(Net, f32, Option<Vec<f32>>),
+    /// Net, temperature, action-group bias, style slot.
+    Net(Net, f32, Option<Vec<f32>>, u8),
     Search(Net, crate::search::SearchCfg),
     Bot(crate::game::BotFn<G>),
     Random,
@@ -151,8 +156,15 @@ impl<G: Game> Agent<G> {
                 Some((p, t)) => (p, t.parse().unwrap_or_else(|_| die(&format!("bad temperature in {s}")))),
                 None => (rest, 0.0),
             };
+            let (path, style) = match path.rsplit_once('~').and_then(|(p, k)| Some((p, k.parse::<u8>().ok()?))) {
+                Some((p, k)) => (p, k),
+                None => (path, 0u8),
+            };
             let net = Net::load(path, spec).unwrap_or_else(|e| die(&e.to_string()));
-            Agent::Net(net, temp, bias)
+            if style as usize >= net.n_styles.max(1) {
+                die(&format!("{s}: the net has {} style slots", net.n_styles));
+            }
+            Agent::Net(net, temp, bias, style)
         } else if let Some(rest) = s.strip_prefix("search:") {
             // search:PATH@SIMS[,K] or search:PATH@sims=64,k=8,norm=10,same=1,end=0
             let (path, opt) = rest.rsplit_once('@').unwrap_or((rest, "64"));
@@ -169,7 +181,7 @@ impl<G: Game> Agent<G> {
     }
     pub fn policy(&self) -> Policy<'_, G> {
         match self {
-            Agent::Net(n, t, b) => Policy::Net { net: n, temp: *t, bias: b.as_deref() },
+            Agent::Net(n, t, b, k) => Policy::Net { net: n, temp: *t, bias: b.as_deref(), style: *k },
             Agent::Search(n, c) => Policy::Search { net: n, cfg: *c },
             Agent::Bot(f) => Policy::Bot(*f),
             Agent::Random => Policy::Random,
@@ -225,9 +237,9 @@ fn collect<G: Game>(a: &Args) {
     let cur_net = Net::load(a.req("net"), &spec).unwrap_or_else(|e| die(&e.to_string()));
     let cur = match search {
         Some(cfg) => Agent::<G>::Search(cur_net, cfg),
-        None => Agent::<G>::Net(cur_net, temp, None),
+        None => Agent::<G>::Net(cur_net, temp, None, 0),
     };
-    let past = a.get("past").map(|p| Agent::<G>::Net(Net::load(p, &spec).unwrap_or_else(|e| die(&e.to_string())), temp, None));
+    let past = a.get("past").map(|p| Agent::<G>::Net(Net::load(p, &spec).unwrap_or_else(|e| die(&e.to_string())), temp, None, 0));
     let opp = a.get("opp").map(|s| Agent::<G>::parse(s, &spec));
     let opp_seats: usize = a.num("opp-seats", n as usize - 1).min(n as usize - 1);
     let opp_prob: f64 = a.num("opp-prob", 1.0);
@@ -236,6 +248,8 @@ fn collect<G: Game>(a: &Args) {
     let explore_temp: f32 = a.num("explore-temp", f32::INFINITY);
     let explore_mid: u32 = a.num("explore-mid", 0);
     let start_prob: f64 = a.num("start-prob", 0.0);
+    let n_styles: u8 = a.num("styles", 1);
+    let style_prob: f64 = a.num("style-prob", 0.0);
     let starts = a.get("starts").map(|p| load_starts(p, n)).unwrap_or_default();
     if start_prob > 0.0 && starts.is_empty() {
         die("--start-prob needs --starts with positions for this player count");
@@ -265,6 +279,13 @@ fn collect<G: Game>(a: &Args) {
                     plans[s] = plan;
                 }
             }
+            if n_styles > 1 && rng.gen_bool(style_prob) {
+                let mine: Vec<usize> = (0..n as usize).filter(|&s| seat_policy[s] == 0).collect();
+                if !mine.is_empty() {
+                    let s = mine[rng.gen_range(0..mine.len())];
+                    seat_policy[s] = 3 + rng.gen_range(0..n_styles - 1);
+                }
+            }
             let mut s = Setup::new(rng.gen(), n, seat_policy, record, i as u64);
             s.plan = plans;
             if start_prob > 0.0 && rng.gen_bool(start_prob) {
@@ -290,19 +311,24 @@ fn collect<G: Game>(a: &Args) {
             s
         })
         .collect();
-    // Agent indices: 0 = the current net, 1 = the past net, 2 = --opp.
-    let mut agents: Vec<&Agent<G>> = vec![&cur];
-    let placeholder;
-    match (&past, &opp) {
-        (Some(p), _) => agents.push(p),
-        (None, Some(_)) => {
-            placeholder = Agent::<G>::Random;
-            agents.push(&placeholder);
-        }
-        _ => {}
-    }
-    if let Some(o) = &opp {
-        agents.push(o);
+    // Agent indices are fixed: 0 = the current net, 1 = the past net,
+    // 2 = --opp, 3.. = the current net in style slots 1..K-1. Absent ones are
+    // placeholders that no seat uses.
+    let unused = Agent::<G>::Random;
+    let mut agents: Vec<&Agent<G>> = vec![&cur, past.as_ref().unwrap_or(&unused), opp.as_ref().unwrap_or(&unused)];
+    // Agents 3.. = the current net in style slots 1..K-1.
+    let styled: Vec<Agent<G>> = (1..n_styles)
+        .map(|k| {
+            let net = Net::load(a.req("net"), &spec).unwrap_or_else(|e| die(&e.to_string()));
+            if net.n_styles < n_styles as usize {
+                die(&format!("--styles {n_styles}: the net has {} style slots", net.n_styles));
+            }
+            Agent::Net(net, temp, None, k)
+        })
+        .collect();
+    agents.extend(styled.iter());
+    if search.is_some() && n_styles > 1 {
+        die("--styles doesn't work with --search");
     }
     std::fs::create_dir_all(&out).unwrap_or_else(|e| die(&e.to_string()));
     let writers: Vec<Mutex<(ShardWriter, GameLogWriter)>> = (0..threads)
@@ -319,6 +345,8 @@ fn collect<G: Game>(a: &Args) {
     // Opponent games: (games, summed mean margin of the recorded seats);
     // explore and start game counts.
     let opp_stat = Mutex::new((0u64, 0.0f64, 0u64, 0u64, 0.0f64));
+    // Per style slot: (seat-games, summed margin).
+    let style_stat = Mutex::new(vec![(0u64, 0.0f64); n_styles as usize]);
     run_parallel::<G>(&spec, &agents, setups, threads, lanes, seed, &|t, r: GameResult| {
         let mut w = writers[t].lock().unwrap();
         w.0.add(&r).unwrap_or_else(|e| die(&e.to_string()));
@@ -336,6 +364,14 @@ fn collect<G: Game>(a: &Args) {
             }
             o.2 += r.setup.explore.is_some() as u64;
             o.3 += !r.setup.prefix.is_empty() as u64;
+        }
+        {
+            let mut st = style_stat.lock().unwrap();
+            for (s, &p) in r.setup.seat_policy.iter().enumerate() {
+                let k = if p >= 3 { (p - 2) as usize } else if p == 0 { 0 } else { continue };
+                st[k].0 += 1;
+                st[k].1 += margin(&r.scores, s);
+            }
         }
         let seats: Vec<usize> = (0..r.setup.plan.len()).filter(|&s| r.setup.plan[s] != 0).collect();
         if !seats.is_empty() {
@@ -365,6 +401,8 @@ fn collect<G: Game>(a: &Args) {
         "opp_games": og, "opp_margin": if og > 0 { om / og as f64 } else { 0.0 },
         "opp_seat_margin": if og > 0 { os / og as f64 } else { 0.0 },
         "explore_games": eg, "start_games": sg,
+        "style_seats": style_stat.lock().unwrap().iter().map(|x| x.0).collect::<Vec<_>>(),
+        "style_margin": style_stat.lock().unwrap().iter().map(|x| if x.0 > 0 { x.1 / x.0 as f64 } else { 0.0 }).collect::<Vec<_>>(),
     });
     std::fs::write(out.join("done"), serde_json::to_string(&done).unwrap()).unwrap_or_else(|e| die(&e.to_string()));
 }

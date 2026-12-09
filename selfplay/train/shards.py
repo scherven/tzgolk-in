@@ -44,6 +44,8 @@ def load_shard(d: Path, spec: dict) -> dict:
         assert b["nsp"].sum() == len(b["sp"]) and b["nhsp"].sum() == len(b["hsp"]), f"{d}: sparse counts disagree"
         assert len(b["sp"]) == 0 or b["sp"].max() < spec["n_sparse"], f"{d}: sparse id out of range"
         assert len(b["hsp"]) == 0 or b["hsp"].max() < spec["n_sparse"], f"{d}: hidden sparse id out of range"
+    if (d / "style.u8").exists():
+        b["style"] = _read(d, "style.u8", np.uint8).astype(np.int64)
     if (d / "hastgt.u8").exists():
         b["hastgt"] = _read(d, "hastgt.u8", np.uint8).astype(bool)
         b["target"] = _read(d, "target.f32", np.float32)
@@ -79,7 +81,7 @@ def load_iteration(d: Path, spec: dict) -> dict:
         score_rel = np.where(present, b["gscore"][g[:, None], absr], 0.0).astype(np.float32)
         aux_rel = np.where(present[:, :, None], b["gaux"][g[:, None], absr], 0.0).astype(np.float32)
         for k in ("obs", "hid", "nlegal", "legal", "act", "logp", "mover", "kind", "base",
-                  "nsp", "sp", "nhsp", "hsp", "afeat", "hastgt", "target"):
+                  "nsp", "sp", "nhsp", "hsp", "afeat", "hastgt", "target", "style"):
             if k in b:
                 out.setdefault(k, []).append(b[k])
         out["game"].append(g + goff)

@@ -59,10 +59,11 @@ class Block(nn.Module):
 
 class Net(nn.Module):
     def __init__(self, spec: dict, width: int = 256, blocks: int = 6, head: int = 128, residual: bool = False,
-                 lead: bool = False):
+                 lead: bool = False, styles: int = 0):
         super().__init__()
         self.spec = spec
         self.width, self.n_blocks, self.head, self.residual, self.lead = width, blocks, head, residual, lead
+        self.styles = styles
         P, A = spec["max_players"], len(spec["aux_names"])
         self.P, self.n_aux = P, A
         self.register_buffer("obs_scale", torch.tensor(spec["obs_scale"], dtype=torch.float32), persistent=False)
@@ -95,6 +96,11 @@ class Net(nn.Module):
             # Start with no feature term, like the id head.
             nn.init.zeros_(self.act_q.weight)
             nn.init.zeros_(self.act_q.bias)
+        if styles:
+            # Style slots (LEAGUE.md D3), added to the stem; zero at the start,
+            # so every slot starts as the net it was initialised from.
+            self.style = nn.Embedding(styles, width)
+            nn.init.zeros_(self.style.weight)
         # Start the policy near uniform.
         nn.init.zeros_(self.policy.weight)
         nn.init.zeros_(self.policy.bias)
@@ -107,10 +113,14 @@ class Net(nn.Module):
             out = out.index_add(0, sp[1], emb(sp[0]))
         return out
 
-    def trunk(self, obs_u8, sp=None):
+    def trunk(self, obs_u8, sp=None, style=None):
         h = self.stem(obs_u8.float() * self.obs_scale)
         if self.n_sparse:
             h = h + self._bag(self.sparse, sp, h.shape[0])
+        if self.styles:
+            if style is None:
+                style = torch.zeros(h.shape[0], dtype=torch.long, device=h.device)
+            h = h + self.style(style)
         h = F.relu(h)
         for b in self.blocks:
             h = b(h)
@@ -128,13 +138,13 @@ class Net(nn.Module):
             lg = lg.index_put((row, col), bonus, accumulate=True)
         return lg.masked_fill(~mask, -1e9)
 
-    def forward(self, obs_u8, hid_u8=None, baseline=None, sp=None, hsp=None):
+    def forward(self, obs_u8, hid_u8=None, baseline=None, sp=None, hsp=None, style=None):
         """obs_u8 [B, d_obs]; hid_u8 [B, d_hidden] or None; baseline [B, P]
         (score units, relative seats) or None; sp / hsp = sparse public /
         hidden ids as (ids [T], row [T]) or None. Returns z (the trunk, for
         `policy_logits`), value, critic, aux, with value / critic / aux in
         network units (score / scale)."""
-        z = self.trunk(obs_u8, sp)
+        z = self.trunk(obs_u8, sp, style)
         value = self.value2(F.relu(self.value1(z)))
         critic = None
         if hid_u8 is not None:
@@ -159,10 +169,11 @@ class Net(nn.Module):
 
     def arch(self) -> dict:
         return {"width": self.width, "blocks": self.n_blocks, "head": self.head, "residual": self.residual,
-                "lead": self.lead}
+                "lead": self.lead, "styles": self.styles}
 
 
-EXPORTED = ("stem.", "blocks.", "ln_f.", "policy.", "value1.", "value2.", "sparse.", "act_q.", "act1.", "act2.")
+EXPORTED = ("stem.", "blocks.", "ln_f.", "policy.", "value1.", "value2.", "sparse.", "act_q.", "act1.", "act2.",
+            "style.")
 
 
 def export(model: Net, out: Path, note: str = "", step: int = 0):

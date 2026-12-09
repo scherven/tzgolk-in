@@ -6,7 +6,9 @@
 //!
 //! ```text
 //! x      = obs * obs_scale                       (d_obs)
-//! h      = relu(stem(x) + Σ sparse[id])          (W; the sum only if n_sparse > 0)
+//! h      = relu(stem(x) + Σ sparse[id] + style[k])   (W; the sum only if
+//!          n_sparse > 0; style[k] only in nets with a style.weight table,
+//!          k = the style slot asked for, 0 = the main style)
 //! block  : h = h + fc2(relu(fc1(LN(h))))         (x blocks)
 //! z      = relu(LN_f(h))
 //! policy = policy(z)                             (n_actions logits)
@@ -133,6 +135,9 @@ pub struct Net {
     /// Embedding rows, n_sparse x width (if the game has a sparse input).
     sparse: Option<Vec<f32>>,
     act: Option<ActHead>,
+    /// Style slot embeddings, n_styles x width (selfplay/LEAGUE.md D3).
+    style: Option<Vec<f32>>,
+    pub n_styles: usize,
 }
 
 /// Scores legal actions from their features (pointer-style policy term).
@@ -312,9 +317,17 @@ impl Net {
         } else {
             None
         };
+        let style = t.remove("style.weight");
+        if let Some(s) = &style {
+            if s.shape.len() != 2 || s.shape[1] != width {
+                return Err(bad(format!("{p}: style.weight is {:?}, needs [K, {width}]", s.shape)));
+            }
+        }
         let net = Net {
             sparse,
             act,
+            n_styles: style.as_ref().map_or(0, |s| s.shape[0]),
+            style: style.map(|s| s.data),
             label: path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
             width: stem.n_out,
             n_actions: spec.n_actions,
@@ -339,7 +352,7 @@ impl Net {
 
     /// The shared trunk: `obs` rows (batch x d_obs bytes) and their sparse
     /// ids (`sp[off[i]..off[i+1]]` for row i) -> `sc.z` (batch x width).
-    fn trunk(&self, obs: &[u8], sp: &[u32], off: &[usize], batch: usize, sc: &mut Scratch) {
+    fn trunk(&self, obs: &[u8], sp: &[u32], off: &[usize], batch: usize, style: u8, sc: &mut Scratch) {
         let d = self.d_obs;
         let w = self.width;
         assert_eq!(obs.len(), batch * d);
@@ -355,6 +368,15 @@ impl Net {
                     for (x, e) in h.iter_mut().zip(&emb[id as usize * w..(id as usize + 1) * w]) {
                         *x += e;
                     }
+                }
+            }
+        }
+        if let Some(emb) = &self.style {
+            let k = (style as usize).min(self.n_styles - 1);
+            let e = &emb[k * w..(k + 1) * w];
+            for h in sc.h.chunks_exact_mut(w) {
+                for (x, y) in h.iter_mut().zip(e) {
+                    *x += y;
                 }
             }
         }
@@ -379,6 +401,12 @@ impl Net {
     /// seat relative to the mover, in score units; when the net is
     /// `residual`, the remainder over the game's baseline).
     pub fn evaluate<G: Game>(&self, games: &[&G], legal: &[&[u16]], sc: &mut Scratch, logits: &mut Vec<f32>, value: &mut Vec<f32>) {
+        self.evaluate_style(games, legal, 0, sc, logits, value)
+    }
+
+    /// `evaluate` in style slot `style` (0 = main; ignored by nets without
+    /// style slots).
+    pub fn evaluate_style<G: Game>(&self, games: &[&G], legal: &[&[u16]], style: u8, sc: &mut Scratch, logits: &mut Vec<f32>, value: &mut Vec<f32>) {
         let b = games.len();
         assert_eq!(legal.len(), b);
         let d = self.d_obs;
@@ -397,7 +425,7 @@ impl Net {
             }
             off.push(sp.len());
         }
-        self.trunk(&obs, &sp, &off, b, sc);
+        self.trunk(&obs, &sp, &off, b, style, sc);
         (sc.obs, sc.sp, sc.sp_off) = (obs, sp, off);
 
         self.v1.forward(&sc.z, b, &mut sc.vh);

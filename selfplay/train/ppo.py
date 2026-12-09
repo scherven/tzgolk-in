@@ -55,6 +55,15 @@ Exploiters and diversity (selfplay/LEAGUE.md):
      [--reset-from STATE.pt]: exploiter lifecycle (train/league.py): freeze
      the net into the league once its eval vs --eval-vs gains VP (lower CI
      bound) or after N iterations, then reset its weights.
+  --style-set FILE [--style-prob 0.3]: style slots (LEAGUE.md D3): the net
+     gets a style input; in that share of games one seat plays slot k >= 1,
+     rewarded margin + lambda_k x sum(w x aux target) (FILE: {"styles":
+     [{"name", "aux": {AUX_NAME: w}, "lambda"}], "floor": -8}). The aux
+     head's predictions are that part's baseline. While a slot's margin is
+     below "floor" VP its lambda shrinks x0.8 per iteration (and recovers
+     x1.05 up to its start), so styles stay competent. Slot 0 is the main
+     net: the only one evaluated; others make league opponents
+     (`net:PATH~k`).
   Specs for --opp, --eval-vs and league entries may be `latest:RUN_DIR`
   (that run's newest kept net, re-resolved every iteration).
 
@@ -101,7 +110,7 @@ from model import EXPORTED, Net, export  # noqa: E402
 from shards import Ragged, concat_iterations, load_iteration  # noqa: E402
 from league import League, Lifecycle, eval_name, resolve_spec  # noqa: E402
 
-NEW_HEADS = ("critic_lead.",)  # heads --init may lack
+NEW_HEADS = ("critic_lead.", "style.")  # heads --init may lack
 # Training-only critic parameters: they never reach the policy, so --warmup
 # trains them (and only them) while the policy stays put.
 CRITIC_ONLY = ("critic1.", "critic2.", "critic_lead.", "hid_stem.", "hsparse.")
@@ -207,7 +216,8 @@ def init_weights(path: str) -> tuple[dict, dict]:
         if any(not k.startswith(EXPORTED) for k in sd):
             raise SystemExit(f"{path}: unexpected tensors")
         return sd, {"width": int(meta["width"]), "blocks": int(meta["blocks"]), "residual": meta["residual"] == "1",
-                    "head": int(sd["value1.weight"].shape[0])}
+                    "head": int(sd["value1.weight"].shape[0]),
+                    "styles": int(sd["style.weight"].shape[0]) if "style.weight" in sd else 0}
     st = torch.load(path, weights_only=False, map_location="cpu")
     return st["model"], st["arch"]
 
@@ -294,6 +304,8 @@ def main():
     ap.add_argument("--freeze-after", type=int, default=None, help="exploiter: freeze after this many iterations")
     ap.add_argument("--freeze-to", default=None, help="league file that frozen exploiters join")
     ap.add_argument("--reset-from", default=None, help="STATE.pt to reset to after a freeze (default --init)")
+    ap.add_argument("--style-set", default=None, help="style slots file (see above)")
+    ap.add_argument("--style-prob", type=float, default=0.3)
     ap.add_argument("--stop-at", type=float, default=None,
                     help="unix time: stop after the iteration that passes it (also respected on resume)")
     a = ap.parse_args()
@@ -371,11 +383,14 @@ def main():
         rng.bit_generator.state = st["rng"]
         torch.set_rng_state(st["torch_rng"])
         life_state = st.get("life")
+        style_lam = st.get("style_lambda")
         say(f"resumed at iteration {it}", log)
     else:
         torch.manual_seed(cfg["seed"])
+        n_sty = 1 + len(json.loads(Path(cfg["style_set"]).read_text())["styles"]) if cfg.get("style_set") \
+            else int(cfg.get("styles", 0))
         model = Net(spec, width=cfg["width"], blocks=cfg["blocks"], head=cfg["head"], residual=cfg["residual"],
-                    lead=cfg.get("target") == "lead").to(dev)
+                    lead=cfg.get("target") == "lead", styles=n_sty).to(dev)
         if cfg.get("init"):
             sd, _ = init_weights(cfg["init"])
             missing, unexpected = model.load_state_dict(sd, strict=False)
@@ -384,16 +399,30 @@ def main():
             if unexpected or any(not k.startswith(fresh_ok) for k in missing):
                 raise SystemExit(f"--init weights don't fit: missing {missing}, unexpected {unexpected}")
             if missing:
-                say(f"start fresh: {sorted(missing)}" + ("" if cfg.get("warmup") else
+                say(f"start fresh: {sorted(missing)}" + ("" if cfg.get("warmup") or not any(k.startswith("critic") for k in missing) else
                     "  (consider --warmup so the new critic settles before the policy moves)"), log)
             say(f"initialised from {cfg['init']}", log)
         opt = torch.optim.Adam(model.parameters(), lr=cfg["lr"])
         it = 0
         life_state = None
+        style_lam = None
         rng = np.random.default_rng(cfg["seed"])
         say(f"new run {run.name}: {json.dumps({k: v for k, v in cfg.items() if k != 'changes'})}", log)
 
     league = League(cfg["league"], run) if cfg.get("league") else None
+    sty = json.loads(Path(cfg["style_set"]).read_text()) if cfg.get("style_set") else None
+    if sty:
+        aux_ix = {nm: i for i, nm in enumerate(spec["aux_names"])}
+        # W[k] = aux weights of slot k (slot 0, the main net: none).
+        W = np.zeros((1 + len(sty["styles"]), len(aux_ix)), dtype=np.float32)
+        lam0 = np.zeros(len(W), dtype=np.float32)
+        for k, s_ in enumerate(sty["styles"], 1):
+            for nm, w_ in s_["aux"].items():
+                if nm not in aux_ix:
+                    raise SystemExit(f"--style-set: no aux target {nm!r} (the game has {list(aux_ix)})")
+                W[k, aux_ix[nm]] = w_
+            lam0[k] = s_.get("lambda", 1.0)
+        style_lam = np.array(style_lam if style_lam is not None else lam0, dtype=np.float32)
     life = Lifecycle(cfg, run, life_state) if (cfg.get("freeze_gain") is not None or cfg.get("freeze_after")) else None
 
     def lr_at(i):
@@ -450,6 +479,8 @@ def main():
             if cfg.get("explore_prob"):
                 cmd += ["--explore-prob", str(cfg["explore_prob"]), "--explore-len", str(cfg["explore_len"]),
                         "--explore-temp", str(cfg["explore_temp"]), "--explore-mid", str(cfg["explore_mid"])]
+            if sty:
+                cmd += ["--styles", str(len(W)), "--style-prob", str(cfg["style_prob"])]
             if cfg.get("starts") and cfg.get("start_prob"):
                 cmd += ["--starts", cfg["starts"], "--start-prob", str(cfg["start_prob"])]
             if pool and cfg["past_prob"] > 0 and not league:
@@ -518,7 +549,8 @@ def main():
                 v, rr, _, _ = r.take(rows)
                 return torch.from_numpy(v).to(dev), torch.from_numpy(rr).to(dev)
 
-            z, v, c, ax = model(obs[sl], hid[sl], base[sl], sparse(sp_r), sparse(hsp_r))
+            st_ = torch.from_numpy(b["style"][rows]).to(dev) if model.styles and "style" in b else None
+            z, v, c, ax = model(obs[sl], hid[sl], base[sl], sparse(sp_r), sparse(hsp_r), st_)
             a = None
             if afeat_r is not None:
                 f, _, _, _ = afeat_r.take(rows)
@@ -539,11 +571,14 @@ def main():
         old_lp = torch.zeros(n, device=dev)
         v_m = np.zeros(n, dtype=np.float32)
         phi = np.zeros(n, dtype=np.float32) if shaper is not None else None
+        aux_pred = np.zeros((n, len(spec["aux_names"])), dtype=np.float32) if sty else None
         ent_k = np.zeros(n, dtype=np.float32)
         with torch.no_grad():
             for i in range(0, n, 8192):
                 sl = slice(i, min(i + 8192, n))
-                lp, lmask, _, c, _ = fwd(np.arange(sl.start, sl.stop))
+                lp, lmask, _, c, ax_ = fwd(np.arange(sl.start, sl.stop))
+                if sty:
+                    aux_pred[sl] = ax_[:, 0, :].cpu().numpy()
                 old_lp[sl] = lp.gather(1, act[sl][:, None])[:, 0]
                 cn = c.cpu().numpy()
                 v_m[sl] = cn[:, P_] if lead_t else margin_rel(cn, b["n"][sl])
@@ -562,6 +597,14 @@ def main():
         # Rust inference vs PyTorch on the very same decisions.
         # (In search mode the recorded log-prob is the search's, not the net's.)
         parity = 0.0 if searching else float(np.abs(old_lp.cpu().numpy() - b["logp"]).max())
+        if sty:
+            # Styled seats: reward and baseline both get lambda_k x w_k . aux
+            # (aux in network units, like `real`).
+            k_ = b["style"]
+            extra_real = style_lam[k_] * (b["aux_rel"][:, 0, :] / scale * W[k_]).sum(1)
+            extra_v = style_lam[k_] * (aux_pred * W[k_]).sum(1)
+            real = real + extra_real
+            v_m = v_m + extra_v
         adv, ret = gae(b["game"], b["mover"], real, v_m, cfg["gae"], phi, cfg.get("shape_coef", 0.0))
         ev = 1.0 - np.var(real - v_m) / max(np.var(real), 1e-9)
         advn = (adv - adv.mean()) / (adv.std() + 1e-8)
@@ -636,11 +679,20 @@ def main():
             league.update(pick[0], coll.get("opp_seat_margin", 0.0), coll.get("opp_games", 0))
         it += 1
 
+        if sty:
+            # Competence floor (DOMiNO-style): shrink a slot's lambda while it
+            # plays too badly; let it recover to its start otherwise.
+            for k in range(1, len(W)):
+                if coll["style_seats"][k] >= 20:
+                    bad = coll["style_margin"][k] < sty.get("floor", -8.0)
+                    style_lam[k] = style_lam[k] * 0.8 if bad else min(lam0[k], style_lam[k] * 1.05)
+
         def save_state():
             atomic_torch_save({"model": {kk: v.detach().cpu() for kk, v in model.state_dict().items()},
                                "arch": model.arch(), "opt": opt.state_dict(), "iter": it,
                                "rng": rng.bit_generator.state, "torch_rng": torch.get_rng_state(),
-                               **({"life": life.state()} if life else {})}, st_path)
+                               **({"life": life.state()} if life else {}),
+                               **({"style_lambda": style_lam.tolist()} if sty else {})}, st_path)
         save_state()
 
         if searching:
@@ -673,6 +725,8 @@ def main():
                **{kk: round(v, 5) for kk, v in stats.items()}, "groups": groups,
                **{kk: coll[kk] for kk in ("opp_games", "opp_margin", "opp_seat_margin", "explore_games", "start_games") if coll.get(kk)},
                **({"league_opp": pick[0]} if pick else {}),
+               **({"style_margin": [round(x, 2) for x in coll["style_margin"]],
+                   "style_lambda": [round(float(x), 3) for x in style_lam]} if sty else {}),
                **({"plan_games": coll["plan_games"], "plan_forced": coll["plan_forced"],
                    "plan_margin": round(coll["plan_margin"], 2), "main_decisions": int(acts_main.sum())}
                   if cfg.get("plan") else {})}

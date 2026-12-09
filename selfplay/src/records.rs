@@ -24,6 +24,8 @@
 //! `nhsp.u16` (N), `hsp.u32` (sum nhsp): the sparse public and hidden ids.
 //! Only when `spec.d_action > 0`: `afeat.u8` (sum(nlegal) x d_action), the
 //! features of each legal action, aligned with `legal.u16`.
+//! Always: `style.u8` (N), the style slot the record's seat played in (0 =
+//! main; selfplay/LEAGUE.md D3).
 //! Only in search-guided collection: `hastgt.u8` (N: 1 if the decision was
 //! searched) and `target.f32` (sum(nlegal): the search's improved policy,
 //! aligned with `legal.u16`; zeros where not searched).
@@ -58,6 +60,7 @@ const SHARD_FILES: [&str; 13] =
 const SPARSE_FILES: [&str; 4] = ["nsp.u16", "sp.u32", "nhsp.u16", "hsp.u32"];
 const ACTION_FILES: [&str; 1] = ["afeat.u8"];
 const TARGET_FILES: [&str; 2] = ["hastgt.u8", "target.f32"];
+const F_STYLE: usize = 20;
 // Indices of the optional files in `files`.
 const F_NSP: usize = 13;
 const F_AFEAT: usize = 17;
@@ -77,6 +80,7 @@ impl ShardWriter {
         names.extend(SPARSE_FILES.iter().map(|&f| if spec.n_sparse > 0 { f } else { "" }));
         names.extend(ACTION_FILES.iter().map(|&f| if spec.d_action > 0 { f } else { "" }));
         names.extend(TARGET_FILES.iter().map(|&f| if targets { f } else { "" }));
+        names.push("style.u8");
         let real: Vec<bool> = names.iter().map(|f| !f.is_empty()).collect();
         for f in names {
             let file = if f.is_empty() { File::create("/dev/null")? } else { File::create(dir.join(f))? };
@@ -116,6 +120,7 @@ impl ShardWriter {
             for i in 0..rec.legal.len() {
                 f[F_TGT + 1].write_all(&rec.target.get(i).copied().unwrap_or(0.0).to_le_bytes())?;
             }
+            f[F_STYLE].write_all(&[rec.style])?;
             self.records += 1;
         }
         let n = r.scores.len();
