@@ -37,6 +37,18 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
   - Biases are a weak diversity source unless much larger, which amounts to forcing. D4 is demoted.
 - **Field asymmetry.** 4p-b exploits a field of its own style minus scouting well (+5.6, while that style alone loses 4.5). Against a field of 4p-a it gains only +2.0, though 4p-a alone among 4p-b loses 11.1. Either 4p-a's field holds itself together well, or 4p-b does not adapt to opponents unlike itself. This needs the exploiter and diverse-pool tests.
 
+### Built (2026-12-09, smoke-tested only)
+
+- **E1 exploiter runs:** `ppo.py --opp SPEC [--opp-seats N --opp-prob P]` (opponent seats are never trained on) and `--shape STATE.pt [--shape-coef 1]` (potential-based shaping from a frozen critic's margin estimate).
+  - A ready campaign: `brass/ai/campaigns/exploit.json` (x-4p-b-i780, an exploiter against frozen 4p-b iteration 780; its eval is the deviation gain).
+  - The lifecycle (freeze, reset, pool) is still manual.
+- **D1 untrained windows:** `--explore-prob F [--explore-len 12 --explore-temp inf --explore-mid M]`.
+- **D2 restarts:** the brass `starts` tool builds an archive of (deal, action prefix) positions per cell from kept games, and `ppo.py --starts FILE --start-prob P` starts that share of games there.
+  - Cells: pottery_I_built, pottery_II_gone, cotton_2, manu_III, few_loans_rail, and opening_RUN (another run's canal rounds 1–2).
+  - The first archive is `brass/data.nosync/starts/4p-b-a.jsonl`, from 79,000 games of 4p-b and 4p-a, iterations 840–880.
+- **Logs:** a game's tag records how many leading decisions weren't the trained policy's (prefix or explore window), and `habits` skips them.
+- **Not built yet:** E2 (pool with quality sampling), D3 (style slots), M4's curve (it needs exploiter runs against several checkpoints).
+
 ## Principles
 
 1. **Measure the deviation gain.** In a 4-player symmetric game the useful exploitability number is how much one seat gains by best-responding to 3 frozen copies of the main net (the per-player NashConv term). It is defined for our margin objective, and it is exactly what "the slow opening is never punished" means.

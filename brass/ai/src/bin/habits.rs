@@ -6,7 +6,9 @@
 //! (RUN/games/iNNNNN.bin.zst) and averages per-player-game habits over the
 //! recorded seats (past-net seats are left out). One JSON line per iteration
 //! is appended to --out (default RUN/habits.jsonl); iterations already there
-//! are skipped, so an interrupted run resumes.
+//! are skipped, so an interrupted run resumes. Leading decisions that weren't
+//! the trained policy's (start prefixes, explore windows: the log tag's
+//! upper 32 bits) are not counted.
 
 use brass::data::{COTTON, MANU, MAT, POTTERY};
 use brass::state::Frame;
@@ -48,7 +50,8 @@ fn habits(path: &Path, max_games: usize) -> Option<(usize, Vec<f64>)> {
         used += 1;
         seats += mine.iter().filter(|&&m| m).count();
         let mut g = BrassGame::new(lg.n_players, lg.deal);
-        for &a in &lg.actions {
+        let skip = (lg.tag >> 32) as usize;
+        for (k, &a) in lg.actions.iter().enumerate() {
             if g.to_move().is_none() {
                 break;
             }
@@ -56,7 +59,7 @@ fn habits(path: &Path, max_games: usize) -> Option<(usize, Vec<f64>)> {
             g.legal(&mut legal);
             let s = &g.s;
             let p = s.current() as usize;
-            if mine[p] {
+            if mine[p] && k >= skip {
                 let top = s.stack.top();
                 let act = matches!(top, Some(Frame::Act));
                 let canal = s.era == 0;
