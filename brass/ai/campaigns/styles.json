@@ -1,0 +1,9 @@
+{
+  "floor": -8,
+  "styles": [
+    {"name": "pottery", "aux": {"vp_pottery": 1.0}, "lambda": 0.5},
+    {"name": "cotton", "aux": {"vp_cotton": 1.0}, "lambda": 0.5},
+    {"name": "links", "aux": {"vp_links": 1.0}, "lambda": 0.3},
+    {"name": "income", "aux": {"income_end": 1.0}, "lambda": 0.3}
+  ]
+}
