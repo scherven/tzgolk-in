@@ -1,0 +1,12 @@
+{
+  "name": "brass-4p",
+  "bin": "brass/ai/target/release/brass-sp",
+  "runs_dir": "brass/data.nosync/runs",
+  "hours": 20.5,
+  "common": ["--players", "4", "--games", "1000", "--threads", "6", "--residual",
+             "--eval-every", "25", "--eval-deals", "200"],
+  "runs": {
+    "4p-a": [],
+    "4p-b": ["--init", "brass/data.nosync/runs/pilot-b/state.pt"]
+  }
+}

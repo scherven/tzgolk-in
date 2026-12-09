@@ -1,0 +1,14 @@
+[package]
+name = "brass-ai"
+version = "0.1.0"
+edition = "2021"
+description = "The Brass layer between the rules engine (brass) and the game-agnostic self-play layer (selfplay)."
+
+[dependencies]
+brass = { path = ".." }
+selfplay = { path = "../../selfplay" }
+serde_json = "1"
+rand = { version = "0.8", default-features = false, features = ["std", "std_rng", "small_rng"] }
+
+[profile.release]
+debug = true
