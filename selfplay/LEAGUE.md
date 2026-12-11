@@ -112,6 +112,12 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
   - Cross-entropy to the search's choice started at 0.74 with net entropy 0.42: the search disagrees with the net often, and its choice is noisy (16 sims of a stochastic 10-turn rollout). Fitting a noisy argmax learns the spread of argmaxes, so the net flattens.
   - Search mode also drops the PPO loss, so unsearched sub-decisions get no policy signal at all and drift through the shared trunk.
 
+### Running 2026-12-11 09:37–19:37: search as an auxiliary target (`brass/ai/campaigns/saux4p.json`)
+
+- Games are sampled from the net (search option `play=net`), so PPO stays on-policy on every decision; 5% of turn decisions are also searched (16 sims, k 4, 10 turns) for a target.
+- Update: PPO + coef × cross-entropy to the search's best move, on searched rows whose improved policy puts ≥ 0.9 on one move (about 68% of them).
+- 4p-saux uses coef 0.5, 4p-saux-hi coef 2.0. Both start from i2603 with 4p-cont's settings, so 4p-cont's eval curve is the control. About 75–120 s per iteration (4p-cont: 26).
+
 ## Principles
 
 1. **Measure the deviation gain.** In a 4-player symmetric game the useful exploitability number is how much one seat gains by best-responding to 3 frozen copies of the main net (the per-player NashConv term). It is defined for our margin objective, and it is exactly what "the slow opening is never punished" means.
