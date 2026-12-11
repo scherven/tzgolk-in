@@ -284,6 +284,10 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--search", default=None, help="search-guided mode: search options for collect (see above)")
     ap.add_argument("--window", type=int, default=5, help="search mode: train on the last N iterations")
+    ap.add_argument("--search-target", default="improved", choices=["improved", "argmax"],
+                    help="search mode: cross-entropy to the improved policy, or one-hot at its argmax "
+                         "(the improved policy flattened 2p pilot-b: entropy 0.5 -> 1.5; the move search "
+                         "played is no fix, it is a Gumbel sample of that same policy)")
     ap.add_argument("--init", default=None, help="start from these weights (another run's state.pt)")
     ap.add_argument("--plan", type=int, default=0, help="forced exploration plan id (the game's plan_moves); 0 = none")
     ap.add_argument("--plan-prob", type=float, default=0.0, help="share of games with one seat on --plan")
@@ -630,6 +634,8 @@ def main():
                 if searching:
                     # Cross-entropy to the search's improved policy (searched rows only).
                     tg = targets(rows, lp.shape[1])
+                    if cfg.get("search_target", "improved") == "argmax":
+                        tg = torch.zeros_like(tg).scatter_(1, tg.argmax(1, keepdim=True), 1.0)
                     w = hastgt[sl].float()
                     ce = -(tg * lp.masked_fill(~lmask, 0)).sum(1)
                     pl = (ce * w).sum() / w.sum().clamp(min=1)

@@ -1,0 +1,15 @@
+{
+  "name": "brass-league",
+  "bin": "brass/ai/target/release/brass-sp",
+  "runs_dir": "brass/data.nosync/runs",
+  "hours": 8,
+  "common": ["--players", "4", "--games", "1000", "--threads", "6", "--residual",
+             "--eval-every", "25", "--eval-deals", "200",
+             "--init", "brass/data.nosync/inits/4p-b-i2603.state.pt",
+             "--eval-vs", "net:brass/data.nosync/inits/4p-b-i2603.safetensors"],
+  "runs": {
+    "4p-league": ["--league", "brass/ai/campaigns/league-4p.json", "--league-prob", "0.4",
+                  "--explore-prob", "0.05"],
+    "4p-cont": []
+  }
+}
