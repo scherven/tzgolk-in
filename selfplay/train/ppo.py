@@ -284,6 +284,13 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--search", default=None, help="search-guided mode: search options for collect (see above)")
     ap.add_argument("--window", type=int, default=5, help="search mode: train on the last N iterations")
+    ap.add_argument("--search-coef", type=float, default=0.0,
+                    help="search mode: > 0 keeps the PPO loss on every decision and adds this weight x the "
+                         "cross-entropy to the search targets (needs search option play=net and --window 1; "
+                         "0 = pure distillation, which collapsed 4p-search80)")
+    ap.add_argument("--search-conf", type=float, default=0.0,
+                    help="with --search-coef: only searched rows whose improved policy puts at least this "
+                         "much on one move count")
     ap.add_argument("--search-target", default="improved", choices=["improved", "argmax"],
                     help="search mode: cross-entropy to the improved policy, or one-hot at its argmax "
                          "(the improved policy flattened 2p pilot-b: entropy 0.5 -> 1.5; the move search "
@@ -355,6 +362,8 @@ def main():
                     and v != cfg[k] and v != ap.get_default(k):
                 say(f"note: --{k.replace('_', '-')} {v} ignored on resume (the run uses {cfg[k]})", log)
     else:
+        if a.search_coef > 0 and (not a.search or "play=net" not in a.search or a.window != 1):
+            sys.exit("--search-coef needs --search with play=net and --window 1 (PPO must train on this iteration's on-policy games only)")
         cfg = {"kind": "search" if a.search else "ppo", **vars(a), "bin": str(pinned), "first_start": time.time()}
         if a.init:
             # The architecture comes from the weights we start from.
@@ -600,7 +609,8 @@ def main():
                     phi[sl] = margin_rel(cs[:, :P_].cpu().numpy(), b["n"][sl])
         # Rust inference vs PyTorch on the very same decisions.
         # (In search mode the recorded log-prob is the search's, not the net's.)
-        parity = 0.0 if searching else float(np.abs(old_lp.cpu().numpy() - b["logp"]).max())
+        aux_search = searching and cfg.get("search_coef", 0.0) > 0
+        parity = 0.0 if searching and not aux_search else float(np.abs(old_lp.cpu().numpy() - b["logp"]).max())
         if sty:
             # Styled seats: reward and baseline both get lambda_k x w_k . aux
             # (aux in network units, like `real`).
@@ -634,12 +644,21 @@ def main():
                 if searching:
                     # Cross-entropy to the search's improved policy (searched rows only).
                     tg = targets(rows, lp.shape[1])
+                    w = hastgt[sl].float()
+                    if aux_search:
+                        w = w * (tg.max(1).values >= cfg["search_conf"]).float()
                     if cfg.get("search_target", "improved") == "argmax":
                         tg = torch.zeros_like(tg).scatter_(1, tg.argmax(1, keepdim=True), 1.0)
-                    w = hastgt[sl].float()
                     ce = -(tg * lp.masked_fill(~lmask, 0)).sum(1)
                     pl = (ce * w).sum() / w.sum().clamp(min=1)
                     kl_t = ((tg * (torch.log(tg.clamp(min=1e-12)) - lp.masked_fill(~lmask, 0))).sum(1) * w).sum() / w.sum().clamp(min=1)
+                    if aux_search:
+                        # PPO on every decision (the games are on-policy), search CE on top.
+                        stats["sce"] = stats.get("sce", 0.0) + pl.item()
+                        stats["sfrac"] = stats.get("sfrac", 0.0) + (w.sum() / len(rows)).item()
+                        A = t_adv[sl]
+                        obj = torch.min(ratio * A, ratio.clamp(1 - cfg["clip"], 1 + cfg["clip"]) * A)
+                        pl = -obj.mean() + cfg["search_coef"] * pl
                 else:
                     A = t_adv[sl]
                     obj = torch.min(ratio * A, ratio.clamp(1 - cfg["clip"], 1 + cfg["clip"]) * A)
@@ -656,7 +675,7 @@ def main():
                     vl = vl + (((c[:, P_:] - t_lead[sl]) ** 2) * pm).sum() / pm.sum()
                 pvl = (((v - t_score[sl]) ** 2) * pm).sum() / pm.sum()
                 auxl = (((ax - t_aux[sl]) ** 2) * pm[:, :, None]).sum() / (pm.sum() * max(1, ax.shape[2]))
-                loss = pl - (0.0 if searching else cfg["ent"]) * ent + cfg["vcoef"] * vl + cfg["pvcoef"] * pvl + cfg["auxcoef"] * auxl
+                loss = pl - (0.0 if searching and not aux_search else cfg["ent"]) * ent + cfg["vcoef"] * vl + cfg["pvcoef"] * pvl + cfg["auxcoef"] * auxl
                 if not torch.isfinite(loss):
                     skipped += 1
                     continue
@@ -668,7 +687,7 @@ def main():
                     stats["pl"] += pl.item(); stats["ent"] += ent.item(); stats["vl"] += vl.item()
                     stats["pvl"] += pvl.item(); stats["auxl"] += auxl.item()
                     # PPO: drift from the collecting policy. Search: KL(target || policy).
-                    stats["kl"] += kl_t.item() if searching else (old_lp[sl] - new).mean().item()
+                    stats["kl"] += kl_t.item() if searching and not aux_search else (old_lp[sl] - new).mean().item()
                     stats["clip"] += ((ratio - 1).abs() > cfg["clip"]).float().mean().item()
                     stats["k"] += 1
         if skipped:

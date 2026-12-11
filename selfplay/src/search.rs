@@ -80,11 +80,17 @@ pub struct SearchCfg {
     /// Search every decision, not just turn-level ones (kind 0). Sub-decisions
     /// are otherwise played by the net's argmax.
     pub all_kinds: bool,
+    /// `play=net`: the move is sampled from the net (temperature 1, true
+    /// log-prob), so the collected games stay on-policy for PPO; the search
+    /// only records its improved policy as an auxiliary target.
+    pub play_net: bool,
+    /// With `play_net`: the share of turn-level decisions that are searched.
+    pub frac: f32,
 }
 
 impl Default for SearchCfg {
     fn default() -> Self {
-        SearchCfg { sims: 16, k: 4, c_visit: 50.0, c_scale: 1.0, max_depth: 1000, norm_scale: 0.0, same_worlds: false, to_end: false, turns: 10, all_kinds: false }
+        SearchCfg { sims: 16, k: 4, c_visit: 50.0, c_scale: 1.0, max_depth: 1000, norm_scale: 0.0, same_worlds: false, to_end: false, turns: 10, all_kinds: false, play_net: false, frac: 1.0 }
     }
 }
 
@@ -109,6 +115,8 @@ impl SearchCfg {
                 "end" => c.to_end = v == "1",
                 "turns" => c.turns = v.parse().map_err(|_| bad())?,
                 "all" => c.all_kinds = v == "1",
+                "play" => c.play_net = match v { "net" => true, "search" => false, _ => return Err(bad()) },
+                "frac" => c.frac = v.parse().map_err(|_| bad())?,
                 _ => return Err(bad()),
             }
         }

@@ -242,6 +242,33 @@ pub fn play<G: Game, R: Rng>(
                         choice[k] = (j, 0.0);
                     }
                 }
+                Policy::Search { net, cfg } if cfg.play_net => {
+                    // Sample every move from the net (on-policy, true log-prob);
+                    // search a share of the turn-level ones for their targets.
+                    let gs: Vec<&G> = idx.iter().map(|&k| &live[k].g).collect();
+                    let ls: Vec<&[u16]> = idx.iter().map(|&k| live[k].legal.as_slice()).collect();
+                    net.evaluate(&gs, &ls, &mut sc, &mut logits, &mut value);
+                    let mut o = 0;
+                    for (r, &k) in idx.iter().enumerate() {
+                        softmax(&logits[o..o + ls[r].len()], 1.0, &mut probs);
+                        o += ls[r].len();
+                        let j = sample(&probs, rng);
+                        choice[k] = (j, probs[j].max(1e-30).ln());
+                    }
+                    let roots: Vec<usize> = idx
+                        .iter()
+                        .copied()
+                        .filter(|&k| (cfg.all_kinds || live[k].g.decision_kind() == 0) && live[k].legal.len() > 1 && bot_rng.gen::<f32>() < cfg.frac)
+                        .collect();
+                    if !roots.is_empty() {
+                        let gs: Vec<&G> = roots.iter().map(|&k| &live[k].g).collect();
+                        let ls: Vec<&[u16]> = roots.iter().map(|&k| live[k].legal.as_slice()).collect();
+                        let res = search_batch(spec, net, &gs, &ls, cfg, &mut bot_rng, &mut sc);
+                        for (r, res) in res.into_iter().enumerate() {
+                            targets[roots[r]] = res.improved;
+                        }
+                    }
+                }
                 Policy::Search { net, cfg } => {
                     let (roots, rest): (Vec<usize>, Vec<usize>) = idx.iter().partition(|&&k| cfg.all_kinds || live[k].g.decision_kind() == 0);
                     if !roots.is_empty() {
