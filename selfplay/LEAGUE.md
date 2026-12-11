@@ -96,6 +96,22 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
 - **4p-styles:** continues until about 07:20.
 - **brass-bench-after:** when these stop, it plays each newest net 1 vs 3 against 4p-b i2603 (both ways) and 1 vs 3 against 4p-a. Output: `brass/data.nosync/bench/after.jsonl`.
 
+### Results of the 2026-12-11 runs (500 deals, margin in VP, ± 95%)
+
+| Run (iterations) | vs 3 × i2603 | i2603 vs 3 × run | vs 3 × 4p-a |
+|---|---|---|---|
+| 4p-league (1140) | +0.78 ± 0.42 | −1.73 | +1.44 ± 0.53 |
+| 4p-cont (1110) | +1.28 ± 0.42 | −1.57 | +0.30 ± 0.56 |
+| 4p-styles (3375) | +1.70 ± 0.45 | −4.69 | +3.50 ± 0.53 |
+| 4p-search80 (130) | −10.31 ± 0.52 | +8.82 | −7.58 ± 0.57 |
+
+- League vs control: no clear difference. Their eval curves vs i2603 track each other (about +1 by iteration 1100).
+- 4p-styles is the best net, but it ran three times as long; at iteration 1000 it was at +1.2 vs i2603, the same as the control. 4p-b is still improving slowly (about +1–2 VP per 1000 iterations).
+- Search distillation collapsed even with argmax targets: −4.7 by iteration 16, −10 by 50, flat after.
+  - Turn-level entropy 0.42 → 1.12, sub-decision entropy 0.59 → 0.88.
+  - Cross-entropy to the search's choice started at 0.74 with net entropy 0.42: the search disagrees with the net often, and its choice is noisy (16 sims of a stochastic 10-turn rollout). Fitting a noisy argmax learns the spread of argmaxes, so the net flattens.
+  - Search mode also drops the PPO loss, so unsearched sub-decisions get no policy signal at all and drift through the shared trunk.
+
 ## Principles
 
 1. **Measure the deviation gain.** In a 4-player symmetric game the useful exploitability number is how much one seat gains by best-responding to 3 frozen copies of the main net (the per-player NashConv term). It is defined for our margin objective, and it is exactly what "the slow opening is never punished" means.
