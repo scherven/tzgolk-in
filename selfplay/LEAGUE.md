@@ -59,6 +59,43 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
   - Agents play a slot with `net:PATH~K`; slot 0 is the main net. Brass styles: `brass/ai/campaigns/styles.json` (Pottery, cotton, links, income).
   - Rust and PyTorch agree with styles on (parity 2e-5).
 
+### Results (2026-12-10/11)
+
+- **Lead target (4p-lead, branched from 4p-b i780):** no gain.
+  - Alone against 3 × 4p-b it stayed at −1.4 to −2.0 VP (about 21% wins) from k = 200 to 1600.
+  - Its habits match 4p-b's within noise.
+- **Exploiters find no holes in 4p-b.** Each is PPO from the target, against 3 × the frozen target, with i2392-critic shaping.
+  - Final gains: i300 +5.9, i600 +3.4, i900 +2.1, i2392 +0.05.
+  - 4p-b's own training gained +6.0, +2.5 and +1.8 VP over the same 460 iterations.
+  - So exploiting adds at most about 0.9 VP over plain improvement, which is noise to small.
+- **Style slots (λ 0.3–0.5, 30% of games, 75 seats per style per iteration):** small tilts toward each target at under 0.6 VP cost.
+  - Pottery VP +1.5, link VP +2.0, income +0.7.
+  - Cotton is unmoved: nothing builds it, so there is no reward signal.
+  - No slot builds Pottery III.
+- **Test-time search pays in 4p.** Gumbel root search over 4p-b i2603, 300 deals:
+
+  | Agent | vs 3 × 4p-a i2720 | vs 3 × itself |
+  |---|---|---|
+  | raw net | −0.59 ± 0.70 | 0 |
+  | sims 16, k 4, 10 turns | +3.64 ± 0.66 | +5.43 |
+  | sims 16, k 4, 4 turns | +3.03 ± 0.68 | +4.69 |
+  | sims 32, k 8, 10 turns | +3.70 ± 0.65 | +6.40 |
+
+  - That is about +4.2 VP against an opponent search can't predict. The policy is well short of its own one-step improvement; this is the clearest headroom found so far.
+- **2p search distillation (search1) failed** toward the improved policy. Entropy rose 0.47 → 1.54, and the net fell to −8.8 VP vs its start in 24 iterations.
+  - The move search plays is a Gumbel sample of that same policy, so it would flatten the net too.
+  - `--search-target argmax` (one-hot at the improved policy's argmax) is the fix being tried.
+
+### Running 2026-12-11 (all from 4p-b i2603; until about 08:30)
+
+- **4p-league:** league file `brass/ai/campaigns/league-4p.json`, league-prob 0.4, explore-prob 0.05.
+  - The pool is 4p-a, 4p-lead, 4p-b i1600, 4p-b with no scout, 4p-b with Pottery ×50, the i2392 exploiter, the four style slots, and its own past nets.
+- **4p-cont:** plain continuation, the control for the league run.
+- **4p-search80:** search distillation with argmax targets.
+  - Settings: sims 16, k 4, 10 turns, turn-level decisions only, 80 games per iteration, window 5, lr 1e-4.
+- **4p-styles:** continues until about 07:20.
+- **brass-bench-after:** when these stop, it plays each newest net 1 vs 3 against 4p-b i2603 (both ways) and 1 vs 3 against 4p-a. Output: `brass/data.nosync/bench/after.jsonl`.
+
 ## Principles
 
 1. **Measure the deviation gain.** In a 4-player symmetric game the useful exploitability number is how much one seat gains by best-responding to 3 frozen copies of the main net (the per-player NashConv term). It is defined for our margin objective, and it is exactly what "the slow opening is never punished" means.
