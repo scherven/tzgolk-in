@@ -160,11 +160,27 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
   - The net learns few of the departures, and 4.5 times the games adds no measurable strength. The gain against 4p-a is within noise.
   - One round on 400 games costs about 14 min of search. Plain PPO (4p-cont) gained +1.3 in 8 hours, about +0.04 in that time. Whether repeated rounds add up is untested.
 
-### Running 2026-12-12 00:55–08:55: repeated rounds (`selfplay/train/expert.py`, run 4p-expert)
+### Result 2026-12-12 00:53–09:11: repeated rounds made the net worse (`selfplay/train/expert.py`, run 4p-expert)
 
-- Each round: 400 games with every turn decision searched at 64 simulations, then one gentle update (as s400, plus the value heads), then repeat from the new net. About 15 min per round. 2,000 deals vs 3 × i2603 and vs 3 × 4p-a after each.
+- Each round: 400 games with every turn decision searched at 64 simulations, then one gentle update (as s400, plus the value heads), then repeat from the new net. 2,000 deals vs 3 × i2603 and vs 3 × 4p-a after each.
 - Bar: 4p-cont after the same 8 hours, +1.48 ± 0.15 vs 3 × i2603 and +0.48 ± 0.20 vs 3 × 4p-a (4,000 deals; i2603 itself is −0.47 vs 4p-a).
-- If it falls short, drop search training and keep the search for play time only.
+- **It failed.** 16 rounds, 1 seat, 2,000 deals each:
+
+  | Round | vs 3 × i2603 | vs 3 × 4p-a | departs | entropy |
+  |---|---|---|---|---|
+  | 0 | 0 | −0.52 ± 0.27 | – | – |
+  | 1 | +0.08 ± 0.15 | −0.48 ± 0.28 | 12.1% | 0.505 |
+  | 5 | +0.05 ± 0.19 | −0.72 ± 0.28 | 12.3% | 0.513 |
+  | 6 | −0.28 ± 0.20 | −2.00 ± 0.29 | 12.3% | 0.519 |
+  | 8 | −1.85 ± 0.23 | −3.75 ± 0.31 | 13.4% | 0.529 |
+  | 12 | −2.51 ± 0.23 | −1.85 ± 0.29 | 14.3% | 0.546 |
+  | 16 | −2.70 ± 0.23 | −1.47 ± 0.28 | 15.1% | 0.562 |
+
+  (`departs` and entropy are measured on that round's games, before its update.)
+- The first rounds gained nothing measurable, then it fell from round 6 and never recovered against i2603. The search disagreed with the net more each round, not less, so the net was not absorbing it.
+- The cause is not tested. One candidate: the KL anchor is to the previous round's net, so small errors can add up, and no term rewards the actual game result. The one-round tests could not show this.
+- Speed: about 33 min per round (22–34), against 15 planned, so 16 rounds instead of about 30. More rounds would not have rescued this trend. The cause of the slowness is not known; a memory-hungry script running at the same time was one suspect.
+- Decision rule set beforehand: it fell short, so drop search training and keep the search for play time only.
 
 ## Principles
 
