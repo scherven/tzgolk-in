@@ -182,6 +182,19 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
 - Speed: about 33 min per round (22–34), against 15 planned, so 16 rounds instead of about 30. More rounds would not have rescued this trend. The cause of the slowness is not known; a memory-hungry script running at the same time was one suspect.
 - Decision rule set beforehand: it fell short, so drop search training and keep the search for play time only.
 
+### Search at play time on 4p-styles (2026-12-12)
+
+`brass/tools/search_pick.py --net 4p-styles`, i03375, `k=4,turns=10,pick=visited`, 1 seat, 300 deals:
+
+| 4p-styles plays with | vs 3 × 4p-a | vs 3 × i2603 | vs 3 × 4p-styles | s per decision (one core) |
+|---|---|---|---|---|
+| raw net | +3.95 ± 0.68 | +2.07 ± 0.54 | 0 | – |
+| 16 simulations | +7.80 ± 0.64 | +6.52 ± 0.52 | +5.68 ± 0.51 (win 43%) | ~0.06 |
+| 64 simulations | +9.94 ± 0.63 | not run | +8.16 ± 0.49 (win 52.5%) | ~0.2 |
+
+- The strongest player measured so far, and still rising at 64 simulations. Time per decision is estimated from match time, 12 threads and about 31 searched turns per seat.
+- The search models the opponents as its own net, so a match against copies of itself flatters it; vs 4p-a is the fairer column.
+
 ## Principles
 
 1. **Measure the deviation gain.** In a 4-player symmetric game the useful exploitability number is how much one seat gains by best-responding to 3 frozen copies of the main net (the per-player NashConv term). It is defined for our margin objective, and it is exactly what "the slow opening is never punished" means.
