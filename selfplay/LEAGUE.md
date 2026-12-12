@@ -147,6 +147,18 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
   - A 256-simulation search agrees with 54% of the confident departures at 16 simulations, and 76% of those at 64.
   - So there is a real signal, but the 16-sim targets we trained on were about half noise exactly where they had something to teach. 64 is the better trade.
   - Even 256 doesn't reach 100%: the 4 candidates are themselves drawn at random (Gumbel), so a good move is sometimes never tried.
+- **With cleaner targets a gentle update gives a small real gain.** `brass/tools/distill_probe.py`: 2,000 games at 64 simulations (67 min), KL to the start net on unsearched and unconfident rows, 3 epochs, 200 games held out (2,107 confident departures). Arena: 4,000 deals.
+
+  | Net | training games, lr | plays the search's departure (held out) | leaves a move the search agreed with | vs 3 × 4p-a | vs 3 × i2603 |
+  |---|---|---|---|---|---|
+  | i2603 (start) | – | 0% | 0% | −0.47 ± 0.20 | 0 |
+  | s400 | 400, 1e-4 | 5.9% | 0.7% | −0.38 ± 0.19 | +0.23 ± 0.11 |
+  | s1800 | 1800, 1e-4 | 7.6% | 0.8% | −0.32 ± 0.20 | +0.25 ± 0.11 |
+  | s1800-fast | 1800, 3e-4 | 9.4% | 1.2% | −0.36 ± 0.20 | +0.25 ± 0.12 |
+  | self1800 (control) | 1800, 1e-4 | 4.3% | 0.7% | −0.54 ± 0.20 | −0.04 ± 0.10 |
+
+  - The net learns few of the departures, and 4.5 times the games adds no measurable strength. The gain against 4p-a is within noise.
+  - One round on 400 games costs about 14 min of search. Plain PPO (4p-cont) gained +1.3 in 8 hours, about +0.04 in that time. Whether repeated rounds add up is untested.
 
 ## Principles
 
