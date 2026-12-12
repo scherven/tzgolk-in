@@ -136,7 +136,17 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
   - Held-out agreement with the search: 85.8% before, 86.0% after. vs 3 × 4p-a: −0.43 ± 0.73 (start −0.49).
   - Control with the net's own sampled moves as targets: 85.8%, −0.82 ± 0.69.
 - Likely cause of the saux collapse, not tested directly: the search loss is averaged over its own rows, about 2% of each minibatch, so each one weighs 25–100× a PPO row, at lr 3e-4. With little learnable signal that is mostly noise.
-- Open: are the search's deviations repeatable? If searching one position twice gives different moves, the targets need more simulations; if the same, the net needs more data or better inputs.
+- **At 16 simulations the search's departures from the net are mostly not repeatable.** `brass/tools/search_repeat.py`: 80 games, 9,920 identical positions, k 4, 10 turns, different search seeds.
+
+  | Simulations | departs from the net's top move | a second search departs to the same move | same, confident (≥ 0.9) departures | s per 80 games |
+  |---|---|---|---|---|
+  | 16 | 24% | 34% | 42% | 49 |
+  | 64 | 21% | 48% | 64% | 164 |
+  | 256 | 27% | 57% | 72% | 647 |
+
+  - A 256-simulation search agrees with 54% of the confident departures at 16 simulations, and 76% of those at 64.
+  - So there is a real signal, but the 16-sim targets we trained on were about half noise exactly where they had something to teach. 64 is the better trade.
+  - Even 256 doesn't reach 100%: the 4 candidates are themselves drawn at random (Gumbel), so a good move is sometimes never tried.
 
 ## Principles
 

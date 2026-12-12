@@ -91,11 +91,15 @@ pub struct SearchCfg {
     /// i.e. the training target. `pick=visited` (2): the same score, but only
     /// among simulated moves.
     pub pick: u8,
+    /// `seed=N` (> 0): other search randomness for the same collect seed. With
+    /// `play=net` the games stay identical, so runs that differ only in this
+    /// (or in sims, k...) search the same positions.
+    pub seed: u64,
 }
 
 impl Default for SearchCfg {
     fn default() -> Self {
-        SearchCfg { sims: 16, k: 4, c_visit: 50.0, c_scale: 1.0, max_depth: 1000, norm_scale: 0.0, same_worlds: false, to_end: false, turns: 10, all_kinds: false, play_net: false, frac: 1.0, pick: 0 }
+        SearchCfg { sims: 16, k: 4, c_visit: 50.0, c_scale: 1.0, max_depth: 1000, norm_scale: 0.0, same_worlds: false, to_end: false, turns: 10, all_kinds: false, play_net: false, frac: 1.0, pick: 0, seed: 0 }
     }
 }
 
@@ -122,6 +126,7 @@ impl SearchCfg {
                 "all" => c.all_kinds = v == "1",
                 "play" => c.play_net = match v { "net" => true, "search" => false, _ => return Err(bad()) },
                 "pick" => c.pick = match v { "search" => 0, "target" => 1, "visited" => 2, _ => return Err(bad()) },
+                "seed" => c.seed = v.parse().map_err(|_| bad())?,
                 "frac" => c.frac = v.parse().map_err(|_| bad())?,
                 _ => return Err(bad()),
             }
@@ -201,6 +206,14 @@ pub fn search_batch<G: Game>(
     rng: &mut SmallRng,
     sc: &mut Scratch,
 ) -> Vec<SearchResult> {
+    let mut own;
+    let rng = if cfg.seed > 0 {
+        // One draw per call, however much the search itself uses.
+        own = <SmallRng as rand::SeedableRng>::seed_from_u64(rng.gen::<u64>() ^ cfg.seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        &mut own
+    } else {
+        rng
+    };
     let (mut logits, mut value) = (Vec::new(), Vec::new());
     net.evaluate(games, legal, sc, &mut logits, &mut value);
     let mut off = 0;
