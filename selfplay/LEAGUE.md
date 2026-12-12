@@ -195,6 +195,20 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
 - The strongest player measured so far, and still rising at 64 simulations. Time per decision is estimated from match time, 12 threads and about 31 searched turns per seat.
 - The search models the opponents as its own net, so a match against copies of itself flatters it; vs 4p-a is the fairer column.
 
+### Style share: 0% vs 30% at equal training, and a sweep (2026-12-12)
+
+`brass/tools/run_curve.py`, 1 seat, 4,000 deals per checkpoint (each ± 0.15 / 0.19). 4p-cont (0%) and 4p-styles (30%) start from i2603 and differ only in the styles.
+
+| Mean of i900, 950, 1000, 1030, 1060, 1090, 1110 | vs 3 × i2603 | vs 3 × 4p-a |
+|---|---|---|
+| 0% (4p-cont) | +1.24 | +0.42 |
+| 30% (4p-styles) | +1.03 | +0.50 |
+
+- No gain from the styles at equal training. Neighbouring checkpoints differ by up to ~0.5 VP, and there is one run per setting, so only large effects are visible.
+- 4p-styles kept improving with more iterations: vs 4p-a +1.53 at i1500, +2.26 at i2500, +3.58 at i3375; vs i2603 +1.35, +1.67, +1.85. No 0% run of that length exists to compare.
+- **Running from 2026-12-12 14:35:** `brass/ai/campaigns/styles-sweep.json`, 4p-styles10 (10%) and 4p-styles60 (60%), 1,112 iterations each, otherwise the same.
+- Rule set beforehand: compare the same seven-checkpoint means. A difference under 0.5 VP, or one that shows against only one opponent, counts as no effect.
+
 ## Principles
 
 1. **Measure the deviation gain.** In a 4-player symmetric game the useful exploitability number is how much one seat gains by best-responding to 3 frozen copies of the main net (the per-player NashConv term). It is defined for our margin objective, and it is exactly what "the slow opening is never punished" means.
