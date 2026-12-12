@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import resource
 import shutil
 import signal
 import subprocess
@@ -185,6 +186,11 @@ def main():
     ap.add_argument("--device", default="mps" if torch.backends.mps.is_available() else "cpu")
     a = ap.parse_args()
     signal.signal(signal.SIGTERM, on_signal)
+    # launchd's default limit (256 open files) is too low for collect's shards.
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    want = 8192 if hard == resource.RLIM_INFINITY else min(8192, hard)
+    if soft < want:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (want, hard))
     run = a.run
     for s in ("nets", "eval", "data"):
         (run / s).mkdir(parents=True, exist_ok=True)
