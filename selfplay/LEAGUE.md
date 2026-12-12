@@ -117,6 +117,9 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
 - Games are sampled from the net (search option `play=net`), so PPO stays on-policy on every decision; 5% of turn decisions are also searched (16 sims, k 4, 10 turns) for a target.
 - Update: PPO + coef × cross-entropy to the search's best move, on searched rows whose improved policy puts ≥ 0.9 on one move (about 68% of them).
 - 4p-saux uses coef 0.5, 4p-saux-hi coef 2.0. Both start from i2603 with 4p-cont's settings, so 4p-cont's eval curve is the control. About 75–120 s per iteration (4p-cont: 26).
+- Result (iteration ~280, vs i2603, 200 deals): **4p-saux −10.9, 4p-saux-hi −18.0**, control +0.2 to +1.2. Both fell within 25–75 iterations, then stayed flat, and entropy stayed flat (0.43–0.47).
+  - The damage grows with the weight while PPO and entropy stay healthy, so the search targets themselves are bad to imitate, even though the search plays +4 VP better.
+  - Not checked yet: whether playing the improved policy's argmax (the training target) is good at test time, or only the search's own pick (Gumbel noise plus the halving survivor) is.
 
 ## Principles
 
