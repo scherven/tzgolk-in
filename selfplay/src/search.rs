@@ -86,11 +86,16 @@ pub struct SearchCfg {
     pub play_net: bool,
     /// With `play_net`: the share of turn-level decisions that are searched.
     pub frac: f32,
+    /// Which move to play. 0: the search's own pick (Gumbel noise included).
+    /// `pick=target` (1): the improved policy's argmax over all legal moves,
+    /// i.e. the training target. `pick=visited` (2): the same score, but only
+    /// among simulated moves.
+    pub pick: u8,
 }
 
 impl Default for SearchCfg {
     fn default() -> Self {
-        SearchCfg { sims: 16, k: 4, c_visit: 50.0, c_scale: 1.0, max_depth: 1000, norm_scale: 0.0, same_worlds: false, to_end: false, turns: 10, all_kinds: false, play_net: false, frac: 1.0 }
+        SearchCfg { sims: 16, k: 4, c_visit: 50.0, c_scale: 1.0, max_depth: 1000, norm_scale: 0.0, same_worlds: false, to_end: false, turns: 10, all_kinds: false, play_net: false, frac: 1.0, pick: 0 }
     }
 }
 
@@ -116,6 +121,7 @@ impl SearchCfg {
                 "turns" => c.turns = v.parse().map_err(|_| bad())?,
                 "all" => c.all_kinds = v == "1",
                 "play" => c.play_net = match v { "net" => true, "search" => false, _ => return Err(bad()) },
+                "pick" => c.pick = match v { "search" => 0, "target" => 1, "visited" => 2, _ => return Err(bad()) },
                 "frac" => c.frac = v.parse().map_err(|_| bad())?,
                 _ => return Err(bad()),
             }
@@ -276,6 +282,13 @@ pub fn search_batch<G: Game>(
             let z: Vec<f32> = (0..r.legal.len())
                 .map(|c| r.logits[c] + sigma(cfg, qn(if q[c].is_nan() { vm } else { q[c] }), mv))
                 .collect();
+            let choice = match cfg.pick {
+                0 => choice,
+                pick => (0..z.len())
+                    .filter(|&c| pick == 1 || r.visits[c] > 0)
+                    .max_by(|&x, &y| z[x].partial_cmp(&z[y]).unwrap())
+                    .unwrap_or(choice),
+            };
             let mx = z.iter().cloned().fold(f32::MIN, f32::max);
             let e: Vec<f32> = z.iter().map(|v| (v - mx).exp()).collect();
             let s: f32 = e.iter().sum();

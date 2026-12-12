@@ -118,8 +118,25 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
 - Update: PPO + coef × cross-entropy to the search's best move, on searched rows whose improved policy puts ≥ 0.9 on one move (about 68% of them).
 - 4p-saux uses coef 0.5, 4p-saux-hi coef 2.0. Both start from i2603 with 4p-cont's settings, so 4p-cont's eval curve is the control. About 75–120 s per iteration (4p-cont: 26).
 - Result (iteration ~280, vs i2603, 200 deals): **4p-saux −10.9, 4p-saux-hi −18.0**, control +0.2 to +1.2. Both fell within 25–75 iterations, then stayed flat, and entropy stayed flat (0.43–0.47).
-  - The damage grows with the weight while PPO and entropy stay healthy, so the search targets themselves are bad to imitate, even though the search plays +4 VP better.
-  - Not checked yet: whether playing the improved policy's argmax (the training target) is good at test time, or only the search's own pick (Gumbel noise plus the halving survivor) is.
+  - The damage grows with the weight, while entropy stays steady.
+
+### Why distillation fails (2026-12-11 evening)
+
+- **The target is good.** `brass/tools/search_pick.py`, 300 deals, i2603 choosing turn moves by:
+
+  | Pick | vs 3 × 4p-a | vs 3 × itself |
+  |---|---|---|
+  | raw net | −0.49 ± 0.73 | 0 |
+  | the search's own pick | +2.95 ± 0.70 | +5.52 ± 0.53 |
+  | improved policy's argmax (`pick=target`, the training target) | +3.39 ± 0.64 | +6.30 ± 0.51 |
+  | the same, simulated moves only (`pick=visited`) | +3.55 ± 0.65 | +6.43 ± 0.51 |
+
+  The target equals the played move 89% of the time (98.7% on the confident rows).
+- **A gentle update does no harm, but learns almost nothing.** `brass/tools/distill_probe.py`: 400 games, 34k confident targets, KL to the original policy on all other rows, lr 1e-4, 3 epochs.
+  - Held-out agreement with the search: 85.8% before, 86.0% after. vs 3 × 4p-a: −0.43 ± 0.73 (start −0.49).
+  - Control with the net's own sampled moves as targets: 85.8%, −0.82 ± 0.69.
+- Likely cause of the saux collapse, not tested directly: the search loss is averaged over its own rows, about 2% of each minibatch, so each one weighs 25–100× a PPO row, at lr 3e-4. With little learnable signal that is mostly noise.
+- Open: are the search's deviations repeatable? If searching one position twice gives different moves, the targets need more simulations; if the same, the net needs more data or better inputs.
 
 ## Principles
 
