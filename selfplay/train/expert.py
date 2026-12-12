@@ -68,6 +68,9 @@ def run_bin(cmd: list[str]) -> str:
         child.kill()
         child.wait()
         raise
+    if child.returncode == -signal.SIGTERM:
+        # `service.py stop` signals the child too, and it may die before our own signal arrives.
+        raise Stop
     if child.returncode != 0:
         raise RuntimeError(f"{' '.join(cmd[:2])} failed: {e[-500:]}")
     return o
