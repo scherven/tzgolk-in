@@ -160,6 +160,12 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
   - The net learns few of the departures, and 4.5 times the games adds no measurable strength. The gain against 4p-a is within noise.
   - One round on 400 games costs about 14 min of search. Plain PPO (4p-cont) gained +1.3 in 8 hours, about +0.04 in that time. Whether repeated rounds add up is untested.
 
+### Running 2026-12-12 00:45–08:45: repeated rounds (`selfplay/train/expert.py`, run 4p-expert)
+
+- Each round: 400 games with every turn decision searched at 64 simulations, then one gentle update (as s400, plus the value heads), then repeat from the new net. About 15 min per round. 2,000 deals vs 3 × i2603 and vs 3 × 4p-a after each.
+- Bar: 4p-cont after the same 8 hours, +1.48 ± 0.15 vs 3 × i2603 and +0.48 ± 0.20 vs 3 × 4p-a (4,000 deals; i2603 itself is −0.47 vs 4p-a).
+- If it falls short, drop search training and keep the search for play time only.
+
 ## Principles
 
 1. **Measure the deviation gain.** In a 4-player symmetric game the useful exploitability number is how much one seat gains by best-responding to 3 frozen copies of the main net (the per-player NashConv term). It is defined for our margin objective, and it is exactly what "the slow opening is never punished" means.
