@@ -195,19 +195,22 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
 - The strongest player measured so far, and still rising at 64 simulations. Time per decision is estimated from match time, 12 threads and about 31 searched turns per seat.
 - The search models the opponents as its own net, so a match against copies of itself flatters it; vs 4p-a is the fairer column.
 
-### Style share: 0% vs 30% at equal training, and a sweep (2026-12-12)
+### Style share: no effect from 0% to 60% at equal training (2026-12-12)
 
 `brass/tools/run_curve.py`, 1 seat, 4,000 deals per checkpoint (each ± 0.15 / 0.19). 4p-cont (0%) and 4p-styles (30%) start from i2603 and differ only in the styles.
 
 | Mean of i900, 950, 1000, 1030, 1060, 1090, 1110 | vs 3 × i2603 | vs 3 × 4p-a |
 |---|---|---|
 | 0% (4p-cont) | +1.24 | +0.42 |
+| 10% (4p-styles10) | +0.99 | +0.27 |
 | 30% (4p-styles) | +1.03 | +0.50 |
+| 60% (4p-styles60) | +1.01 | +0.08 |
 
 - No gain from the styles at equal training. Neighbouring checkpoints differ by up to ~0.5 VP, and there is one run per setting, so only large effects are visible.
 - 4p-styles kept improving with more iterations: vs 4p-a +1.53 at i1500, +2.26 at i2500, +3.58 at i3375; vs i2603 +1.35, +1.67, +1.85. No 0% run of that length exists to compare.
-- **Running from 2026-12-12 14:35:** `brass/ai/campaigns/styles-sweep.json`, 4p-styles10 (10%) and 4p-styles60 (60%), 1,112 iterations each, otherwise the same.
-- Rule set beforehand: compare the same seven-checkpoint means. A difference under 0.5 VP, or one that shows against only one opponent, counts as no effect.
+- The sweep: `brass/ai/campaigns/styles-sweep.json`, 4p-styles10 (10%) and 4p-styles60 (60%), 1,112 iterations each (4 h 20 min side by side), otherwise the same.
+- Rule set beforehand: compare the same seven-checkpoint means. A difference under 0.5 VP, or one that shows against only one opponent, counts as no effect. **Every gap is under 0.5 VP, so the share has no effect we can see.** 0% has the highest mean vs i2603 (by about 0.2).
+- Still open: whether styles help over a longer run. That needs 4p-cont continued to i3375.
 
 ## Principles
 
