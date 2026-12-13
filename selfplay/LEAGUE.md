@@ -210,8 +210,21 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
 - 4p-styles kept improving with more iterations: vs 4p-a +1.53 at i1500, +2.26 at i2500, +3.58 at i3375; vs i2603 +1.35, +1.67, +1.85. No 0% run of that length exists to compare.
 - The sweep: `brass/ai/campaigns/styles-sweep.json`, 4p-styles10 (10%) and 4p-styles60 (60%), 1,112 iterations each (4 h 20 min side by side), otherwise the same.
 - Rule set beforehand: compare the same seven-checkpoint means. A difference under 0.5 VP, or one that shows against only one opponent, counts as no effect. **Every gap is under 0.5 VP, so the share has no effect we can see.** 0% has the highest mean vs i2603 (by about 0.2).
-- Still open: whether styles help over a longer run. **Running from 2026-12-13 08:25:** 4p-cont continued from i1114 to i3377 (`brass/ai/campaigns/cont-long.json`), same settings.
-  - Rule set beforehand: compare it with 4p-styles over the mean of i3200, 3230, 3260, 3290, 3320, 3350, 3370, at 4,000 deals each. Under 0.5 VP, or against only one opponent, counts as no effect.
+
+### Long run: styles add nothing over plain PPO (2026-12-13)
+
+4p-cont (0%) continued from i1114 to i3377 (`brass/ai/campaigns/cont-long.json`), same settings. Means of i3200, 3230, 3260, 3290, 3320, 3350, 3370, 4,000 deals each:
+
+| | vs 3 × i2603 | vs 3 × 4p-a |
+|---|---|---|
+| 0% (4p-cont) | +1.32 | +3.06 |
+| 30% (4p-styles) | +1.72 | +3.11 |
+
+- Rule set beforehand: under 0.5 VP, or against only one opponent, counts as no effect. Both gaps are under it. The +0.40 vs i2603 shows at every one of the seven checkpoints, but not at i1500–3000, where 0% was ahead by 0.06–0.20.
+- Head to head at i3370: 4p-cont alone vs 3 × 4p-styles −0.41 ± 0.15; 4p-styles alone vs 3 × 4p-cont −0.71 ± 0.16. Level, or 0% slightly ahead.
+- So 4p-styles' lead over the other nets was its longer training.
+- vs i2603 both runs are flat since about i2000 (+1.1 to +2.0), while vs 4p-a both keep rising (+1.5 to +3.4).
+- It is still improving on itself, slowly. i3370 alone vs 3 × an earlier net, then the reverse (± 0.16): i1110 +0.46 / −3.01, i2000 +0.05 / −1.83, i2700 +0.37 / −1.61, i3000 +0.46 / −0.94.
 
 ## Principles
 
