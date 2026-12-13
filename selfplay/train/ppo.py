@@ -94,6 +94,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import resource
 import shutil
 import signal
 import subprocess
@@ -332,6 +333,11 @@ def main():
     log = run / "ppo.log"
     (run / "ppo.pid").write_text(str(os.getpid()))
 
+    # launchd's default limit (256 open files) is too low for collect with many threads.
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    want = 8192 if hard == resource.RLIM_INFINITY else min(8192, hard)
+    if soft < want:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (want, hard))
     # Pin the game binary: a rebuild elsewhere can't change this run.
     pinned = run / "bin" / Path(a.bin).name
     if not pinned.exists():

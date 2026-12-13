@@ -210,7 +210,8 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
 - 4p-styles kept improving with more iterations: vs 4p-a +1.53 at i1500, +2.26 at i2500, +3.58 at i3375; vs i2603 +1.35, +1.67, +1.85. No 0% run of that length exists to compare.
 - The sweep: `brass/ai/campaigns/styles-sweep.json`, 4p-styles10 (10%) and 4p-styles60 (60%), 1,112 iterations each (4 h 20 min side by side), otherwise the same.
 - Rule set beforehand: compare the same seven-checkpoint means. A difference under 0.5 VP, or one that shows against only one opponent, counts as no effect. **Every gap is under 0.5 VP, so the share has no effect we can see.** 0% has the highest mean vs i2603 (by about 0.2).
-- Still open: whether styles help over a longer run. That needs 4p-cont continued to i3375.
+- Still open: whether styles help over a longer run. **Running from 2026-12-13 08:25:** 4p-cont continued from i1114 to i3377 (`brass/ai/campaigns/cont-long.json`), same settings.
+  - Rule set beforehand: compare it with 4p-styles over the mean of i3200, 3230, 3260, 3290, 3320, 3350, 3370, at 4,000 deals each. Under 0.5 VP, or against only one opponent, counts as no effect.
 
 ## Principles
 
