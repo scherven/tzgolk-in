@@ -225,13 +225,35 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
 - So 4p-styles' lead over the other nets was its longer training.
 - vs i2603 both runs are flat since about i2000 (+1.1 to +2.0), while vs 4p-a both keep rising (+1.5 to +3.4).
 - It is still improving on itself, slowly. i3370 alone vs 3 × an earlier net, then the reverse (± 0.16): i1110 +0.46 / −3.01, i2000 +0.05 / −1.83, i2700 +0.37 / −1.61, i3000 +0.46 / −0.94.
-- **Running 2026-12-13 21:12 to 2026-12-14 08:00:** 4p-cont continues from i3377 (`brass/ai/campaigns/cont-night.json`), same settings. Judge the last net against i3370 (both ways), 3 × 4p-a and 3 × i2603.
+- **Overnight to 2026-12-14 08:00:** 4p-cont went from i3377 to i6019, same settings. It is clearly stronger; the flat stretch vs i2603 ended after about i4500.
 
-### Queued for 2026-12-14 after 08:00: is noise what blocks learning from the search? (`brass/tools/average_probe.py`)
+| 4p-cont, 4,000 deals | i3370 | i4000 | i4500 | i5000 | i5500 | i5900 | i5950 | i6010 |
+|---|---|---|---|---|---|---|---|---|
+| vs 3 × i2603 (± 0.16) | +1.39 | +1.83 | +1.86 | +2.24 | +2.75 | +2.63 | +2.66 | +2.45 |
+| vs 3 × 4p-a (± 0.18) | +3.35 | +3.76 | +3.04 | +3.30 | +3.85 | +4.77 | +4.10 | +3.79 |
 
-- 2,000 games of i2603 self-play, 20% of turn decisions searched, each 8 times at 64 simulations. Starts by itself when brass-cont-night stops (service brass-average, output `brass/data.nosync/bench/average-probe/`).
+- i6010 alone vs 3 × an earlier net, then the reverse (± 0.16): i3370 +1.07 / −2.17, i4500 +0.68 / −1.29.
+
+### 2026-12-14: is noise what blocks learning from the search? No, at this data size (`brass/tools/average_probe.py`)
+
+- 2,000 games of i2603 self-play, 20% of turn decisions searched, each 8 times at 64 simulations. Output `brass/data.nosync/bench/average-probe/`.
 - Nets trained on one search vs the average of 8, on the same positions; last 500 games held out. `once` vs `avg-same` differ only in label noise; `avg`, `soft1` and `soft8` are the fuller versions.
 - Rule set beforehand. Noise is the main problem if a net trained on averages (a) copies held-out changes at least twice as often as its single-search twin, each counted above the `self` control, and (b) gains at least +0.5 vs 3 × i2603 (the single-search nets got +0.25). Then a 24 h run with averaged targets is worth it; otherwise ordinary training.
+
+| Net | Copies, held out | Copies, training | vs 3 × i2603 | vs 3 × 4p-a |
+|---|---|---|---|---|
+| start | 0 | 0 | 0 | −0.47 ± 0.20 |
+| self (control) | 4.1% | 6.0% | −0.02 ± 0.09 | −0.59 ± 0.20 |
+| once | 5.0% | 16.6% | +0.04 ± 0.09 | −0.47 ± 0.19 |
+| avg-same | 4.5% | 16.6% | +0.09 ± 0.09 | −0.45 ± 0.19 |
+| avg | 4.5% | 21.6% | +0.05 ± 0.09 | −0.47 ± 0.19 |
+| soft1 | 5.4% | 16.7% | +0.06 ± 0.10 | −0.53 ± 0.20 |
+| soft8 | 5.9% | 17.2% | +0.08 ± 0.09 | −0.51 ± 0.20 |
+
+- Both parts of the rule fail, so no 24 h run with averaged targets.
+- Averaging does clean the targets: on confident departures, two independent searches agree 56% of the time, two means of 4 agree 90%. The nets still copy them only where they were trained, not on new games.
+- Limit: 1,500 training games. Whether far more games would generalise is untested.
+- Mistake: `--wait` was skipped (the script took "no torch" as the sign of launchd's Python, which has torch 2.5), so this ran 23:38–04:47 beside the overnight run and roughly halved its speed. Simulation counts are fixed, so the results don't depend on CPU load. Fixed.
 
 ## Principles
 

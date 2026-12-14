@@ -25,10 +25,10 @@
 
 Finished searches, nets and matches are kept in --out and skipped on a rerun.
 SIGTERM / Ctrl-C loses at most one search pass or one training run. Started
-with a Python without torch (launchd's), it waits for the --wait service to
+with any Python but the training venv's, it waits for the --wait service to
 stop, then runs itself with the training venv.
 """
-import argparse, importlib.util, json, resource, shutil, signal, subprocess, sys, time
+import argparse, json, resource, shutil, signal, subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -64,7 +64,9 @@ def stop(sig, frame):
 signal.signal(signal.SIGTERM, stop)
 signal.signal(signal.SIGINT, stop)
 
-if importlib.util.find_spec("torch") is None:
+# Always hand over to the training venv. Don't test for torch instead: launchd's
+# python3.12 has its own (2.5), so that test skipped --wait on 2026-12-13.
+if Path(sys.prefix).resolve() != (ROOT / "rs/train/.venv").resolve():
     def running(name):
         r = subprocess.run([sys.executable, "selfplay/tools/service.py", "status", name], cwd=ROOT, capture_output=True, text=True)
         return ": running" in r.stdout
