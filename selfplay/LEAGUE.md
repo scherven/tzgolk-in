@@ -256,6 +256,47 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
 - Limit: 1,500 training games. Whether far more games would generalise is untested.
 - Mistake: `--wait` was skipped (the script took "no torch" as the sign of launchd's Python, which has torch 2.5), so this ran 23:38–04:47 beside the overnight run and roughly halved its speed. Simulation counts are fixed, so the results don't depend on CPU load. Fixed.
 
+### Pottery restart test (designed 2026-12-14, runs from 2026-12-15 08:00)
+
+Question: does the net avoid Pottery III because it is bad, or because it has never learned to use it? This is the first training run with `--starts` (D2).
+
+**What 4p-cont i7290 does now** (`route`, 4,000 games per row, temperature 1, the net in every seat; margin of the followed seat in VP):
+
+| Position | free | forced along the route | builds III when free |
+|---|---|---|---|
+| whole game | −0.1 ± 0.3 | −29.5 ± 0.7 | 0.0% |
+| Pottery I just built | −0.6 ± 0.4 | −10.3 ± 0.4 | 0.1% |
+| Pottery II just gone | −2.9 ± 0.4 | −4.3 ± 0.4 | 0.3% |
+| Pottery III legal now | −4.0 ± 0.4 | −10.6 ± 0.4 | 0.9% |
+| Pottery III just built | −7.9 ± 0.4 | – | – |
+
+- III is not quite never built: 9 times in 46,000 recent games (i7240–7285).
+- With III built the seat ends with 12.0 Pottery VP; I and III are worth 21 together. The net mostly leaves III unsold.
+- Plan 3 is a poor source of starts. It forces Pottery I out so early that the seat is 19 VP behind already when I is built, which is most of the −30. Starts therefore come from positions 4p-cont reached itself (i7100–7239). Only the last steps to "III just built" are forced, and those games are not trained on.
+
+**Runs** (`brass/tools/pottery_test.py`, campaigns `pottery-s1.json` and `pottery-s2.json`): 4p-pot-a and 4p-pot-b (two seeds) and 4p-pot-control, all from 4p-cont's last state, side by side at equal iterations.
+
+1. Stage 1, 600 iterations: 15% of games start with Pottery III just built (5,000 positions).
+2. Stage 2, 1,400 iterations, from stage 1's weights: 15% of games start at III just built, III legal, or II just gone, in equal parts.
+
+The stages matter. The net builds III about 0.3% of the time it can, and at present that loses about 6 VP. Offering that choice before the net can sell the tile would teach it to avoid it, as with cotton.
+
+**Rule, set before the runs.** Held-out positions come from later iterations (i7240–7285). Each restart run is compared with the control:
+
+1. Learned to use it: with III just built, Pottery VP at least 2 above the control.
+2. The route breaks even: from "Pottery I just built", forced − free has a 95% interval that reaches 0.
+3. Chosen: at least 0.02 Pottery III+ per player-game in normal games (mean of seven checkpoints, stage 2 i800–1400).
+4. Strength: (1 vs 3 × control − control vs 3 × it) / 2 over the same checkpoints, 4,000 deals each. ±0.5 VP or more counts.
+
+| Outcome, in both seeds | Reading |
+|---|---|
+| 1 fails | The test failed to teach it; it says nothing about Pottery. |
+| 1 passes, 2 and 3 fail | The net can use III and still rejects the route: evidence that it is weak, at least in this field. |
+| 1 and 3 pass | It was a blind spot. Rule 4 says what it is worth. |
+| 1 and 2 pass, 3 fails | About even, or not found yet: look at the trend before deciding. |
+
+If the seeds disagree, the result is inconclusive. Rule 2 still uses the crude plan (take each step as soon as it is legal), so failing it alone proves little.
+
 ## Principles
 
 1. **Measure the deviation gain.** In a 4-player symmetric game the useful exploitability number is how much one seat gains by best-responding to 3 frozen copies of the main net (the per-player NashConv term). It is defined for our margin objective, and it is exactly what "the slow opening is never punished" means.

@@ -2,8 +2,10 @@
 //! saves, per cell, positions where something rare has just happened, so
 //! `collect --starts FILE --start-prob P` can start games there.
 //!
-//!     starts --out FILE.jsonl [--per-cell 300] [--seed 1]
+//!     starts --out FILE.jsonl [--per-cell 300] [--seed 1] [--cells A,B]
 //!            RUN_DIR[:FROM-TO] ...
+//!
+//! --cells keeps only the named cells (default all).
 //!
 //! Each RUN_DIR's kept logs (RUN/games/iNNNNN.bin.zst, iterations FROM-TO,
 //! default all) are replayed; every game contributes at most one position per
@@ -17,6 +19,9 @@
 //! - pottery_I_built: a seat built Pottery I (does it go on to develop II?)
 //! - pottery_II_gone: a seat's Pottery II left its mat (built or developed);
 //!   Pottery III is next
+//! - pottery_III_legal: a seat with Pottery II gone can build Pottery III
+//!   now (it is to move)
+//! - pottery_III_built: a seat built Pottery III (does it go on to sell it?)
 //! - cotton_2: a seat built its second Cotton Mill
 //! - manu_III: a seat built a level-3+ Manufacturer
 //! - few_loans_rail: the Rail era's first decision, some seat took at most
@@ -58,6 +63,7 @@ fn events(run: &str, before: &BrassGame, after: &BrassGame, a: u16, loans: &[u8]
         let lvl = MAT[ind as usize][k].level;
         match ind {
             POTTERY if lvl == 1 => out.push("pottery_I_built".into()),
+            POTTERY if lvl == 3 => out.push("pottery_III_built".into()),
             COTTON if s0.players[p].mat[COTTON as usize] == 1 => out.push("cotton_2".into()),
             MANU if lvl >= 3 => out.push("manu_III".into()),
             _ => {}
@@ -65,6 +71,14 @@ fn events(run: &str, before: &BrassGame, after: &BrassGame, a: u16, loans: &[u8]
     }
     if s0.players[p].mat[POTTERY as usize] < 2 && s1.players[p].mat[POTTERY as usize] >= 2 {
         out.push("pottery_II_gone".into());
+    }
+    let q = s1.current() as usize;
+    if s1.players[q].mat[POTTERY as usize] == 2 {
+        let mut legal = Vec::new();
+        after.legal(&mut legal);
+        if legal.iter().any(|&x| matches!(actions::decode(x), Step::Build { ind: POTTERY, .. })) {
+            out.push("pottery_III_legal".into());
+        }
     }
     if s0.era == 0 && s1.era == 1 && loans.iter().take(s1.players.len()).any(|&l| l <= 1) {
         out.push("few_loans_rail".into());
@@ -79,6 +93,7 @@ fn main() {
     let usage = "usage: starts --out FILE.jsonl [--per-cell 300] [--seed 1] RUN_DIR[:FROM-TO] ...";
     let out = PathBuf::from(arg(&a, "--out").unwrap_or_else(|| panic!("{usage}")));
     let per_cell: usize = arg(&a, "--per-cell").map(|v| v.parse().unwrap()).unwrap_or(300);
+    let only: Option<Vec<String>> = arg(&a, "--cells").map(|v| v.split(',').map(String::from).collect());
     let mut rng = SmallRng::seed_from_u64(arg(&a, "--seed").map(|v| v.parse().unwrap()).unwrap_or(1));
     let mut runs = Vec::new();
     let mut i = 0;
@@ -147,7 +162,7 @@ fn main() {
                     ev.clear();
                     events(&name, &before, &g, act, &loans, &mut ev);
                     for c in ev.drain(..) {
-                        if seen.contains(&c) {
+                        if seen.contains(&c) || only.as_ref().is_some_and(|o| !o.contains(&c)) {
                             continue;
                         }
                         seen.push(c.clone());

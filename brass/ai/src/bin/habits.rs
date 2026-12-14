@@ -1,6 +1,6 @@
 //! Habits of a run over its training history, from the kept game logs.
 //!
-//!     habits RUN_DIR [--every 10] [--games 300] [--policy 0] [--out FILE.jsonl]
+//!     habits RUN_DIR [--every 10] [--games 300] [--policy 0] [--fresh] [--out FILE.jsonl]
 //!
 //! Replays up to --games games of every --every-th iteration
 //! (RUN/games/iNNNNN.bin.zst) and averages per-player-game habits over the
@@ -10,7 +10,8 @@
 //! the trained policy's (start prefixes, explore windows: the log tag's
 //! upper 32 bits) are not counted. --policy P counts the seats of agent P
 //! instead of the trained net (0); style slot k of a --style-set run is
-//! agent 2 + k.
+//! agent 2 + k. --fresh skips games with such a prefix or window entirely:
+//! whole normal games only (a run with --starts: does the habit carry over?).
 
 use brass::data::{COTTON, MANU, MAT, POTTERY};
 use brass::state::Frame;
@@ -34,7 +35,7 @@ const NAMES: [&str; 20] = [
     "double_links", "sells", "money_end", "vp_pottery", "vp_cotton", "vp_links", "income_end",
 ];
 
-fn habits(path: &Path, max_games: usize, pol: u8) -> Option<(usize, usize, Vec<f64>)> {
+fn habits(path: &Path, max_games: usize, pol: u8, fresh: bool) -> Option<(usize, usize, Vec<f64>)> {
     let spec = BrassGame::spec();
     let games = read_game_log(path, spec.aux_names.len()).ok()?;
     let mut sum = vec![0.0f64; NAMES.len()];
@@ -43,7 +44,7 @@ fn habits(path: &Path, max_games: usize, pol: u8) -> Option<(usize, usize, Vec<f
     let mut seats = 0usize;
     let mut legal = Vec::new();
     let mut used = 0usize;
-    'game: for lg in games.iter().take(max_games) {
+    'game: for lg in games.iter().filter(|g| !fresh || g.tag >> 32 == 0).take(max_games) {
         let mine: Vec<bool> = lg.seat_policy.iter().map(|&p| p == pol).collect();
         // Games from older rules versions may not replay: skip them whole.
         if selfplay::runner::replay::<BrassGame>(lg.n_players, lg.deal, &lg.actions).is_err() {
@@ -130,6 +131,7 @@ fn main() {
     let every: usize = arg(&a, "--every").map(|v| v.parse().unwrap()).unwrap_or(10);
     let max_games: usize = arg(&a, "--games").map(|v| v.parse().unwrap()).unwrap_or(300);
     let pol: u8 = arg(&a, "--policy").map(|v| v.parse().unwrap()).unwrap_or(0);
+    let fresh = a.iter().any(|x| x == "--fresh");
     let out = arg(&a, "--out").map(PathBuf::from).unwrap_or(run.join("habits.jsonl"));
     let done: HashSet<u64> = std::fs::read_to_string(&out)
         .unwrap_or_default()
@@ -154,8 +156,8 @@ fn main() {
         for _ in 0..threads {
             sc.spawn(|| loop {
                 let Some((it, p)) = next.lock().unwrap().next() else { break };
-                if let Some((n, seats, h)) = habits(&p, max_games, pol) {
-                    let row: BTreeMap<&str, f64> = NAMES.iter().copied().zip(h.iter().map(|v| (v * 1000.0).round() / 1000.0)).collect();
+                if let Some((n, seats, h)) = habits(&p, max_games, pol, fresh) {
+                    let row: BTreeMap<&str, f64> = NAMES.iter().copied().zip(h.iter().map(|v| (v * 1e5).round() / 1e5)).collect();
                     let line = serde_json::json!({"iter": it, "games": n, "seats": seats, "policy": pol, "habits": row});
                     writeln!(file.lock().unwrap(), "{line}").expect("write");
                 }

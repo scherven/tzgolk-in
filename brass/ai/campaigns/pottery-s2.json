@@ -1,0 +1,50 @@
+{
+ "name": "brass-pottery-s2",
+ "bin": "brass/ai/target/release/brass-sp",
+ "runs_dir": "brass/data.nosync/runs",
+ "common": [
+  "--iters",
+  "1401",
+  "--players",
+  "4",
+  "--games",
+  "1000",
+  "--threads",
+  "4",
+  "--residual",
+  "--eval-every",
+  "50",
+  "--eval-deals",
+  "200",
+  "--eval-vs",
+  "net:brass/data.nosync/inits/4p-cont-final.safetensors"
+ ],
+ "runs": {
+  "4p-pot-a-s2": [
+   "--seed",
+   "31",
+   "--init",
+   "brass/data.nosync/runs/4p-pot-a-s1/state.pt",
+   "--starts",
+   "brass/data.nosync/starts/pottery-train.jsonl",
+   "--start-prob",
+   "0.15"
+  ],
+  "4p-pot-b-s2": [
+   "--seed",
+   "32",
+   "--init",
+   "brass/data.nosync/runs/4p-pot-b-s1/state.pt",
+   "--starts",
+   "brass/data.nosync/starts/pottery-train.jsonl",
+   "--start-prob",
+   "0.15"
+  ],
+  "4p-pot-control-s2": [
+   "--seed",
+   "33",
+   "--init",
+   "brass/data.nosync/runs/4p-pot-control-s1/state.pt"
+  ]
+ }
+}
