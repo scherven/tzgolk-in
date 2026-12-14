@@ -15,7 +15,7 @@ rule written before any run.
   (136), 10-13 +3.4 ±1.8 (97), 14-17 +1.5 ±0.4 (1,911), 18-21 -0.8 ±0.3, later
   -1.9 ±0.2. This is an association: those seats may have had good deals.
 - The search did not expect it. At that moment, in units of tanh(points vs the
-  table mean / 25) (`trackstats --split`, genm games' own nets):
+  table mean / 25) (`trackstats --split`, each set scored by the net that played it):
 
   | level 3 first seen | net alone | hand-written evaluator | search | actual |
   |---|---|---|---|---|
