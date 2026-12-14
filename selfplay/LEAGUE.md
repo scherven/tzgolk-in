@@ -225,6 +225,7 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
 - So 4p-styles' lead over the other nets was its longer training.
 - vs i2603 both runs are flat since about i2000 (+1.1 to +2.0), while vs 4p-a both keep rising (+1.5 to +3.4).
 - It is still improving on itself, slowly. i3370 alone vs 3 × an earlier net, then the reverse (± 0.16): i1110 +0.46 / −3.01, i2000 +0.05 / −1.83, i2700 +0.37 / −1.61, i3000 +0.46 / −0.94.
+- **Running 2026-12-13 21:12 to 2026-12-14 08:00:** 4p-cont continues from i3377 (`brass/ai/campaigns/cont-night.json`), same settings. Judge the last net against i3370 (both ways), 3 × 4p-a and 3 × i2603.
 
 ## Principles
 
