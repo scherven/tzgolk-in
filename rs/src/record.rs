@@ -1260,9 +1260,20 @@ pub struct NetBatch {
     /// re-scaling. Spelled `PATH.safetensors@0.5` in an agent spec; 0 by
     /// default, so nothing that does not ask for it changes.
     pub blend: f32,
+    /// Correct the heuristic half's price of the Architecture track before
+    /// mixing (`phase::repair_architecture`). Spelled `@0.5+arch`.
+    pub repair: bool,
 }
 
 impl NetBatch {
+    fn heuristic_half(&self, state: &GameState, phase: Phase, turn: PlayerId) -> [f32; N_PLAYERS] {
+        let mut v = HeuristicEvaluator.evaluate(state, phase, turn, 0).value;
+        if self.repair {
+            crate::phase::repair_architecture(state, &mut v);
+        }
+        v
+    }
+
     /// `(1 - blend) * v + blend * heuristic(state)`, in place. A no-op at
     /// `blend == 0`, which is the default, so the fast path pays one compare.
     fn mix(&self, qs: &[EvalRequest], out: &mut [Evaluation]) {
@@ -1271,9 +1282,9 @@ impl NetBatch {
         }
         let (a, b) = (1.0 - self.blend, self.blend);
         for (e, q) in out.iter_mut().zip(qs) {
-            let h = HeuristicEvaluator.evaluate(&q.state, q.phase, q.turn, 0);
+            let h = self.heuristic_half(&q.state, q.phase, q.turn);
             for i in 0..N_PLAYERS {
-                e.value[i] = a * e.value[i] + b * h.value[i];
+                e.value[i] = a * e.value[i] + b * h[i];
             }
         }
     }
@@ -1316,10 +1327,10 @@ impl Evaluator for NetBatch {
             value: [0.0; N_PLAYERS],
         });
         if self.blend > 0.0 {
-            let h = HeuristicEvaluator.evaluate(state, phase, turn, 0);
+            let h = self.heuristic_half(state, phase, turn);
             let (a, b) = (1.0 - self.blend, self.blend);
             for i in 0..N_PLAYERS {
-                e.value[i] = a * e.value[i] + b * h.value[i];
+                e.value[i] = a * e.value[i] + b * h[i];
             }
         }
         e
@@ -3530,7 +3541,12 @@ fn parse_mcts_flags(flags: &str) -> Result<(MctsConfig, Option<ResearchTilt>), S
 fn parse_backend(spec: &str) -> Result<Backend, String> {
     // `PATH.safetensors@0.35` mixes `eval::heuristic` into the leaf value at
     // that weight; see `NetBatch::blend`. Split on the last `@` so a directory
-    // containing one still parses.
+    // containing one still parses. `@0.35+arch` also repairs that half's price
+    // of the Architecture track; see `NetBatch::repair`.
+    let (spec, repair) = match spec.strip_suffix("+arch") {
+        Some(s) => (s, true),
+        None => (spec, false),
+    };
     let (spec, blend) = match spec.rsplit_once('@') {
         Some((p, l)) if !l.is_empty() && l.chars().all(|c| c.is_ascii_digit() || c == '.') => {
             let l: f32 = l
@@ -3543,15 +3559,19 @@ fn parse_backend(spec: &str) -> Result<Backend, String> {
         }
         _ => (spec, 0.0),
     };
+    if repair && blend <= 0.0 {
+        return Err("+arch repairs the heuristic half of a blend: write PATH@BLEND+arch".into());
+    }
     let wrap = |net: crate::net::Net| {
         Backend::Net(Arc::new(NetBatch {
             net,
             label: if blend > 0.0 {
-                format!("{spec}@{blend}")
+                format!("{spec}@{blend}{}", if repair { "+arch" } else { "" })
             } else {
                 spec.to_string()
             },
             blend,
+            repair,
         }))
     };
     match spec {
@@ -3972,20 +3992,45 @@ pub fn play_game(
     cfg: &GameConfig,
     rng: &mut StdRng,
 ) -> GameResult {
-    use crate::invariants::validate;
-    use crate::moves::check_move;
-
     // Setup, with each seat drafting its own starting tiles. `Game::new` would
     // draft them at random, which is two tiles a game of pure luck in a
     // measurement whose whole design is about removing exactly that.
-    let mut state = new_drafted_game(seed, agents, rng);
+    let state = new_drafted_game(seed, agents, rng);
+    play_from(seed, state, false, agents, cfg, rng)
+}
+
+/// [`play_game`] from a position instead of the setup. With `mid_round`, the
+/// round is already under way and `state.current` is the next seat to move (a
+/// stored `TURN_ROOT` record); otherwise a new round starts. `seed` only labels
+/// messages: the decks are part of the state.
+pub fn play_from(
+    seed: u64,
+    mut state: GameState,
+    mid_round: bool,
+    agents: &[&dyn Agent; N_PLAYERS],
+    cfg: &GameConfig,
+    rng: &mut StdRng,
+) -> GameResult {
+    use crate::invariants::validate;
+    use crate::moves::check_move;
+
+    // Seats still to move in a round already under way.
+    let mut left = if mid_round {
+        let gone = (state.current.0 + N_PLAYERS as u8 - state.first_player.0) as usize % N_PLAYERS;
+        Some(N_PLAYERS - gone)
+    } else {
+        None
+    };
     let mut nodes: Vec<Node> = Vec::new();
     let mut aborted = false;
     let mut guard = 0u32;
 
     while !state.over {
-        state.current = state.first_player;
-        for _ in 0..N_PLAYERS {
+        let turns = left.take().unwrap_or_else(|| {
+            state.current = state.first_player;
+            N_PLAYERS
+        });
+        for _ in 0..turns {
             let p = state.current;
             let temp = (cfg.temperature)(state.day);
             if let Some(out) = agents[p.idx()].play_turn(&state, p, temp, rng) {
@@ -4295,6 +4340,34 @@ mod tests {
             margin += r.scores[0] as f64 - mean;
         }
         assert!(margin / 6.0 > 5.0, "mean centred margin only {}", margin / 6.0);
+    }
+
+    /// Resuming a stored turn start has to replay the rest of the game exactly,
+    /// through the record codec and from every seat of a round.
+    #[test]
+    fn play_from_a_turn_start_finishes_the_same_game() {
+        let a = GreedyAgent { ev: HeuristicEvaluator, cands: Candidates::All, record: true };
+        let agents: [&dyn Agent; N_PLAYERS] = [&a, &a, &a, &a];
+        let cfg = GameConfig::evaluation();
+        let mut rng = <StdRng as rand::SeedableRng>::seed_from_u64(3);
+        let whole = play_game(3, &agents, &cfg, &mut rng);
+        let roots: Vec<&Node> = whole.nodes.iter().filter(|n| n.flags & flags::TURN_ROOT != 0 && n.state.current == n.turn).collect();
+        assert!(roots.len() > 40);
+        for n in roots.iter().skip(5).step_by(13) {
+            let mut buf = [0u8; RECORD_BYTES];
+            write_record(&mut buf, n, 0, 0, [0; N_PLAYERS]);
+            let mut rng = <StdRng as rand::SeedableRng>::seed_from_u64(99);
+            let rest = play_from(3, read_record(&buf).state, true, &agents, &cfg, &mut rng);
+            assert_eq!((rest.scores, rest.days), (whole.scores, whole.days), "from day {} seat {}", n.state.day, n.turn.0);
+        }
+    }
+
+    #[test]
+    fn the_architecture_repair_is_opt_in() {
+        let a = AgentSpec::parse("mcts:4:net-random:small@0.5+arch", false).unwrap();
+        assert!(a.name().contains("@0.5+arch"), "{}", a.name());
+        assert!(!AgentSpec::parse("mcts:4:net-random:small@0.5", false).unwrap().name().contains("arch"));
+        assert!(AgentSpec::parse("mcts:4:net-random:small+arch", false).is_err());
     }
 
     #[test]

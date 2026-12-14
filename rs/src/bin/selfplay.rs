@@ -71,10 +71,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use rand::SeedableRng;
+use rand::{Rng, SeedableRng};
 
 use record::{
-    atomic_write, interrupt, now_unix, patch_win_share, play_game, read_shard, schema_json, stamp,
+    atomic_write, interrupt, now_unix, patch_win_share, play_game, read_record, read_shard, schema_json, stamp,
     write_record, Agent, AgentSpec, GameConfig, Node, ShardWriter, RECORD_BYTES,
 };
 use tzolkin::ids::*;
@@ -97,6 +97,9 @@ struct Args {
     seed0: u64,
     snapshot: Duration,
     fsync_games: u64,
+    /// Files of 512-byte `TURN_ROOT` records (`bin/archstarts`), one per cell.
+    starts: Vec<Vec<[u8; RECORD_BYTES]>>,
+    start_prob: f64,
     keep_gb: f64,
     /// Seconds between heartbeat lines.
     heartbeat: u64,
@@ -144,7 +147,7 @@ fn default_batchers() -> usize {
 fn parse_args() -> Result<Args, String> {
     // A mistyped flag must not be silently ignored: the tool would run its
     // defaults and report a confident answer to a question nobody asked.
-    record::reject_unknown_flags(&["--agent", "--batch", "--batchers", "--check", "--concurrency", "--fsync-games", "--games", "--gen", "--heartbeat", "--help", "--keep-gb", "--linger-us", "--no-batch", "--out", "--print-schema", "--quiet", "--seed", "--snapshot-hours", "--threads", "--verify"])?;
+    record::reject_unknown_flags(&["--agent", "--batch", "--batchers", "--check", "--concurrency", "--fsync-games", "--games", "--gen", "--heartbeat", "--help", "--keep-gb", "--linger-us", "--no-batch", "--out", "--print-schema", "--quiet", "--seed", "--snapshot-hours", "--start-prob", "--starts", "--threads", "--verify"])?;
 
     let argv: Vec<String> = std::env::args().collect();
     if argv.iter().any(|a| a == "-h" || a == "--help") {
@@ -185,6 +188,11 @@ fn parse_args() -> Result<Args, String> {
         no_batch: argv.iter().any(|a| a == "--no-batch"),
         seed0: get("--seed").and_then(|v| v.parse().ok()).unwrap_or(0),
         snapshot: Duration::from_secs_f64(hours * 3600.0),
+        starts: match get("--starts") {
+            Some(v) => v.split(',').map(load_starts).collect::<Result<_, _>>()?,
+            None => Vec::new(),
+        },
+        start_prob: get("--start-prob").and_then(|v| v.parse().ok()).unwrap_or(0.0),
         fsync_games: get("--fsync-games").and_then(|v| v.parse().ok()).unwrap_or(8),
         keep_gb: get("--keep-gb").and_then(|v| v.parse().ok()).unwrap_or(0.0),
         heartbeat: get("--heartbeat").and_then(|v| v.parse().ok()).unwrap_or(30),
@@ -192,6 +200,22 @@ fn parse_args() -> Result<Args, String> {
         quiet: argv.iter().any(|a| a == "--quiet"),
     })
 }
+
+fn load_starts(path: &str) -> Result<Vec<[u8; RECORD_BYTES]>, String> {
+    let b = std::fs::read(path).map_err(|e| format!("--starts {path}: {e}"))?;
+    if b.is_empty() || b.len() % RECORD_BYTES != 0 {
+        return Err(format!("--starts {path}: not a whole number of {RECORD_BYTES}-byte records"));
+    }
+    let out: Vec<[u8; RECORD_BYTES]> = b.chunks_exact(RECORD_BYTES).map(|c| c.try_into().unwrap()).collect();
+    if out.iter().any(|r| read_record(r).rules_version != RULES_VERSION) {
+        return Err(format!("--starts {path}: positions from other rules"));
+    }
+    Ok(out)
+}
+
+/// Games played from a `--starts` position have this bit set in their id.
+/// `bin/trackstats --fresh` skips them.
+const START_GAME: u64 = 1 << 40;
 
 fn print_help() {
     println!(
@@ -213,6 +237,9 @@ OPTIONS
   --fsync-games N      fsync every N games           [8]
   --keep-gb N          drop oldest shards past N GB   [off]
   --heartbeat SECS     progress line interval          [30]
+  --starts A,B         start games from stored positions (bin/archstarts), one
+                       file per cell, each cell equally likely
+  --start-prob P       share of games that do                [0]
   --check              check_move + validate every turn (slow)
   --quiet              no progress line
 
@@ -273,6 +300,10 @@ fn main() {
             std::process::exit(2);
         }
     };
+    if args.start_prob > 0.0 && args.starts.is_empty() {
+        eprintln!("selfplay: --start-prob needs --starts");
+        std::process::exit(2);
+    }
     interrupt::install();
 
     let concurrency = if args.concurrency > 0 {
@@ -464,7 +495,17 @@ fn main() {
                         let seed = args.seed0 + i;
                         let mut rng =
                             rand::rngs::StdRng::seed_from_u64(seed ^ 0x5DEE_CE66_D1CE_u64);
-                        let r = play_game(seed, &agents, cfg, &mut rng);
+                        // Drawn from its own stream, so a game from the setup
+                        // is the same game whatever --starts says.
+                        let mut pick = rand::rngs::StdRng::seed_from_u64(seed ^ 0xA2C4_57A2_7000);
+                        let start = !args.starts.is_empty() && pick.gen_bool(args.start_prob);
+                        let (id, r) = if start {
+                            let cell = &args.starts[pick.gen_range(0..args.starts.len())];
+                            let x = read_record(&cell[pick.gen_range(0..cell.len())]);
+                            (seed | START_GAME, record::play_from(seed, x.state, true, &agents, cfg, &mut rng))
+                        } else {
+                            (seed, play_game(seed, &agents, cfg, &mut rng))
+                        };
                         if r.aborted {
                             aborted.fetch_add(1, Ordering::Relaxed);
                             // A game that did not terminate is a rules bug, and
@@ -473,7 +514,7 @@ fn main() {
                             continue;
                         }
 
-                        let bytes = serialise_game(seed, &r.nodes, r.scores, r.win_share);
+                        let bytes = serialise_game(id, &r.nodes, r.scores, r.win_share);
                         let n_rec = (bytes.len() / RECORD_BYTES) as u64;
                         {
                             let mut wr = writer.lock().unwrap();
