@@ -233,6 +233,7 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
 | vs 3 × 4p-a (± 0.18) | +3.35 | +3.76 | +3.04 | +3.30 | +3.85 | +4.77 | +4.10 | +3.79 |
 
 - i6010 alone vs 3 × an earlier net, then the reverse (± 0.16): i3370 +1.07 / −2.17, i4500 +0.68 / −1.29.
+- **Running 2026-12-14 09:39 to 2026-12-15 08:00:** 4p-cont continues from i6019 (`brass/ai/campaigns/cont-day.json`), same settings. Judge the last nets against i6010 (both ways), 3 × 4p-a and 3 × i2603.
 
 ### 2026-12-14: is noise what blocks learning from the search? No, at this data size (`brass/tools/average_probe.py`)
 
