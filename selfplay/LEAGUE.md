@@ -227,6 +227,12 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
 - It is still improving on itself, slowly. i3370 alone vs 3 × an earlier net, then the reverse (± 0.16): i1110 +0.46 / −3.01, i2000 +0.05 / −1.83, i2700 +0.37 / −1.61, i3000 +0.46 / −0.94.
 - **Running 2026-12-13 21:12 to 2026-12-14 08:00:** 4p-cont continues from i3377 (`brass/ai/campaigns/cont-night.json`), same settings. Judge the last net against i3370 (both ways), 3 × 4p-a and 3 × i2603.
 
+### Queued for 2026-12-14 after 08:00: is noise what blocks learning from the search? (`brass/tools/average_probe.py`)
+
+- 2,000 games of i2603 self-play, 20% of turn decisions searched, each 8 times at 64 simulations. Starts by itself when brass-cont-night stops (service brass-average, output `brass/data.nosync/bench/average-probe/`).
+- Nets trained on one search vs the average of 8, on the same positions; last 500 games held out. `once` vs `avg-same` differ only in label noise; `avg`, `soft1` and `soft8` are the fuller versions.
+- Rule set beforehand. Noise is the main problem if a net trained on averages (a) copies held-out changes at least twice as often as its single-search twin, each counted above the `self` control, and (b) gains at least +0.5 vs 3 × i2603 (the single-search nets got +0.25). Then a 24 h run with averaged targets is worth it; otherwise ordinary training.
+
 ## Principles
 
 1. **Measure the deviation gain.** In a 4-player symmetric game the useful exploitability number is how much one seat gains by best-responding to 3 frozen copies of the main net (the per-player NashConv term). It is defined for our margin objective, and it is exactly what "the slow opening is never punished" means.
