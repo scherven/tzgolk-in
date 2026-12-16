@@ -28,6 +28,24 @@ use crate::obs::{MatchMemory, PlayObs};
 /// Decisions after which a game is stopped and scored as a draw.
 pub const MAX_DECISIONS: usize = 6_000;
 
+/// Game objects (cards, tokens, emblems...) after which a game is stopped and
+/// scored as a draw: a runaway token or copy loop makes every engine action
+/// slower without bound, so the decision cap alone would take hours to fire.
+/// Seconds after which a training game is stopped and scored as a draw (a
+/// safety net for engine slow paths; `MTG_MAX_GAME_SECS` overrides it). A
+/// normal game takes well under a second.
+pub fn max_game_secs() -> f64 {
+    static CAP: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *CAP.get_or_init(|| std::env::var("MTG_MAX_GAME_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(30.0))
+}
+
+/// A normal two-player limited game stays well under 400. `MTG_MAX_OBJECTS`
+/// overrides it.
+pub fn max_objects() -> usize {
+    static CAP: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *CAP.get_or_init(|| std::env::var("MTG_MAX_OBJECTS").ok().and_then(|v| v.parse().ok()).unwrap_or(600))
+}
+
 /// One recorded choice. Fair agents always pick a candidate index; phase's AI
 /// may return an action outside the sorted candidate list, which is stored whole.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -61,6 +79,8 @@ pub enum EndReason {
     GameOver,
     /// Hit `MAX_DECISIONS`; scored as a draw.
     DecisionCap,
+    /// Hit `max_objects()`; scored as a draw.
+    ObjectCap,
     /// phase offered no decision and the game was not over.
     Stuck(String),
     /// The engine refused a contract-issued choice.
@@ -196,6 +216,9 @@ fn play_inner(
         }
         if decisions.len() >= MAX_DECISIONS {
             break EndReason::DecisionCap;
+        }
+        if state.objects.len() > max_objects() {
+            break EndReason::ObjectCap;
         }
         let Some((owner, actor)) = eligible_ai_decision(&state, &players) else {
             if settle_headless_contest(&mut state, &players, &mut host_rng) {

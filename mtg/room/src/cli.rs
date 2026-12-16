@@ -367,6 +367,7 @@ fn cmd_audit(args: &[String]) -> Result<(), String> {
             let (label, detail) = match &game.end {
                 EndReason::GameOver => ("game_over", None),
                 EndReason::DecisionCap => ("decision_cap", None),
+                EndReason::ObjectCap => ("object_cap", None),
                 EndReason::Stuck(d) => ("stuck", Some(d)),
                 EndReason::Rejected(d) => ("rejected", Some(d)),
                 EndReason::Panic(d) => ("panic", Some(d)),

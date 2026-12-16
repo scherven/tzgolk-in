@@ -151,6 +151,8 @@ def real(a, env: dict) -> dict:
     out = {}
     py = sys.executable
     for layer, players in LAYERS:
+        if a.layers and layer not in a.layers:
+            continue
         b = find_bin(f"mtg-{layer}", prefer=a.profile)
         rd = Path(tempfile.mkdtemp(prefix=f"mtg-bench-{layer}-"))
         cmd = [py, str(MTG.parent / "selfplay" / "train" / "ppo.py"), "--bin", str(b), "--run", str(rd),
@@ -205,6 +207,7 @@ def main():
     g.add_argument("--width", type=int, default=256)
     g.add_argument("--blocks", type=int, default=6)
     g.add_argument("--residual", action="store_true")
+    g.add_argument("--layers", nargs="*", help="only these layers (draft build play)")
     g.add_argument("--profile", default="release", help="cargo profile of the binaries (training uses release)")
     a = ap.parse_args()
     if a.compare is not None:

@@ -51,6 +51,8 @@ pub const D_OBS: usize = 448;
 pub const D_ACT: usize = 72;
 pub const D_HIDDEN: usize = 4;
 pub const MAX_DECISIONS: usize = mtg_room::game::MAX_DECISIONS;
+/// Engine calls slower than this are recorded in the game's notes.
+const SLOW_CALL_SECS: f64 = 2.0;
 
 const PHASES: [&str; 13] = [
     "Untap", "Upkeep", "Draw", "PreCombatMain", "BeginCombat", "DeclareAttackers", "DeclareBlockers",
@@ -527,6 +529,9 @@ pub struct PlayGame {
     /// Refusals not yet handed to the collector, as JSON lines.
     notes: Vec<String>,
     seed: u64,
+    /// When the game started: a game past `mtg_room::game::max_game_secs()`
+    /// is stopped (a draw) and recorded.
+    started: std::time::Instant,
     guard: mtg_room::guard::CastGuard,
 }
 
@@ -534,7 +539,7 @@ impl PlayGame {
     pub fn with_decks(decks: [Arc<Vec<String>>; 2], seed: u64) -> PlayGame {
         let c = ctx();
         let full = mtg_room::game::start(&c.cards, [&decks[0][..], &decks[1][..]], seed);
-        PlayGame { full, decks, pending: None, steps: 0, host_rng: ChaCha8Rng::seed_from_u64(seed ^ 0x5A5A_0000_0000_0003), over: false, refused: 0, last_refused: false, notes: Vec::new(), seed, guard: Default::default() }
+        PlayGame { full, decks, pending: None, steps: 0, host_rng: ChaCha8Rng::seed_from_u64(seed ^ 0x5A5A_0000_0000_0003), over: false, refused: 0, last_refused: false, notes: Vec::new(), seed, guard: Default::default(), started: std::time::Instant::now() }
     }
 
     fn pending(&self) -> &Pending {
@@ -545,13 +550,31 @@ impl PlayGame {
     /// a candidate it then rejects), the state is restored, the candidate is
     /// struck from the pending decision, and the same seat decides again.
     /// Returns false only when the game cannot continue.
+    /// Record an engine call that took longer than `SLOW_CALL_SECS` (the
+    /// seed and decision reproduce it; the engine fixers work from these).
+    fn note_slow(&mut self, call: &str, t: std::time::Instant, before: &engine::types::game_state::GameState, action: Option<&engine::types::actions::GameAction>) {
+        let secs = t.elapsed().as_secs_f64();
+        if secs <= SLOW_CALL_SECS {
+            return;
+        }
+        let line = serde_json::json!({"kind": "slow_call", "call": call, "seed": self.seed, "secs": secs, "decision": self.steps,
+            "turn": before.turn_number, "objects": before.objects.len(), "stack": before.stack.len(),
+            "waiting": format!("{:.120}", format!("{:?}", before.waiting_for)),
+            "action": action.map(|a| format!("{:.200}", format!("{a:?}")))});
+        self.notes.push(line.to_string());
+    }
+
     fn apply_index(&mut self, i: usize) -> bool {
         let p = self.pending.as_ref().expect("no decision pending");
         let action = p.contract.candidates[i].action.clone();
         let before = self.full.clone();
         let forced = p.decision.ids.iter().filter(|&&x| x != u16::MAX).count() == 1;
         self.steps += 1;
-        match apply_ai_action_proposal(&mut self.full, &p.contract, p.actor, action.clone(), 0) {
+        let t = std::time::Instant::now();
+        let applied = apply_ai_action_proposal(&mut self.full, &p.contract, p.actor, action.clone(), 0);
+        self.note_slow("apply", t, &before, Some(&action));
+        let p = self.pending.as_ref().expect("no decision pending");
+        match applied {
             AiProposalApplication::AppliedAction { .. } | AiProposalApplication::AppliedStackPass { .. } => {
                 self.pending = None;
                 if let Some(note) = self.guard.applied(&before, &action, &self.full, forced, "play", self.seed) {
@@ -645,6 +668,23 @@ impl Game for PlayGame {
                 self.over = true;
                 return None;
             }
+            let secs = self.started.elapsed().as_secs_f64();
+            if secs > mtg_room::game::max_game_secs() {
+                // An engine slow path (each action slower than the last): stop (a draw) and record it.
+                let line = serde_json::json!({"kind": "time_cap", "seed": self.seed, "secs": secs, "objects": self.full.objects.len(),
+                    "decisions": self.steps, "turn": self.full.turn_number, "waiting": format!("{:.80}", format!("{:?}", self.full.waiting_for))});
+                self.notes.push(line.to_string());
+                self.over = true;
+                return None;
+            }
+            if self.full.objects.len() > mtg_room::game::max_objects() {
+                // A runaway token/copy loop: stop (a draw) and record it for the engine fixers.
+                let line = serde_json::json!({"kind": "object_cap", "seed": self.seed, "objects": self.full.objects.len(),
+                    "decisions": self.steps, "turn": self.full.turn_number});
+                self.notes.push(line.to_string());
+                self.over = true;
+                return None;
+            }
             let Some((owner, actor)) = eligible_ai_decision(&self.full, &players) else {
                 if settle_headless_contest(&mut self.full, &players, &mut self.host_rng) {
                     continue;
@@ -652,7 +692,12 @@ impl Game for PlayGame {
                 self.over = true; // stuck: scored as a draw
                 return None;
             };
+            let t = std::time::Instant::now();
             let contract = AiDecisionContract::issue(&self.full, owner);
+            if t.elapsed().as_secs_f64() > SLOW_CALL_SECS {
+                let state = self.full.clone();
+                self.note_slow("issue", t, &state, None);
+            }
             if contract.candidates.is_empty() {
                 // As in the room: cancel a pending cast nothing can complete.
                 if let Some(next) = self.guard.host_cancel(&self.full) {
