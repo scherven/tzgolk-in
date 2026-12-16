@@ -270,6 +270,35 @@ pub fn play<G: Game, R: Rng>(
                     }
                 }
                 Policy::Search { net, cfg } => {
+                    // A forced plan narrows the choice as for a net seat: pick
+                    // among the plan's moves by the net's odds, no search.
+                    let mut planned: Vec<(usize, Vec<usize>)> = Vec::new();
+                    for &k in &idx {
+                        let plan = live[k].setup.plan.get(live[k].mover as usize).copied().unwrap_or(0);
+                        if plan != 0 {
+                            allowed.clear();
+                            live[k].g.plan_moves(plan, &live[k].legal, &mut allowed);
+                            if !allowed.is_empty() {
+                                planned.push((k, allowed.clone()));
+                            }
+                        }
+                    }
+                    if !planned.is_empty() {
+                        let gs: Vec<&G> = planned.iter().map(|(k, _)| &live[*k].g).collect();
+                        let ls: Vec<&[u16]> = planned.iter().map(|(k, _)| live[*k].legal.as_slice()).collect();
+                        net.evaluate(&gs, &ls, &mut sc, &mut logits, &mut value);
+                        let mut o = 0;
+                        for (r, (k, al)) in planned.iter().enumerate() {
+                            softmax(&logits[o..o + ls[r].len()], 1.0, &mut probs);
+                            o += ls[r].len();
+                            let w: Vec<f32> = al.iter().map(|&i| probs[i].max(1e-12)).collect();
+                            let t: f32 = w.iter().sum();
+                            let j = al[sample(&w.iter().map(|x| x / t).collect::<Vec<_>>(), rng)];
+                            choice[*k] = (j, probs[j].max(1e-30).ln());
+                            forced_now[*k] = true;
+                        }
+                    }
+                    let idx: Vec<usize> = idx.iter().copied().filter(|k| !planned.iter().any(|(p, _)| p == k)).collect();
                     let (roots, rest): (Vec<usize>, Vec<usize>) = idx.iter().partition(|&&k| cfg.all_kinds || live[k].g.decision_kind() == 0);
                     if !roots.is_empty() {
                         let gs: Vec<&G> = roots.iter().map(|&k| &live[k].g).collect();

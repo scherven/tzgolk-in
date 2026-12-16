@@ -978,6 +978,29 @@ fn develop_steps(s: &GameState, p: u8, free: bool, out: &mut Vec<Step>) {
     }
 }
 
+/// Why seat `p` couldn't sell the tile in `slot` now, for analysis:
+/// 0 = it could (a linked Merchant buys it and there is enough beer),
+/// 1 = no linked Merchant buys it, 2 = a linked Merchant buys it but the beer
+/// is short. Same tests as `sell_steps`, ignoring whose turn it is.
+pub fn sell_blocker(s: &GameState, p: u8, slot: u8) -> u8 {
+    let sl = s.slots[slot as usize];
+    let d = bfs(s, &[slot_loc(slot)]);
+    let need = sl.tile().beer as u32;
+    let have = own_beer(s, p) + other_beer_connected(s, p, &d);
+    let mut linked = false;
+    for mloc in FIRST_MERCHANT..N_LOC as u8 {
+        if d[mloc as usize] == 255 || !(0..N_MSPACE).any(|sp| MSPACES[sp].0 == mloc && merchant_buys(s.mtile[sp], sl.ind)) {
+            continue;
+        }
+        linked = true;
+        let mb = (need > 0 && merchant_beer_space(s, mloc, sl.ind).is_some()) as u32;
+        if have + mb >= need {
+            return 0;
+        }
+    }
+    if linked { 2 } else { 1 }
+}
+
 /// Sell (p.10): one unflipped Cotton/Manufacturer/Pottery tile to a connected
 /// Merchant that buys it, with the beer it needs.
 fn sell_steps(s: &GameState, p: u8, out: &mut Vec<Step>) {
