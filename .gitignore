@@ -9,3 +9,5 @@ rs/data.nosync
 *.jsonl
 rs/.DS_Store
 .DS_Store
+mtg/phase.nosync
+mtg/phase-wt.nosync
