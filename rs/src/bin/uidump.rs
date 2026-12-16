@@ -62,7 +62,50 @@ fn main() {
     let mut agent_ranking = None;
     let mut last_move = None;
     let mut played_by = game.state.current;
-    if let Some(sp) = &spec {
+
+    // `--explain` (with `--agent`) renders `tui --explain`'s screen: the next
+    // turn played through `explain_play`, and the account of it beside the
+    // board. The one way to review that panel against a real search without a
+    // terminal — the numbers in it only exist once a search has run.
+    let explain_flag = std::env::args().any(|a| a == "--explain");
+    let mut explain_view: Option<tzolkin::explain::ExplainView> = None;
+    if let (true, Some(sp)) = (explain_flag, &spec) {
+        use rand::SeedableRng;
+        let agent = tzolkin::record::parse_analysis_agent(sp).expect("bad --agent");
+        agent_name = agent.name();
+        let mut rng = rand::rngs::StdRng::seed_from_u64(1);
+        let p = game.state.current;
+        let before = game.state;
+        let t0 = std::time::Instant::now();
+        let (out, why) = agent.explain_play(&before, p, &mut rng);
+        let took = t0.elapsed();
+        let played = out.as_ref().map(|o| o.mv.clone());
+        let decisions = out
+            .as_ref()
+            .map(|o| ui::decisions_from(&o.nodes))
+            .unwrap_or_default();
+        if let Some(o) = &out {
+            last_decisions = decisions.clone();
+            last_move = Some(ui::row_text(&o.mv));
+            played_by = p;
+            game.play(p, &o.mv);
+        }
+        game.state.current = game.state.current.next(1);
+        let mut view = tzolkin::explain::ExplainView::new(p, agent_name.clone());
+        view.turns = 1;
+        view.last = Some(tzolkin::explain::Explained {
+            who: p,
+            day: before.day,
+            before,
+            played,
+            took,
+            why,
+            decisions,
+        });
+        explain_view = Some(view);
+    }
+
+    if let (false, Some(sp)) = (explain_flag, &spec) {
         use rand::SeedableRng;
         let agent = tzolkin::record::parse_analysis_agent(sp).expect("bad --agent");
         agent_name = agent.name();
@@ -209,7 +252,11 @@ fn main() {
     }
 
     let mut term = Terminal::new(TestBackend::new(cols, rows)).unwrap();
-    term.draw(|f| ui::draw(f, &app)).unwrap();
+    term.draw(|f| match &explain_view {
+        Some(x) => ui::draw_panes(f, &app, Some(x), Some(x)),
+        None => ui::draw(f, &app),
+    })
+    .unwrap();
 
     let buf = term.backend().buffer();
     for y in 0..rows {

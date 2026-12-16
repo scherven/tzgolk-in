@@ -1,0 +1,16 @@
+{
+  "name": "brass-saux",
+  "bin": "brass/ai/target/release/brass-sp",
+  "runs_dir": "brass/data.nosync/runs",
+  "hours": 10,
+  "common": ["--players", "4", "--games", "1000", "--threads", "6", "--residual",
+             "--search", "sims=16,k=4,turns=10,play=net,frac=0.05",
+             "--search-target", "argmax", "--search-conf", "0.9", "--window", "1",
+             "--eval-every", "25", "--eval-deals", "200",
+             "--init", "brass/data.nosync/inits/4p-b-i2603.state.pt",
+             "--eval-vs", "net:brass/data.nosync/inits/4p-b-i2603.safetensors"],
+  "runs": {
+    "4p-saux": ["--search-coef", "0.5"],
+    "4p-saux-hi": ["--search-coef", "2.0"]
+  }
+}

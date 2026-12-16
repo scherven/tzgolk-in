@@ -17,6 +17,7 @@ pub mod data;
 pub mod effect;
 pub mod encode;
 pub mod eval;
+pub mod explain;
 pub mod ffi;
 pub mod game;
 pub mod ids;
@@ -33,6 +34,7 @@ pub mod research;
 pub mod search;
 pub mod spaces;
 pub mod state;
+pub mod play;
 pub mod ui;
 
 pub use effect::{Choice, Effect};

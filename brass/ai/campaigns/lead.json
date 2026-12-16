@@ -1,0 +1,11 @@
+{
+  "name": "brass-lead",
+  "bin": "brass/ai/target/release/brass-sp",
+  "runs_dir": "brass/data.nosync/runs",
+  "hours": 16.06,
+  "common": ["--players", "4", "--games", "1000", "--threads", "6", "--residual",
+             "--eval-every", "25", "--eval-deals", "200"],
+  "runs": {
+    "4p-lead": ["--init", "brass/data.nosync/inits/4p-b-i780.state.pt", "--target", "lead", "--warmup", "20"]
+  }
+}

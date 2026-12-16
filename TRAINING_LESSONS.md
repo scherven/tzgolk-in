@@ -1,0 +1,222 @@
+# Training lessons for game AIs
+
+Lessons from building self-play agents in this repo that apply to any game.
+Read this before setting up training for a new game.
+
+## Value target: win or score? Pick one. Never blend them.
+
+**Rule: the value head trains on exactly one quantity. Never mix win/loss with
+score (no `a·win + b·f(score)`).**
+
+### What went wrong (Wingspan, 2026-12)
+
+- Our nets trained on `0.7·win + 0.3·softmax(score/8)`.
+- An outside self-play net trained on the final point margin. It beat our best
+  net by about 19 points per game, at the same sort of search budget.
+- The blend is neither a calibrated win probability nor a score estimate:
+  - The win part says nothing about how good a win or loss was. A 1-point win
+    and a 30-point win get the same target.
+  - The score part is squashed by a softmax, so it stops changing past about
+    20 points. That throws away exactly the information that tells a strong
+    engine from a weak one.
+  - The two parts pull in different directions near close games, and the net
+    learns a muddle of both.
+- Side effect: our net's score predictions were stuck at the levels of its own
+  games. It predicted the stronger player's final score 24–37 points too low.
+
+### When to use score (margin)
+
+Use it when **the winner is whoever has the most points**. This covers most
+2-player euro games: Wingspan, Tzolk'in, Agricola, Terraforming Mars.
+
+- Target: final margin, own score minus opponent score.
+- Scale it by a fixed constant, about the typical spread of margins (say /20).
+- Don't squash it with tanh, softmax or a clip that flattens out inside the
+  normal range of results.
+- Why it's the right default:
+  - In 2-player, you win exactly when the margin is above 0. So maximising
+    expected margin is very close to maximising wins.
+  - Margin gives a graded signal from every game, while win/loss gives one bit.
+    That matters most early in training, when nearly every game is a lopsided
+    loss or win and win/loss teaches almost nothing.
+- Expect a slight tendency to run up the score instead of protecting a narrow
+  lead. That costs little in point-scoring games and is outweighed by the
+  better signal.
+
+### When to use win/loss
+
+Use it only when:
+
+- **The game has no meaningful score**: chess, Go, Hive, most abstract games.
+- **Score does not decide the winner**: sudden-death conditions, a victory
+  track separate from points, or tiebreaks that matter a lot.
+- **Risk posture is the point**: the agent is already strong, most games are
+  close, and it needs to learn to gamble when behind and play safe when ahead.
+  Even then, switch the target outright (for example, fine-tune a
+  margin-trained net on win/loss). Don't blend.
+
+### Multiplayer (3+ players)
+
+Winning is about rank, not your own raw score, so neither plain target is
+quite right.
+
+- Default: a per-seat value vector of each player's score minus the best
+  opponent's score (or minus the mean of the others), scaled by a constant.
+- If rank is what matters (tournament points), use a per-seat rank utility
+  instead.
+- Either way, it is still one quantity per seat, not a blend.
+
+### Auxiliary heads are fine
+
+- It is fine to predict win probability, final scores and so on as extra
+  heads, to help the network learn useful features.
+- Search and move choice use one value only, and that value is the target
+  chosen above.
+- If you want a win probability for display, read it from an auxiliary head
+  instead of folding it into the value target.
+
+## Where to look when an agent plateaus
+
+- **Find which part of the game loses the points.** Hand over control to a
+  stronger reference player for some rounds or decision kinds, and measure the
+  margin change.
+  - In Wingspan, round 1 plus setup accounted for about half of an 18.7-point
+    gap. Each later round cost about 3 points.
+  - Fixes aimed at the whole game (planning, more search) did not reach the
+    opening.
+- **Probes that sample single decisions spread over the game miss this.** The
+  damage from a bad opening shows up later, in how the engine pays off.
+- **Use a strong outside net as a benchmark and diagnostic only.** If the
+  project is pure self-play, its games never become training data.
+
+## Order of investigation: objective first
+
+What decides how strong a self-play agent gets, most leverage first:
+
+1. **Objective**: what the value head is trained on (see above).
+2. **Data**: bootstrap agent, exploration, who the opponents are.
+3. **Search**: sims, playout policy, PUCT.
+4. **Net**: size, architecture.
+5. **Optimiser**: LR, weight decay, steps, batch, window.
+
+Check them in that order. In Wingspan we tuned 5, 4 and 3 for days, then 2,
+and found the problem at 1 with a one-line change (`wingspan/RETROSPECTIVE.md`).
+
+## Before the first long run (half a day, saves days)
+
+- **Start with the simplest configuration**: 2 players, base game. Add
+  players and expansions only once that trains well.
+- **Audit the value target** on bootstrap games: histogram of final margins,
+  and what fraction of targets sit where any squashing has flattened. If most
+  of the target is the win bit, the net cannot learn "lose by less".
+- **Profile the bootstrap agent's style** (action mix, what it builds, how
+  it scores). Rollout evaluators undervalue delayed payoffs, and self-play
+  keeps whatever style generation 0 starts with.
+- **Ask which early decisions pay off only later** (engines, openings,
+  set collection). Build the per-round handover measurement (below) before
+  the first run, not after the plateau.
+- **Pick a progress metric that cannot saturate**: margin with a CI, against
+  fixed anchors that are strong enough. Win share against a weak search agent
+  hits 1.0 within a few generations and then says nothing.
+- **Write down an absolute sanity number** from outside knowledge, such as
+  typical scores of good human players.
+
+## Investigating a plateau without a reference player
+
+Stop generating games when the non-saturating metric is flat for three
+generations. Diagnose on the existing net and replay instead; each check
+below takes an hour or less. A new run costs about a day to say anything.
+
+1. **Are accepted generations real?** Head-to-head of the best net against
+   generations 1 and N/2, by margin. The gate can accept noise.
+2. **Search amplification gap.** Margin of the net at 10× sims against the
+   net at normal sims. Large gap: the policy lags its search, keep training
+   or raise sims. Small gap while you are still far from the sanity number:
+   the value head misjudges positions. Look at the target and the data.
+3. **Value calibration off-policy.** Predicted vs realised margin on games
+   played by other agents: heuristic bots, high-sim search, forced
+   strategies. Heads that only know self-play levels mean the target or the
+   data is too narrow.
+4. **Handover by round.** Let a stronger agent (the net with 10× sims, or a
+   later generation) play our seat for round 1, rounds 1–2, and so on, and
+   the reverse. The margin change per round says where the points are lost.
+   Then split the worst round by decision kind. If no single kind explains
+   it, the loss is a coherent plan, not a bad decision.
+5. **Strategy forcing.** Commit one seat to a scripted opening or strategy
+   and let the net finish the game, paired seeds. If a forced strategy beats
+   the net's own choice, the net is in a basin. If the net then still values
+   its own choice higher, the problem is the value signal, not exploration.
+6. **Cross-play independent runs.** Runs from different bootstraps or
+   targets, played against each other. Different styles with different
+   strength is the evidence for basins; it replaces a reference player.
+7. **Offline A/B before a new run.** Retrain on the existing replay with one
+   change (target, size, window) and play against the original. This answers
+   most net and target questions without generating a single game.
+
+Only start a new run when one of these names a cause, and change that one
+thing.
+
+## Search-guided training: check the target is sharper than the prior
+
+Brass, 2026-12 (`brass/`, run `search1`). Started from the 2-player PPO net,
+the setup was Gumbel root search with 16 sims and k = 4, 10 turns of lookahead
+per sim, and cross-entropy to the improved policy.
+
+**What went wrong.** The net got steadily worse against its own starting
+point:
+
+| iteration | 3 | 9 | 15 | 24 |
+|---|---|---|---|---|
+| margin (VP) | −1.0 | −0.6 | −5.4 | −8.8 ± 1.3 |
+
+Over the same run:
+- policy entropy rose from 0.54 to 1.38;
+- KL(target‖policy) rose from 0.66 to 0.94, so the net was not fitting its
+  targets;
+- self-play scores fell from 174 to 150.
+
+Search on top of the trained net then lost to the untrained net (−4 VP),
+while the same search on the starting net won by +15.
+
+**Why.** The improved policy is softmax(prior + σ(q)).
+- With 16 sims each candidate's q averages about 4 noisy rollouts of a
+  stochastic game, roughly ±5 VP.
+- At our scale (σ ≈ 1.1 logits per VP), that is ±5 logits, more than the
+  real gaps between the top candidates.
+- On a confident prior the noise is lopsided: a low q takes most of the
+  probability off the top move, a high q adds little. The net fits the
+  average of that noise, a flat mix of the top moves.
+- No entropy bonus was involved; the targets themselves were flatter than
+  the prior.
+
+**Rules:**
+- **Measure target entropy vs prior entropy on the first iteration's rows.**
+  If the targets are flatter on average, the search signal is mostly noise.
+  Stop and fix the search before training on it.
+- **Divide σ by the noise in q, not just the score scale.** Use enough sims
+  per candidate that the standard error of q is well below the real
+  differences, or shrink σ.
+- **A play-time gain does not mean the targets are good.** Here search gained
+  +6 VP at play time against a different net. Choosing the argmax of a noisy
+  q helps; learning the full noisy distribution hurts.
+- **Measure search gain against a different net.** Against its own raw net
+  it reads +15; against an independent net, +6.
+- **A weak value head limits everything built on it.** Here explained
+  variance was 0.3–0.4, with an error of about 10 VP. Improve the value
+  before relying on search, and use search depth rather than more sims to
+  get around it.
+
+## Infrastructure lessons (Brass, 2026-12)
+
+- **Run every periodic job once at iteration 0.** An eval crashed on
+  iterations 3, 6 and 9 because the opponent's path ended up in a filename.
+  Automatic retries hid it until the run was one crash from giving up.
+- **Rotate seats and use paired deals in every evaluation.** Without them,
+  results from a few hundred games are too noisy to compare.
+- **Check an outside benchmark through a bridge before trusting it.** The
+  BrassZero bridge does this by playing their engine and ours in lockstep,
+  matching every move by its effect. The same lockstep found three rules
+  differences:
+  - a mandatory Gloucester bonus;
+  - £0 tiles in shortfalls, now adopted as our ruling 13;
+  - the order in which shortfalls are settled, which is harmless.

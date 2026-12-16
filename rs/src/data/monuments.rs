@@ -19,6 +19,18 @@ pub struct MonumentDef {
     pub cost: Bundle,
     pub color: Color,
     pub score: fn(&GameState, PlayerId) -> i32,
+    /// What `score` does, in words, for a person deciding whether to buy it.
+    ///
+    /// A monument scores once at the end and hands you nothing when you take
+    /// it, so — unlike a building, whose payoff is chained into the very choice
+    /// that buys it and therefore describes itself — there is no moment in play
+    /// at which the game shows you what one is for. This is that.
+    ///
+    /// It is prose beside a closure, which is a second statement of a rule and
+    /// exactly the kind of thing that rots. The probes in `tests/cards.rs` hold
+    /// it down: every rate quoted here is a rate that a test moves the state by
+    /// and checks.
+    pub what: &'static str,
 }
 
 pub const N_MONUMENTS: usize = 13;
@@ -52,6 +64,7 @@ pub static MONUMENTS: [MonumentDef; N_MONUMENTS] = [
                 .unwrap_or(0);
             (highest - crate::data::temples::STARTING_STEP as i32).max(0) * 3
         },
+        what: "3 per temple step above the start, on your best temple",
     },
     // 4 per green building and green monument (this card counts itself).
     MonumentDef {
@@ -61,6 +74,7 @@ pub static MONUMENTS: [MonumentDef; N_MONUMENTS] = [
         score: |g, p| {
             4 * (count_buildings_of(g, p, Color::Green) + count_monuments_of(g, p, Color::Green))
         },
+        what: "4 per green building and green monument you own — this one counts",
     },
     // Sum of the point values of the three temple steps occupied.
     MonumentDef {
@@ -76,6 +90,7 @@ pub static MONUMENTS: [MonumentDef; N_MONUMENTS] = [
                 })
                 .sum()
         },
+        what: "the points printed on the step you occupy, on all three temples",
     },
     MonumentDef {
         id: MonumentId(4),
@@ -84,6 +99,7 @@ pub static MONUMENTS: [MonumentDef; N_MONUMENTS] = [
         score: |g, p| {
             4 * (count_buildings_of(g, p, Color::Red) + count_monuments_of(g, p, Color::Red))
         },
+        what: "4 per red building and red monument you own — this one counts",
     },
     MonumentDef {
         id: MonumentId(5),
@@ -92,6 +108,7 @@ pub static MONUMENTS: [MonumentDef; N_MONUMENTS] = [
         score: |g, p| {
             4 * (count_buildings_of(g, p, Color::Blue) + count_monuments_of(g, p, Color::Blue))
         },
+        what: "4 per blue building and blue monument you own — this one counts",
     },
     // Workers *in play* -- anything not still in the bank, so workers on gears
     // count too. Go counted only the ones in hand, and indexed a 6-entry table
@@ -104,18 +121,21 @@ pub static MONUMENTS: [MonumentDef; N_MONUMENTS] = [
             const TABLE: [i32; 7] = [0, 0, 0, 0, 6, 12, 18];
             TABLE[g.n_unlocked(p).min(6)]
         },
+        what: "for workers in play: 6 at four, 12 at five, 18 at six; nothing below four",
     },
     MonumentDef {
         id: MonumentId(7),
         cost: bundle(1, 1, 4, 0),
         color: Color::Red,
         score: |g, p| 4 * g.players[p.idx()].corn_tiles as i32,
+        what: "4 per corn tile taken from the Palenque jungle",
     },
     MonumentDef {
         id: MonumentId(8),
         cost: bundle(1, 0, 4, 0),
         color: Color::Red,
         score: |g, p| 4 * g.players[p.idx()].wood_tiles as i32,
+        what: "4 per wood tile taken from the Palenque jungle",
     },
     MonumentDef {
         id: MonumentId(9),
@@ -125,6 +145,7 @@ pub static MONUMENTS: [MonumentDef; N_MONUMENTS] = [
             let pl = &g.players[p.idx()];
             2 * (pl.n_buildings() as i32 + pl.n_monuments() as i32)
         },
+        what: "2 per building and monument you own — this one counts",
     },
     // Per monument owned by anyone, scaled by player count. The Go lookup was
     // off by one and always went out of bounds at 4 players.
@@ -141,6 +162,7 @@ pub static MONUMENTS: [MonumentDef; N_MONUMENTS] = [
             };
             per * total as i32
         },
+        what: "4 per monument on the table, whoever owns it",
     },
     MonumentDef {
         id: MonumentId(11),
@@ -151,12 +173,14 @@ pub static MONUMENTS: [MonumentDef; N_MONUMENTS] = [
             let maxed = g.research[p.idx()].iter().filter(|&&l| l == 3).count();
             TABLE[maxed]
         },
+        what: "9 for one research track at level 3, 20 for two, 33 for three or four",
     },
     MonumentDef {
         id: MonumentId(12),
         cost: bundle(2, 1, 3, 0),
         color: Color::Red,
         score: |g, p| 3 * g.research[p.idx()].iter().map(|&l| l as i32).sum::<i32>(),
+        what: "3 per research level you hold, added up over all four tracks",
     },
     // Chichen spaces used this game. Only the nine skull spaces have a state to
     // read; the mirror space at the top has none.
@@ -165,6 +189,7 @@ pub static MONUMENTS: [MonumentDef; N_MONUMENTS] = [
         cost: bundle(0, 0, 4, 1),
         color: Color::Red,
         score: |g, _p| 3 * g.chichen_filled.count_ones() as i32,
+        what: "3 per Chichen Itza skull space filled this game, by anyone",
     },
 ];
 

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brass Lab</title>
+<style>
+:root { --bg:#f1ece1; --panel:#fffdf8; --ink:#2b2a27; --muted:#7a7468; --line:#ddd4c2; --accent:#2f6f5e; --hot:#ff8c1a; --good:#2e9a52; --hover:#1f8fd1; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+header { position:sticky; top:0; z-index:5; background:#3b2f25; color:#f4efe3; padding:6px 12px; display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; }
+header h1 { font:600 17px Georgia, serif; margin:0 6px 0 0; letter-spacing:.4px; }
+header .grp { display:flex; gap:5px; align-items:center; flex-wrap:wrap; }
+header select, header input, header button, #timeline button { font:inherit; padding:3px 7px; border-radius:4px; border:1px solid #7a6a55; background:#f4efe3; color:var(--ink); }
+header button, #timeline button { cursor:pointer; }
+header button:hover, #timeline button:hover { background:#fff; }
+header button.on { background:var(--hot); }
+header .sep { width:1px; align-self:stretch; background:#6a5a47; }
+.seatsel { max-width:170px; }
+#timeline { position:sticky; top:42px; z-index:4; background:#e7dfcd; border-bottom:1px solid var(--line); padding:5px 12px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+#slider { flex:1; min-width:200px; }
+#poslabel { min-width:230px; font-variant-numeric:tabular-nums; }
+#branch { background:#fff1d6; border:1px solid #e3b25a; border-radius:5px; padding:2px 8px; display:none; }
+#err { color:#b00020; font-weight:600; }
+main { display:grid; grid-template-columns:minmax(560px, 1fr) 480px; gap:12px; padding:12px; align-items:start; }
+@media (max-width:1200px) { main { grid-template-columns:1fr; } }
+.panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:12px; }
+.panel h2 { font-size:12px; margin:0 0 6px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); font-weight:600; display:flex; gap:8px; align-items:center; }
+.panel h2 .r { margin-left:auto; text-transform:none; letter-spacing:0; font-weight:400; }
+.ic { vertical-align:-4px; }
+/* board */
+#boardwrap { position:relative; }
+svg.board { width:100%; height:auto; display:block; border-radius:8px; }
+svg.board .town { fill:#f7f1e3; stroke:#8b7a5c; stroke-width:1.5; }
+svg.board .farm { fill:#eef2df; stroke:#7f8f5c; stroke-width:1.5; }
+svg.board .merchant { fill:#efe3cb; stroke:#8b6d3e; stroke-width:1.5; }
+svg.board .empty { fill:#fffdf6; stroke:#b9ab8f; stroke-width:1; }
+svg.board .tname { font:600 13px Georgia, serif; fill:#3b2f25; paint-order:stroke; stroke:#e8e0cc; stroke-width:3px; }
+svg.board .bonus { font:400 11px sans-serif; fill:#6b5a3e; }
+svg.board .lvl { font:700 12px Georgia, serif; }
+svg.board .vpt { font:700 11px sans-serif; }
+svg.board .cubes { font:700 9px sans-serif; fill:#fff; paint-order:stroke; stroke:#000; stroke-width:2px; }
+svg.board .pct { font:700 12px sans-serif; fill:#b45a00; paint-order:stroke; stroke:#fff; stroke-width:3px; }
+svg.board .lnk.off { opacity:.25; }
+svg.board .muted { fill:var(--muted); }
+svg.board .legend text { font:11px sans-serif; fill:#4b4237; }
+svg.board .hov { stroke:var(--hover); stroke-width:5; stroke-dasharray:7 4; }
+svg.board path.hov { stroke-width:9; stroke-opacity:.8; }
+svg.board .chosen { stroke:var(--good); stroke-width:5; }
+svg.board path.chosen { stroke-width:10; stroke-opacity:.8; }
+#status { display:flex; flex-wrap:wrap; gap:4px 16px; align-items:center; margin-bottom:8px; }
+#status .big { font:600 15px Georgia, serif; }
+.market { display:inline-flex; gap:1px; align-items:center; }
+.market .sp { width:11px; height:11px; border-radius:2px; border:1px solid #c9bfa8; background:#fff; }
+.market .sp.c { background:#2a2a2a; border-color:#111; } .market .sp.i { background:#d0702a; border-color:#8a420f; }
+.chip { display:inline-flex; align-items:center; gap:3px; padding:1px 6px; border-radius:10px; background:#efe9dc; border:1px solid var(--line); white-space:nowrap; }
+.seatdot { display:inline-block; width:11px; height:11px; border-radius:50%; border:1px solid #0005; vertical-align:-1px; }
+/* players */
+#players { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }
+.player { border-left:6px solid var(--pc); margin:0; }
+.player.mover { box-shadow:0 0 0 2px var(--pc) inset; }
+.phead { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; margin-bottom:4px; }
+.phead .who { font:700 15px Georgia, serif; }
+.phead .agent { color:var(--muted); font-size:11px; }
+.phead .vp { margin-left:auto; font:700 16px Georgia, serif; }
+.stats { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:5px; }
+.mat { display:grid; grid-template-columns:repeat(6, 1fr); gap:3px; margin:4px 0; }
+.mat .m { text-align:center; border:1px solid var(--line); border-radius:5px; padding:2px 0; background:#faf6ec; font-size:11px; }
+.mat .m.out { opacity:.35; }
+.mat .m b { font:700 12px Georgia, serif; }
+.hand { display:flex; flex-wrap:wrap; gap:3px; }
+.card { border:1px solid #a89b80; border-radius:4px; background:#fbf7ee; padding:1px 5px; font-size:11px; display:inline-flex; gap:3px; align-items:center; }
+.card.wild { background:#2f6f5e; color:#fff; border-color:#174236; }
+.card.hl { outline:3px solid var(--hover); }
+.card.hot { box-shadow:0 0 0 2px var(--hot); }
+/* thinking */
+#think .who { font:600 14px Georgia, serif; }
+.vbars { display:grid; grid-template-columns:auto 1fr auto; gap:3px 8px; align-items:center; margin:6px 0 8px; }
+.vbar { height:12px; background:#efe9dc; border-radius:3px; position:relative; overflow:hidden; }
+.vbar i { position:absolute; left:0; top:0; bottom:0; background:var(--pc); opacity:.85; }
+.vbar u { position:absolute; top:-2px; bottom:-2px; width:2px; background:#000; }
+.vbar b { position:absolute; top:2px; bottom:2px; background:#fff; border:1px solid #000; box-sizing:border-box; border-radius:2px; opacity:.9; }
+.po { font-size:11px; color:#333; }
+.tools { margin:6px 0; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.tools button, button.tst, #diag button { font:inherit; font-size:12px; padding:2px 8px; border-radius:4px; border:1px solid #7a6a55; background:#f4efe3; cursor:pointer; }
+.tools button:hover, button.tst:hover, #diag button:hover { background:#fff; }
+button.tst { padding:0 5px; font-size:11px; }
+td.vg { color:#7d776c; } td.vg.off { color:#b8b2a6; font-style:italic; }
+.ci { font-size:10px; color:var(--muted); margin-left:2px; }
+#diag table { width:100%; border-collapse:collapse; font-size:12px; }
+#diag td, #diag th { padding:3px 4px; border-bottom:1px solid #eee6d6; vertical-align:top; text-align:left; }
+#diag tr.jump { cursor:pointer; } #diag tr.jump:hover td { background:#fbf6ea; } #diag tr.here td { background:#fff1d6; }
+#diag h3 { font-size:12px; margin:10px 0 4px; }
+.fams { display:flex; height:16px; border-radius:4px; overflow:hidden; margin:4px 0 8px; border:1px solid var(--line); }
+.fams div { font-size:10px; color:#fff; text-align:center; overflow:hidden; white-space:nowrap; line-height:16px; }
+table.cand { width:100%; border-collapse:collapse; font-size:12px; }
+table.cand th { text-align:left; color:var(--muted); font-weight:600; font-size:11px; border-bottom:1px solid var(--line); padding:2px 3px; }
+table.cand td { padding:2px 3px; border-bottom:1px solid #f0eadc; vertical-align:middle; }
+table.cand tr { cursor:pointer; }
+table.cand tr:hover td { background:#eef6fb; }
+table.cand tr.taken td { background:#e5f4e8; }
+table.cand tr.pending td { background:#fff1d6; }
+.explore { background:#fff1d6; border:1px solid #e3b25a; border-radius:6px; padding:6px 8px; margin:6px 0; }
+.explore button { font:inherit; padding:2px 8px; border-radius:4px; border:1px solid #b98a2e; background:#ffd98a; cursor:pointer; }
+table.cand td.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.pbar { display:inline-block; height:9px; background:var(--hot); border-radius:2px; vertical-align:middle; margin-right:4px; }
+.qpos { color:var(--good); } .qneg { color:#b03a2e; }
+.note { color:var(--muted); font-size:12px; }
+.events { color:var(--muted); font-size:11px; margin:2px 0 0 10px; }
+/* chart & log */
+#chart svg { width:100%; height:190px; display:block; cursor:crosshair; }
+#log { max-height:420px; overflow:auto; font-size:12px; }
+#log .row { padding:2px 4px; border-radius:4px; cursor:pointer; display:flex; gap:6px; }
+#log .row:hover { background:#eef6fb; }
+#log .row.cur { background:#ffe8c7; }
+#log .row .n { color:var(--muted); min-width:34px; text-align:right; font-variant-numeric:tabular-nums; }
+#log .rnd { font-weight:700; color:var(--accent); margin:6px 0 2px; }
+#log .sub { color:var(--muted); }
+kbd { font:11px monospace; background:#eee; border:1px solid #ccc; border-radius:3px; padding:0 3px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Brass Lab</h1>
+  <div class="grp">
+    <label>Players <select id="np"><option>2</option><option>3</option><option selected>4</option></select></label>
+    <label>Deal <input id="deal" size="7" placeholder="random"></label>
+    <span id="seatsels" class="grp"></span>
+    <button id="newgame" title="Start a new game with these seats">New game</button>
+    <select id="replay" title="Games played against BrassZero through the bridge (brass/data.nosync/xbench/replays.jsonl)" style="display:none"></select>
+  </div>
+  <div class="sep"></div>
+  <div class="grp">
+    <button id="b-step" title="One decision (s)">Step</button>
+    <button id="b-action" title="Until the next main action (a)">Action</button>
+    <button id="b-turn" title="Until another player's turn (t)">Turn</button>
+    <button id="b-round" title="Until the next round (r)">Round</button>
+    <button id="b-end" title="Play to the end (e)">End</button>
+    <button id="b-auto" title="Play on by itself (space)">Auto ▶</button>
+  </div>
+  <div class="sep"></div>
+  <div class="grp">
+    <label title="Which net explains positions where the player had no analysis of its own (bots, you), and draws the value chart">Advisor <select id="advisor" class="seatsel"></select></label>
+    <label title="Board overlay: where the candidate moves point"><select id="heat"><option value="prior">overlay: policy</option><option value="search">overlay: search</option><option value="none">overlay: off</option></select></label>
+    <label><input type="checkbox" id="showhands" checked> all hands</label>
+  </div>
+  <span id="err"></span>
+</header>
+<div id="timeline">
+  <button id="t-start" title="Start (Home)">⏮</button>
+  <button id="t-pa" title="Previous main action (shift+←)">⏪</button>
+  <button id="t-prev" title="Previous decision (←)">◀</button>
+  <input type="range" id="slider" min="0" max="0" value="0">
+  <button id="t-next" title="Next decision (→)">▶</button>
+  <button id="t-na" title="Next main action (shift+→)">⏩</button>
+  <button id="t-end" title="Latest position (End)">⏭</button>
+  <span id="poslabel"></span>
+  <span id="branch"></span>
+</div>
+<main>
+  <div>
+    <div class="panel"><div id="status"></div><div id="boardwrap"></div></div>
+    <div id="players"></div>
+  </div>
+  <div>
+    <div class="panel" id="think"></div>
+    <div class="panel" id="chart"></div>
+    <div class="panel" id="diag"></div>
+    <div class="panel"><h2>Game log <span class="r note">click a line to jump there</span></h2><div id="log"></div></div>
+  </div>
+</main>
+<script src="icons.js"></script>
+<script src="board.js"></script>
+<script src="think.js"></script>
+<script src="diag.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

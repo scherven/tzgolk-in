@@ -1163,7 +1163,37 @@ pub struct TurnLine {
     /// Backed-up value for the searched player at the commit edge, on the
     /// `z_rel` scale of §4.5 rather than in points.
     pub value: f32,
+    /// The node the turn commits into — `(state, phase, turn)` exactly as the
+    /// search reached it, so an explanation evaluates the position the search
+    /// valued rather than a re-derivation of it. Only on the lines a caller
+    /// asked `detail` for; `None` elsewhere.
+    pub leads_to: Option<(GameState, Phase, PlayerId)>,
+    /// The play the tree expects past the commit edge: the most-visited path,
+    /// one entry per complete turn. Empty where the tree never looked past
+    /// this turn, or outside `detail`.
+    pub cont: Vec<ContTurn>,
 }
+
+/// One complete turn on the most-visited path below a [`TurnLine`].
+#[derive(Clone, Debug)]
+pub struct ContTurn {
+    pub turn: PlayerId,
+    /// The position the turn starts from — what `tree::retag_workers` needs to
+    /// turn `steps` back into a `Move`.
+    pub start: GameState,
+    pub steps: Vec<Step>,
+    /// Simulations that played this turn out along this exact path.
+    pub visits: u32,
+    /// `visits` over the simulations that reached the start of the turn.
+    pub share: f32,
+}
+
+/// A path edge thinner than this is one or two lucky descents, not a belief,
+/// and the continuation stops there rather than report it.
+const CONT_MIN_VISITS: u32 = 3;
+/// A full table: every other seat's reply, then the searched seat's own next
+/// turn.
+const CONT_TURNS: usize = N_PLAYERS;
 
 /// What one root search knows about complete turns.
 ///
@@ -1255,6 +1285,10 @@ pub struct Mcts<E: Evaluator> {
     /// The position the gradients are anchored at -- the state `search_at` was
     /// given, not the node being expanded. See [`Mcts::gradient`].
     grad_root: Option<GameState>,
+    /// The root of the last search, while its tree is still in the arena, so
+    /// [`Mcts::turn_lines`] can read the search that just ran instead of
+    /// running another. `None` after a forced node, which builds no tree.
+    last_root: Option<u32>,
 }
 
 impl<E: Evaluator> Mcts<E> {
@@ -1279,6 +1313,7 @@ impl<E: Evaluator> Mcts<E> {
             path: Vec::with_capacity(32),
             grad: [None; N_PLAYERS],
             grad_root: None,
+            last_root: None,
         }
     }
 
@@ -1350,6 +1385,7 @@ impl<E: Evaluator> Mcts<E> {
         // A forced move is not worth an evaluation, let alone a search.
         if legal.len() == 1 {
             let step = legal.into_iter().next().unwrap();
+            self.last_root = None;
             return SearchResult {
                 visits: vec![(step.clone(), 0)],
                 step,
@@ -1408,6 +1444,7 @@ impl<E: Evaluator> Mcts<E> {
         for _ in 0..sims {
             self.simulate(root);
         }
+        self.last_root = Some(root);
 
         let e = self.choose(root);
         let node = &self.nodes[root as usize];
@@ -1496,13 +1533,58 @@ impl<E: Evaluator> Mcts<E> {
         for _ in 0..sims {
             self.simulate(root);
         }
+        self.last_root = Some(root);
+        self.collect_lines(root, turn.idx(), keep, 0, sims)
+    }
 
-        let seat = turn.idx();
-        let mut lines: Vec<TurnLine> = Vec::new();
+    /// The complete turns in the tree of the **last** search, without searching
+    /// again.
+    ///
+    /// # Why this exists alongside `ranked_turns`
+    ///
+    /// An agent's first sub-decision of a turn is a fresh search rooted at the
+    /// turn's start over the full budget — the same computation `ranked_turns`
+    /// runs. Reading its tree explains the move the agent is actually about to
+    /// play; running `ranked_turns` afterwards would be a *second* search, one
+    /// that can disagree with the first and would then be explaining a move
+    /// nobody made.
+    ///
+    /// Call it straight after [`Mcts::search_at`]: the next search re-roots and
+    /// discards the siblings this reads. From a root inside a turn, `steps`
+    /// holds only the rest of the turn; the caller prepends what came before.
+    /// `detail` is how many of the best lines get `leads_to` and `cont`.
+    pub fn turn_lines(&self, seat: usize, keep: usize, detail: usize) -> Option<TurnRanking> {
+        let root = self.last_root?;
+        let sims = self.nodes[root as usize].visits;
+        Some(self.collect_lines(root, seat, keep, detail, sims))
+    }
+
+    /// Every root-to-commit path under `root`, best first by visits.
+    fn collect_lines(
+        &self,
+        root: u32,
+        seat: usize,
+        keep: usize,
+        detail: usize,
+        sims: u32,
+    ) -> TurnRanking {
+        let mut lines: Vec<(TurnLine, u32)> = Vec::new();
         let mut committed = 0u32;
         let mut all_edges_open = true;
         let mut stack: Vec<(u32, Vec<Step>)> = vec![(root, Vec::new())];
+        // Each node is read **once**. The arena is a graph: two orderings of
+        // one placement or retrieval transpose to the same node, and every
+        // simulation that plays that turn — by either ordering — passes through
+        // that node's single commit edge, whose count is therefore already the
+        // whole of it. Walking the node once per path counted that edge once
+        // per ordering: `committed` came out larger than the simulations that
+        // ran (535 of 512, measured), and a turn with two workers out-shared a
+        // one-worker turn the root had given three times the visits.
+        let mut seen = vec![false; self.nodes.len()];
         while let Some((idx, path)) = stack.pop() {
+            if std::mem::replace(&mut seen[idx as usize], true) {
+                continue;
+            }
             let node = &self.nodes[idx as usize];
             if node.active < node.n_legal as usize {
                 all_edges_open = false;
@@ -1534,27 +1616,96 @@ impl<E: Evaluator> Mcts<E> {
                 next.push(step);
                 if commits {
                     committed += n;
-                    lines.push(TurnLine {
-                        steps: next,
-                        visits: n,
-                        value: q,
-                    });
+                    lines.push((
+                        TurnLine {
+                            steps: next,
+                            visits: n,
+                            value: q,
+                            leads_to: None,
+                            cont: Vec::new(),
+                        },
+                        child as u32,
+                    ));
                 } else {
                     stack.push((child as u32, next));
                 }
             }
         }
-        lines.sort_by(|a, b| b.visits.cmp(&a.visits).then(b.value.total_cmp(&a.value)));
+        lines.sort_by(|a, b| {
+            b.0.visits
+                .cmp(&a.0.visits)
+                .then(b.0.value.total_cmp(&a.0.value))
+        });
         let found = lines.len();
         lines.truncate(keep.max(1));
+        // Only now, and only for the lines a caller will read: a root holds
+        // thousands of lines and each walk is a descent of its own.
+        for (line, child) in lines.iter_mut().take(detail) {
+            let n = &self.nodes[*child as usize];
+            line.leads_to = Some((n.state, n.phase, n.turn));
+            line.cont = self.continuation(*child, CONT_TURNS);
+        }
         TurnRanking {
-            lines,
+            lines: lines.into_iter().map(|(l, _)| l).collect(),
             found,
             committed,
             sims,
             all_edges_open,
             nodes: self.nodes.len(),
         }
+    }
+
+    /// The most-visited path down from `start`, cut into complete turns.
+    ///
+    /// A turn ends at a **commit edge**, found the way `create_child` finds it:
+    /// by applying the step and asking the transition. Not by the node's `turn`
+    /// changing — a seat that moves last in a round and takes the first-player
+    /// space moves first in the next one too, and splitting on a change of seat
+    /// would silently weld its two turns into one. The last group is dropped
+    /// unless it committed: a turn the tree only saw the start of is a
+    /// fragment, and reporting it as "what G will do" would overstate it.
+    fn continuation(&self, start: u32, max_turns: usize) -> Vec<ContTurn> {
+        let mut out = Vec::new();
+        // (whose turn, the state it starts from, visits into it, steps so far)
+        let mut open: Option<(PlayerId, GameState, u32, Vec<Step>)> = None;
+        let mut cur = start;
+        // A turn is at most ~20 steps; four of them, with room to spare. The
+        // state advances on every edge, so this is a guard, not a limit.
+        for _ in 0..128 {
+            let node = &self.nodes[cur as usize];
+            if open.is_none() {
+                open = Some((node.turn, node.state, node.visits, Vec::new()));
+            }
+            if node.terminal {
+                break;
+            }
+            let best = node.edges[..node.active]
+                .iter()
+                .filter(|e| e.child.is_some())
+                .max_by_key(|e| e.n);
+            let Some(e) = best else { break };
+            if e.n < CONT_MIN_VISITS {
+                break;
+            }
+            open.as_mut().unwrap().3.push(e.step.clone());
+            let mut probe = node.state;
+            let t = tree::apply_step(&mut probe, node.phase, node.turn, node.done, &e.step);
+            if t.committed() || t.next().is_none() {
+                let (turn, start, into, steps) = open.take().unwrap();
+                out.push(ContTurn {
+                    turn,
+                    start,
+                    steps,
+                    visits: e.n,
+                    share: (e.n as f32 / into.max(1) as f32).min(1.0),
+                });
+                if out.len() >= max_turns {
+                    break;
+                }
+            }
+            cur = e.child.unwrap();
+        }
+        out
     }
 
     pub fn arena_len(&self) -> usize {

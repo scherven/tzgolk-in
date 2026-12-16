@@ -1,0 +1,13 @@
+{
+  "name": "brass-styles",
+  "bin": "brass/ai/target/release/brass-sp",
+  "runs_dir": "brass/data.nosync/runs",
+  "hours": 20,
+  "common": ["--players", "4", "--games", "1000", "--threads", "6", "--residual",
+             "--eval-every", "25", "--eval-deals", "200"],
+  "runs": {
+    "4p-styles": ["--init", "brass/data.nosync/inits/4p-b-i2603.state.pt",
+                  "--style-set", "brass/ai/campaigns/styles.json", "--style-prob", "0.3",
+                  "--eval-vs", "net:brass/data.nosync/inits/4p-b-i2603.safetensors"]
+  }
+}

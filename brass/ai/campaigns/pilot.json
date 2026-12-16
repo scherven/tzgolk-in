@@ -1,0 +1,8 @@
+{
+  "name": "brass-pilot",
+  "bin": "brass/ai/target/release/brass-sp",
+  "runs_dir": "brass/data.nosync/runs",
+  "hours": 8,
+  "common": ["--players", "2", "--games", "1000", "--eval-every", "25", "--eval-deals", "200", "--threads", "6"],
+  "runs": {"pilot-a": [], "pilot-b": ["--residual"]}
+}

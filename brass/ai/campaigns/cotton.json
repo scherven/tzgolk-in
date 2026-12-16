@@ -1,0 +1,11 @@
+{
+  "name": "brass-cotton",
+  "bin": "brass/ai/target/release/brass-sp",
+  "runs_dir": "brass/data.nosync/runs",
+  "hours": 18.48,
+  "common": ["--players", "4", "--games", "1000", "--threads", "6", "--residual",
+             "--eval-every", "25", "--eval-deals", "200"],
+  "runs": {
+    "4p-cotton": ["--init", "brass/data.nosync/inits/4p-b-i502.state.pt", "--plan", "1", "--plan-prob", "0.5"]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "brass-cont-long",
+  "bin": "brass/ai/target/release/brass-sp",
+  "runs_dir": "brass/data.nosync/runs",
+  "common": ["--players", "4", "--games", "1000", "--threads", "6", "--residual",
+             "--eval-every", "25", "--eval-deals", "200",
+             "--init", "brass/data.nosync/inits/4p-b-i2603.state.pt",
+             "--eval-vs", "net:brass/data.nosync/inits/4p-b-i2603.safetensors",
+             "--iters", "3377", "--stop-at", "1797340736"],
+  "runs": {
+    "4p-cont": []
+  }
+}

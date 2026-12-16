@@ -1,0 +1,17 @@
+{
+ "entries": [
+  {"name": "4p-a", "spec": "net:brass/data.nosync/inits/league/4p-a-i2720.safetensors"},
+  {"name": "4p-lead", "spec": "net:brass/data.nosync/inits/league/4p-lead-i2070.safetensors"},
+  {"name": "4p-b-i1600", "spec": "net:brass/data.nosync/inits/league/4p-b-i1600.safetensors"},
+  {"name": "4p-b-noscout", "spec": "net:brass/data.nosync/inits/4p-b-i2603.safetensors#scout=0"},
+  {"name": "4p-b-pottery", "spec": "net:brass/data.nosync/inits/4p-b-i2603.safetensors#build_pottery=50,develop=4"},
+  {"name": "x-i2392", "spec": "net:brass/data.nosync/inits/league/x-4p-b-i2392-i510.safetensors"},
+  {"name": "style-pottery", "spec": "net:brass/data.nosync/inits/league/4p-styles-i02530.safetensors~1"},
+  {"name": "style-cotton", "spec": "net:brass/data.nosync/inits/league/4p-styles-i02530.safetensors~2"},
+  {"name": "style-links", "spec": "net:brass/data.nosync/inits/league/4p-styles-i02530.safetensors~3"},
+  {"name": "style-income", "spec": "net:brass/data.nosync/inits/league/4p-styles-i02530.safetensors~4"}
+ ],
+ "own_past": true,
+ "weighting": "pfsp",
+ "sigma": 10
+}

@@ -1,0 +1,13 @@
+{
+  "name": "brass-search4p",
+  "bin": "brass/ai/target/release/brass-sp",
+  "runs_dir": "brass/data.nosync/runs",
+  "hours": 7.4,
+  "common": ["--players", "4", "--games", "80", "--threads", "6", "--residual",
+             "--search", "sims=16,k=4,turns=10", "--search-target", "argmax",
+             "--window", "5", "--epochs", "1", "--lr", "1e-4", "--pvcoef", "1.0", "--past-prob", "0",
+             "--init", "brass/data.nosync/inits/4p-b-i2603.state.pt",
+             "--eval-every", "4", "--eval-deals", "200",
+             "--eval-vs", "net:brass/data.nosync/inits/4p-b-i2603.safetensors"],
+  "runs": {"4p-search80": []}
+}

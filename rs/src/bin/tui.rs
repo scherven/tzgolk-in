@@ -14,6 +14,7 @@ use rand::SeedableRng;
 use ratatui::prelude::*;
 
 use tzolkin::eval::{self, margin, Ranking};
+use tzolkin::explain::{ExplainView, Explained};
 use tzolkin::game::Game;
 use tzolkin::ids::PlayerId;
 use tzolkin::moves::sample_legal_move;
@@ -50,6 +51,14 @@ OPTIONS
                  only the part of the two names that differs.
   --view VIEW    which move list to open on: sampled | full | agent.
                  Defaults to `agent` with an agent, `full` without.
+  --explain SEAT follow one seat (0-3, or R G B Y) through the whole game and
+                 explain every move it makes. Needs an agent in every seat,
+                 and starts on autoplay:
+
+                   tui 7 --agent 'mcts:8192:data/net/ckpt/genm0004.safetensors@0.5:deeper,pri=eval' \\
+                     --explain 0
+
+                 See EXPLAIN below.
 
 AGENT SPECS  (the same ones arena and selfplay take)
   random                              the rollout policy
@@ -93,6 +102,24 @@ Scores are `margin` -- this player's estimated final score less the best
 opponent's, so positive means ahead -- except in the `agent` view under an mcts
 agent, where the column is a visit share in percent. The status line always
 names the scale in use.
+
+EXPLAIN  (--explain SEAT)
+  The right column becomes that seat's reasoning for its last move, read from
+  the search that chose it -- nothing is searched twice, so the reasons are the
+  move's own. The bottom strip is what the move did and what it expects next.
+    WEIGHED   the whole turns its search completed. share = % of the sims that
+              finished a turn and played this one (MCTS plays the most-visited);
+              ~pts = the backed-up value as points ahead of the table average;
+              P(win) and final = the net's trained rank and score heads at the
+              position the turn leads to (a heuristic agent: its estimate).
+    WHY       the move played against the best alternative: the search's own
+              numbers, the outlook, `gains` -- eval::components for the mover,
+              differenced (the heuristic's attribution, not the net's; the net
+              has none) -- and what it does to the best rival's estimate.
+    closest   the least certain link in the chain of sub-decisions.
+    expects   the most-visited path past this turn, one line per complete turn,
+    next      until the tree thins out.
+  Keys: a pause/resume, n take one turn while paused, q quit.
 ";
 
 fn main() -> io::Result<()> {
@@ -110,6 +137,7 @@ fn main() -> io::Result<()> {
     let mut agent_spec: Option<String> = None;
     let mut seat_specs: [Option<String>; 4] = [const { None }; 4];
     let mut view: Option<String> = None;
+    let mut explain_seat: Option<PlayerId> = None;
     let mut i = 0;
     let next = |i: &mut usize, what: &str| -> String {
         *i += 1;
@@ -125,6 +153,20 @@ fn main() -> io::Result<()> {
         match argv[i].as_str() {
             "--agent" => agent_spec = Some(next(&mut i, "--agent")),
             "--view" => view = Some(next(&mut i, "--view")),
+            "--explain" => {
+                let s = next(&mut i, "--explain");
+                let seat = match s.to_ascii_uppercase().as_str() {
+                    "0" | "R" => 0,
+                    "1" | "G" => 1,
+                    "2" | "B" => 2,
+                    "3" | "Y" => 3,
+                    _ => {
+                        eprintln!("tui: --explain takes a seat 0..3 or R G B Y, got {s:?}");
+                        std::process::exit(2);
+                    }
+                };
+                explain_seat = Some(PlayerId(seat));
+            }
             "--seat" => {
                 let n = next(&mut i, "--seat");
                 let spec = next(&mut i, "--seat N SPEC");
@@ -186,6 +228,23 @@ fn main() -> io::Result<()> {
         }
     }
 
+    // Explaining is watching a game play itself, so every seat needs someone to
+    // play it: a seat left to the human would stall autoplay on its first turn.
+    let explain = match explain_seat {
+        None => None,
+        Some(p) => {
+            if let Some(q) = PlayerId::ALL.iter().find(|q| seats.of(**q).is_none()) {
+                eprintln!(
+                    "tui: --explain needs an agent in every seat, and seat {} has none; \
+                     pass --agent SPEC (with --seat overrides if you like)",
+                    q.idx()
+                );
+                std::process::exit(2);
+            }
+            Some(tzolkin::explain::ExplainView::new(p, seats.name(p).to_string()))
+        }
+    };
+
     // Opening on the agent's own ranking is the point of passing `--agent`;
     // without one there is nothing to ask, so the built-in exhaustive scoring
     // is the default instead.
@@ -229,14 +288,16 @@ fn main() -> io::Result<()> {
         selected: 0,
         source,
         focus: None,
-        autoplay: false,
+        // Explaining is watching: the game plays itself and `a` pauses it.
+        autoplay: explain.is_some(),
         status: format!("seed {seed}"),
     };
+    let mut explain = explain;
     enable_raw_mode()?;
     io::stdout().execute(EnterAlternateScreen)?;
     let mut term = Terminal::new(CrosstermBackend::new(io::stdout()))?;
 
-    let res = run(&mut term, &mut app);
+    let res = run(&mut term, &mut app, &mut explain);
 
     disable_raw_mode()?;
     io::stdout().execute(LeaveAlternateScreen)?;
@@ -271,6 +332,13 @@ enum Kind {
 
 enum Job {
     Turn(PlayerId, Box<Option<TurnOutcome>>),
+    /// The followed seat's turn under `--explain`: the move, and the reasons
+    /// read out of the search that chose it.
+    Explained(
+        PlayerId,
+        Box<Option<TurnOutcome>>,
+        Option<Box<tzolkin::record::TurnExplanation>>,
+    ),
     Rank(Box<Ranking>),
 }
 
@@ -292,14 +360,21 @@ impl Cost {
     }
 }
 
-fn run<B: Backend>(term: &mut Terminal<B>, app: &mut App) -> io::Result<()> {
+fn run<B: Backend>(
+    term: &mut Terminal<B>,
+    app: &mut App,
+    explain: &mut Option<ExplainView>,
+) -> io::Result<()> {
     let mut last_step = Instant::now();
     let mut bg: Option<Bg> = None;
     let mut cost = Cost::default();
     // The opening list is a full-budget search of its own. Starting it here
     // rather than before the alternate screen is why the board is visible, with
     // a running clock on it, instead of a blank terminal for the first second.
-    begin_rank(app, &mut bg, &cost, Vec::new(), None);
+    // Under --explain there is no list on screen to fill, so no search for it.
+    if explain.is_none() {
+        begin_rank(app, &mut bg, &cost, Vec::new(), None);
+    }
 
     loop {
         // The clock the pane draws comes from the job's own start, so a frame
@@ -308,14 +383,17 @@ fn run<B: Backend>(term: &mut Terminal<B>, app: &mut App) -> io::Result<()> {
         if let (Some(t), Some(b)) = (app.thinking.as_mut(), bg.as_ref()) {
             t.elapsed = b.started.elapsed();
         }
-        term.draw(|f| ui::draw(f, app))?;
+        term.draw(|f| match explain.as_ref() {
+            Some(x) => ui::draw_panes(f, app, Some(x), Some(x)),
+            None => ui::draw(f, app),
+        })?;
 
         if let Some(b) = &bg {
             match b.rx.try_recv() {
                 Ok(job) => {
                     let took = b.started.elapsed();
                     bg = None;
-                    land(app, job, took, &mut cost, &mut bg);
+                    land(app, job, took, &mut cost, &mut bg, explain);
                 }
                 Err(TryRecvError::Empty) => {}
                 Err(TryRecvError::Disconnected) => {
@@ -351,8 +429,14 @@ fn run<B: Backend>(term: &mut Terminal<B>, app: &mut App) -> io::Result<()> {
                     _ if busy => {
                         app.status = "still searching — that key is refused until it lands".into()
                     }
+                    // The shortlist keys act on a list --explain never builds.
+                    KeyCode::Enter | KeyCode::Char(' ') | KeyCode::Char('r') | KeyCode::Char('t')
+                        if explain.is_some() =>
+                    {
+                        app.status = "not under --explain: a pauses, n takes one turn".into()
+                    }
                     KeyCode::Enter | KeyCode::Char(' ') => play_selected(app, &mut bg, &cost),
-                    KeyCode::Char('n') => step(app, &mut bg, &cost),
+                    KeyCode::Char('n') => step(app, &mut bg, &cost, explain.as_ref()),
                     KeyCode::Char('r') => begin_rank(app, &mut bg, &cost, Vec::new(), None),
                     KeyCode::Char('t') => {
                         app.source = app.source.next();
@@ -367,7 +451,7 @@ fn run<B: Backend>(term: &mut Terminal<B>, app: &mut App) -> io::Result<()> {
         // pause for the human between turns, not a timer the engine has to
         // beat.
         if app.autoplay && bg.is_none() && last_step.elapsed() > Duration::from_millis(250) {
-            step(app, &mut bg, &cost);
+            step(app, &mut bg, &cost, explain.as_ref());
             last_step = Instant::now();
             if app.game.state.over {
                 app.autoplay = false;
@@ -378,31 +462,43 @@ fn run<B: Backend>(term: &mut Terminal<B>, app: &mut App) -> io::Result<()> {
 
 /// Take a finished search and, if it was only the first half of a turn, start
 /// the second.
-fn land(app: &mut App, job: Job, took: Duration, cost: &mut Cost, bg: &mut Option<Bg>) {
+fn land(
+    app: &mut App,
+    job: Job,
+    took: Duration,
+    cost: &mut Cost,
+    bg: &mut Option<Bg>,
+    explain: &mut Option<ExplainView>,
+) {
     match job {
         Job::Turn(p, outcome) => {
-            cost.turn = Some(took);
-            // `decisions_from` keeps only the nodes whose visit indices really
-            // are edge indices, so a one-ply or minimax agent leaves this empty
-            // and the search pane says so instead of inventing rows.
-            app.last_decisions.clear();
-            let colour = app.game.state.players[p.idx()].color;
-            let mut known = vec![format!("{:.1}s to choose the move", took.as_secs_f64())];
-            if let Some(o) = *outcome {
-                app.last_decisions = ui::decisions_from(&o.nodes);
-                let text = ui::row_text(&o.mv);
-                known.push(format!("chose {text}"));
-                app.last_played = Some(format!("{colour} played {text}"));
-                app.game.play(p, &o.mv);
-            } else {
-                known.push("no legal move — passed".into());
-                app.last_played = Some(format!("{colour} had no legal move"));
+            let known = play_out(app, p, *outcome, took, cost);
+            advance(app);
+            after_turn(app, bg, cost, known, explain.is_some());
+        }
+        Job::Explained(p, outcome, why) => {
+            let before = app.game.state;
+            let played = outcome.as_ref().as_ref().map(|o| o.mv.clone());
+            let decisions = outcome
+                .as_ref()
+                .as_ref()
+                .map(|o| ui::decisions_from(&o.nodes))
+                .unwrap_or_default();
+            let known = play_out(app, p, *outcome, took, cost);
+            if let Some(x) = explain.as_mut() {
+                x.turns += 1;
+                x.last = Some(Explained {
+                    who: p,
+                    day: before.day,
+                    before,
+                    played,
+                    took,
+                    why: why.map(|b| *b),
+                    decisions,
+                });
             }
             advance(app);
-            // Stage 2. The move is settled and named in `known`, so the pane is
-            // reporting a result while the second search runs rather than
-            // showing a bare clock for the whole turn.
-            begin_rank(app, bg, cost, known, Some(2));
+            after_turn(app, bg, cost, known, explain.is_some());
         }
         Job::Rank(r) => {
             cost.rank = Some(took);
@@ -412,6 +508,56 @@ fn land(app: &mut App, job: Job, took: Duration, cost: &mut Cost, bg: &mut Optio
             app.status = format!("{} · {:.0} ms", app.ranking.note, took.as_secs_f64() * 1e3);
         }
     }
+}
+
+/// Apply an agent's turn to the game, returning what the Thinking pane should
+/// say it knows.
+fn play_out(
+    app: &mut App,
+    p: PlayerId,
+    outcome: Option<TurnOutcome>,
+    took: Duration,
+    cost: &mut Cost,
+) -> Vec<String> {
+    cost.turn = Some(took);
+    // `decisions_from` keeps only the nodes whose visit indices really are
+    // edge indices, so a one-ply or minimax agent leaves this empty and the
+    // search pane says so instead of inventing rows.
+    app.last_decisions.clear();
+    let colour = app.game.state.players[p.idx()].color;
+    let mut known = vec![format!("{:.1}s to choose the move", took.as_secs_f64())];
+    if let Some(o) = outcome {
+        app.last_decisions = ui::decisions_from(&o.nodes);
+        let text = ui::row_text(&o.mv);
+        known.push(format!("chose {text}"));
+        app.last_played = Some(format!("{colour} played {text}"));
+        app.game.play(p, &o.mv);
+    } else {
+        known.push("no legal move — passed".into());
+        app.last_played = Some(format!("{colour} had no legal move"));
+    }
+    known
+}
+
+/// Stage 2 of a turn: rank what the next player faces. Not under --explain,
+/// which shows no list and so owes it no search — except at the end, where
+/// `begin_rank` is also what writes the final scores to the status line.
+fn after_turn(
+    app: &mut App,
+    bg: &mut Option<Bg>,
+    cost: &Cost,
+    known: Vec<String>,
+    explaining: bool,
+) {
+    if explaining && !app.game.state.over {
+        app.thinking = None;
+        app.status = known.join(" · ");
+        return;
+    }
+    // The move is settled and named in `known`, so the pane is reporting a
+    // result while the second search runs rather than showing a bare clock
+    // for the whole turn.
+    begin_rank(app, bg, cost, known, Some(2));
 }
 
 /// Play whichever move is highlighted.
@@ -434,13 +580,13 @@ fn play_selected(app: &mut App, bg: &mut Option<Bg>, cost: &Cost) {
 }
 
 /// Let the current player take its own turn, then advance.
-fn step(app: &mut App, bg: &mut Option<Bg>, cost: &Cost) {
+fn step(app: &mut App, bg: &mut Option<Bg>, cost: &Cost, explain: Option<&ExplainView>) {
     if app.game.state.over {
         app.status = "game over".into();
         return;
     }
     if app.agent().is_some() {
-        begin_turn(app, bg, cost);
+        begin_turn(app, bg, cost, explain.map(|x| x.seat));
         return;
     }
 
@@ -463,7 +609,10 @@ fn step(app: &mut App, bg: &mut Option<Bg>, cost: &Cost) {
 /// The state is `Copy` and the agent is behind an `Arc`, so the whole job is a
 /// move into the closure and nothing is borrowed across the search — which is
 /// what lets the draw loop keep running while it happens.
-fn begin_turn(app: &mut App, bg: &mut Option<Bg>, cost: &Cost) {
+/// `follow` is the seat `--explain` is following, if any: that seat's turns
+/// are played through `explain_play`, which is the same search keeping its
+/// first tree.
+fn begin_turn(app: &mut App, bg: &mut Option<Bg>, cost: &Cost, follow: Option<PlayerId>) {
     use rand::SeedableRng;
     // The seat to move, so a mixed table plays each seat with its own agent.
     let Some(agent) = app.agent().cloned() else { return };
@@ -471,22 +620,35 @@ fn begin_turn(app: &mut App, bg: &mut Option<Bg>, cost: &Cost) {
     let state = app.game.state;
     let seed = state.day as u64 * 977 + p.0 as u64;
     let colour = state.players[p.idx()].color;
+    let explaining = follow == Some(p);
 
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
-        let out = agent.play_turn(&state, p, 0.0, &mut rng);
-        let _ = tx.send(Job::Turn(p, Box::new(out)));
+        let job = if explaining {
+            let (out, why) = agent.explain_play(&state, p, &mut rng);
+            Job::Explained(p, Box::new(out), why.map(Box::new))
+        } else {
+            Job::Turn(p, Box::new(agent.play_turn(&state, p, 0.0, &mut rng)))
+        };
+        let _ = tx.send(job);
     });
 
+    let name = ui::short_agent(app.agent_name());
     app.thinking = Some(Thinking {
         what: format!("searching {colour}'s turn"),
-        detail: format!(
-            "{} · one search per sub-decision, then one more to rank the alternatives",
-            ui::short_agent(app.agent_name())
-        ),
+        detail: match (explaining, follow.is_some()) {
+            (true, _) => format!(
+                "{name} · one search per sub-decision; the first one's tree is kept as the explanation"
+            ),
+            (false, true) => format!("{name} · one search per sub-decision"),
+            _ => format!(
+                "{name} · one search per sub-decision, then one more to rank the alternatives"
+            ),
+        },
         elapsed: Duration::ZERO,
-        stage: Some((1, 2)),
+        // Under --explain nothing is ranked afterwards, so a turn is one stage.
+        stage: if follow.is_some() { None } else { Some((1, 2)) },
         known: Vec::new(),
         prior: cost.of(Kind::Turn),
     });

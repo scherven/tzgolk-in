@@ -110,6 +110,18 @@ pub struct Evaluation {
     pub value: [f32; N_PLAYERS],
 }
 
+/// What an evaluator expects of the *end* of the game from one position, per
+/// seat. For explaining a search to a reader, never for steering one: nothing
+/// in `mcts.rs` reads it.
+#[derive(Clone, Copy, Debug)]
+pub struct Outlook {
+    /// Predicted final score, in points, seat order.
+    pub score: [f32; N_PLAYERS],
+    /// `place[i][r]` = P(seat `i` finishes in place `r`); `place[i][0]` is
+    /// P(win). `None` from an evaluator that estimates points but not places.
+    pub place: Option<[[f32; N_PLAYERS]; N_PLAYERS]>,
+}
+
 /// One node awaiting evaluation.
 ///
 /// Carries the *edges themselves* rather than a count. That matters twice over:
@@ -187,6 +199,15 @@ pub trait Evaluator: Send + Sync {
     fn name(&self) -> String {
         "unnamed".into()
     }
+
+    /// The end of the game as this evaluator sees it from here — see
+    /// [`Outlook`]. An explanation hook: `None` by default, and the search
+    /// never calls it, so an evaluator that does not override it loses
+    /// nothing but a line in a viewer.
+    fn outlook(&self, state: &GameState, phase: Phase, turn: PlayerId) -> Option<Outlook> {
+        let _ = (state, phase, turn);
+        None
+    }
 }
 
 /// A stand-in built on `eval::heuristic`: uniform priors, heuristic values,
@@ -226,5 +247,60 @@ impl Evaluator for HeuristicEvaluator {
 
     fn name(&self) -> String {
         "heuristic".into()
+    }
+
+    /// `eval::heuristic` *is* an estimate of the final score, so the points are
+    /// the evaluator's whole opinion restated. It has no notion of places.
+    fn outlook(&self, state: &GameState, _phase: Phase, _turn: PlayerId) -> Option<Outlook> {
+        Some(Outlook {
+            score: std::array::from_fn(|i| crate::eval::heuristic(state, PlayerId(i as u8))),
+            place: None,
+        })
+    }
+}
+
+// ---------------------------------------------------------------- repair
+
+/// Day bins of [`ARCH_REPAIR`]: 0-5, 6-9, 10-13, 14-17, 18-21, 22-27.
+pub const N_ARCH_BINS: usize = 6;
+
+pub fn arch_bin(day: u8) -> usize {
+    match day {
+        0..=5 => 0,
+        6..=9 => 1,
+        10..=13 => 2,
+        14..=17 => 3,
+        18..=21 => 4,
+        _ => 5,
+    }
+}
+
+/// What `HeuristicEvaluator`'s value is missing for a seat at Architecture
+/// level 1, 2, 3, by day bin: how much better such seats actually finished than
+/// it said, relative to seats at level 0. In value units (tanh(points / 25)).
+/// Fitted by `bin/archfit` on replay-gen0025, -genm0001 and -genm0002.
+pub const ARCH_REPAIR: [[f32; N_ARCH_BINS]; 3] = [
+    [-0.048, 0.036, 0.051, 0.057, 0.025, 0.006],
+    [0.053, 0.199, 0.194, 0.168, 0.078, 0.017],
+    [0.516, 0.462, 0.394, 0.315, 0.169, 0.051],
+];
+
+/// Add [`ARCH_REPAIR`] to a heuristic value, keeping it centred on the table.
+/// Only used where asked for (`PATH@BLEND+arch` in an agent spec): the plain
+/// `heuristic` evaluator is the fixed reference of many races and is unchanged.
+pub fn repair_architecture(g: &GameState, value: &mut [f32; N_PLAYERS]) {
+    if g.over {
+        return;
+    }
+    let b = arch_bin(g.day);
+    let d: [f32; N_PLAYERS] = std::array::from_fn(|i| {
+        match g.level(PlayerId(i as u8), Science::Architecture) as usize {
+            0 => 0.0,
+            l => ARCH_REPAIR[l.min(3) - 1][b],
+        }
+    });
+    let mean = d.iter().sum::<f32>() / N_PLAYERS as f32;
+    for i in 0..N_PLAYERS {
+        value[i] = (value[i] + d[i] - mean).clamp(-0.999, 0.999);
     }
 }

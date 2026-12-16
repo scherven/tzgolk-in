@@ -1,0 +1,9 @@
+# CPU training is enough at this size (a 6M-parameter MLP, batch 512: ~10 ms/step).
+#
+#   python3 -m venv train/.venv && train/.venv/bin/pip install -r train/requirements.txt
+#
+# tools/ladder.py also finds and reuses (read-only) the Tzolk'in venv at
+# rs/train/.venv, which has all three; WINGSPAN_PYTHON overrides both.
+numpy>=1.24
+torch>=2.2
+safetensors>=0.4

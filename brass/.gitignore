@@ -1,0 +1,4 @@
+target/
+fuzz-*.txt
+data.nosync/
+external.nosync/

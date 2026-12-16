@@ -1,0 +1,8 @@
+target/
+fuzz-last*.txt
+# Training data lives outside iCloud sync: data -> data.nosync (TRAINING.md §1).
+/data
+/data.nosync/
+train/.venv/
+__pycache__/
+target-plan/

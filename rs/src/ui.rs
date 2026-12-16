@@ -27,11 +27,11 @@ pub fn colour(c: Color) -> ratatui::style::Color {
     }
 }
 
-fn dim() -> Style {
+pub fn dim() -> Style {
     Style::default().fg(ratatui::style::Color::DarkGray)
 }
 
-fn label() -> Style {
+pub fn label() -> Style {
     Style::default().fg(ratatui::style::Color::Gray)
 }
 
@@ -210,6 +210,14 @@ impl Seats {
     pub fn set(&mut self, p: PlayerId, a: std::sync::Arc<dyn crate::record::Agent>) {
         self.names[p.idx()] = a.name();
         self.agents[p.idx()] = Some(a);
+    }
+
+    /// Name a seat without putting an agent in it: what `bin/play` does with
+    /// the seat a person is sitting in. The panels are all drawn off the names,
+    /// so the seat reads as itself rather than as the empty name a seat with no
+    /// agent otherwise has — which the legend spells "rollout policy".
+    pub fn name_seat(&mut self, p: PlayerId, name: &str) {
+        self.names[p.idx()] = name.to_string();
     }
 
     pub fn of(&self, p: PlayerId) -> Option<&std::sync::Arc<dyn crate::record::Agent>> {
@@ -406,10 +414,22 @@ impl App {
 
     /// Cycle the pinned gear, ending back on "follow the highlighted move".
     pub fn step_focus(&mut self) {
-        self.focus = match self.focus {
-            None => Some(Gear::ALL[0]),
-            Some(g) => Gear::ALL.get(g.idx() + 1).copied(),
+        self.step_focus_by(1);
+    }
+
+    /// The same cycle, in either direction.
+    ///
+    /// Six states, not five: "no gear pinned" is one of them, and it is the
+    /// default — the panel then describes whichever gear the highlighted move
+    /// is about, which is the behaviour worth being able to get back to.
+    pub fn step_focus_by(&mut self, d: isize) {
+        const N: isize = Gear::ALL.len() as isize + 1;
+        let at = match self.focus {
+            None => 0,
+            Some(g) => g.idx() as isize + 1,
         };
+        let next = ((at + d) % N + N) % N;
+        self.focus = (next > 0).then(|| Gear::ALL[(next - 1) as usize]);
     }
 
     pub fn unit(&self) -> ScoreUnit {
@@ -554,7 +574,83 @@ pub fn fold_rows(moves: &[(Move, f32)], g: &GameState, p: PlayerId) -> Vec<Row> 
 
 // ---- top-level layout ---------------------------------------------------
 
+/// The two bottom rows of the screen, when a caller wants them for itself.
+///
+/// `bin/play` needs the preview pane for the move a human is assembling and the
+/// help line for a command prompt, and needs everything above them — the board,
+/// the players, the temples — drawn exactly as the viewer draws them. A trait
+/// rather than a second copy of [`draw`]: the layout constants above are tuned
+/// against real terminal sizes and the width sweep in `tests/zz_width.rs`
+/// checks them, so there must not be a second set of them to drift.
+pub trait BottomPane {
+    /// Whether to take the preview pane over at all. False hands it back, which
+    /// is what a caller does while a search is running and the pane's own
+    /// `Thinking` display is the thing worth showing.
+    fn takes_pane(&self, app: &App) -> bool {
+        let _ = app;
+        true
+    }
+
+    /// The move to mark on the board, instead of the shortlist's selection.
+    /// Marks are read against the position *before* the move, which during a
+    /// human turn is `app.game.state` — nothing is applied until the move is
+    /// submitted.
+    fn marked(&self, app: &App) -> Option<Move> {
+        let _ = app;
+        None
+    }
+
+    /// Whether the pane wants the whole body — everything between the header
+    /// and the prompt — rather than the bottom strip. For a reference a reader
+    /// stops to read, which is what the card list is: twelve cards with their
+    /// text do not fit in eleven rows, and a reference cut off at the sixth row
+    /// is not one. The header stays either way, so the day and whose turn it is
+    /// never go off screen.
+    fn covers(&self, app: &App) -> bool {
+        let _ = app;
+        false
+    }
+
+    fn pane(&self, f: &mut Frame, area: Rect, app: &App);
+
+    /// The last row. Always the caller's when it supplies one, including mid
+    /// search: it is where a prompt lives, and a prompt that vanishes for two
+    /// seconds every turn reads as a hang.
+    fn line(&self, f: &mut Frame, area: Rect, app: &App);
+}
+
+/// The right column — Temples, Research and Moves — when a caller has
+/// something else to put there. `bin/tui --explain` puts its account of one
+/// agent's reasoning there, beside the board it is reasoning about. A trait
+/// for the same reason [`BottomPane`] is one: the layout above stays the only
+/// copy of itself.
+pub trait SidePane {
+    fn side(&self, f: &mut Frame, area: Rect, app: &App);
+
+    /// The one-line legend above the bottom pane. That row defines the Moves
+    /// column's numbers, which a caller that replaced Moves no longer shows;
+    /// `false` keeps it anyway.
+    fn legend(&self, f: &mut Frame, area: Rect, app: &App) -> bool {
+        let _ = (f, area, app);
+        false
+    }
+}
+
 pub fn draw(f: &mut Frame, app: &App) {
+    draw_with(f, app, None)
+}
+
+pub fn draw_with(f: &mut Frame, app: &App, bottom: Option<&dyn BottomPane>) {
+    draw_panes(f, app, bottom, None)
+}
+
+/// [`draw_with`], with the right column optionally handed to a [`SidePane`].
+pub fn draw_panes(
+    f: &mut Frame,
+    app: &App,
+    bottom: Option<&dyn BottomPane>,
+    side: Option<&dyn SidePane>,
+) {
     // The bottom pane grows with the terminal. A turn is a chain of up to a
     // dozen sub-decisions and the pane that lists them was pinned at eight
     // rows, so on a tall terminal the extra height went to a Moves panel with
@@ -585,10 +681,30 @@ pub fn draw(f: &mut Frame, app: &App) {
         .get(app.selected)
         .and_then(|r| app.ranking.moves.get(r.pick))
         .map(|(m, _)| m);
-    let marks = Marks::of(&app.game.state, sel);
+    // A caller's move wins over the shortlist's: during a human turn the
+    // shortlist is a hint the player has not chosen, and the rings must show
+    // the move they are actually assembling.
+    let drafted = bottom.and_then(|b| b.marked(app));
+    let marks = Marks::of(&app.game.state, drafted.as_ref().or(sel));
     let focus = app.focus.or_else(|| marks.gear()).unwrap_or(Gear::Palenque);
 
     header(f, root[0], app, &marks);
+
+    // An overlay takes the three middle rows as one rect. Decided before the
+    // body is laid out rather than drawn over it afterwards, so nothing
+    // underneath is rendered and then hidden — a panel that is not on screen
+    // must not have been asked to fit.
+    if let Some(b) = bottom.filter(|b| b.covers(app)) {
+        let covered = Rect {
+            x: root[1].x,
+            y: root[1].y,
+            width: root[1].width,
+            height: root[1].height + root[2].height + root[3].height,
+        };
+        b.pane(f, covered, app);
+        b.line(f, root[4], app);
+        return;
+    }
 
     let body = Layout::horizontal([Constraint::Percentage(54), Constraint::Percentage(46)])
         .split(root[1]);
@@ -650,26 +766,38 @@ pub fn draw(f: &mut Frame, app: &App) {
     // which is the panel this viewer exists for.
     let rs = if rest >= 7 { 7 } else { 0 };
     let tp = if rest - rs >= 6 { (rest - rs).min(13) } else { 0 };
-    let right = Layout::vertical([
-        Constraint::Length(tp),
-        Constraint::Length(rs),
-        Constraint::Min(0),
-    ])
-    .split(body[1]);
-    if tp > 0 {
-        temples(f, right[0], app);
+    if let Some(s) = side {
+        s.side(f, body[1], app);
+    } else {
+        let right = Layout::vertical([
+            Constraint::Length(tp),
+            Constraint::Length(rs),
+            Constraint::Min(0),
+        ])
+        .split(body[1]);
+        if tp > 0 {
+            temples(f, right[0], app);
+        }
+        if rs > 0 {
+            research(f, right[1], app);
+        }
+        moves(f, right[2], app, &rows);
     }
-    if rs > 0 {
-        research(f, right[1], app);
-    }
-    moves(f, right[2], app, &rows);
 
-    units(f, root[2], app);
-    preview(f, root[3], app, &rows, &marks);
-    help(f, root[4], app);
+    if !side.is_some_and(|s| s.legend(f, root[2], app)) {
+        units(f, root[2], app);
+    }
+    match bottom.filter(|b| b.takes_pane(app)) {
+        Some(b) => b.pane(f, root[3], app),
+        None => preview(f, root[3], app, &rows, &marks),
+    }
+    match bottom {
+        Some(b) => b.line(f, root[4], app),
+        None => help(f, root[4], app),
+    }
 }
 
-fn boxed(title: &str) -> Block<'_> {
+pub fn boxed(title: &str) -> Block<'_> {
     Block::default()
         .borders(Borders::ALL)
         .border_style(dim())
@@ -677,6 +805,122 @@ fn boxed(title: &str) -> Block<'_> {
             format!(" {title} "),
             Style::default().fg(ratatui::style::Color::White),
         ))
+}
+
+// ---- what a card does ---------------------------------------------------
+
+/// One effect in words rather than in the log's shorthand.
+///
+/// `Effect`'s own `Display` is built for a move list, where forty of them share
+/// a line and `B+1` is right. A card is read once, deliberately, while somebody
+/// decides whether to spend four gold on it, and there `brown temple +1` is
+/// right. Same data, different reader — which is why this is a second rendering
+/// of the vocabulary and not a second copy of it: every arm below is a
+/// `match` on the same closed enum, so a new effect breaks the build here.
+pub fn effect_words(e: Effect) -> String {
+    let res = |r: Resource| match r {
+        Resource::Wood => "wood",
+        Resource::Stone => "stone",
+        Resource::Gold => "gold",
+        Resource::Skull => "skull",
+    };
+    let temple = |t: Temple| match t {
+        Temple::Brown => "brown",
+        Temple::Yellow => "yellow",
+        Temple::Green => "green",
+    };
+    let sci = |s: Science| match s {
+        Science::Agriculture => "Agriculture",
+        Science::Extraction => "Extraction",
+        Science::Architecture => "Architecture",
+        Science::Theology => "Theology",
+    };
+    match e {
+        Effect::Corn(n) => format!("{n:+} corn"),
+        Effect::SetCorn(n) => format!("corn set to {n}"),
+        Effect::Res(r, n) => format!("{n:+} {}", res(r)),
+        Effect::Points(n) => format!("{n:+} points"),
+        Effect::TempleStep(t, d) => format!("{} temple {d:+}", temple(t)),
+        Effect::AdvanceResearch(s) => format!("{} +1", sci(s)),
+        Effect::UnlockWorker => "a new worker".into(),
+        Effect::FreeWorker(n) => {
+            format!("feed {n} more worker{} free", if n.abs() == 1 { "" } else { "s" })
+        }
+        Effect::WorkerDiscount(n) => format!("workers cost {n} less corn"),
+        Effect::TakePalenqueTile(pos, k) => format!(
+            "take the {} tile at Palenque {}",
+            if k == TileKind::Corn { "corn" } else { "wood" },
+            pos.0
+        ),
+        Effect::BurnPalenqueWood(pos) => format!("discard the wood tile at Palenque {}", pos.0),
+        Effect::FillChichen(pos) => format!("fill Chichen Itza {}", pos.0),
+        Effect::Build(id) => format!("build #{}", id.0),
+        Effect::TakeMonument(id) => format!("monument #{}", id.0),
+    }
+}
+
+fn words(es: &[Effect]) -> String {
+    es.iter().map(|&e| effect_words(e)).collect::<Vec<_>>().join(", ")
+}
+
+/// What a building gives you when you build it.
+///
+/// Read straight off `Payoff`, which is the same value `options::expand_payoff`
+/// turns into the choices you are offered — so this cannot describe a card the
+/// game does not play. There is no table of card text anywhere in this crate,
+/// and this is why.
+pub fn building_text(id: BuildingId) -> String {
+    use crate::data::buildings::Payoff;
+    let d = bdef(id);
+    let tail = |t: &[Effect]| {
+        if t.is_empty() {
+            String::new()
+        } else {
+            format!(", {}", words(t))
+        }
+    };
+    match &d.payoff {
+        Payoff::Fixed(es) => words(es),
+        Payoff::FreeTrack(s, t) => format!(
+            "one free step up {}{}",
+            effect_words(Effect::AdvanceResearch(*s)).trim_end_matches(" +1"),
+            tail(t)
+        ),
+        Payoff::FreeAny(n, t) => format!(
+            "{n} free research step{}, any tracks{}",
+            if *n == 1 { "" } else { "s" },
+            tail(t)
+        ),
+        Payoff::BuildAnother => {
+            "build a second building at its own cost, then one temple step of your choice".into()
+        }
+        Payoff::CornExchange(t) => format!("the Uxmal market: trade corn for blocks{}", tail(t)),
+        Payoff::Mirror(t) => format!("any one action from another gear{}", tail(t)),
+    }
+}
+
+/// What a monument scores at the end of the game. See [`MonumentDef::what`].
+///
+/// [`MonumentDef::what`]: crate::data::monuments::MonumentDef::what
+pub fn monument_text(id: MonumentId) -> String {
+    mdef(id).what.to_string()
+}
+
+/// A card's price as the letters printed on it: `WWSG`, plus `!` for a skull.
+pub fn cost_letters(cost: Bundle) -> String {
+    let mut s = String::new();
+    for r in Resource::BLOCKS {
+        for _ in 0..cost[r.idx()] {
+            s.push(r.letter());
+        }
+    }
+    if cost[Resource::Skull.idx()] > 0 {
+        s.push('!');
+    }
+    if s.is_empty() {
+        s.push_str("free");
+    }
+    s
 }
 
 // ---- what a space does --------------------------------------------------
@@ -841,12 +1085,11 @@ fn summarise(cs: &[Choice]) -> String {
     verbs(cs)
 }
 
-/// The last resort: name the actions rather than their terms.
-fn verbs(cs: &[Choice]) -> String {
-    let sh = shapes(cs, Grain::Sign);
-
+/// The leading term of each distinct spelling: **what it pays**, not what it
+/// costs. Every other term is dropped, which is what makes this the last resort.
+fn leads(sh: &[Vec<Part>]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for s in &sh {
+    for s in sh {
         let Some(v) = s.first().map(Part::render) else {
             continue;
         };
@@ -858,6 +1101,36 @@ fn verbs(cs: &[Choice]) -> String {
         out.retain(|u| !v.starts_with(u.as_str()));
         out.push(v);
     }
+    out
+}
+
+/// The last resort: name the actions rather than their terms.
+fn verbs(cs: &[Choice]) -> String {
+    // The amounts first, because on the space this arm exists for they are the
+    // whole question. A fresh Palenque 5 offers ten corn from under a wood tile
+    // or four wood off the top of it, in five spellings — too many for any
+    // earlier arm — and `Grain::Sign` answers "+corn / +blk", which is the one
+    // thing about that space nobody needs telling.
+    //
+    // **Only when the shape list is complete.** `shapes` stops at `SHAPE_CAP`,
+    // so a *truncated* list can leave two or three leads standing for hundreds:
+    // every one of Uxmal 2's first twelve spellings begins `+1W`, and reading
+    // that as "this space pays a wood" would be a summary of the cap rather
+    // than of the space. Below the cap the list really is everything, and the
+    // count means what it says.
+    let exact = shapes(cs, Grain::Exact);
+    if exact.len() < SHAPE_CAP {
+        let named = leads(&exact);
+        if named.len() <= 3 {
+            let s = named.join(" / ");
+            if s.chars().count() <= LABEL_ROOM {
+                return s;
+            }
+        }
+    }
+
+    let sh = shapes(cs, Grain::Sign);
+    let out = leads(&sh);
     if out.len() > 3 {
         // The Uxmal mirror reaches four gears' worth of actions. Counting them
         // would be counting a sample (see `shapes`), so it says "many" and
@@ -1004,6 +1277,9 @@ fn stride(cs: &[Choice]) -> impl Iterator<Item = &Choice> {
     cs.iter().step_by(cs.len().div_ceil(256).max(1))
 }
 
+/// How many distinct shapes [`shapes`] will collect before it stops looking.
+const SHAPE_CAP: usize = 12;
+
 /// The distinct shapes of a choice list.
 ///
 /// Capped, so `summarise` can ask "is this one or two spellings?" cheaply.
@@ -1027,10 +1303,11 @@ fn shapes(cs: &[Choice], grain: Grain) -> Vec<Vec<Part>> {
             seen.push(r);
             out.push(s);
         }
-        // Nothing past the twelfth distinct shape can reach the label:
-        // `summarise` prints at most two, and the fallbacks read the whole set
-        // only to intersect it.
-        if out.len() >= 12 {
+        // Nothing past this can reach the label: `summarise` prints at most
+        // two, and the fallbacks read the whole set only to intersect it. A
+        // caller that counts the shapes must therefore check for the cap before
+        // believing the count — see `verbs`.
+        if out.len() >= SHAPE_CAP {
             break;
         }
     }
@@ -1170,7 +1447,10 @@ fn header(f: &mut Frame, area: Rect, app: &App, marks: &Marks) {
     spans.push(Span::raw(format!("{} corn", g.accumulated_corn)));
     spans.push(Span::styled("   skull bank ", label()));
     spans.push(Span::raw(g.skulls_remaining.to_string()));
-    if !app.agent_name().is_empty() {
+    // Conditioned on there being an agent, not on the *name* being non-empty:
+    // `bin/play` names the seat a person is sitting in, and that seat has no
+    // agent to announce.
+    if app.agent().is_some() && !app.agent_name().is_empty() {
         // The seat to move, not "the agent": with four seats there may be two
         // different ones at the table, and the one worth naming here is the one
         // that is about to think.
@@ -1723,7 +2003,10 @@ fn board(f: &mut Frame, area: Rect, app: &App, marks: &Marks, focus: Gear) {
     }
 
     lines.truncate(h);
-    let title = format!("Board — {} (g)", focus.name());
+    // The panel does not name the key that changes it: `bin/tui` cycles the
+    // focus on `g` and `bin/play` on Tab, because in `play` every letter is
+    // something you are typing. Each binary's own footer says which.
+    let title = format!("Board — {}", focus.name());
     f.render_widget(Paragraph::new(lines).block(boxed(&title)), area);
 }
 
@@ -1956,14 +2239,18 @@ fn cards(f: &mut Frame, area: Rect, app: &App) {
         spans.push(Span::raw(" "));
     }
     lines.push(Line::from(spans));
-    lines.push(Line::from(vec![Span::styled(
+    // Held back rather than pushed: it is the one line here that is not a card,
+    // and at the heights this panel is actually given it was costing the second
+    // monument row — so three of the six monuments on the table were not on
+    // screen at all, which is a worse thing to be missing than a deck count.
+    let decks = Line::from(vec![Span::styled(
         format!(
             "          age1 deck {}   age2 deck {}",
             g.age1.remaining(),
             g.age2.remaining()
         ),
         dim(),
-    )]));
+    )]);
 
     for row in 0..2 {
         let mut spans = vec![Span::styled(
@@ -1986,6 +2273,10 @@ fn cards(f: &mut Frame, area: Rect, app: &App) {
         lines.push(Line::from(spans));
     }
 
+    // Both monument rows first, the deck counts only if they still fit.
+    if lines.len() < area.height.saturating_sub(2) as usize {
+        lines.insert(1, decks);
+    }
     f.render_widget(Paragraph::new(lines).block(boxed("Cards")), area);
 }
 
@@ -2597,12 +2888,13 @@ fn thinking(f: &mut Frame, area: Rect, app: &App, t: &Thinking) {
             )));
         }
     }
-    // Orientation, and the first thing to go: the footer already says `q quit`
-    // while a search runs, and what stage 2 has to report is worth more than a
-    // hint. Dropped rather than clipped, so nothing renders as a half-sentence.
+    // Orientation, and the first thing to go: what stage 2 has to report is
+    // worth more than a hint. Dropped rather than clipped, so nothing renders
+    // as a half-sentence. It does not name a key: `bin/tui`'s footer says
+    // `q quit` for itself, and in `bin/play` `q` is a letter you are typing.
     if out.len() + 1 <= area.height.saturating_sub(2) as usize {
         out.push(Line::from(Span::styled(
-            "the board above is the position it is thinking about · q quits".to_string(),
+            "the board above is the position it is thinking about".to_string(),
             dim(),
         )));
     }
@@ -2653,7 +2945,7 @@ pub fn short_agent(name: &str) -> String {
 /// the wrapper repeats the phase already in the left column, and the payload is
 /// then truncated before it reaches the part a reader wants. `Choice` and
 /// `Placement` both have a Display that says what the action *is*, so use it.
-fn step_label(s: &crate::phase::Step) -> String {
+pub fn step_label(s: &crate::phase::Step) -> String {
     use crate::phase::Step;
     match s {
         Step::Take(c) => c.to_string(),

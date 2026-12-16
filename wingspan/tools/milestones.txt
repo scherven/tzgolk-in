@@ -1,0 +1,38 @@
+# One milestone per line: [x] done, [~] in progress, [ ] not started.
+# tools/status.py turns this into the checklist and bar in STATUS.md.
+## Phase 0 - spec and design
+[x] Critique of the Go wingospan codebase
+[x] Rulebooks + wingsearch data gathered (reference/, gitignored)
+[x] RULES-CORE.md rules spec, two independent reviews folded in
+[x] User decisions Q1, Q3-Q10 recorded
+[ ] Q2: bonus card VPs confirmed from printed cards (Photographer, Backyard Birder, Anatomist)
+[x] DESIGN.md engine design approved
+## Phase 1 - core engine
+[x] Card codegen (tools/gen_cards.py -> src/data/cards.rs, 707 birds)
+[x] Copy state, card locations, bitsets, frames, fixed action ids
+[x] Setup: goals, first player, feeder, tray, deals, keep decisions
+[x] Four actions with mat bonuses; birdfeeder reset/refill; tray/deck/reshuffle
+[x] Round end, goal scoring (green/blue), final scoring, tie-break
+[x] Invariant checker + fuzz binary + fuzz test
+[~] Rule-by-rule tests for every numbered rule in RULES-CORE.md
+[x] Power DSL and frames (brown/white/pink)
+[x] Per-bird power table for all 180 core birds
+[x] Per-bird power tests
+[x] Agent review of power encodings (bird by bird)
+[x] determinize(observer), with leak tests
+[x] Independent agent code review of the core engine (findings fixed)
+[x] Benchmarks (playouts/s, state size, copy cost)
+## Phase 2 - expansions (each: rules doc, review, implement, tests, review)
+[~] European (implemented and tested: RULES-EUROPEAN.md, 81 birds, fuzzed; awaiting independent review)
+[~] Oceania (implemented and tested: RULES-OCEANIA.md, 95 birds, fuzzed alone and with European; awaiting independent review)
+[~] Asia (birds/rules only, no Flock/Duet; implemented and tested: RULES-ASIA.md, 90 birds, fuzzed alone and with all sets; awaiting independent review)
+[~] Americas (implemented and tested: RULES-AMERICAS.md, 111 birds, 40 hummingbirds with the garden/track, fuzzed alone and with all sets; awaiting independent review; track sides: only the 2 printed in the rulebook, M3)
+[~] Promo packs (implemented and tested: RULES-PROMOS.md, 6 packs / 150 birds, each a game option, fuzzed per pack, together and with all sets; awaiting independent review; die opposite faces provisional, P5)
+## Phase 3 - training integration
+[ ] Extract generic Game trait from tzolkin (separate step, user sign-off)
+[x] Observation encoder (what a seat sees) for the network
+[x] Wingspan encoder + records + selfplay + training ladder (wingspan/train, wingspan/tools; TRAINING.md)
+[x] Training pipeline covers European + Oceania (encoder v2: every frame/goal/zone, --sets, smoke-tested)
+[x] Training pipeline covers Asia (encoder v3: its frames, rolls, copied bonus cards, --sets asia, smoke-tested)
+[x] Training pipeline covers Americas (encoder v5: hummingbird frames/steps/cards, garden, track, --sets americas, self-play + training smoke-tested)
+[x] Training pipeline covers the promo packs (encoder v6: promo frames, deck/discard top, shared/given bonus cards, goal tiles, --sets promo-*/promos/all)
