@@ -140,6 +140,12 @@ Dev builds: `cargo build --profile iter` (release without LTO; seconds for an in
 - **Dashboard:**
   - Plain tables of computers and runs, plus a chart for every number a run logs; a dashed line marks where a run changed computers.
   - The watch tab plays a room with a run's newest net (`mtg run --trace`, about 3 s) and opens it in `viewer/`. It also lists earlier rooms and the room files in the runs folder.
+- **Shared training** (`trainctl.py helpers RUN pc`, or the helpers checkboxes on the dashboard): other computers play part of each iteration's games while the owner does the update (`selfplay/train/shared_collect.py`).
+  - Each iteration the owner splits the games by each computer's measured speed, sends a helper the collect options (paths inside the run only) and merges the shards and game logs it returns.
+  - The helper uses its own build, and must report the same spec.
+  - The log records `games_on_<computer>` per iteration.
+  - A helper that fails or is late has its games played by the owner instead; one that failed is skipped for 5 minutes.
+  - Not used by search runs, or when an option names a file outside the run.
 - **`trainctl.py sync-data PEER`** copies generated card data and the human data over the network. It is resumable; `--all` adds the 17Lands downloads.
 - **Setup on a new computer:** step by step for the Windows PC, written for Claude there, in `WINDOWS_SETUP.md`. In short:
   1. Clone tzgolk-in and phase, then run `trainctl.py init --name NAME --token TOKEN` using the token from the first computer's `~/.trainctl.json`.

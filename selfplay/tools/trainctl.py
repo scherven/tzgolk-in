@@ -14,6 +14,7 @@ phone on the network. From it, or the command line:
     trainctl.py new RUN -- --bin mtg/target.nosync/release/mtg-play --players 2 ...
     trainctl.py status
     trainctl.py switch RUN pc          # stop here, copy to pc, resume there
+    trainctl.py helpers RUN pc         # pc plays part of every iteration of RUN (shared training)
     trainctl.py stop RUN [--now]
     trainctl.py start RUN
     trainctl.py sync-code mac          # fetch this repo and phase from mac
@@ -42,14 +43,17 @@ from __future__ import annotations
 
 import argparse
 import http.server
+import io
 import json
 import os
 import secrets
 import shutil
+import re
 import signal
 import socket
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -147,6 +151,7 @@ class Node:
         self.root = Path(cfg["runs"]).expanduser()
         self.root.mkdir(parents=True, exist_ok=True)
         self.jobs: dict[str, dict] = {}  # run -> {"what", "state", "msg", "time"}
+        self.collect_lock = threading.Lock()  # one helper collect at a time
         self.lock = threading.Lock()
 
     # -- info
@@ -174,6 +179,7 @@ class Node:
                 "iters": st.get("iters", cfg.get("iters")), "updated": st.get("updated"),
                 "sec_per_iter": st.get("sec_per_iter"), "eta_s": st.get("eta_s"),
                 "bin": Path(cfg.get("bin", "")).name, "players": cfg.get("players"),
+                "helpers": (j("helpers.json") or {}).get("helpers", []),
                 "job": self.jobs.get(rd.name)}
 
     def status(self) -> dict:
@@ -194,7 +200,8 @@ class Node:
             load = round(os.getloadavg()[0], 1)
         return {"name": self.name, "host": socket.gethostname(), "os": sys.platform, "cpus": os.cpu_count(),
                 "load": load, "threads": self.threads(), "device": self.cfg.get("device", "cpu"),
-                "code": code_versions(), "runs": runs, "bench": bench, "time": time.time()}
+                "code": code_versions(), "runs": runs, "bench": bench, "time": time.time(),
+                "jobs": {k: v for k, v in self.jobs.items()}}
 
     def threads(self) -> int:
         return int(self.cfg.get("threads") or max(1, (os.cpu_count() or 2) - 2))
@@ -242,6 +249,68 @@ class Node:
             time.sleep(2)
         return True
 
+    def local_bin(self, name: str) -> Path:
+        """The newest build of a game binary here (config "bin_dirs"; default
+        the mtg release and iter profiles). Builds are per computer, never copied."""
+        dirs = self.cfg.get("bin_dirs") or [str(REPO / "mtg" / "target.nosync" / d) for d in ("release", "iter")]
+        found = [Path(d) / (name + EXE) for d in dirs if (Path(d) / (name + EXE)).exists()]
+        if not found:
+            raise RuntimeError(f"no {name}{EXE} in {', '.join(dirs)}: build it here first")
+        return max(found, key=lambda p: p.stat().st_mtime)
+
+    def set_helpers(self, run: str, helpers: list) -> str:
+        rd = self.run_dir(run)
+        if self.owner(rd) != self.name:
+            raise RuntimeError(f"{run} is owned by {self.owner(rd)}")
+        known = set(self.cfg.get("peers", {}))
+        bad = [h for h in helpers if h not in known]
+        if bad:
+            raise ValueError(f"unknown computers: {', '.join(bad)}")
+        atomic_write(rd / "helpers.json", json.dumps({"helpers": helpers}))
+        return f"{run}: helpers {', '.join(helpers) or 'none'} (from its next iteration)"
+
+    def helper_collect(self, a: dict) -> bytes:
+        """Play a share of another computer's iteration (ppo.py, through
+        shared_collect.py): fetch the files the collect command names from the
+        owner, run it with this computer's binary and threads, and return the
+        output directory as a tar."""
+        run, owner, it = a["run"], a["owner"], int(a["iter"])
+        url, tok = self.peer_url(owner), self.cfg["token"]
+        rd = self.run_dir(run)
+        rd.mkdir(parents=True, exist_ok=True)
+        refs = set(re.findall(r"\{run\}/([^,~\s]+)", " ".join(a["args"])))
+        for rel in sorted(refs | {"env.json"}):
+            dest = rd / rel
+            if dest.exists() and (rel.startswith("nets/") or rel == "env.json"):
+                continue  # nets never change once written
+            fetch(url, tok, {"run": run, "path": rel, "aux": 0}, dest)
+        local = self.local_bin(a["bin"])
+        env = dict(os.environ, **load_env(rd))
+        spec = json.loads(subprocess.run([str(local), "spec"], capture_output=True, text=True, check=True,
+                                         env=env).stdout)
+        for k, v in a["spec"].items():
+            if spec.get(k) != v:
+                raise RuntimeError(f"{self.name}'s {a['bin']} differs from {owner}'s: {k} {spec.get(k)} != {v} (sync-code and rebuild)")
+        out = rd / "helper" / f"i{it:05d}-{a['seed']}"
+        shutil.rmtree(out, ignore_errors=True)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        args = [x.replace("{run}", str(rd)) for x in a["args"]]
+        cmd = [str(local), "collect", *args, "--out", str(out), "--games", str(a["games"]),
+               "--seed", str(a["seed"]), "--threads", str(self.threads())]
+        with self.collect_lock:
+            self.job(run, f"helping {owner}", "collecting", f"iteration {it}: {a['games']} games")
+            r = subprocess.run(cmd, env=env, capture_output=True, text=True)
+        if r.returncode != 0 or not (out / "done").exists():
+            self.job(run, f"helping {owner}", "failed", r.stderr[-300:])
+            raise RuntimeError(f"collect failed on {self.name}: {r.stderr[-1000:]}")
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as t:
+            for p in sorted(out.iterdir()):
+                t.add(p, arcname=p.name)
+        shutil.rmtree(out, ignore_errors=True)
+        self.job(run, f"helping {owner}", "done", f"iteration {it}: {a['games']} games")
+        return buf.getvalue()
+
     def start(self, run: str, force=False) -> str:
         rd = self.run_dir(run)
         if self.owner(rd) != self.name and not force:
@@ -249,15 +318,8 @@ class Node:
         if running(rd):
             return "already running"
         cfg = json.loads((rd / "config.json").read_text())
-        name = Path(cfg["bin"]).name
-        name = name[:-4] if name.endswith(".exe") else name
-        # The newest build of the binary here (config "bin_dirs"; default the
-        # mtg release and iter profiles). Builds are per computer, never copied.
-        dirs = self.cfg.get("bin_dirs") or [str(REPO / "mtg" / "target.nosync" / d) for d in ("release", "iter")]
-        found = [Path(d) / (name + EXE) for d in dirs if (Path(d) / (name + EXE)).exists()]
-        if not found:
-            raise RuntimeError(f"no {name}{EXE} in {', '.join(dirs)}: build it here first")
-        local = max(found, key=lambda p: p.stat().st_mtime)
+        name = Path(cfg["bin"]).name.removesuffix(".exe")
+        local = self.local_bin(name)
         pinned = rd / "bin" / (name + EXE)
         if pinned.exists() and (pinned.stat().st_size, int(pinned.stat().st_mtime)) != \
                 (local.stat().st_size, int(local.stat().st_mtime)):
@@ -578,6 +640,30 @@ def call(url: str, action: str, args: dict, token: str, timeout: float = 30):
         raise RuntimeError(f"{url}: {e.read().decode(errors='replace')}") from None
 
 
+def fetch(url: str, tok: str, q: dict, dest: Path):
+    """GET /api/file into dest, atomically."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(dest.name + ".part")
+    req = urllib.request.Request(f"{url}/api/file?{urllib.parse.urlencode(q)}", headers={"X-Token": tok})
+    with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+        shutil.copyfileobj(r, f, 1 << 20)
+    os.replace(tmp, dest)
+
+
+def remote_collect(peer: str, payload: dict, timeout: float) -> bytes:
+    """Ask PEER to play a share of an iteration (see Node.helper_collect);
+    returns its output directory as a tar. Used by train/shared_collect.py."""
+    cfg = load_cfg()
+    url = cfg["peers"][peer].rstrip("/")
+    req = urllib.request.Request(f"{url}/api/collect", data=json.dumps(payload).encode(), method="POST",
+                                 headers={"X-Token": cfg["token"], "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(e.read().decode(errors="replace")) from None
+
+
 def read_log(rd: Path, since: int) -> list:
     rows = []
     try:
@@ -720,6 +806,10 @@ def make_handler(node: Node):
                             (node.run_dir(run) / "trainctl.err").write_text(str(e))
                     threading.Thread(target=go, daemon=True).start()
                     return self.send(200, {"ok": f"switching {run} to {a['to']}"})
+                if act == "collect":
+                    return self.send(200, node.helper_collect(a), "application/x-tar")
+                if act == "helpers":
+                    return self.send(200, {"ok": node.set_helpers(run, list(a.get("helpers") or []))})
                 if act == "watch":
                     return self.send(200, {"ok": node.watch(run)})
                 if act == "adopt":
@@ -770,6 +860,9 @@ def main():
     p.add_argument("run")
     p.add_argument("to")
     p.add_argument("--now", action="store_true", help="interrupt the current iteration instead of finishing it")
+    p = sub.add_parser("helpers", help="let other computers play part of each iteration of RUN: trainctl.py helpers RUN pc [mac2 ...] (none: stop sharing)")
+    p.add_argument("run")
+    p.add_argument("names", nargs="*")
     p = sub.add_parser("new", help="start a new run owned by this computer: trainctl.py new RUN -- PPO ARGS")
     p.add_argument("run")
     p.add_argument("ppo_args", nargs=argparse.REMAINDER)
@@ -849,6 +942,11 @@ def main():
         p = subprocess.Popen(cmd, cwd=str(REPO), env=dict(os.environ, TRAINCTL_MACHINE=node.name), stdout=open(rd / "ppo.out", "ab"), stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, **kw)
         print(f"started {a.run} (pid {p.pid}); log in {rd / 'ppo.out'}")
+        return
+    if a.cmd == "helpers":
+        owner = next((r["owner"] for m in cluster(url, tok) if "runs" in m for r in m["runs"]
+                      if r["run"] == a.run and r["owner"] == m["name"]), node.name)
+        print(call(url, "helpers", {"machine": owner, "run": a.run, "helpers": a.names}, tok).get("ok"))
         return
     if a.cmd == "sync-data":
         sync_data(node, a.peer, a.all)

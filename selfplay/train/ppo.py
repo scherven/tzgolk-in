@@ -113,6 +113,7 @@ import torch
 import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import shared_collect
 from model import EXPORTED, Net, entity_table, export  # noqa: E402
 from shards import Ragged, concat_iterations, load_iteration  # noqa: E402
 from league import League, Lifecycle, eval_name, resolve_spec  # noqa: E402
@@ -276,10 +277,17 @@ def run_arena(bin_: Path, a: str, b: str, deals: int, players: int, out: Path, t
     out.parent.mkdir(exist_ok=True)
     cmd = [str(bin_), "arena", "--a", a, "--b", b, "--deals", str(deals), "--players", str(players),
            "--threads", str(threads), "--seed", str(seed), "--quiet"]
-    # $0.. are the command; the wrapper only renames the result into place.
-    sh = 'out="$1"; shift; "$@" > "$out.tmp" 2> "$out.err" && mv "$out.tmp" "$out" && rm -f "$out.err"'
-    subprocess.Popen(["/bin/sh", "-c", sh, "arena", str(out), *cmd], stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, start_new_session=True)
+    # A small python wrapper (works on Windows too) renames the result into place.
+    py = ("import os, subprocess, sys\n"
+          "out = sys.argv[1]\n"
+          "with open(out + '.tmp', 'wb') as o, open(out + '.err', 'wb') as e:\n"
+          "    rc = subprocess.run(sys.argv[2:], stdout=o, stderr=e).returncode\n"
+          "if rc == 0:\n"
+          "    os.replace(out + '.tmp', out)\n"
+          "    os.remove(out + '.err')\n")
+    kw = {"creationflags": 0x00000200 | 0x00000008} if os.name == "nt" else {"start_new_session": True}
+    subprocess.Popen([sys.executable, "-c", py, str(out), *cmd], stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, **kw)
 
 
 def main():
@@ -553,6 +561,15 @@ def main():
                 cmd += ["--starts", cfg["starts"], "--start-prob", str(cfg["start_prob"])]
             if pool and cfg["past_prob"] > 0 and not league:
                 cmd += ["--past", str(pool[int(rng.integers(len(pool)))]), "--past-prob", str(cfg["past_prob"])]
+            # Other computers may play part of this iteration (shared_collect.py).
+            share = None
+            helpers = [] if cfg.get("search") else shared_collect.helpers_for(run)
+            if helpers:
+                seed = cfg["seed"] * 1_000_003 + it
+                share = shared_collect.start(run, cmd, it, seed, cfg["games"], spec, helpers, lambda m: say(m, log))
+                if share:
+                    cmd[cmd.index("--games") + 1] = str(share.local_games)
+            t_local = time.time()
             CHILD["p"] = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
             _, err = CHILD["p"].communicate()
             rc = CHILD["p"].returncode
@@ -561,6 +578,10 @@ def main():
                 if STOP["n"]:
                     break
                 raise RuntimeError(f"collect failed ({rc}): {err[-2000:]}")
+            if share:
+                merged = shared_collect.finish(share, d, time.time() - t_local, lambda m: say(m, log))
+                if merged.get("missing") and not STOP["n"]:
+                    shared_collect.top_up(d, cmd, merged["missing"], seed * 7 + 3, lambda m: say(m, log))
         coll = json.loads((d / "done").read_text())
         pick = json.loads(pick_f.read_text()) if pick_f.exists() else None
         t1 = time.time()
@@ -803,6 +824,7 @@ def main():
                "parity_max_abs": parity, "lr": lr_at(it - 1), "collect_s": round(t1 - t0, 1),
                "update_s": round(time.time() - t1, 1), "games_per_s": coll["games_per_s"],
                **{kk: round(v, 5) for kk, v in stats.items()}, "groups": groups,
+               **{f"games_on_{kk}": vv for kk, vv in (coll.get("by_machine") or {}).items()},
                **{kk: coll[kk] for kk in ("opp_games", "opp_margin", "opp_seat_margin", "explore_games", "start_games") if coll.get(kk)},
                **({"league_opp": pick[0]} if pick else {}),
                **({"style_margin": [round(x, 2) for x in coll["style_margin"]],

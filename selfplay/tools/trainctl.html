@@ -97,7 +97,7 @@ function drawMachines() {
   const devs = [...new Set(cluster.flatMap(m => Object.keys(m.bench?.train || {})))];
   $("#machines").innerHTML = `<tr><th class="l">name</th><th class="l">host</th><th class="l">os</th><th>cpus</th><th>uses</th><th>load</th>
     <th class="l">device</th><th>runs</th><th>training</th>${layers.map(l => `<th>${l} it/h</th>`).join("")}
-    ${devs.map(d => `<th>update ${d} rec/s</th>`).join("")}<th class="l">bench</th><th class="l">code</th></tr>` +
+    ${devs.map(d => `<th>update ${d} rec/s</th>`).join("")}<th class="l">bench</th><th class="l">code</th><th class="l">jobs</th></tr>` +
     cluster.map(m => {
       if (m.error) return `<tr><td class="l">${esc(m.name)}</td><td class="l err" colspan="99">unreachable: ${esc(m.error)}</td></tr>`;
       const own = m.runs.filter(r => r.owner === m.name);
@@ -107,7 +107,8 @@ function drawMachines() {
         <td>${own.filter(r => r.running).length}</td>
         ${layers.map(l => `<td>${m.bench?.estimate?.[l]?.iters_per_hour ?? ""}</td>`).join("")}
         ${devs.map(d => `<td>${m.bench?.train?.[d] ?? ""}</td>`).join("")}
-        <td class="l dim">${esc(m.bench?.time || "none (mtg/tools/bench.py)")}</td><td class="l">${esc(code)}</td></tr>`;
+        <td class="l dim">${esc(m.bench?.time || "none (mtg/tools/bench.py)")}</td><td class="l">${esc(code)}</td>
+        <td class="l dim" style="white-space:normal">${esc(Object.entries(m.jobs || {}).map(([k, j]) => `${k}: ${j.what} ${j.state} ${j.msg} (${j.time})`).join("; "))}</td></tr>`;
     }).join("");
 }
 
@@ -124,7 +125,7 @@ function drawRuns() {
   const rows = allRuns();
   if (!selected && rows.length) selected = rows[0].run;
   $("#runs").innerHTML = `<tr><th class="l">run</th><th class="l">on</th><th class="l">state</th><th>iter</th><th>of</th><th>%</th>
-    <th>s/iter</th><th>left</th><th class="l">updated</th><th class="l">bin</th><th>players</th><th class="l">mirrors</th><th class="l">last job</th><th class="l"></th></tr>` +
+    <th>s/iter</th><th>left</th><th class="l">updated</th><th class="l">bin</th><th>players</th><th class="l">helpers (play part of each iteration)</th><th class="l">mirrors</th><th class="l">last job</th><th class="l"></th></tr>` +
     rows.map(r => {
       const state = r.running ? (r.stopping ? "stopping" : "training") : "stopped";
       const job = r.job ? `${r.job.what}: ${r.job.state} ${r.job.msg} (${r.job.time})` : "";
@@ -133,7 +134,9 @@ function drawRuns() {
         <td class="l">${esc(r.run)}</td><td class="l">${esc(r.owner)}</td><td class="l">${state}</td><td>${r.iter}</td><td>${r.iters ?? ""}</td>
         <td>${r.iters ? Math.round(100 * r.iter / r.iters) : ""}</td><td>${r.sec_per_iter ? r.sec_per_iter.toFixed(1) : ""}</td>
         <td>${r.running ? dur(r.eta_s) : ""}</td><td class="l">${esc(r.updated || "")}</td><td class="l">${esc(r.bin)}</td>
-        <td>${r.players ?? ""}</td><td class="l">${esc(r.mirrors.join(", "))}</td>
+        <td>${r.players ?? ""}</td>
+        <td class="l">${names.filter(n => n !== r.owner).map(n => `<label><input type="checkbox" data-helper="${esc(n)}" data-m="${esc(r.owner)}" data-run="${esc(r.run)}" ${(r.helpers || []).includes(n) ? "checked" : ""}>${esc(n)}</label>`).join(" ") || '<span class="dim">no other computer</span>'}</td>
+        <td class="l">${esc(r.mirrors.join(", "))}</td>
         <td class="l ${r.job?.state === "failed" ? "err" : "dim"}" style="white-space:normal;max-width:320px">${esc(job)}</td>
         <td class="l">${watchable ? `<button data-act="watch" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">watch</button> ` : ""}${
           r.running ? `<button data-act="stop" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">stop</button>`
@@ -153,7 +156,16 @@ async function act(b) {
   if (act === "watch" && !r.error) { pendingWatch = { machine: m, run, since: Date.now() / 1000 - 5 }; setTab("watch"); }
   setTimeout(refresh, 800);
 }
+$("#runs").addEventListener("change", async (e) => {
+  const c = e.target.closest("input[data-helper]"); if (!c) return;
+  const r = allRuns().find(x => x.run === c.dataset.run);
+  const hs = new Set(r.helpers || []); c.checked ? hs.add(c.dataset.helper) : hs.delete(c.dataset.helper);
+  const res = await post("/api/helpers", { machine: c.dataset.m, run: c.dataset.run, helpers: [...hs] });
+  $("#msg").innerHTML = res.error ? `<span class="err">${esc(res.error)}</span>` : esc(res.ok);
+  setTimeout(refresh, 500);
+});
 $("#runs").addEventListener("click", (e) => {
+  if (e.target.closest("input, label")) { e.stopPropagation(); return; }
   const b = e.target.closest("button");
   if (b) { e.stopPropagation(); act(b); return; }
   const tr = e.target.closest("tr[data-run]");
