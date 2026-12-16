@@ -39,6 +39,145 @@ pub fn direction(pack_number: u8) -> Direction {
     }
 }
 
+/// A draft in progress, one pick at a time. Seats pick in seat order within
+/// a pick round; since each seat sees only its own pack, the order leaks
+/// nothing. `run_draft` drives it with agents; the selfplay draft layer
+/// (`mtg/ai`) drives it one decision at a time.
+#[derive(Clone)]
+pub struct DraftState {
+    pub seats: usize,
+    pub pack_count: usize,
+    /// Unopened rounds: `rounds[round][seat]`.
+    rounds: Vec<Vec<Vec<DraftCardInstance>>>,
+    /// Packs on the table this round, by the seat they sit in front of.
+    pub current: Vec<Vec<DraftCardInstance>>,
+    pub round: usize,
+    pub pick_number: u8,
+    /// Next seat to pick in this pick round.
+    seat: usize,
+    pub pools: Vec<Vec<DraftCardInstance>>,
+    pub picks: Vec<Vec<PickRecord>>,
+    pub memories: Vec<SeatMemory>,
+}
+
+impl DraftState {
+    /// `packs[seat][pack_number]`.
+    pub fn new(packs: Vec<Vec<Vec<DraftCardInstance>>>) -> Self {
+        let seats = packs.len();
+        let pack_count = packs.first().map_or(0, Vec::len);
+        let mut rounds: Vec<Vec<Vec<DraftCardInstance>>> = (0..pack_count)
+            .map(|round| packs.iter().map(|seat| seat[round].clone()).collect())
+            .collect();
+        let current = if rounds.is_empty() { vec![Vec::new(); seats] } else { rounds.remove(0) };
+        let mut state = Self {
+            seats,
+            pack_count,
+            rounds,
+            current,
+            round: 0,
+            pick_number: 0,
+            seat: 0,
+            pools: vec![Vec::new(); seats],
+            picks: vec![Vec::new(); seats],
+            memories: vec![SeatMemory::default(); seats],
+        };
+        state.skip_empty();
+        state
+    }
+
+    /// The seat to pick next, or None when the draft is over.
+    pub fn to_move(&self) -> Option<usize> {
+        (self.seat < self.seats && !self.current[self.seat].is_empty()).then_some(self.seat)
+    }
+
+    pub fn direction(&self) -> Direction {
+        direction(self.round as u8)
+    }
+
+    pub fn obs<'a>(&'a self, seat: usize, card_list: &'a [String]) -> PickObs<'a> {
+        PickObs {
+            seat: seat as u8,
+            pod_size: self.seats as u8,
+            pack_number: self.round as u8,
+            pick_number: self.pick_number,
+            direction: self.direction(),
+            pack: &self.current[seat],
+            pool: &self.pools[seat],
+            memory: &self.memories[seat],
+            card_list,
+        }
+    }
+
+    /// The seat to move takes `index` from its pack.
+    pub fn pick(&mut self, index: usize, weights: &[f32]) {
+        let seat = self.to_move().expect("draft is over");
+        let index = index.min(self.current[seat].len() - 1);
+        let seen: Vec<String> = self.current[seat].iter().map(|c| c.name.clone()).collect();
+        let card = self.current[seat].remove(index);
+        self.memories[seat].seen.push(SeenPack {
+            pack_number: self.round as u8,
+            pick_number: self.pick_number,
+            cards: seen.clone(),
+            picked: card.name.clone(),
+        });
+        self.picks[seat].push(PickRecord {
+            pack: self.round as u8,
+            pick: self.pick_number,
+            index: index as u16,
+            card: card.name.clone(),
+            pack_size: seen.len() as u8,
+            seen,
+            weights: round_weights(weights),
+        });
+        self.pools[seat].push(card);
+        self.seat += 1;
+        self.skip_empty();
+    }
+
+    /// Advance past seats with empty packs, passing and opening as needed.
+    fn skip_empty(&mut self) {
+        loop {
+            while self.seat < self.seats && self.current[self.seat].is_empty() {
+                self.seat += 1;
+            }
+            if self.seat < self.seats {
+                return;
+            }
+            // Pick round over: pass. Seat s's pack goes to s+1 (left) or s-1 (right).
+            let seats = self.seats;
+            let dir = self.direction();
+            let mut passed = vec![Vec::new(); seats];
+            for (seat, pack) in self.current.drain(..).enumerate() {
+                let to = match dir {
+                    Direction::Left => (seat + 1) % seats,
+                    Direction::Right => (seat + seats - 1) % seats,
+                };
+                passed[to] = pack;
+            }
+            self.current = passed;
+            self.pick_number += 1;
+            self.seat = 0;
+            if self.current.iter().all(Vec::is_empty) {
+                if self.rounds.is_empty() {
+                    self.seat = seats; // over
+                    return;
+                }
+                self.current = self.rounds.remove(0);
+                self.round += 1;
+                self.pick_number = 0;
+            }
+        }
+    }
+
+    pub fn finish(self) -> DraftResult {
+        DraftResult {
+            pools: self.pools,
+            picks: self.picks,
+            memories: self.memories,
+        }
+    }
+}
+
 /// Run the whole draft. `packs[seat][pack_number]`.
 pub fn run_draft(
     packs: Vec<Vec<Vec<DraftCardInstance>>>,
@@ -46,76 +185,12 @@ pub fn run_draft(
     rngs: &mut [ChaCha8Rng],
     card_list: &[String],
 ) -> DraftResult {
-    let seats = packs.len();
-    let pack_count = packs.first().map_or(0, Vec::len);
-    let mut pools: Vec<Vec<DraftCardInstance>> = vec![Vec::new(); seats];
-    let mut picks: Vec<Vec<PickRecord>> = vec![Vec::new(); seats];
-    let mut memories: Vec<SeatMemory> = vec![SeatMemory::default(); seats];
-    let mut by_round: Vec<Vec<Vec<DraftCardInstance>>> = (0..pack_count)
-        .map(|round| packs.iter().map(|seat| seat[round].clone()).collect())
-        .collect();
-
-    for (round, current) in by_round.iter_mut().enumerate() {
-        let pack_number = round as u8;
-        let dir = direction(pack_number);
-        let mut pick_number: u8 = 0;
-        while current.iter().any(|pack| !pack.is_empty()) {
-            for seat in 0..seats {
-                if current[seat].is_empty() {
-                    continue;
-                }
-                let decided = {
-                    let obs = PickObs {
-                        seat: seat as u8,
-                        pod_size: seats as u8,
-                        pack_number,
-                        pick_number,
-                        direction: dir,
-                        pack: &current[seat],
-                        pool: &pools[seat],
-                        memory: &memories[seat],
-                        card_list,
-                    };
-                    agents[seat].pick(&obs, &mut rngs[seat])
-                };
-                let index = decided.index.min(current[seat].len() - 1);
-                let seen: Vec<String> = current[seat].iter().map(|c| c.name.clone()).collect();
-                let card = current[seat].remove(index);
-                memories[seat].seen.push(SeenPack {
-                    pack_number,
-                    pick_number,
-                    cards: seen.clone(),
-                    picked: card.name.clone(),
-                });
-                picks[seat].push(PickRecord {
-                    pack: pack_number,
-                    pick: pick_number,
-                    index: index as u16,
-                    card: card.name.clone(),
-                    pack_size: seen.len() as u8,
-                    seen,
-                    weights: round_weights(&decided.weights),
-                });
-                pools[seat].push(card);
-            }
-            // Pass: seat s's pack goes to s+1 (left) or s-1 (right).
-            let mut passed = vec![Vec::new(); seats];
-            for (seat, pack) in current.drain(..).enumerate() {
-                let to = match dir {
-                    Direction::Left => (seat + 1) % seats,
-                    Direction::Right => (seat + seats - 1) % seats,
-                };
-                passed[to] = pack;
-            }
-            *current = passed;
-            pick_number += 1;
-        }
+    let mut state = DraftState::new(packs);
+    while let Some(seat) = state.to_move() {
+        let decided = agents[seat].pick(&state.obs(seat, card_list), &mut rngs[seat]);
+        state.pick(decided.index, &decided.weights);
     }
-    DraftResult {
-        pools,
-        picks,
-        memories,
-    }
+    state.finish()
 }
 
 /// Weights rounded to 4 significant decimals, for compact records.

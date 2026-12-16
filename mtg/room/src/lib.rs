@@ -7,14 +7,17 @@
 pub mod agent;
 pub mod build;
 pub mod cards;
+pub mod cli;
 pub mod draft;
 pub mod format;
 pub mod game;
+pub mod heuristic;
 pub mod obs;
 pub mod record;
 pub mod room;
 pub mod swiss;
 pub mod trace;
+pub mod vocab;
 
 pub use cards::CardPool;
 pub use format::{Format, FormatSpec};

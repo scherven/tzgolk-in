@@ -8,7 +8,6 @@ description = "Draft room: packs, pick-and-pass, deck building, Swiss matches, e
 engine = { workspace = true }
 draft-core = { workspace = true }
 phase-ai = { workspace = true }
-phase-bots = { path = "../phase-bots" }
 rand = { workspace = true }
 rand_chacha = { workspace = true }
 serde = { workspace = true }

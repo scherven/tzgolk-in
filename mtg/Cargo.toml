@@ -2,7 +2,7 @@
 # phase is a pinned checkout at mtg/phase.nosync (gitignored; see mtg/README.md).
 [workspace]
 resolver = "2"
-members = ["room", "phase-bots"]
+members = ["room"]
 exclude = ["phase.nosync", "phase-wt.nosync"]
 
 [workspace.dependencies]

@@ -271,7 +271,6 @@ dependencies = [
  "draft-core",
  "mimalloc",
  "phase-ai",
- "phase-bots",
  "phase-engine",
  "rand",
  "rand_chacha",
@@ -342,17 +341,6 @@ dependencies = [
  "strum",
  "thiserror",
  "toml",
-]
-
-[[package]]
-name = "phase-bots"
-version = "0.1.0"
-dependencies = [
- "draft-core",
- "phase-ai",
- "phase-engine",
- "rand",
- "serde",
 ]
 
 [[package]]

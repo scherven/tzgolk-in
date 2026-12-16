@@ -1,0 +1,552 @@
+//! The `room` command line: run draft events on phase-rs and audit them.
+//!
+//!   room run    --format set:M10 --agents phase:Medium*8 --rooms 100 --out runs/x.jsonl
+//!   room audit  runs/x.jsonl [--out audit.json]
+//!   room replay runs/x.jsonl [--games N]
+//!   room format --format set:M10
+//!
+//! `run` appends one JSON line per finished room and flushes it, so an
+//! interrupted run loses only the rooms in flight; rerunning with the same
+//! arguments skips rooms already in the file.
+
+use std::collections::{BTreeMap, HashSet};
+use std::fs::OpenOptions;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use crate::agent::{Agent, Built, Decided};
+use crate::cards::{CardPool, DataPaths};
+use crate::format::{BanPolicy, Format, FormatSpec};
+use crate::game::{play_game, Choice, EndReason, GameSetup};
+use crate::obs::{BuildObs, MatchMemory, PickObs, PlayObs};
+use crate::record::EventRecord;
+use crate::room::{derive_seed, run_room, RoomSpec};
+use rand_chacha::ChaCha8Rng;
+use serde::Serialize;
+
+/// The `room` command line. Other binaries (e.g. `mtg/ai`'s, which adds
+/// net agents through [`crate::agent::register_agent_factory`]) call this too.
+pub fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let result = match args.first().map(String::as_str) {
+        Some("run") => cmd_run(&args[1..]),
+        Some("audit") => cmd_audit(&args[1..]),
+        Some("replay") => cmd_replay(&args[1..]),
+        Some("format") => cmd_format(&args[1..]),
+        _ => Err(USAGE.to_string()),
+    };
+    if let Err(error) = result {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
+}
+
+const USAGE: &str = "usage:
+  room run    --format F --agents A[,A...] [--rooms N] [--seed S] [--threads T]
+              [--rounds 3] [--best-of 1] [--allow-unsupported] [--ban-file F]
+              [--phase DIR] [--draft-pools FILE] --out FILE.jsonl
+  room audit  FILE.jsonl [--out FILE.json]
+  room replay FILE.jsonl [--games N] [--phase DIR]
+  room format --format F [--phase DIR] [--draft-pools FILE] [--allow-unsupported]
+formats: set:M10 | cube:NAME:LIST_PATH[:CARDS_PER_PACK]
+agents:  random | heuristic; NAME*K repeats
+`run --trace` records weights and a board snapshot at every decision (for the viewer)";
+
+struct Opts {
+    flags: BTreeMap<String, String>,
+    switches: HashSet<String>,
+    positional: Vec<String>,
+}
+
+fn parse_opts(args: &[String], switches: &[&str]) -> Opts {
+    let mut flags = BTreeMap::new();
+    let mut on = HashSet::new();
+    let mut positional = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let arg = &args[i];
+        if let Some(name) = arg.strip_prefix("--") {
+            if switches.contains(&name) {
+                on.insert(name.to_string());
+            } else if let Some(value) = args.get(i + 1) {
+                flags.insert(name.to_string(), value.clone());
+                i += 1;
+            }
+        } else {
+            positional.push(arg.clone());
+        }
+        i += 1;
+    }
+    Opts {
+        flags,
+        switches: on,
+        positional,
+    }
+}
+
+impl Opts {
+    fn has(&self, name: &str) -> bool {
+        self.switches.contains(name)
+    }
+    fn get(&self, name: &str) -> Option<&str> {
+        self.flags.get(name).map(String::as_str)
+    }
+    fn num<T: std::str::FromStr>(&self, name: &str, default: T) -> Result<T, String> {
+        match self.get(name) {
+            Some(v) => v.parse().map_err(|_| format!("--{name}: bad number '{v}'")),
+            None => Ok(default),
+        }
+    }
+    fn phase_root(&self) -> PathBuf {
+        self.get("phase").map(PathBuf::from).unwrap_or_else(default_phase_root)
+    }
+    fn data_paths(&self) -> DataPaths {
+        let mut paths = DataPaths::under(&self.phase_root());
+        if let Some(pools) = self.get("draft-pools") {
+            paths.draft_pools = PathBuf::from(pools);
+        } else if !paths.draft_pools.exists() {
+            paths.draft_pools = mtg_dir().join("data").join("draft-pools.json");
+        }
+        paths
+    }
+    fn bans(&self) -> Result<BanPolicy, String> {
+        let mut bans = BanPolicy {
+            unsupported: !self.switches.contains("allow-unsupported"),
+            ..Default::default()
+        };
+        if let Some(file) = self.get("ban-file") {
+            let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+            bans.names.extend(
+                text.lines()
+                    .map(str::trim)
+                    .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                    .map(String::from),
+            );
+        }
+        Ok(bans)
+    }
+}
+
+fn mtg_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
+}
+
+fn default_phase_root() -> PathBuf {
+    mtg_dir().join("phase.nosync")
+}
+
+fn phase_commit(root: &Path) -> String {
+    std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["rev-parse", "--short=12", "HEAD"])
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|| "unknown".into())
+}
+
+fn expand_agents(text: &str) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for part in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        match part.rsplit_once('*') {
+            Some((name, count)) => {
+                let k: usize = count.parse().map_err(|_| format!("bad repeat in '{part}'"))?;
+                out.extend(std::iter::repeat_n(name.to_string(), k));
+            }
+            None => out.push(part.to_string()),
+        }
+    }
+    Ok(out)
+}
+
+fn load(opts: &Opts) -> Result<(Arc<CardPool>, Format), String> {
+    let spec = FormatSpec::parse(opts.get("format").ok_or("--format is required")?)?;
+    let paths = opts.data_paths();
+    let t = Instant::now();
+    let cards = Arc::new(CardPool::load(&paths)?);
+    let format = Format::load(&spec, &paths, &cards, &opts.bans()?)?;
+    eprintln!(
+        "loaded {} in {:.1}s: {} draftable cards, {} banned, {}-card packs",
+        spec.label(),
+        t.elapsed().as_secs_f64(),
+        format.card_list.len(),
+        format.banned.len(),
+        format.cards_per_pack
+    );
+    Ok((cards, format))
+}
+
+// ── run ─────────────────────────────────────────────────────────────────────
+
+fn cmd_run(args: &[String]) -> Result<(), String> {
+    let opts = parse_opts(args, &["allow-unsupported", "trace"]);
+    let trace = opts.has("trace");
+    let out = PathBuf::from(opts.get("out").ok_or("--out is required")?);
+    let agents = expand_agents(opts.get("agents").ok_or("--agents is required")?)?;
+    let rooms: u64 = opts.num("rooms", 1)?;
+    let seed: u64 = opts.num("seed", 1)?;
+    let threads: usize = opts.num(
+        "threads",
+        std::thread::available_parallelism().map_or(4, |n| n.get().saturating_sub(2).max(1)),
+    )?;
+    let rounds: u8 = opts.num("rounds", 3)?;
+    let best_of: u8 = opts.num("best-of", 1)?;
+    let (cards, format) = load(&opts)?;
+    let commit = phase_commit(&opts.phase_root());
+
+    let done = existing_rooms(&out);
+    if !done.is_empty() {
+        eprintln!("resuming: {} rooms already in {}", done.len(), out.display());
+    }
+    if let Some(parent) = out.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&out)
+        .map_err(|e| format!("{}: {e}", out.display()))?;
+    let writer = Mutex::new(std::io::BufWriter::new(file));
+    let todo: Vec<u64> = (0..rooms).filter(|r| !done.contains(r)).collect();
+    let next = AtomicUsize::new(0);
+    let finished = AtomicU64::new(0);
+    let games = AtomicU64::new(0);
+    let failures = AtomicU64::new(0);
+    let started = Instant::now();
+
+    std::thread::scope(|scope| {
+        for _ in 0..threads.min(todo.len().max(1)) {
+            scope.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some(&room) = todo.get(i) else { break };
+                let spec = RoomSpec {
+                    room,
+                    seed: derive_seed(seed, 0, room, 0),
+                    agents: agents.clone(),
+                    rounds,
+                    best_of,
+                    min_deck_size: 40,
+                    phase_commit: commit.clone(),
+                    trace,
+                };
+                match run_room(&spec, &format, &cards) {
+                    Ok(record) => {
+                        let n_games = record.games().count() as u64;
+                        let line = serde_json::to_string(&record).expect("record serializes");
+                        let mut w = writer.lock().expect("writer lock");
+                        let _ = writeln!(w, "{line}");
+                        let _ = w.flush();
+                        drop(w);
+                        games.fetch_add(n_games, Ordering::Relaxed);
+                        let f = finished.fetch_add(1, Ordering::Relaxed) + 1;
+                        let secs = started.elapsed().as_secs_f64();
+                        eprintln!(
+                            "room {room} done ({f}/{}), {:.1}s; {:.2} rooms/min, {:.2} games/s",
+                            todo.len(),
+                            record.ms as f64 / 1000.0,
+                            f as f64 * 60.0 / secs,
+                            games.load(Ordering::Relaxed) as f64 / secs
+                        );
+                    }
+                    Err(error) => {
+                        failures.fetch_add(1, Ordering::Relaxed);
+                        eprintln!("room {room} failed: {error}");
+                    }
+                }
+            });
+        }
+    });
+    eprintln!(
+        "finished {} rooms ({} failed) in {:.0}s → {}",
+        finished.load(Ordering::Relaxed),
+        failures.load(Ordering::Relaxed),
+        started.elapsed().as_secs_f64(),
+        out.display()
+    );
+    Ok(())
+}
+
+fn existing_rooms(path: &Path) -> HashSet<u64> {
+    #[derive(serde::Deserialize)]
+    struct Key {
+        room: u64,
+    }
+    let Ok(file) = std::fs::File::open(path) else {
+        return HashSet::new();
+    };
+    BufReader::new(file)
+        .lines()
+        .map_while(Result::ok)
+        .filter_map(|line| serde_json::from_str::<Key>(&line).ok())
+        .map(|k| k.room)
+        .collect()
+}
+
+fn read_events(path: &str) -> Result<Vec<EventRecord>, String> {
+    let file = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
+    let mut out = Vec::new();
+    for (i, line) in BufReader::new(file).lines().enumerate() {
+        let line = line.map_err(|e| e.to_string())?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        match serde_json::from_str(&line) {
+            Ok(record) => out.push(record),
+            // A line cut off by an interrupted run is skipped, not fatal.
+            Err(e) => eprintln!("{path}:{}: skipping unreadable line ({e})", i + 1),
+        }
+    }
+    Ok(out)
+}
+
+// ── audit ───────────────────────────────────────────────────────────────────
+
+#[derive(Default, Serialize)]
+struct CardStats {
+    picked: u64,
+    in_deck_games: u64,
+    in_deck_wins: u64,
+    drawn_games: u64,
+    drawn_wins: u64,
+}
+
+#[derive(Default, Serialize)]
+struct Audit {
+    rooms: u64,
+    games: u64,
+    ends: BTreeMap<String, u64>,
+    stuck_or_rejected: BTreeMap<String, u64>,
+    panics: BTreeMap<String, u64>,
+    build_errors: u64,
+    mean_turns: f64,
+    mean_decisions: f64,
+    mean_game_ms: f64,
+    first_player_win_rate: f64,
+    cards: BTreeMap<String, CardStats>,
+}
+
+fn cmd_audit(args: &[String]) -> Result<(), String> {
+    let opts = parse_opts(args, &[]);
+    let path = opts.positional.first().ok_or("audit: give an events file")?;
+    let events = read_events(path)?;
+    let mut audit = Audit::default();
+    let (mut turns, mut decisions, mut ms) = (0u64, 0u64, 0u64);
+    let (mut decided, mut first_wins) = (0u64, 0u64);
+    for event in &events {
+        audit.rooms += 1;
+        audit.build_errors += event.build_errors.iter().filter(|e| e.is_some()).count() as u64;
+        for seat_picks in &event.picks {
+            for pick in seat_picks {
+                audit.cards.entry(pick.card.clone()).or_default().picked += 1;
+            }
+        }
+        for game in event.games() {
+            audit.games += 1;
+            turns += u64::from(game.turns);
+            decisions += game.decisions.len() as u64;
+            ms += game.ms;
+            let (label, detail) = match &game.end {
+                EndReason::GameOver => ("game_over", None),
+                EndReason::DecisionCap => ("decision_cap", None),
+                EndReason::Stuck(d) => ("stuck", Some(d)),
+                EndReason::Rejected(d) => ("rejected", Some(d)),
+                EndReason::Panic(d) => ("panic", Some(d)),
+            };
+            *audit.ends.entry(label.into()).or_default() += 1;
+            if let Some(detail) = detail {
+                let key: String = detail.chars().take(120).collect();
+                let bucket = if label == "panic" {
+                    &mut audit.panics
+                } else {
+                    &mut audit.stuck_or_rejected
+                };
+                *bucket.entry(key).or_default() += 1;
+            }
+            if let (Some(w), Some(f)) = (game.winner, game.first) {
+                decided += 1;
+                first_wins += u64::from(w == f);
+            }
+            for (p, &seat) in game.seats.iter().enumerate() {
+                let won = game.winner == Some(seat);
+                let deck: HashSet<&String> = event.decks[seat as usize].iter().collect();
+                for name in deck {
+                    let s = audit.cards.entry(name.clone()).or_default();
+                    s.in_deck_games += 1;
+                    s.in_deck_wins += u64::from(won);
+                }
+                let drawn: HashSet<&String> = game.drawn[p].iter().collect();
+                for name in drawn {
+                    let s = audit.cards.entry(name.clone()).or_default();
+                    s.drawn_games += 1;
+                    s.drawn_wins += u64::from(won);
+                }
+            }
+        }
+    }
+    let g = audit.games.max(1) as f64;
+    audit.mean_turns = turns as f64 / g;
+    audit.mean_decisions = decisions as f64 / g;
+    audit.mean_game_ms = ms as f64 / g;
+    audit.first_player_win_rate = first_wins as f64 / decided.max(1) as f64;
+
+    println!("rooms {}  games {}  build errors {}", audit.rooms, audit.games, audit.build_errors);
+    println!("ends: {:?}", audit.ends);
+    println!(
+        "mean turns {:.1}  decisions {:.0}  ms/game {:.0}  first-player win rate {:.3}",
+        audit.mean_turns, audit.mean_decisions, audit.mean_game_ms, audit.first_player_win_rate
+    );
+    for (title, map) in [("panics", &audit.panics), ("stuck/rejected", &audit.stuck_or_rejected)] {
+        if !map.is_empty() {
+            println!("{title}:");
+            let mut rows: Vec<_> = map.iter().collect();
+            rows.sort_by(|a, b| b.1.cmp(a.1));
+            for (msg, n) in rows.into_iter().take(15) {
+                println!("  {n:5}  {msg}");
+            }
+        }
+    }
+    let never_drawn: Vec<&String> = audit
+        .cards
+        .iter()
+        .filter(|(name, s)| s.in_deck_games > 0 && s.drawn_games == 0 && !is_basic(name))
+        .map(|(n, _)| n)
+        .collect();
+    println!("cards in decks but never drawn: {}", never_drawn.len());
+    if let Some(out) = opts.get("out") {
+        let json = serde_json::to_string_pretty(&audit).map_err(|e| e.to_string())?;
+        std::fs::write(out, json).map_err(|e| format!("{out}: {e}"))?;
+        println!("wrote {out}");
+    }
+    Ok(())
+}
+
+fn is_basic(name: &str) -> bool {
+    crate::build::BASICS.contains(&name)
+}
+
+// ── replay ──────────────────────────────────────────────────────────────────
+
+/// Plays back recorded choices. Privileged so it receives the full contract.
+struct ReplayAgent {
+    queue: std::collections::VecDeque<Choice>,
+}
+
+impl Agent for ReplayAgent {
+    fn label(&self) -> String {
+        "replay".into()
+    }
+    fn pick(&mut self, _: &PickObs, _: &mut ChaCha8Rng) -> Decided {
+        Decided::bare(0)
+    }
+    fn build(&mut self, _: &BuildObs, _: &mut ChaCha8Rng) -> Built {
+        Built::default()
+    }
+    fn act(&mut self, _: &PlayObs, _: &mut ChaCha8Rng) -> Decided {
+        Decided::bare(0)
+    }
+    fn privileged(&self) -> bool {
+        true
+    }
+    fn act_privileged(
+        &mut self,
+        _full: &engine::types::game_state::GameState,
+        contract: &engine::ai_support::AiDecisionContract,
+        _rng: &mut ChaCha8Rng,
+    ) -> Option<(engine::types::actions::GameAction, Vec<f32>)> {
+        let action = match self.queue.pop_front()? {
+            Choice::Index(i) => contract.candidates.get(i as usize).map(|c| c.action.clone()),
+            Choice::Action(a) => Some(*a),
+        }?;
+        Some((action, Vec::new()))
+    }
+}
+
+fn cmd_replay(args: &[String]) -> Result<(), String> {
+    let opts = parse_opts(args, &[]);
+    let path = opts.positional.first().ok_or("replay: give an events file")?;
+    let limit: usize = opts.num("games", 20)?;
+    let cards = CardPool::load(&opts.data_paths())?;
+    let events = read_events(path)?;
+    let (mut checked, mut matched) = (0, 0);
+    'outer: for event in &events {
+        for game in event.games() {
+            if checked >= limit {
+                break 'outer;
+            }
+            let mut agents: Vec<ReplayAgent> = (0..2)
+                .map(|p| ReplayAgent {
+                    queue: game
+                        .decisions
+                        .iter()
+                        .filter(|d| d.p == p)
+                        .map(|d| d.c.clone())
+                        .collect(),
+                })
+                .collect();
+            let memory = MatchMemory::default();
+            let (a, b) = agents.split_at_mut(1);
+            let replayed = play_game(
+                GameSetup {
+                    cards: &cards,
+                    decks: [&event.decks[game.seats[0] as usize], &event.decks[game.seats[1] as usize]],
+                    seats: game.seats,
+                    memories: [&memory, &memory],
+                    seed: game.seed,
+                    trace: false,
+                },
+                [&mut a[0], &mut b[0]],
+            );
+            checked += 1;
+            let same = replayed.winner == game.winner
+                && replayed.turns == game.turns
+                && replayed.decisions.len() == game.decisions.len()
+                && replayed.decisions.iter().zip(&game.decisions).all(|(x, y)| (x.p, &x.c, x.n) == (y.p, &y.c, y.n))
+                && replayed.end == game.end;
+            if same {
+                matched += 1;
+            } else {
+                println!(
+                    "room {} seed {}: recorded winner {:?} turns {} decisions {}; replay {:?} {} {} ({:?})",
+                    event.room,
+                    game.seed,
+                    game.winner,
+                    game.turns,
+                    game.decisions.len(),
+                    replayed.winner,
+                    replayed.turns,
+                    replayed.decisions.len(),
+                    replayed.end
+                );
+            }
+        }
+    }
+    println!("replay: {matched}/{checked} games reproduced exactly");
+    if matched == checked {
+        Ok(())
+    } else {
+        Err("replay mismatch".into())
+    }
+}
+
+// ── format ──────────────────────────────────────────────────────────────────
+
+fn cmd_format(args: &[String]) -> Result<(), String> {
+    let opts = parse_opts(args, &["allow-unsupported"]);
+    let (_, format) = load(&opts)?;
+    println!("{}: {} cards", format.spec.label(), format.card_list.len());
+    println!("banned ({}):", format.banned.len());
+    for name in &format.banned {
+        println!("  {name}");
+    }
+    let packs = format.open_packs(1, 8)?;
+    println!("sample pack:");
+    for card in &packs[0][0] {
+        println!("  {:9} {}", card.rarity, card.name);
+    }
+    Ok(())
+}
