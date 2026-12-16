@@ -126,7 +126,7 @@ python3 -m http.server 8765 --bind 127.0.0.1    # from mtg/
 - **Games:** every decision, with the board at that moment, the options with the agent's weight on each, and the one chosen. This needs a run made with `room run --trace`.
 - **Event:** standings, deck strengths, pick and build rewards per seat.
 
-Hovering a card name shows its image from Scryfall; only the card name is sent. There's a checkbox to turn this off.
+Hovering a card name shows its image from Scryfall, in the printing from the room's set (falling back to the default printing for cards the set never printed, and for cubes); only the card name and set code are sent. There's a checkbox to turn this off.
 
 ## Agents
 

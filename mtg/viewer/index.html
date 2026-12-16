@@ -467,7 +467,12 @@ document.addEventListener("mouseover", (e) => {
   const el = e.target.closest?.("[data-card]");
   if (!el || !$("#c-img").checked) return;
   const name = el.dataset.card.split(" // ")[0];
-  tipImg.src = `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(name)}&format=image&version=normal`;
+  // The printing from the room's set (M10 cards look like M10); a card the
+  // set never printed (bonus sheets, cubes) falls back to Scryfall's default.
+  const f = ev()?.format, set = f?.kind === "set" && f.code ? f.code.toLowerCase() : "";
+  const url = (s) => `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(name)}${s ? `&set=${s}` : ""}&format=image&version=normal`;
+  tipImg.onerror = set ? () => { tipImg.onerror = null; tipImg.src = url(""); } : null;
+  tipImg.src = url(set);
   tip.style.display = "block";
 });
 document.addEventListener("mousemove", (e) => {
