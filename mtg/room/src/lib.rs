@@ -14,6 +14,7 @@ pub mod obs;
 pub mod record;
 pub mod room;
 pub mod swiss;
+pub mod trace;
 
 pub use cards::CardPool;
 pub use format::{Format, FormatSpec};

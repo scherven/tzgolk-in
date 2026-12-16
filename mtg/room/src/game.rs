@@ -37,13 +37,19 @@ pub enum Choice {
     Action(Box<GameAction>),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Decision {
     /// 0 or 1: which player of this game decided.
     pub p: u8,
     pub c: Choice,
     /// Number of candidates offered (0 for privileged choices that bypass them).
     pub n: u16,
+    /// The agent's weight per candidate (traced games only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub w: Vec<f32>,
+    /// Board and readable options at this decision (traced games only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub t: Option<Box<crate::trace::TraceStep>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,6 +84,9 @@ pub struct GameRecord {
     /// Cards of each player that were public at the end (battlefield,
     /// graveyard, exile, stack, command). Feeds the opponent's match memory.
     pub public: [Vec<String>; 2],
+    /// Final board (traced games only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<Box<crate::trace::TraceStep>>,
 }
 
 pub struct GameSetup<'a> {
@@ -86,6 +95,8 @@ pub struct GameSetup<'a> {
     pub seats: [u8; 2],
     pub memories: [&'a MatchMemory; 2],
     pub seed: u64,
+    /// Record weights and a board snapshot at every decision (for the viewer).
+    pub trace: bool,
 }
 
 /// Play one game. Never panics: an engine panic becomes `EndReason::Panic`.
@@ -100,7 +111,7 @@ pub fn play_game(setup: GameSetup<'_>, agents: [&mut dyn Agent; 2]) -> GameRecor
         Ok(end) => end,
         Err(payload) => EndReason::Panic(panic_message(payload)),
     };
-    let (winner, first, turns, drawn, public) = summary.unwrap_or_default();
+    let (winner, first, turns, drawn, public, last) = summary.unwrap_or_default();
     let winner = if end == EndReason::GameOver {
         winner.map(|p: u8| setup.seats[p as usize])
     } else {
@@ -117,10 +128,18 @@ pub fn play_game(setup: GameSetup<'_>, agents: [&mut dyn Agent; 2]) -> GameRecor
         decisions,
         drawn,
         public,
+        last,
     }
 }
 
-type Summary = (Option<u8>, Option<u8>, u32, [Vec<String>; 2], [Vec<String>; 2]);
+type Summary = (
+    Option<u8>,
+    Option<u8>,
+    u32,
+    [Vec<String>; 2],
+    [Vec<String>; 2],
+    Option<Box<crate::trace::TraceStep>>,
+);
 
 fn new_game(setup: &GameSetup<'_>) -> GameState {
     let list = DeckList {
@@ -176,15 +195,16 @@ fn play_inner(
         let p = actor.0 as usize;
         let contract = AiDecisionContract::issue(&state, owner);
         let agent = &mut *agents[p];
-        let (action, choice) = if agent.privileged() {
-            let Some(action) = agent.act_privileged(&state, &contract, &mut seat_rngs[p]) else {
+        let snap = setup.trace.then(|| Box::new(crate::trace::snapshot(&state, &contract.candidates)));
+        let (action, choice, weights) = if agent.privileged() {
+            let Some((action, weights)) = agent.act_privileged(&state, &contract, &mut seat_rngs[p]) else {
                 break EndReason::Stuck(format!("privileged agent chose nothing at {}", short_debug(&state.waiting_for)));
             };
             let choice = match contract.candidates.iter().position(|c| c.action == action) {
                 Some(i) => Choice::Index(i as u16),
                 None => Choice::Action(Box::new(action.clone())),
             };
-            (action, choice)
+            (action, choice, weights)
         } else {
             if contract.candidates.is_empty() {
                 break EndReason::Stuck(format!("no candidates at {}", short_debug(&state.waiting_for)));
@@ -196,13 +216,16 @@ fn play_inner(
                 setup.decks[p],
                 setup.memories[p],
             );
-            let i = agent.act(&obs, &mut seat_rngs[p]).min(contract.candidates.len() - 1);
-            (contract.candidates[i].action.clone(), Choice::Index(i as u16))
+            let decided = agent.act(&obs, &mut seat_rngs[p]);
+            let i = decided.index.min(contract.candidates.len() - 1);
+            (contract.candidates[i].action.clone(), Choice::Index(i as u16), decided.weights)
         };
         decisions.push(Decision {
             p: p as u8,
             c: choice,
             n: contract.candidates.len().min(u16::MAX as usize) as u16,
+            w: if setup.trace { crate::draft::round_weights(&weights) } else { Vec::new() },
+            t: snap,
         });
         match apply_ai_action_proposal(&mut state, &contract, actor, action, 0) {
             AiProposalApplication::AppliedAction { .. }
@@ -218,7 +241,8 @@ fn play_inner(
         WaitingFor::GameOver { winner } => winner.map(|w| w.0),
         _ => None,
     };
-    *summary = Some((winner, first, state.turn_number, zone_names(&state, false), zone_names(&state, true)));
+    let last = setup.trace.then(|| Box::new(crate::trace::snapshot(&state, &[])));
+    *summary = Some((winner, first, state.turn_number, zone_names(&state, false), zone_names(&state, true), last));
     end
 }
 
@@ -228,7 +252,7 @@ fn zone_names(state: &GameState, public: bool) -> [Vec<String>; 2] {
     let mut out = [Vec::new(), Vec::new()];
     for object in state.objects.values() {
         let p = object.owner.0 as usize;
-        if p > 1 || object.is_token() {
+        if p > 1 || object.is_token {
             continue;
         }
         let keep = if public {

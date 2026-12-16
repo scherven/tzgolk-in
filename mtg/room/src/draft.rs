@@ -17,6 +17,12 @@ pub struct PickRecord {
     pub card: String,
     /// Cards in the pack when it arrived.
     pub pack_size: u8,
+    /// The pack as it arrived, by name (same order as `index`).
+    #[serde(default)]
+    pub seen: Vec<String>,
+    /// The agent's weight for each card of `seen` (empty if it gave none).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub weights: Vec<f32>,
 }
 
 pub struct DraftResult {
@@ -58,7 +64,7 @@ pub fn run_draft(
                 if current[seat].is_empty() {
                     continue;
                 }
-                let index = {
+                let decided = {
                     let obs = PickObs {
                         seat: seat as u8,
                         pod_size: seats as u8,
@@ -70,9 +76,9 @@ pub fn run_draft(
                         memory: &memories[seat],
                         card_list,
                     };
-                    let chosen = agents[seat].pick(&obs, &mut rngs[seat]);
-                    chosen.min(current[seat].len() - 1)
+                    agents[seat].pick(&obs, &mut rngs[seat])
                 };
+                let index = decided.index.min(current[seat].len() - 1);
                 let seen: Vec<String> = current[seat].iter().map(|c| c.name.clone()).collect();
                 let card = current[seat].remove(index);
                 memories[seat].seen.push(SeenPack {
@@ -87,6 +93,8 @@ pub fn run_draft(
                     index: index as u16,
                     card: card.name.clone(),
                     pack_size: seen.len() as u8,
+                    seen,
+                    weights: round_weights(&decided.weights),
                 });
                 pools[seat].push(card);
             }
@@ -108,4 +116,9 @@ pub fn run_draft(
         picks,
         memories,
     }
+}
+
+/// Weights rounded to 4 significant decimals, for compact records.
+pub fn round_weights(weights: &[f32]) -> Vec<f32> {
+    weights.iter().map(|w| (w * 10_000.0).round() / 10_000.0).collect()
 }

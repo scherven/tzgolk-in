@@ -30,26 +30,52 @@ use rand_chacha::ChaCha8Rng;
 use crate::cards::CardPool;
 use crate::obs::{BuildObs, PickObs, PlayObs};
 
+/// A choice among listed options, with the agent's weight for every option
+/// (same order as the options; empty if the agent has none to show). Weights
+/// are whatever the agent ranks by — a net's probabilities, phase's softmax
+/// probabilities, a heuristic card score — and are what the viewer draws.
+#[derive(Debug, Clone, Default)]
+pub struct Decided {
+    pub index: usize,
+    pub weights: Vec<f32>,
+}
+
+impl Decided {
+    pub fn bare(index: usize) -> Self {
+        Self { index, weights: Vec::new() }
+    }
+}
+
+/// A submitted deck, with the agent's score for each pool card (by pool
+/// position) and an optional note on how it built (shown in the viewer).
+#[derive(Debug, Clone, Default)]
+pub struct Built {
+    pub deck: Vec<String>,
+    pub pool_weights: Vec<f32>,
+    pub note: Option<String>,
+}
+
 pub trait Agent {
     /// Spec string this agent was made from; goes into every record.
     fn label(&self) -> String;
     /// Index into `obs.pack`.
-    fn pick(&mut self, obs: &PickObs, rng: &mut ChaCha8Rng) -> usize;
+    fn pick(&mut self, obs: &PickObs, rng: &mut ChaCha8Rng) -> Decided;
     /// Main deck as card names, basics included, at least `min_deck_size`.
-    fn build(&mut self, obs: &BuildObs, rng: &mut ChaCha8Rng) -> Vec<String>;
+    fn build(&mut self, obs: &BuildObs, rng: &mut ChaCha8Rng) -> Built;
     /// Index into `obs.candidates`. Called for fair agents only.
-    fn act(&mut self, obs: &PlayObs, rng: &mut ChaCha8Rng) -> usize;
+    fn act(&mut self, obs: &PlayObs, rng: &mut ChaCha8Rng) -> Decided;
     /// True for agents that need the unfiltered state (phase's AI).
     fn privileged(&self) -> bool {
         false
     }
-    /// Privileged agents choose here instead of `act`.
+    /// Privileged agents choose here instead of `act`: the action, and a
+    /// weight per contract candidate (NaN where the agent gave none).
     fn act_privileged(
         &mut self,
         _full: &GameState,
         _contract: &AiDecisionContract,
         _rng: &mut ChaCha8Rng,
-    ) -> Option<GameAction> {
+    ) -> Option<(GameAction, Vec<f32>)> {
         None
     }
     /// Called before each game with the seat it plays.
@@ -97,16 +123,22 @@ impl Agent for RandomAgent {
         "random".into()
     }
 
-    fn pick(&mut self, obs: &PickObs, rng: &mut ChaCha8Rng) -> usize {
-        rng.random_range(0..obs.pack.len())
+    fn pick(&mut self, obs: &PickObs, rng: &mut ChaCha8Rng) -> Decided {
+        let n = obs.pack.len();
+        Decided { index: rng.random_range(0..n), weights: vec![1.0 / n as f32; n] }
     }
 
-    fn build(&mut self, obs: &BuildObs, rng: &mut ChaCha8Rng) -> Vec<String> {
-        random_two_colour_build(obs.pool, obs.min_deck_size, rng)
+    fn build(&mut self, obs: &BuildObs, rng: &mut ChaCha8Rng) -> Built {
+        Built {
+            deck: random_two_colour_build(obs.pool, obs.min_deck_size, rng),
+            pool_weights: Vec::new(),
+            note: Some("random two-colour build".into()),
+        }
     }
 
-    fn act(&mut self, obs: &PlayObs, rng: &mut ChaCha8Rng) -> usize {
-        rng.random_range(0..obs.candidates.len())
+    fn act(&mut self, obs: &PlayObs, rng: &mut ChaCha8Rng) -> Decided {
+        let n = obs.candidates.len();
+        Decided { index: rng.random_range(0..n), weights: vec![1.0 / n as f32; n] }
     }
 }
 
@@ -181,12 +213,12 @@ impl Agent for PhaseAgent {
         self.spec.clone()
     }
 
-    fn pick(&mut self, obs: &PickObs, rng: &mut ChaCha8Rng) -> usize {
+    fn pick(&mut self, obs: &PickObs, rng: &mut ChaCha8Rng) -> Decided {
         let shape = PackShape {
             pack_number: obs.pack_number,
             cards_in_pack: obs.pack.len() as u8 + obs.pick_number,
         };
-        bot_pick(
+        let index = bot_pick(
             obs.pack,
             self.difficulty,
             obs.pool,
@@ -194,33 +226,23 @@ impl Agent for PhaseAgent {
             PickEnhancement::Off,
             shape,
             rng,
-        )
-    }
-
-    fn build(&mut self, obs: &BuildObs, rng: &mut ChaCha8Rng) -> Vec<String> {
-        let suggested = suggest_deck(
-            obs.pool,
-            self.difficulty,
-            Some(&self.cards.db),
-            obs.min_deck_size,
-            0,
-            &DeckAddableCards::standard_basics(),
         );
-        let mut deck = suggested.main_deck;
-        let mut lands: Vec<(String, u8)> = suggested.lands.into_iter().collect();
-        lands.sort();
-        for (name, count) in lands {
-            deck.extend(std::iter::repeat_n(name, count as usize));
-        }
-        if deck.len() < obs.min_deck_size {
-            // suggest_deck always reaches 40 for a normal pool; fall back rather than fail.
-            return random_two_colour_build(obs.pool, obs.min_deck_size, rng);
-        }
-        deck
+        // bot_pick's combined score (quality + rarity + colour + curve) is
+        // internal to phase; show its card-quality term, which dominates.
+        Decided { index, weights: card_quality(&self.cards, obs.pack) }
     }
 
-    fn act(&mut self, obs: &PlayObs, rng: &mut ChaCha8Rng) -> usize {
-        rng.random_range(0..obs.candidates.len())
+    fn build(&mut self, obs: &BuildObs, rng: &mut ChaCha8Rng) -> Built {
+        let deck = self.build_deck(obs, rng);
+        Built {
+            deck,
+            pool_weights: card_quality(&self.cards, obs.pool),
+            note: Some("phase suggest_deck: two strongest colours, ~23 spells by card quality and curve, basics by colour weight".into()),
+        }
+    }
+
+    fn act(&mut self, obs: &PlayObs, rng: &mut ChaCha8Rng) -> Decided {
+        Decided::bare(rng.random_range(0..obs.candidates.len()))
     }
 
     fn privileged(&self) -> bool {
@@ -242,11 +264,60 @@ impl Agent for PhaseAgent {
         full: &GameState,
         contract: &AiDecisionContract,
         rng: &mut ChaCha8Rng,
-    ) -> Option<GameAction> {
+    ) -> Option<(GameAction, Vec<f32>)> {
         let config = self.config.as_ref()?;
         let session = self.session.as_ref()?;
-        phase_ai::search::choose_action_with_issued_contract(full, config, rng, session, contract)
+        let selection = phase_ai::search::choose_action_with_session_diagnostic(full, config, rng, session, contract);
+        let action = selection.action?;
+        // Receipt rows are the contract's candidates; probability is phase's
+        // softmax weight for ranked decisions (None for direct policies).
+        let weights = match selection.receipt {
+            Some(receipt) if receipt.candidates.len() == contract.candidates.len() => receipt
+                .candidates
+                .iter()
+                .map(|c| c.probability.or(c.weight).map_or(f32::NAN, |p| p as f32))
+                .collect(),
+            _ => Vec::new(),
+        };
+        Some((action, weights))
     }
+}
+
+impl PhaseAgent {
+    fn build_deck(&mut self, obs: &BuildObs, rng: &mut ChaCha8Rng) -> Vec<String> {
+        let suggested = suggest_deck(
+            obs.pool,
+            self.difficulty,
+            Some(&self.cards.db),
+            obs.min_deck_size,
+            0,
+            &DeckAddableCards::standard_basics(),
+        );
+        let mut deck = suggested.main_deck;
+        let mut lands: Vec<(String, u8)> = suggested.lands.into_iter().collect();
+        lands.sort();
+        for (name, count) in lands {
+            deck.extend(std::iter::repeat_n(name, count as usize));
+        }
+        if deck.len() < obs.min_deck_size {
+            // suggest_deck always reaches 40 for a normal pool; fall back rather than fail.
+            return random_two_colour_build(obs.pool, obs.min_deck_size, rng);
+        }
+        deck
+    }
+
+}
+
+/// phase's draft card-quality score for each card (its `draft_eval`).
+pub fn card_quality(cards: &CardPool, pack: &[DraftCardInstance]) -> Vec<f32> {
+    pack.iter()
+        .map(|card| {
+            cards
+                .db
+                .get_face_by_name(&card.name)
+                .map_or(0.0, |face| phase_ai::draft_eval::evaluate_draft_card_default(face) as f32)
+        })
+        .collect()
 }
 
 /// Seats of the two players, for engine calls that take a player set.

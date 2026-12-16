@@ -15,7 +15,7 @@ use crate::draft::run_draft;
 use crate::format::Format;
 use crate::game::{play_game, GameRecord, GameSetup};
 use crate::obs::{BuildObs, MatchMemory};
-use crate::record::{EventRecord, MatchRecord, RECORD_VERSION};
+use crate::record::{BuildTrace, EventRecord, MatchRecord, RECORD_VERSION};
 use crate::swiss::{key, pair_round, Standing};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -28,6 +28,9 @@ pub struct RoomSpec {
     pub best_of: u8,
     pub min_deck_size: usize,
     pub phase_commit: String,
+    /// Record weights and board snapshots at every game decision (viewer).
+    #[serde(default)]
+    pub trace: bool,
 }
 
 /// Independent, reproducible sub-seeds.
@@ -71,6 +74,7 @@ pub fn run_room(spec: &RoomSpec, format: &Format, cards: &Arc<CardPool>) -> Resu
     // Build.
     let mut decks = Vec::with_capacity(seats);
     let mut build_errors = Vec::with_capacity(seats);
+    let mut builds = Vec::with_capacity(seats);
     for seat in 0..seats {
         let obs = BuildObs {
             seat: seat as u8,
@@ -79,7 +83,12 @@ pub fn run_room(spec: &RoomSpec, format: &Format, cards: &Arc<CardPool>) -> Resu
             card_list: &format.card_list,
             min_deck_size: spec.min_deck_size,
         };
-        let deck = agents[seat].build(&obs, &mut rngs[seat]);
+        let built = agents[seat].build(&obs, &mut rngs[seat]);
+        builds.push(BuildTrace {
+            pool_weights: crate::draft::round_weights(&built.pool_weights),
+            note: built.note,
+        });
+        let deck = built.deck;
         match validate_deck(&deck, &draft.pools[seat], spec.min_deck_size) {
             Ok(()) => {
                 decks.push(deck);
@@ -156,6 +165,7 @@ pub fn run_room(spec: &RoomSpec, format: &Format, cards: &Arc<CardPool>) -> Resu
         picks: draft.picks,
         decks,
         build_errors,
+        builds,
         matches,
         standings,
         ms: started.elapsed().as_millis() as u64,
@@ -196,6 +206,7 @@ fn play_match(
                 seats,
                 memories: [&memories[order[0]], &memories[order[1]]],
                 seed,
+                trace: spec.trace,
             },
             [a.as_mut(), b.as_mut()],
         );

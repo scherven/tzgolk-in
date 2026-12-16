@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use mtg_room::agent::Agent;
+use mtg_room::agent::{Agent, Built, Decided};
 use mtg_room::cards::{CardPool, DataPaths};
 use mtg_room::format::{BanPolicy, Format, FormatSpec};
 use mtg_room::game::{play_game, Choice, EndReason, GameSetup};
@@ -53,7 +53,8 @@ const USAGE: &str = "usage:
   room replay FILE.jsonl [--games N] [--phase DIR]
   room format --format F [--phase DIR] [--draft-pools FILE] [--allow-unsupported]
 formats: set:M10 | cube:NAME:LIST_PATH[:CARDS_PER_PACK]
-agents:  random | phase:<Difficulty> | phase-fair:<Difficulty>; NAME*K repeats";
+agents:  random | phase:<Difficulty> | phase-fair:<Difficulty>; NAME*K repeats
+`run --trace` records weights and a board snapshot at every decision (for the viewer)";
 
 struct Opts {
     flags: BTreeMap<String, String>,
@@ -88,6 +89,9 @@ fn parse_opts(args: &[String], switches: &[&str]) -> Opts {
 }
 
 impl Opts {
+    fn has(&self, name: &str) -> bool {
+        self.switches.contains(name)
+    }
     fn get(&self, name: &str) -> Option<&str> {
         self.flags.get(name).map(String::as_str)
     }
@@ -181,7 +185,8 @@ fn load(opts: &Opts) -> Result<(Arc<CardPool>, Format), String> {
 // ── run ─────────────────────────────────────────────────────────────────────
 
 fn cmd_run(args: &[String]) -> Result<(), String> {
-    let opts = parse_opts(args, &["allow-unsupported"]);
+    let opts = parse_opts(args, &["allow-unsupported", "trace"]);
+    let trace = opts.has("trace");
     let out = PathBuf::from(opts.get("out").ok_or("--out is required")?);
     let agents = expand_agents(opts.get("agents").ok_or("--agents is required")?)?;
     let rooms: u64 = opts.num("rooms", 1)?;
@@ -228,6 +233,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
                     best_of,
                     min_deck_size: 40,
                     phase_commit: commit.clone(),
+                    trace,
                 };
                 match run_room(&spec, &format, &cards) {
                     Ok(record) => {
@@ -435,14 +441,14 @@ impl Agent for ReplayAgent {
     fn label(&self) -> String {
         "replay".into()
     }
-    fn pick(&mut self, _: &PickObs, _: &mut ChaCha8Rng) -> usize {
-        0
+    fn pick(&mut self, _: &PickObs, _: &mut ChaCha8Rng) -> Decided {
+        Decided::bare(0)
     }
-    fn build(&mut self, _: &BuildObs, _: &mut ChaCha8Rng) -> Vec<String> {
-        Vec::new()
+    fn build(&mut self, _: &BuildObs, _: &mut ChaCha8Rng) -> Built {
+        Built::default()
     }
-    fn act(&mut self, _: &PlayObs, _: &mut ChaCha8Rng) -> usize {
-        0
+    fn act(&mut self, _: &PlayObs, _: &mut ChaCha8Rng) -> Decided {
+        Decided::bare(0)
     }
     fn privileged(&self) -> bool {
         true
@@ -452,11 +458,12 @@ impl Agent for ReplayAgent {
         _full: &engine::types::game_state::GameState,
         contract: &engine::ai_support::AiDecisionContract,
         _rng: &mut ChaCha8Rng,
-    ) -> Option<engine::types::actions::GameAction> {
-        match self.queue.pop_front()? {
+    ) -> Option<(engine::types::actions::GameAction, Vec<f32>)> {
+        let action = match self.queue.pop_front()? {
             Choice::Index(i) => contract.candidates.get(i as usize).map(|c| c.action.clone()),
             Choice::Action(a) => Some(*a),
-        }
+        }?;
+        Some((action, Vec::new()))
     }
 }
 
@@ -491,13 +498,15 @@ fn cmd_replay(args: &[String]) -> Result<(), String> {
                     seats: game.seats,
                     memories: [&memory, &memory],
                     seed: game.seed,
+                    trace: false,
                 },
                 [&mut a[0], &mut b[0]],
             );
             checked += 1;
             let same = replayed.winner == game.winner
                 && replayed.turns == game.turns
-                && replayed.decisions == game.decisions
+                && replayed.decisions.len() == game.decisions.len()
+                && replayed.decisions.iter().zip(&game.decisions).all(|(x, y)| (x.p, &x.c, x.n) == (y.p, &y.c, y.n))
                 && replayed.end == game.end;
             if same {
                 matched += 1;

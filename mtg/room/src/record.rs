@@ -8,7 +8,7 @@ use crate::format::FormatSpec;
 use crate::game::GameRecord;
 use crate::swiss::Standing;
 
-pub const RECORD_VERSION: u32 = 1;
+pub const RECORD_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MatchRecord {
@@ -17,6 +17,14 @@ pub struct MatchRecord {
     pub games: Vec<GameRecord>,
     /// Room seat of the match winner; None for a drawn match.
     pub winner: Option<u8>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct BuildTrace {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pool_weights: Vec<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -38,6 +46,10 @@ pub struct EventRecord {
     pub decks: Vec<Vec<String>>,
     /// Build problems that forced a fallback deck, per seat.
     pub build_errors: Vec<Option<String>>,
+    /// Per seat: the agent's score for each pool card (pool = picks order)
+    /// and its note on how it built. Empty for agents that give none.
+    #[serde(default)]
+    pub builds: Vec<BuildTrace>,
     pub matches: Vec<MatchRecord>,
     pub standings: Vec<Standing>,
     pub ms: u64,
