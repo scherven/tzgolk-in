@@ -56,6 +56,16 @@ export MTG_DECK_MODEL=data/deck_model.json      # draft/build scores; heuristic 
    - The game's baseline is Φ(P), the strength of the partial pool, so the residual value head learns the potential-shaped return of REWARDS.md §5.
 6. **Evaluate in the room:** `mtg run --agents net:pick=..,build=..,play=..*4,heuristic*4` with the viewer.
 
+## Refusals
+
+The play layer strikes a move phase refuses (the seat decides again, and the sample is dropped), and cancels a cast it can't complete. Every case goes to `RUN/notes/iNNNNN.jsonl`. At the end of a run:
+
+```bash
+target.nosync/release/room refusals RUN/notes/
+```
+
+This lists the cases by decision kind and card, with an example action and the engine's error. Fix the frequent ones in phase, with a regression test, then retrain.
+
 ## Known differences from REWARDS.md
 
 - `ppo.py` rewards a seat's score minus the mean of the other seats. For the draft, that makes the reward relative to the pod's pools, not absolute S*(P), so hate-drafting counts.

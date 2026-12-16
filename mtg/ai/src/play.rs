@@ -515,27 +515,83 @@ pub struct PlayGame {
     steps: usize,
     host_rng: ChaCha8Rng,
     over: bool,
+    /// Candidates the engine refused (retried); for diagnostics.
+    pub refused: u32,
+    /// The last `apply` was refused (see `Game::last_refused`).
+    last_refused: bool,
+    /// Refusals not yet handed to the collector, as JSON lines.
+    notes: Vec<String>,
+    seed: u64,
+    guard: mtg_room::guard::CastGuard,
 }
 
 impl PlayGame {
     pub fn with_decks(decks: [Arc<Vec<String>>; 2], seed: u64) -> PlayGame {
         let c = ctx();
         let full = mtg_room::game::start(&c.cards, [&decks[0][..], &decks[1][..]], seed);
-        PlayGame { full, decks, pending: None, steps: 0, host_rng: ChaCha8Rng::seed_from_u64(seed ^ 0x5A5A_0000_0000_0003), over: false }
+        PlayGame { full, decks, pending: None, steps: 0, host_rng: ChaCha8Rng::seed_from_u64(seed ^ 0x5A5A_0000_0000_0003), over: false, refused: 0, last_refused: false, notes: Vec::new(), seed, guard: Default::default() }
     }
 
     fn pending(&self) -> &Pending {
         self.pending.as_ref().expect("no decision pending")
     }
 
+    /// Apply candidate `i`. If the engine refuses it (phase sometimes offers
+    /// a candidate it then rejects), the state is restored, the candidate is
+    /// struck from the pending decision, and the same seat decides again.
+    /// Returns false only when the game cannot continue.
     fn apply_index(&mut self, i: usize) -> bool {
-        let p = self.pending.take().expect("no decision pending");
+        let p = self.pending.as_ref().expect("no decision pending");
         let action = p.contract.candidates[i].action.clone();
+        let before = self.full.clone();
+        let forced = p.decision.ids.iter().filter(|&&x| x != u16::MAX).count() == 1;
         self.steps += 1;
-        matches!(
-            apply_ai_action_proposal(&mut self.full, &p.contract, p.actor, action, 0),
-            AiProposalApplication::AppliedAction { .. } | AiProposalApplication::AppliedStackPass { .. }
-        )
+        match apply_ai_action_proposal(&mut self.full, &p.contract, p.actor, action.clone(), 0) {
+            AiProposalApplication::AppliedAction { .. } | AiProposalApplication::AppliedStackPass { .. } => {
+                self.pending = None;
+                if let Some(note) = self.guard.applied(&before, &action, &self.full, forced, "play", self.seed) {
+                    if let Ok(line) = serde_json::to_string(&note) {
+                        self.notes.push(line);
+                    }
+                }
+                true
+            }
+            AiProposalApplication::Stale => false,
+            AiProposalApplication::Rejected { rejection } => {
+                self.full = before;
+                let note = mtg_room::refusal::Refusal::new("play", self.seed, &self.full, &action, mtg_room::game::short_debug(&rejection));
+                if let Ok(line) = serde_json::to_string(&note) {
+                    self.notes.push(line);
+                }
+                let p = self.pending.as_mut().expect("pending");
+                p.decision.ids[i] = u16::MAX;
+                self.refused += 1;
+                p.decision.ids.iter().any(|&x| x != u16::MAX)
+            }
+        }
+    }
+
+    /// After setting a pending decision: apply it if forced (one candidate
+    /// left), else return the seat to decide. None when it was forced (or
+    /// the game cannot go on; then `over` is set).
+    fn forced_or_seat(&mut self) -> Option<u8> {
+        loop {
+            let p = self.pending.as_ref()?;
+            let offered: Vec<usize> = (0..p.decision.ids.len()).filter(|&i| p.decision.ids[i] != u16::MAX).collect();
+            match offered.len() {
+                0 => {
+                    self.over = true;
+                    return None;
+                }
+                1 => {
+                    if !self.apply_index(offered[0]) {
+                        self.over = true;
+                        return None;
+                    }
+                }
+                _ => return Some(p.actor.0),
+            }
+        }
     }
 
     pub fn winner(&self) -> Option<u8> {
@@ -565,8 +621,14 @@ impl Game for PlayGame {
     }
 
     fn to_move(&mut self) -> Option<u8> {
-        if let Some(p) = &self.pending {
-            return Some(p.actor.0);
+        // A pending decision (possibly with refused candidates struck).
+        if self.pending.is_some() {
+            if let Some(seat) = self.forced_or_seat() {
+                return Some(seat);
+            }
+            if self.over {
+                return None;
+            }
         }
         let players = [PlayerId(0), PlayerId(1)].into_iter().collect();
         loop {
@@ -583,6 +645,19 @@ impl Game for PlayGame {
             };
             let contract = AiDecisionContract::issue(&self.full, owner);
             if contract.candidates.is_empty() {
+                // As in the room: cancel a pending cast nothing can complete.
+                if let Some(next) = self.guard.host_cancel(&self.full) {
+                    let cancel = engine::types::actions::GameAction::CancelCast;
+                    let mut r = mtg_room::refusal::Refusal::new("play", self.seed, &self.full, &cancel, "no candidates; the host cancelled the cast".into());
+                    r.waiting = format!("NoCandidates {}", r.waiting);
+                    r.engine = String::new();
+                    if let Ok(line) = serde_json::to_string(&r) {
+                        self.notes.push(line);
+                    }
+                    self.full = next;
+                    self.steps += 1;
+                    continue;
+                }
                 self.over = true;
                 return None;
             }
@@ -595,18 +670,18 @@ impl Game for PlayGame {
                 .find(|p| p.id == opp)
                 .map(|p| p.hand.iter().filter_map(|id| self.full.objects.get(id)).map(|o| o.name.clone()).collect())
                 .unwrap_or_default();
-            let decision = PlayDecision::new(view, actor, contract.candidates.clone(), Arc::clone(&self.decks[actor.0 as usize]), Vec::new(), hidden);
-            let offered = decision.ids.iter().filter(|&&x| x != u16::MAX).count();
-            self.pending = Some(Pending { decision, contract, actor });
-            if offered <= 1 {
-                let i = self.pending().decision.ids.iter().position(|&x| x != u16::MAX).unwrap_or(0);
-                if !self.apply_index(i) {
-                    self.over = true;
-                    return None;
-                }
-                continue;
+            let mut decision = PlayDecision::new(view, actor, contract.candidates.clone(), Arc::clone(&self.decks[actor.0 as usize]), Vec::new(), hidden);
+            // Casts cancelled at this very point are not offered again.
+            for i in self.guard.strikes(&self.full, &contract.candidates) {
+                decision.ids[i] = u16::MAX;
             }
-            return Some(actor.0);
+            self.pending = Some(Pending { decision, contract, actor });
+            if let Some(seat) = self.forced_or_seat() {
+                return Some(seat);
+            }
+            if self.over {
+                return None;
+            }
         }
     }
 
@@ -616,9 +691,19 @@ impl Game for PlayGame {
 
     fn apply(&mut self, action: u16) {
         let i = self.pending().decision.index_of(action).expect("illegal action id");
+        let before = self.refused;
         if !self.apply_index(i) {
             self.over = true;
         }
+        self.last_refused = self.refused > before && !self.over;
+    }
+
+    fn last_refused(&self) -> bool {
+        self.last_refused
+    }
+
+    fn take_notes(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.notes)
     }
 
     fn encode(&self, obs: &mut [u8]) {

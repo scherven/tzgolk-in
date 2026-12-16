@@ -1,0 +1,135 @@
+//! Guard against cast-then-cancel loops.
+//!
+//! phase sometimes offers a cast (or activation) that cannot be completed:
+//! every X is refused, or the mana can't be paid, so the only way out is
+//! `CancelCast`, which returns to the same priority, where the same cast is
+//! offered again. An agent that likes casting loops until the decision cap.
+//! The guard strikes a cast or activation that was cancelled at this exact
+//! point (turn, step, stack, priority) until the game moves on. A cancel the
+//! agent had no choice about (it was the only option left) means the engine
+//! offered a cast it could not complete; it is reported as a refusal of kind
+//! `CastNotCompletable`.
+
+use engine::ai_support::CandidateAction;
+use engine::types::actions::GameAction;
+use engine::types::game_state::{GameState, WaitingFor};
+use engine::types::identifiers::ObjectId;
+
+use crate::refusal::Refusal;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Start {
+    Cast(ObjectId),
+    Activate(ObjectId, usize),
+}
+
+impl Start {
+    fn of(action: &GameAction) -> Option<Start> {
+        match action {
+            GameAction::CastSpell { object_id, .. } => Some(Start::Cast(*object_id)),
+            GameAction::ActivateAbility { source_id, ability_index, .. } => Some(Start::Activate(*source_id, *ability_index)),
+            _ => None,
+        }
+    }
+    fn object(&self) -> ObjectId {
+        match self {
+            Start::Cast(id) | Start::Activate(id, _) => *id,
+        }
+    }
+}
+
+/// Where a priority decision is: turn, step, stack size and who has priority.
+type Point = (u32, String, usize, String);
+
+fn point(state: &GameState) -> Option<Point> {
+    match &state.waiting_for {
+        WaitingFor::Priority { player } => Some((state.turn_number, format!("{:?}", state.phase), state.stack.len(), format!("{player:?}"))),
+        _ => None,
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CastGuard {
+    /// The cast or activation in progress, the action that began it, and
+    /// the state just before it (to rewind to if it can't be completed).
+    begun: Option<(Start, GameAction, Box<GameState>)>,
+    /// Starts cancelled at `at`; struck while the game stays there.
+    blocked: Vec<Start>,
+    at: Option<Point>,
+}
+
+impl CastGuard {
+    /// Candidate indices to strike at this decision.
+    pub fn strikes(&mut self, state: &GameState, candidates: &[CandidateAction]) -> Vec<usize> {
+        let Some(here) = point(state) else {
+            return Vec::new();
+        };
+        if self.at.as_ref() != Some(&here) {
+            self.blocked.clear();
+            self.at = None;
+            return Vec::new();
+        }
+        candidates
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| Start::of(&c.action).is_some_and(|s| self.blocked.contains(&s)))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// After `action` was applied (`before` → `after`). `forced`: it was the
+    /// only option the seat had. Returns a refusal to report, if any.
+    pub fn applied(&mut self, before: &GameState, action: &GameAction, after: &GameState, forced: bool, source: &str, seed: u64) -> Option<Refusal> {
+        let mut report = None;
+        if let (Some(start), Some(_)) = (Start::of(action), point(before)) {
+            self.begun = Some((start, action.clone(), Box::new(before.clone())));
+            let here = point(before);
+            if self.at != here {
+                self.blocked.clear();
+                self.at = here;
+            }
+        } else if matches!(action, GameAction::CancelCast) {
+            if let Some((start, began, _)) = self.begun.take() {
+                if forced {
+                    let mut r = Refusal::new(source, seed, before, &began, format!("only CancelCast was left at {}", kind(&before.waiting_for)));
+                    r.waiting = "CastNotCompletable".into();
+                    let name = crate::trace::name_of(before, start.object());
+                    r.cards.retain(|c| c != &name);
+                    r.cards.insert(0, name);
+                    r.engine = String::new();
+                    report = Some(r);
+                }
+                self.blocked.push(start);
+            }
+        }
+        if point(after).is_some() && !matches!(action, GameAction::CastSpell { .. } | GameAction::ActivateAbility { .. }) {
+            // Back at priority: whatever was being cast is finished.
+            self.begun = None;
+        }
+        report
+    }
+}
+
+fn kind(w: &WaitingFor) -> String {
+    format!("{w:?}").chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect()
+}
+
+impl CastGuard {
+    /// With no candidates offered in the middle of a cast or activation: the
+    /// state the host returns to. CancelCast if the engine accepts it, else
+    /// the state just before the cast began (an action that can't be
+    /// completed is reversed). The cast is then struck at that point.
+    pub fn host_cancel(&mut self, state: &GameState) -> Option<GameState> {
+        let mut next = state.clone();
+        let next = if state.pending_cast.is_some() && engine::game::engine::apply_as_current(&mut next, GameAction::CancelCast).is_ok() {
+            next
+        } else {
+            let (_, _, before) = self.begun.as_ref()?;
+            (**before).clone()
+        };
+        if let Some((start, _, _)) = self.begun.take() {
+            self.blocked.push(start);
+        }
+        Some(next)
+    }
+}

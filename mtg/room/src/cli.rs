@@ -1,8 +1,10 @@
 //! The `room` command line: run draft events on phase-rs and audit them.
 //!
-//!   room run    --format set:M10 --agents phase:Medium*8 --rooms 100 --out runs/x.jsonl
+//!   room run    --format set:M10 --agents heuristic*8 --rooms 100 --out runs/x.jsonl
 //!   room audit  runs/x.jsonl [--out audit.json]
 //!   room replay runs/x.jsonl [--games N]
+//!   room refusals runs/x.jsonl | RUN/notes/ | notes.jsonl ...
+//!   room probe  runs/x.jsonl --seed S [--at K]
 //!   room format --format set:M10
 //!
 //! `run` appends one JSON line per finished room and flushes it, so an
@@ -35,6 +37,8 @@ pub fn main() {
         Some("run") => cmd_run(&args[1..]),
         Some("audit") => cmd_audit(&args[1..]),
         Some("replay") => cmd_replay(&args[1..]),
+        Some("refusals") => cmd_refusals(&args[1..]),
+        Some("probe") => cmd_probe(&args[1..]),
         Some("format") => cmd_format(&args[1..]),
         _ => Err(USAGE.to_string()),
     };
@@ -50,6 +54,11 @@ const USAGE: &str = "usage:
               [--phase DIR] [--draft-pools FILE] --out FILE.jsonl
   room audit  FILE.jsonl [--out FILE.json]
   room replay FILE.jsonl [--games N] [--phase DIR]
+  room refusals PATH... [--out FILE.json]   (room event files, training notes
+              files or RUN/notes directories: what the engine offered, then refused)
+  room probe  FILE.jsonl --seed GAME_SEED [--room R] [--at K] [--phase DIR]
+              (replay a game to decision K — default: the first with a refusal,
+              else the last — and try every candidate there on a copy)
   room format --format F [--phase DIR] [--draft-pools FILE] [--allow-unsupported]
 formats: set:M10 | cube:NAME:LIST_PATH[:CARDS_PER_PACK]
 agents:  random | heuristic; NAME*K repeats
@@ -319,6 +328,8 @@ struct CardStats {
 struct Audit {
     rooms: u64,
     games: u64,
+    refused: u64,
+    refusals: Vec<crate::refusal::RefusalRow>,
     ends: BTreeMap<String, u64>,
     stuck_or_rejected: BTreeMap<String, u64>,
     panics: BTreeMap<String, u64>,
@@ -335,6 +346,7 @@ fn cmd_audit(args: &[String]) -> Result<(), String> {
     let path = opts.positional.first().ok_or("audit: give an events file")?;
     let events = read_events(path)?;
     let mut audit = Audit::default();
+    let mut refusals: Vec<crate::refusal::Refusal> = Vec::new();
     let (mut turns, mut decisions, mut ms) = (0u64, 0u64, 0u64);
     let (mut decided, mut first_wins) = (0u64, 0u64);
     for event in &events {
@@ -349,6 +361,8 @@ fn cmd_audit(args: &[String]) -> Result<(), String> {
             audit.games += 1;
             turns += u64::from(game.turns);
             decisions += game.decisions.len() as u64;
+            audit.refused += game.decisions.iter().map(|d| u64::from(d.r)).sum::<u64>();
+            refusals.extend(game.refusals.iter().cloned());
             ms += game.ms;
             let (label, detail) = match &game.end {
                 EndReason::GameOver => ("game_over", None),
@@ -396,6 +410,9 @@ fn cmd_audit(args: &[String]) -> Result<(), String> {
 
     println!("rooms {}  games {}  build errors {}", audit.rooms, audit.games, audit.build_errors);
     println!("ends: {:?}", audit.ends);
+    let rows = crate::refusal::summarize(&refusals);
+    crate::refusal::print_rows(&rows);
+    audit.refusals = rows;
     println!(
         "mean turns {:.1}  decisions {:.0}  ms/game {:.0}  first-player win rate {:.3}",
         audit.mean_turns, audit.mean_decisions, audit.mean_game_ms, audit.first_player_win_rate
@@ -466,6 +483,195 @@ impl Agent for ReplayAgent {
     }
 }
 
+/// Ends match; a stuck game's message may differ (the replay agent is
+/// privileged and words it differently).
+fn same_end(a: &EndReason, b: &EndReason) -> bool {
+    match (a, b) {
+        (EndReason::Stuck(_), EndReason::Stuck(_)) => true,
+        _ => a == b,
+    }
+}
+
+/// Replays recorded choices until decision `at`, then tries every candidate
+/// there on a copy of the state and prints what the engine says.
+struct ProbeAgent {
+    queue: std::collections::VecDeque<Choice>,
+    /// Decisions left (both seats) before the probed one.
+    left: usize,
+    shared: std::rc::Rc<std::cell::Cell<usize>>,
+}
+
+impl Agent for ProbeAgent {
+    fn label(&self) -> String {
+        "probe".into()
+    }
+    fn pick(&mut self, _: &PickObs, _: &mut ChaCha8Rng) -> Decided {
+        Decided::bare(0)
+    }
+    fn build(&mut self, _: &BuildObs, _: &mut ChaCha8Rng) -> Built {
+        Built::default()
+    }
+    fn act(&mut self, _: &PlayObs, _: &mut ChaCha8Rng) -> Decided {
+        Decided::bare(0)
+    }
+    fn privileged(&self) -> bool {
+        true
+    }
+    fn act_privileged(
+        &mut self,
+        full: &engine::types::game_state::GameState,
+        contract: &engine::ai_support::AiDecisionContract,
+        _rng: &mut ChaCha8Rng,
+    ) -> Option<(engine::types::actions::GameAction, Vec<f32>)> {
+        use engine::ai_support::{apply_ai_action_proposal, AiProposalApplication};
+        let done = self.shared.get();
+        if done < self.left {
+            self.shared.set(done + 1);
+            let action = match self.queue.pop_front()? {
+                Choice::Index(i) => contract.candidates.get(i as usize).map(|c| c.action.clone()),
+                Choice::Action(a) => Some(*a),
+            }?;
+            return Some((action, Vec::new()));
+        }
+        let step = crate::trace::snapshot(full, &[]);
+        println!("decision {done}: turn {} {} (active P{})", step.turn, step.phase, step.active);
+        let mut waiting = format!("{:#?}", full.waiting_for);
+        waiting.truncate(4000);
+        println!("waiting_for:\n{waiting}");
+        for (p, pl) in step.players.iter().enumerate() {
+            println!("P{p}: life {} hand {:?} library {} graveyard {:?}", pl.life, pl.hand, pl.library, pl.graveyard);
+        }
+        for o in &step.battlefield {
+            println!("  bf P{} {}{}", o.controller, o.name, if o.tapped { " (tapped)" } else { "" });
+        }
+        if !step.stack.is_empty() {
+            println!("stack: {:?}", step.stack);
+        }
+        println!("{} candidates:", contract.candidates.len());
+        let mut refused = 0;
+        for (i, c) in contract.candidates.iter().enumerate() {
+            let mut copy = full.clone();
+            let actor = contract.authorized_actor;
+            let verdict = match apply_ai_action_proposal(&mut copy, contract, actor, c.action.clone(), 0) {
+                AiProposalApplication::AppliedAction { .. } | AiProposalApplication::AppliedStackPass { .. } => {
+                    format!("ok → {}", short_debug_kind(&copy.waiting_for))
+                }
+                AiProposalApplication::Stale => "STALE".to_string(),
+                AiProposalApplication::Rejected { rejection } => {
+                    refused += 1;
+                    // The contract boundary hides the engine's own message;
+                    // apply directly on another copy to show it.
+                    let mut raw = full.clone();
+                    let engine_says = match engine::game::engine::apply_as_current(&mut raw, c.action.clone()) {
+                        Ok(_) => "engine accepts it directly".to_string(),
+                        Err(e) => format!("{e:?}"),
+                    };
+                    format!("REFUSED {} | engine: {engine_says}", rejection.message)
+                }
+            };
+            println!("  [{i:3}] {}  →  {verdict}", crate::trace::describe(full, &c.action));
+        }
+        println!("{refused} of {} refused", contract.candidates.len());
+        None
+    }
+}
+
+fn short_debug_kind(w: &engine::types::game_state::WaitingFor) -> String {
+    format!("{w:?}").chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect()
+}
+
+fn cmd_probe(args: &[String]) -> Result<(), String> {
+    let opts = parse_opts(args, &[]);
+    let path = opts.positional.first().ok_or("probe: give an events file")?;
+    let seed: u64 = opts.get("seed").ok_or("probe: give --seed GAME_SEED")?.parse().map_err(|_| "probe: bad --seed")?;
+    let room: Option<u64> = opts.get("room").map(|r| r.parse()).transpose().map_err(|_| "probe: bad --room")?;
+    let events = read_events(path)?;
+    let (event, game) = events
+        .iter()
+        .filter(|e| room.is_none_or(|r| e.room as u64 == r))
+        .find_map(|e| e.games().find(|g| g.seed == seed).map(|g| (e, g)))
+        .ok_or("probe: no game with that seed")?;
+    let default_at = game.decisions.iter().position(|d| d.r > 0).unwrap_or(game.decisions.len().saturating_sub(1));
+    let at: usize = opts.num("at", default_at)?;
+    println!("room {} seed {}: {} decisions recorded, ended {:?}; probing decision {at}", event.room, game.seed, game.decisions.len(), game.end);
+    let cards = CardPool::load(&opts.data_paths())?;
+    let shared = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let mut agents: Vec<ProbeAgent> = (0..2)
+        .map(|p| ProbeAgent {
+            queue: game.decisions.iter().filter(|d| d.p == p).map(|d| d.c.clone()).collect(),
+            left: at,
+            shared: std::rc::Rc::clone(&shared),
+        })
+        .collect();
+    let memory = MatchMemory::default();
+    let (a, b) = agents.split_at_mut(1);
+    play_game(
+        GameSetup {
+            cards: &cards,
+            decks: [&event.decks[game.seats[0] as usize], &event.decks[game.seats[1] as usize]],
+            seats: game.seats,
+            memories: [&memory, &memory],
+            seed: game.seed,
+            trace: false,
+        },
+        [&mut a[0], &mut b[0]],
+    );
+    Ok(())
+}
+
+/// Summarize refusals from room event files (their games' `refusals`) and
+/// training notes (`RUN/notes/*.jsonl`, one refusal per line).
+fn cmd_refusals(args: &[String]) -> Result<(), String> {
+    let opts = parse_opts(args, &[]);
+    if opts.positional.is_empty() {
+        return Err("refusals: give event files, notes files or notes directories".into());
+    }
+    let mut files = Vec::new();
+    for p in &opts.positional {
+        let path = std::path::Path::new(p);
+        if path.is_dir() {
+            let mut inside: Vec<_> = std::fs::read_dir(path)
+                .map_err(|e| format!("{p}: {e}"))?
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|f| f.extension().is_some_and(|x| x == "jsonl"))
+                .collect();
+            inside.sort();
+            files.extend(inside);
+        } else {
+            files.push(path.to_path_buf());
+        }
+    }
+    let mut refusals: Vec<crate::refusal::Refusal> = Vec::new();
+    let (mut games, mut skipped) = (0u64, 0u64);
+    for f in &files {
+        let text = std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?;
+        for line in text.lines().filter(|l| !l.trim().is_empty()) {
+            if let Ok(r) = serde_json::from_str::<crate::refusal::Refusal>(line) {
+                refusals.push(r);
+            } else if let Ok(event) = serde_json::from_str::<EventRecord>(line) {
+                for game in event.games() {
+                    games += 1;
+                    refusals.extend(game.refusals.iter().cloned());
+                }
+            } else {
+                skipped += 1;
+            }
+        }
+    }
+    println!("{} files, {} refusals{}", files.len(), refusals.len(), if games > 0 { format!(" in {games} room games") } else { String::new() });
+    if skipped > 0 {
+        println!("({skipped} unreadable lines skipped)");
+    }
+    let rows = crate::refusal::summarize(&refusals);
+    crate::refusal::print_rows(&rows);
+    if let Some(out) = opts.get("out") {
+        let json = serde_json::to_string_pretty(&rows).map_err(|e| e.to_string())?;
+        std::fs::write(out, json).map_err(|e| format!("{out}: {e}"))?;
+        println!("wrote {out}");
+    }
+    Ok(())
+}
+
 fn cmd_replay(args: &[String]) -> Result<(), String> {
     let opts = parse_opts(args, &[]);
     let path = opts.positional.first().ok_or("replay: give an events file")?;
@@ -506,7 +712,7 @@ fn cmd_replay(args: &[String]) -> Result<(), String> {
                 && replayed.turns == game.turns
                 && replayed.decisions.len() == game.decisions.len()
                 && replayed.decisions.iter().zip(&game.decisions).all(|(x, y)| (x.p, &x.c, x.n) == (y.p, &y.c, y.n))
-                && replayed.end == game.end;
+                && same_end(&replayed.end, &game.end);
             if same {
                 matched += 1;
             } else {

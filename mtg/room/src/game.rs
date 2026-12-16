@@ -8,7 +8,7 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::Instant;
 
-use engine::ai_support::{apply_ai_action_proposal, AiDecisionContract, AiProposalApplication};
+use engine::ai_support::{apply_ai_action_proposal, AiDecisionContract, AiProposalApplication, CandidateAction};
 use engine::database::ComboTable;
 use engine::game::deck_loading::{load_and_hydrate_decks, resolve_deck_list, DeckList, PlayerDeckList};
 use engine::types::actions::GameAction;
@@ -44,6 +44,9 @@ pub struct Decision {
     pub c: Choice,
     /// Number of candidates offered (0 for privileged choices that bypass them).
     pub n: u16,
+    /// Candidates the engine refused before this one was applied.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub r: u16,
     /// The agent's weight per candidate (traced games only).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub w: Vec<f32>,
@@ -87,6 +90,9 @@ pub struct GameRecord {
     /// Final board (traced games only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last: Option<Box<crate::trace::TraceStep>>,
+    /// Candidates the engine offered and then refused (struck and retried).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refusals: Vec<crate::refusal::Refusal>,
 }
 
 pub struct GameSetup<'a> {
@@ -104,8 +110,9 @@ pub fn play_game(setup: GameSetup<'_>, agents: [&mut dyn Agent; 2]) -> GameRecor
     let started = Instant::now();
     let mut decisions = Vec::new();
     let mut summary = None;
+    let mut refusals = Vec::new();
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        play_inner(&setup, agents, &mut decisions, &mut summary)
+        play_inner(&setup, agents, &mut decisions, &mut summary, &mut refusals)
     }));
     let end = match outcome {
         Ok(end) => end,
@@ -129,6 +136,7 @@ pub fn play_game(setup: GameSetup<'_>, agents: [&mut dyn Agent; 2]) -> GameRecor
         drawn,
         public,
         last,
+        refusals,
     }
 }
 
@@ -166,9 +174,11 @@ fn play_inner(
     mut agents: [&mut dyn Agent; 2],
     decisions: &mut Vec<Decision>,
     summary: &mut Option<Summary>,
+    refusals: &mut Vec<crate::refusal::Refusal>,
 ) -> EndReason {
     let mut state = start(setup.cards, setup.decks, setup.seed);
     let players = both_players();
+    let mut guard = crate::guard::CastGuard::default();
     // One stream per seat for agent sampling, one for the host (contests).
     let mut seat_rngs = [
         ChaCha8Rng::seed_from_u64(setup.seed ^ 0xA5A5_0000_0000_0001),
@@ -197,44 +207,91 @@ fn play_inner(
         let contract = AiDecisionContract::issue(&state, owner);
         let agent = &mut *agents[p];
         let snap = setup.trace.then(|| Box::new(crate::trace::snapshot(&state, &contract.candidates)));
-        let (action, choice, weights) = if agent.privileged() {
-            let Some((action, weights)) = agent.act_privileged(&state, &contract, &mut seat_rngs[p]) else {
-                break EndReason::Stuck(format!("privileged agent chose nothing at {}", short_debug(&state.waiting_for)));
-            };
-            let choice = match contract.candidates.iter().position(|c| c.action == action) {
-                Some(i) => Choice::Index(i as u16),
-                None => Choice::Action(Box::new(action.clone())),
-            };
-            (action, choice, weights)
-        } else {
-            if contract.candidates.is_empty() {
-                break EndReason::Stuck(format!("no candidates at {}", short_debug(&state.waiting_for)));
+        let n = contract.candidates.len();
+        if n == 0 {
+            // phase offered nothing (e.g. a cast offer whose faces all fail
+            // their check). If a cast is pending, the host cancels it and play
+            // goes on; reported as a `NoCandidates` refusal.
+            if let Some(next) = guard.host_cancel(&state) {
+                let mut r = crate::refusal::Refusal::new("room", setup.seed, &state, &GameAction::CancelCast, "no candidates; the host cancelled the cast".into());
+                r.waiting = format!("NoCandidates {}", r.waiting);
+                r.engine = String::new();
+                refusals.push(r);
+                state = next;
+                continue;
             }
-            let obs = PlayObs::new(
-                &state,
-                actor,
-                &contract.candidates,
-                setup.decks[p],
-                setup.memories[p],
-            );
-            let decided = agent.act(&obs, &mut seat_rngs[p]);
-            let i = decided.index.min(contract.candidates.len() - 1);
-            (contract.candidates[i].action.clone(), Choice::Index(i as u16), decided.weights)
+            break EndReason::Stuck(format!("no candidates at {}", short_debug(&state.waiting_for)));
+        }
+        // phase occasionally offers a candidate it then refuses (e.g. an
+        // exile-from-graveyard cost with a wrong-sized selection). The state is
+        // restored, that candidate is struck, and the agent decides again among
+        // the rest. Only the applied choice is recorded; `r` counts refusals.
+        // Casts cancelled at this very point are not offered again (see guard.rs).
+        let guarded = if agent.privileged() { Vec::new() } else { guard.strikes(&state, &contract.candidates) };
+        let mut struck: Vec<usize> = guarded.clone();
+        let failed = loop {
+            let (action, choice, weights) = if agent.privileged() {
+                let Some((action, weights)) = agent.act_privileged(&state, &contract, &mut seat_rngs[p]) else {
+                    break Some(EndReason::Stuck(format!("privileged agent chose nothing at {}", short_debug(&state.waiting_for))));
+                };
+                let choice = match contract.candidates.iter().position(|c| c.action == action) {
+                    Some(i) => Choice::Index(i as u16),
+                    None => Choice::Action(Box::new(action.clone())),
+                };
+                (action, choice, weights)
+            } else {
+                let allowed: Vec<usize> = (0..n).filter(|i| !struck.contains(i)).collect();
+                if allowed.is_empty() {
+                    break Some(EndReason::Rejected(format!("every candidate refused at {}", short_debug(&state.waiting_for))));
+                }
+                let offered: Vec<CandidateAction> = allowed.iter().map(|&i| contract.candidates[i].clone()).collect();
+                let decided = {
+                    let obs = PlayObs::new(&state, actor, &offered, setup.decks[p], setup.memories[p]);
+                    agent.act(&obs, &mut seat_rngs[p])
+                };
+                let i = allowed[decided.index.min(allowed.len() - 1)];
+                // Weights back onto the full candidate list (0 for struck ones).
+                let weights = if decided.weights.is_empty() {
+                    Vec::new()
+                } else {
+                    let mut w = vec![0.0; n];
+                    for (k, &j) in allowed.iter().enumerate() {
+                        w[j] = decided.weights.get(k).copied().unwrap_or(0.0);
+                    }
+                    w
+                };
+                (contract.candidates[i].action.clone(), Choice::Index(i as u16), weights)
+            };
+            let before = state.clone();
+            let forced = !agent.privileged() && n - struck.len() == 1;
+            match apply_ai_action_proposal(&mut state, &contract, actor, action.clone(), 0) {
+                AiProposalApplication::AppliedAction { .. } | AiProposalApplication::AppliedStackPass { .. } => {
+                    if let Some(r) = guard.applied(&before, &action, &state, forced, "room", setup.seed) {
+                        refusals.push(r);
+                    }
+                    decisions.push(Decision {
+                        p: p as u8,
+                        c: choice,
+                        n: n.min(u16::MAX as usize) as u16,
+                        r: (struck.len() - guarded.len()) as u16,
+                        w: if setup.trace { crate::draft::round_weights(&weights) } else { Vec::new() },
+                        t: snap,
+                    });
+                    break None;
+                }
+                AiProposalApplication::Stale => break Some(EndReason::Rejected("stale contract".into())),
+                AiProposalApplication::Rejected { rejection } => {
+                    state = before;
+                    refusals.push(crate::refusal::Refusal::new("room", setup.seed, &state, &action, short_debug(&rejection)));
+                    match choice {
+                        Choice::Index(i) if !agent.privileged() => struck.push(i as usize),
+                        _ => break Some(EndReason::Rejected(short_debug(&rejection))),
+                    }
+                }
+            }
         };
-        decisions.push(Decision {
-            p: p as u8,
-            c: choice,
-            n: contract.candidates.len().min(u16::MAX as usize) as u16,
-            w: if setup.trace { crate::draft::round_weights(&weights) } else { Vec::new() },
-            t: snap,
-        });
-        match apply_ai_action_proposal(&mut state, &contract, actor, action, 0) {
-            AiProposalApplication::AppliedAction { .. }
-            | AiProposalApplication::AppliedStackPass { .. } => {}
-            AiProposalApplication::Stale => break EndReason::Rejected("stale contract".into()),
-            AiProposalApplication::Rejected { rejection } => {
-                break EndReason::Rejected(short_debug(&rejection))
-            }
+        if let Some(end) = failed {
+            break end;
         }
     };
 
@@ -285,4 +342,8 @@ fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
     } else {
         "non-string panic".to_string()
     }
+}
+
+fn is_zero(n: &u16) -> bool {
+    *n == 0
 }

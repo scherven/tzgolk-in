@@ -47,21 +47,44 @@ R=target.nosync/release/room
 $R format --format set:M10
 $R format --format cube:pauper:data/cubes/thepaupercube.txt
 
-# Run events: 8 seats of phase's Medium bot, 100 rooms, 3 Swiss rounds, Bo1
-$R run --format set:KTK --agents phase:Medium*8 --rooms 100 --out data/runs/ktk-audit.jsonl
+# Run events: 8 seats of our heuristic bot, 100 rooms, 3 Swiss rounds, Bo1
+$R run --format set:KTK --agents heuristic*8 --rooms 100 --out data/runs/ktk-audit.jsonl
 
 # Mixed seats; best of 3
-$R run --format set:ISD --agents random,phase:Easy*7 --best-of 3 --rooms 10 --out data/runs/mix.jsonl
+$R run --format set:ISD --agents random,heuristic*7 --best-of 3 --rooms 10 --out data/runs/mix.jsonl
 
-# Audit: crashes, stuck games, timing, per-card draw counts and GIH win rates
+# Audit: crashes, stuck games, refusals, timing, per-card draw counts and GIH win rates
 $R audit data/runs/ktk-audit.jsonl --out data/runs/ktk-audit.json
 
 # Traced run for the viewer (boards + per-play weights; ~100x larger records)
-$R run --format set:M10 --agents phase:Medium*8 --rooms 1 --trace --out data/runs/m10-trace.jsonl
+$R run --format set:M10 --agents heuristic*8 --rooms 1 --trace --out data/runs/m10-trace.jsonl
 
 # Exact replay of recorded games
 $R replay data/runs/ktk-audit.jsonl --games 50
+
+# Engine refusals (see below), from room files or a training run's notes
+$R refusals data/runs/ktk-audit.jsonl
+$R refusals data.nosync/runs/play-m10/notes/
+
+# Replay one game to its first refusal and try every candidate there
+$R probe data/runs/ktk-audit.jsonl --seed GAME_SEED
 ```
+
+Net agents (`net:play=…`) need the `mtg` binary from `ai/` (`target.nosync/release/mtg run --format … --agents net:play=PATH,heuristic*7 …`); it takes the same commands.
+
+### Refusals
+
+phase sometimes offers a move it then rejects (its candidate generator and its rules disagree), or a cast that can't be completed. Neither ends the game:
+
+- **Refused move:** the room and the training layer strike it, and the seat decides again. In training, the struck decision's sample is dropped.
+- **Cast that can't be completed** (only Cancel left, or nothing offered at all): it is cancelled and not offered again at that point. This stops cast-then-cancel loops.
+
+Each case is recorded with its decision kind, card, action and the engine's own error message:
+
+- **Room files:** in each game's `refusals`, and summarised by `audit`.
+- **Training:** in `RUN/notes/iNNNNN.jsonl`.
+
+After a run, `room refusals` ranks the cases by count, and `room probe` reproduces one, ready to fix in phase.
 
 **Interrupting and resuming:** `run` appends and flushes one line per finished room. An interrupted run loses only the rooms in flight. Rerunning the same command skips rooms already in the file.
 
@@ -110,9 +133,8 @@ Hovering a card name shows its image from Scryfall; only the card name is sent. 
 | Spec | Draft | Build | Play | Information |
 |---|---|---|---|---|
 | `random` | uniform | random 2-colour | uniform over candidates | fair |
-| `phase:<Difficulty>` | phase `bot_pick` | phase `suggest_deck` | phase AI | **privileged**: reads the full game state |
-| `phase-fair:<Difficulty>` | same | same | phase AI with determinization on | samples from the opponent's real decklist |
-| learned (next) | `PickObs` | `BuildObs` | `PlayObs` | fair by construction |
+| `heuristic` | card value + colour commitment | best colour pair | scores each candidate (`room/src/heuristic.rs`) | fair |
+| `net:pick=P,build=P,play=P[,temp=T]` | pick net | build net | play net (heuristic for any net not given) | fair by construction |
 
 A learned agent implements `room::agent::Agent`. It only ever receives the observation structs in `room/src/obs.rs`. The game view in them comes from phase's `filter_state_for_viewer`, which hides other hands and every library and zeroes the RNG.
 
