@@ -42,13 +42,13 @@ pub struct ObjectSnap {
     pub name: String,
     pub controller: u8,
     pub tapped: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pt: Option<(i32, i32)>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loyalty: Option<u32>,
-    #[serde(skip_serializing_if = "is_zero")]
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub damage: u32,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub counters: Vec<(String, u32)>,
     pub token: bool,
     pub face_down: bool,
@@ -58,7 +58,7 @@ fn is_zero(n: &u32) -> bool {
     *n == 0
 }
 
-fn name_of(state: &GameState, id: engine::types::identifiers::ObjectId) -> String {
+pub(crate) fn name_of(state: &GameState, id: engine::types::identifiers::ObjectId) -> String {
     state
         .objects
         .get(&id)
