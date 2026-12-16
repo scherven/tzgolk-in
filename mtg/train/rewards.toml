@@ -1,0 +1,49 @@
+# Reward configuration (REWARDS.md). targets.py reads this; pass another file
+# with --config to experiment. The config's hash is stored in every target
+# row, so targets made under different rewards are never mixed silently.
+#
+# Terms are looked up by name in rewards.py (TERMINALS, SHAPERS, PLAY_*).
+# To add one, write a function there and register it; no other code changes.
+#
+# Mixing terms is allowed (weights below), but read TRAINING_LESSONS.md first:
+# a value target that blends win and score taught the Wingspan nets the wrong
+# thing. Keep one terminal term per level unless you are testing exactly that.
+
+[play]
+# Reward at the end of each game, by outcome. "drop" removes the game from
+# training (its decisions get no target) instead of scoring it.
+win = 1.0
+loss = -1.0
+draw = 0.0            # includes the decision cap
+aborted = "drop"      # stuck, rejected, panic
+gamma = 1.0
+lam = 0.95            # GAE lambda, used by the trainer
+# Value baseline prior at game start: "deck_aware" (P(win) from the deck
+# model, given both decks and who is on the play) or "none".
+baseline = "deck_aware"
+# "game": every game is its own episode. "match": games of a match share the
+# match result (needs best_of > 1 to differ).
+unit = "game"
+
+[deck_strength]
+# Which decks form the reference field F in S(D) = E_F σ(s(D) − s(F)).
+# "all" | "agent:<spec>" (decks built by one agent spec, e.g. agent:phase:Medium)
+field = "all"
+# Greedy stand-in for the builder when estimating S*(P) and Φ(P).
+spells = 23
+lands = 17
+
+[build]
+# Build reward = Σ weight·term − baseline.
+terms = { deck_strength = 1.0 }
+# "pool_best": subtract S*(P) (the build advantage). "none": raw.
+baseline = "pool_best"
+
+[pick]
+# Terminal reward after the last pick, shared by every pick through G_t.
+terms = { pool_strength = 1.0 }
+# Potential-based shaping r_t += coef·(γ·Φ(P_{t+1}) − Φ(P_t)); leaves the
+# optimal policy unchanged. "pool_potential" or "none".
+shaping = "pool_potential"
+shaping_coef = 1.0
+gamma = 1.0

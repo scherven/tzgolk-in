@@ -187,6 +187,9 @@ def card_table(decks, rows, model: DeckModel):
 
 
 def main():
+    # macOS Accelerate BLAS raises spurious divide/overflow flags in matmul
+    # (numpy 2.x); results are checked finite below instead.
+    np.seterr(all="ignore")
     signal.signal(signal.SIGINT, lambda *_: sys.exit("interrupted; nothing written"))
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("events", nargs="+")
@@ -198,6 +201,8 @@ def main():
     if len(rows) < 20:
         sys.exit(f"only {len(rows)} decided games; need more")
     model, diag = fit(decks, rows, args.l2)
+    if not np.all(np.isfinite(model.w)):
+        sys.exit("fit diverged (non-finite weights); raise --l2")
     field = [model.s(d) for d in decks.values()]
     per_deck = {k: {"s": model.s(d), "S": model.strength(d, field)} for k, d in decks.items()}
     out = {
