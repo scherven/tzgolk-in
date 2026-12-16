@@ -113,14 +113,26 @@ pub fn main<G: Game>() {
     let cmd = v.first().cloned().unwrap_or_default();
     let a = Args::parse(&v[1.min(v.len())..]);
     match cmd.as_str() {
-        "spec" => println!("{}", serde_json::to_string_pretty(&G::spec().to_json()).unwrap()),
+        "spec" => {
+            let mut j = G::spec().to_json();
+            if let Some(e) = G::entities() {
+                j["entity"] = e.header_json();
+            }
+            println!("{}", serde_json::to_string_pretty(&j).unwrap())
+        }
+        "entities" => {
+            // <bin> entities OUT: the entity rows as f32 (header: `spec`'s "entity").
+            let out = v.get(1).unwrap_or_else(|| die("usage: <bin> entities OUT"));
+            let e = G::entities().unwrap_or_else(|| die("this game has no entity table"));
+            e.write(std::path::Path::new(out)).unwrap_or_else(|err| die(&format!("{out}: {err}")));
+        }
         "collect" => collect::<G>(&a),
         "arena" => {
             let r = arena::<G>(&a);
             println!("{}", serde_json::to_string(&r).unwrap());
         }
         "replay-check" => replay_check::<G>(&a),
-        _ => die("usage: <bin> spec | collect | arena | replay-check (see selfplay/src/cli.rs)"),
+        _ => die("usage: <bin> spec | entities OUT | collect | arena | replay-check (see selfplay/src/cli.rs)"),
     }
 }
 
@@ -162,7 +174,7 @@ impl<G: Game> Agent<G> {
                 Some((p, k)) => (p, k),
                 None => (path, 0u8),
             };
-            let net = Net::load(path, spec).unwrap_or_else(|e| die(&e.to_string()));
+            let net = Net::load_for::<G>(path, spec).unwrap_or_else(|e| die(&e.to_string()));
             if style as usize >= net.n_styles.max(1) {
                 die(&format!("{s}: the net has {} style slots", net.n_styles));
             }
@@ -171,7 +183,7 @@ impl<G: Game> Agent<G> {
             // search:PATH@SIMS[,K] or search:PATH@sims=64,k=8,norm=10,same=1,end=0
             let (path, opt) = rest.rsplit_once('@').unwrap_or((rest, "64"));
             let cfg = crate::search::SearchCfg::parse(opt).unwrap_or_else(|e| die(&format!("{e} in {s}")));
-            let net = Net::load(path, spec).unwrap_or_else(|e| die(&e.to_string()));
+            let net = Net::load_for::<G>(path, spec).unwrap_or_else(|e| die(&e.to_string()));
             Agent::Search(net, cfg)
         } else if let Some(name) = s.strip_prefix("bot:") {
             Agent::Bot(G::bot(name).unwrap_or_else(|| die(&format!("no bot {name:?} in {}", spec.game))))
@@ -236,12 +248,12 @@ fn collect<G: Game>(a: &Args) {
     // --search OPTS: every recorded decision is played by search (search.rs
     // options), and the search's improved policy is recorded as a target.
     let search = a.get("search").map(|o| crate::search::SearchCfg::parse(o).unwrap_or_else(|e| die(&e)));
-    let cur_net = Net::load(a.req("net"), &spec).unwrap_or_else(|e| die(&e.to_string()));
+    let cur_net = Net::load_for::<G>(a.req("net"), &spec).unwrap_or_else(|e| die(&e.to_string()));
     let cur = match search {
         Some(cfg) => Agent::<G>::Search(cur_net, cfg),
         None => Agent::<G>::Net(cur_net, temp, None, 0),
     };
-    let past = a.get("past").map(|p| Agent::<G>::Net(Net::load(p, &spec).unwrap_or_else(|e| die(&e.to_string())), temp, None, 0));
+    let past = a.get("past").map(|p| Agent::<G>::Net(Net::load_for::<G>(p, &spec).unwrap_or_else(|e| die(&e.to_string())), temp, None, 0));
     let opp = a.get("opp").map(|s| Agent::<G>::parse(s, &spec));
     let opp_seats: usize = a.num("opp-seats", n as usize - 1).min(n as usize - 1);
     let opp_prob: f64 = a.num("opp-prob", 1.0);
@@ -321,7 +333,7 @@ fn collect<G: Game>(a: &Args) {
     // Agents 3.. = the current net in style slots 1..K-1.
     let styled: Vec<Agent<G>> = (1..n_styles)
         .map(|k| {
-            let net = Net::load(a.req("net"), &spec).unwrap_or_else(|e| die(&e.to_string()));
+            let net = Net::load_for::<G>(a.req("net"), &spec).unwrap_or_else(|e| die(&e.to_string()));
             if net.n_styles < n_styles as usize {
                 die(&format!("--styles {n_styles}: the net has {} style slots", net.n_styles));
             }

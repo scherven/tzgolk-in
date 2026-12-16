@@ -107,7 +107,7 @@ import torch
 import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from model import EXPORTED, Net, export  # noqa: E402
+from model import EXPORTED, Net, entity_table, export  # noqa: E402
 from shards import Ragged, concat_iterations, load_iteration  # noqa: E402
 from league import League, Lifecycle, eval_name, resolve_spec  # noqa: E402
 
@@ -218,6 +218,8 @@ def init_weights(path: str) -> tuple[dict, dict]:
             raise SystemExit(f"{path}: unexpected tensors")
         return sd, {"width": int(meta["width"]), "blocks": int(meta["blocks"]), "residual": meta["residual"] == "1",
                     "head": int(sd["value1.weight"].shape[0]),
+                    "ids": "ent1.weight" not in sd or "sparse.weight" in sd,
+                    "ent_hidden": int(sd["ent1.weight"].shape[0]) if "ent1.weight" in sd else 256,
                     "styles": int(sd["style.weight"].shape[0]) if "style.weight" in sd else 0}
     st = torch.load(path, weights_only=False, map_location="cpu")
     return st["model"], st["arch"]
@@ -267,6 +269,9 @@ def main():
     ap.add_argument("--width", type=int, default=256)
     ap.add_argument("--blocks", type=int, default=6)
     ap.add_argument("--head", type=int, default=128)
+    ap.add_argument("--ids", action=argparse.BooleanOptionalAction, default=True,
+                    help="games with an entity table: --no-ids reads entities only through the table (transfers to unseen ones)")
+    ap.add_argument("--ent-hidden", dest="ent_hidden", type=int, default=256)
     ap.add_argument("--residual", action="store_true", help="value/critic predict the remainder over the game's baseline")
     ap.add_argument("--warmup", type=int, default=0,
                     help="first N iterations train only the value heads (e.g. after adding a head to --init weights)")
@@ -354,6 +359,7 @@ def main():
         pinned.parent.mkdir(exist_ok=True)
         shutil.copy2(a.bin, pinned)
     spec = json.loads(subprocess.run([str(pinned), "spec"], capture_output=True, text=True, check=True).stdout)
+    ent_rows = entity_table(pinned, run / "entities.f32", spec)
     spec_path = run / "spec.json"
     if spec_path.exists():
         old = json.loads(spec_path.read_text())
@@ -395,6 +401,8 @@ def main():
         sst = torch.load(cfg["shape"], weights_only=False, map_location="cpu")
         shaper = Net(spec, **sst["arch"])
         shaper.load_state_dict(sst["model"])
+        if ent_rows is not None:
+            shaper.set_entities(ent_rows)
         shaper.to(dev).eval()
         for p_ in shaper.parameters():
             p_.requires_grad_(False)
@@ -404,6 +412,8 @@ def main():
         st = torch.load(st_path, weights_only=False, map_location="cpu")
         model = Net(spec, **st["arch"])
         model.load_state_dict(st["model"])
+        if ent_rows is not None:
+            model.set_entities(ent_rows)
         model.to(dev)
         opt = torch.optim.Adam(model.parameters(), lr=cfg["lr"])
         opt.load_state_dict(st["opt"])
@@ -419,7 +429,10 @@ def main():
         n_sty = 1 + len(json.loads(Path(cfg["style_set"]).read_text())["styles"]) if cfg.get("style_set") \
             else int(cfg.get("styles", 0))
         model = Net(spec, width=cfg["width"], blocks=cfg["blocks"], head=cfg["head"], residual=cfg["residual"],
-                    lead=cfg.get("target") == "lead", styles=n_sty).to(dev)
+                    lead=cfg.get("target") == "lead", styles=n_sty, ids=cfg.get("ids", True),
+                    ent_hidden=cfg.get("ent_hidden", 256)).to(dev)
+        if ent_rows is not None:
+            model.set_entities(ent_rows)
         if cfg.get("init"):
             sd, _ = init_weights(cfg["init"])
             missing, unexpected = model.load_state_dict(sd, strict=False)

@@ -118,8 +118,57 @@ impl Spec {
     }
 }
 
+/// An optional table of entity descriptions (e.g. one row per card, built
+/// from the card's rules), shared by sparse ids and action ids. The net learns
+/// an entity encoder over the rows instead of (or as well as) one free vector
+/// per id, so it can read entities it never trained on: a new card list is a
+/// new table, and the same net applies. Rows are f32, already scaled.
+///
+/// - sparse id `s` describes row `s / sparse_div` (its slot is `s % sparse_div`);
+/// - action id `a >= action_offset` describes row `(a - action_offset) / action_div`;
+/// - row `context_row` describes the whole setting (e.g. the format's card
+///   list) and is added to every state.
+///
+/// Ids whose row is past the table, or 0 when row 0 is all zeros, carry no
+/// description.
+#[derive(Debug, Clone)]
+pub struct Entities {
+    pub dim: usize,
+    pub n_rows: usize,
+    pub rows: Vec<f32>,
+    pub sparse_div: u32,
+    pub action_offset: u32,
+    pub action_div: u32,
+    pub context_row: usize,
+}
+
+impl Entities {
+    pub fn header_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "dim": self.dim, "n_rows": self.n_rows, "sparse_div": self.sparse_div,
+            "action_offset": self.action_offset, "action_div": self.action_div, "context_row": self.context_row,
+        })
+    }
+
+    /// The rows as little-endian f32 (`<bin> entities OUT` writes this).
+    pub fn write(&self, path: &std::path::Path) -> std::io::Result<()> {
+        let mut b = Vec::with_capacity(self.rows.len() * 4);
+        for x in &self.rows {
+            b.extend_from_slice(&x.to_le_bytes());
+        }
+        let tmp = path.with_extension("tmp");
+        std::fs::write(&tmp, b)?;
+        std::fs::rename(tmp, path)
+    }
+}
+
 pub trait Game: Clone + Send + Sync + 'static {
     fn spec() -> Spec;
+
+    /// The entity table, if the game describes its ids (see [`Entities`]).
+    fn entities() -> Option<std::sync::Arc<Entities>> {
+        None
+    }
 
     /// A new game for `n` players whose chance events all follow from `deal`.
     fn new(n_players: u8, deal: u64) -> Self;

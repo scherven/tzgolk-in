@@ -26,7 +26,7 @@
 //! auxiliary heads). They are not exported: play needs only the policy and
 //! the public value.
 
-use crate::game::{Game, Spec};
+use crate::game::{Entities, Game, Spec};
 use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
@@ -138,6 +138,25 @@ pub struct Net {
     /// Style slot embeddings, n_styles x width (selfplay/LEAGUE.md D3).
     style: Option<Vec<f32>>,
     pub n_styles: usize,
+    /// Entity encoder (see `game::Entities`), until `fold_entities` applies it
+    /// to a table: it is folded into `sparse`, the stem bias and `act_ent`.
+    ent: Option<EntityEncoder>,
+    /// Per action id: the entity term added to the action head's first layer
+    /// (n_actions x head), after folding.
+    act_ent: Option<Vec<f32>>,
+    /// Ids carry no free per-id vectors (a net for entities it never saw).
+    no_ids: bool,
+}
+
+/// enc(row) = relu(ent1 · row);  sparse id (row, slot) += ent_out[slot] · enc;
+/// every state += ent_ctx · enc(context row);  action (row) += ent_act · enc
+/// in the action head's first layer. A table wider than `ent1` was trained on
+/// (entity features appended since) is read up to `ent1`'s width.
+struct EntityEncoder {
+    e1: Linear,
+    out: Linear,
+    ctx: Linear,
+    act: Option<Linear>,
 }
 
 /// Scores legal actions from their features (pointer-style policy term).
@@ -299,7 +318,20 @@ impl Net {
             });
         }
         let width = stem.n_out;
-        let sparse = if spec.n_sparse > 0 {
+        let ent = if t.contains_key("ent1.weight") {
+            Some(EntityEncoder {
+                e1: Linear::load(&mut t, "ent1")?,
+                out: Linear::load(&mut t, "ent_out")?,
+                ctx: Linear::load(&mut t, "ent_ctx")?,
+                act: if t.contains_key("ent_act.weight") { Some(Linear::load(&mut t, "ent_act")?) } else { None },
+            })
+        } else {
+            None
+        };
+        let no_ids = ent.is_some() && !t.contains_key("sparse.weight");
+        let sparse = if spec.n_sparse > 0 && no_ids {
+            Some(vec![0.0; spec.n_sparse * width])
+        } else if spec.n_sparse > 0 {
             let e = t.remove("sparse.weight").ok_or_else(|| bad(format!("{p}: missing sparse.weight")))?;
             if e.shape != [spec.n_sparse, width] {
                 return Err(bad(format!("{p}: sparse.weight is {:?}, needs [{}, {width}]", e.shape, spec.n_sparse)));
@@ -326,6 +358,9 @@ impl Net {
         let net = Net {
             sparse,
             act,
+            ent,
+            act_ent: None,
+            no_ids,
             n_styles: style.as_ref().map_or(0, |s| s.shape[0]),
             style: style.map(|s| s.data),
             label: path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
@@ -348,6 +383,80 @@ impl Net {
             return Err(bad(format!("{p}: tensor shapes don't match the spec")));
         }
         Ok(net)
+    }
+
+    /// `load`, then apply the game's entity table if the net has an entity
+    /// encoder (every game binary should load nets this way).
+    pub fn load_for<G: Game>(path: impl AsRef<Path>, spec: &Spec) -> io::Result<Net> {
+        let mut net = Net::load(path.as_ref(), spec)?;
+        if net.ent.is_some() {
+            let e = G::entities().ok_or_else(|| bad(format!("{}: the net reads an entity table this game doesn't provide", path.as_ref().display())))?;
+            net.fold_entities(&e)?;
+        }
+        Ok(net)
+    }
+
+    /// Whether the net has free per-id vectors (false: entity table only).
+    pub fn uses_ids(&self) -> bool {
+        !self.no_ids
+    }
+
+    /// Apply the entity encoder to a table (see `EntityEncoder`).
+    pub fn fold_entities(&mut self, e: &Entities) -> io::Result<()> {
+        let Some(enc) = self.ent.take() else { return Ok(()) };
+        let n_in = enc.e1.n_in;
+        if e.dim < n_in {
+            return Err(bad(format!("entity table has {} features, the net was trained on {n_in}", e.dim)));
+        }
+        let x: Vec<f32> = (0..e.n_rows).flat_map(|r| e.rows[r * e.dim..r * e.dim + n_in].iter().copied()).collect();
+        let mut h = Vec::new();
+        enc.e1.forward(&x, e.n_rows, &mut h);
+        relu(&mut h);
+        let hd = enc.e1.n_out;
+        let w = self.width;
+        let div = e.sparse_div.max(1) as usize;
+        if let Some(sp) = self.sparse.as_mut() {
+            if enc.out.n_out != div * w {
+                return Err(bad(format!("ent_out has {} outputs, needs {div} slots x {w}", enc.out.n_out)));
+            }
+            let mut o = Vec::new();
+            enc.out.forward(&h, e.n_rows, &mut o);
+            let n_ids = sp.len() / w;
+            for id in 0..n_ids {
+                let (row, slot) = (id / div, id % div);
+                if row >= e.n_rows {
+                    continue;
+                }
+                let src = &o[row * div * w + slot * w..row * div * w + (slot + 1) * w];
+                for (a, b) in sp[id * w..(id + 1) * w].iter_mut().zip(src) {
+                    *a += b;
+                }
+            }
+        }
+        if e.context_row < e.n_rows {
+            let mut c = Vec::new();
+            enc.ctx.forward(&h[e.context_row * hd..(e.context_row + 1) * hd], 1, &mut c);
+            for (b, x) in self.stem.b.iter_mut().zip(&c) {
+                *b += x;
+            }
+        }
+        if let (Some(a), Some(head)) = (&enc.act, &self.act) {
+            let ah = head.a1.n_out;
+            if a.n_out != ah {
+                return Err(bad(format!("ent_act has {} outputs, the action head {ah}", a.n_out)));
+            }
+            let mut o = Vec::new();
+            a.forward(&h, e.n_rows, &mut o);
+            let mut t = vec![0.0; self.n_actions * ah];
+            for id in (e.action_offset as usize)..self.n_actions {
+                let row = (id - e.action_offset as usize) / e.action_div.max(1) as usize;
+                if row < e.n_rows {
+                    t[id * ah..(id + 1) * ah].copy_from_slice(&o[row * ah..(row + 1) * ah]);
+                }
+            }
+            self.act_ent = Some(t);
+        }
+        Ok(())
     }
 
     /// The shared trunk: `obs` rows (batch x d_obs bytes) and their sparse
@@ -409,6 +518,7 @@ impl Net {
     pub fn evaluate_style<G: Game>(&self, games: &[&G], legal: &[&[u16]], style: u8, sc: &mut Scratch, logits: &mut Vec<f32>, value: &mut Vec<f32>) {
         let b = games.len();
         assert_eq!(legal.len(), b);
+        assert!(self.ent.is_none(), "{}: entity net loaded without its table (use Net::load_for)", self.label);
         let d = self.d_obs;
         let mut obs = std::mem::take(&mut sc.obs);
         let mut sp = std::mem::take(&mut sc.sp);
@@ -456,6 +566,19 @@ impl Net {
                 sc.ax.extend(row.iter().zip(&h.scale).map(|(&x, &s)| x as f32 * s));
             }
             h.a1.forward(&sc.ax, total, &mut sc.a1);
+            if let Some(ae) = &self.act_ent {
+                let ah = h.a1.n_out;
+                let mut o = 0;
+                for l in legal {
+                    for &id in l.iter() {
+                        let src = &ae[id as usize * ah..(id as usize + 1) * ah];
+                        for (x, y) in sc.a1[o * ah..(o + 1) * ah].iter_mut().zip(src) {
+                            *x += y;
+                        }
+                        o += 1;
+                    }
+                }
+            }
             relu(&mut sc.a1);
             h.a2.forward(&sc.a1, total, &mut sc.a2);
             h.q.forward(&sc.z, b, &mut sc.q);

@@ -16,6 +16,16 @@
                                                 training only, never the policy
     aux    = aux2(relu(aux1(z)))                per seat x aux target / scale
 
+Entities (only if the spec has "entity"; see selfplay/src/game.rs Entities):
+a table T of entity descriptions (e.g. one row per card from its rules),
+set with `set_entities`. enc = relu(ent1(T)) per row; sparse id (row, slot)
+adds ent_out(enc)[slot]; every state adds ent_ctx(enc[context_row]) to the
+stem; an action whose id names a row adds ent_act(enc[row]) inside act1.
+`ids=False` drops the free per-id vectors (sparse ids and the policy's id
+logits), so the net reads entities only through T and transfers to tables it
+never saw. A table wider than ent1 was trained on (features appended since)
+loads with zero weights for the new columns (`load_state_dict` pads them).
+
 With `residual`, value and critic predict the remainder over the game's
 baseline (an exact "score if the era ended now"), which is added back.
 With `lead`, the critic also predicts each seat's lead: its score minus the
@@ -35,6 +45,16 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 FORMAT = "selfplay-mlp"
+
+
+def entity_table(bin_path, out: Path, spec: dict):
+    """The game's entity rows (`BIN entities OUT`), or None if it has none."""
+    if "entity" not in spec:
+        return None
+    import subprocess
+    import numpy as np
+    subprocess.run([str(bin_path), "entities", str(out)], check=True)
+    return np.fromfile(out, dtype=np.float32).reshape(spec["entity"]["n_rows"], -1)
 
 
 def lead_of(s):
@@ -59,11 +79,13 @@ class Block(nn.Module):
 
 class Net(nn.Module):
     def __init__(self, spec: dict, width: int = 256, blocks: int = 6, head: int = 128, residual: bool = False,
-                 lead: bool = False, styles: int = 0):
+                 lead: bool = False, styles: int = 0, ids: bool = True, ent_hidden: int = 256):
         super().__init__()
         self.spec = spec
         self.width, self.n_blocks, self.head, self.residual, self.lead = width, blocks, head, residual, lead
         self.styles = styles
+        self.ids, self.ent_hidden = ids, ent_hidden
+        self.ent = spec.get("entity")
         P, A = spec["max_players"], len(spec["aux_names"])
         self.P, self.n_aux = P, A
         self.register_buffer("obs_scale", torch.tensor(spec["obs_scale"], dtype=torch.float32), persistent=False)
@@ -83,16 +105,32 @@ class Net(nn.Module):
         self.aux2 = nn.Linear(head, P * A)
         self.n_sparse = spec.get("n_sparse", 0)
         self.d_action = spec.get("d_action", 0)
+        if not self.ent:
+            self.ids = True
         if self.n_sparse:
-            self.sparse = nn.Embedding(self.n_sparse, width)
+            if self.ids:
+                self.sparse = nn.Embedding(self.n_sparse, width)
+                nn.init.normal_(self.sparse.weight, std=0.02)
             self.hsparse = nn.Embedding(self.n_sparse, head)
-            nn.init.normal_(self.sparse.weight, std=0.02)
             nn.init.normal_(self.hsparse.weight, std=0.02)
+        if self.ent:
+            e = self.ent
+            self.ent1 = nn.Linear(e["dim"], ent_hidden)
+            self.ent_out = nn.Linear(ent_hidden, e["sparse_div"] * width)
+            self.ent_ctx = nn.Linear(ent_hidden, width)
+            for m in (self.ent_out, self.ent_ctx):
+                nn.init.normal_(m.weight, std=0.01)
+                nn.init.zeros_(m.bias)
+            self.register_buffer("table", torch.zeros(e["n_rows"], e["dim"]), persistent=False)
         if self.d_action:
             self.register_buffer("act_scale", torch.tensor(spec["action_scale"], dtype=torch.float32), persistent=False)
             self.act_q = nn.Linear(width, head)
             self.act1 = nn.Linear(self.d_action, head)
             self.act2 = nn.Linear(head, head)
+            if self.ent:
+                self.ent_act = nn.Linear(ent_hidden, head)
+                nn.init.normal_(self.ent_act.weight, std=0.01)
+                nn.init.zeros_(self.ent_act.bias)
             # Start with no feature term, like the id head.
             nn.init.zeros_(self.act_q.weight)
             nn.init.zeros_(self.act_q.bias)
@@ -105,6 +143,25 @@ class Net(nn.Module):
         nn.init.zeros_(self.policy.weight)
         nn.init.zeros_(self.policy.bias)
 
+    def set_entities(self, table):
+        """The entity rows (n_rows x dim float tensor or numpy array)."""
+        t = torch.as_tensor(table, dtype=torch.float32).reshape(self.ent["n_rows"], -1)
+        if t.shape[1] < self.ent1.in_features:
+            raise ValueError(f"entity table has {t.shape[1]} features, the net reads {self.ent1.in_features}")
+        self.table = t[:, :self.ent1.in_features].contiguous().to(self.ent1.weight.device)
+
+    def load_state_dict(self, sd, strict: bool = True, assign: bool = False):
+        """Pads ent1's input columns when the table grew since the weights
+        were saved (new entity features start with zero weight)."""
+        w = sd.get("ent1.weight")
+        if self.ent and w is not None and w.shape[1] < self.ent1.in_features:
+            sd = dict(sd)
+            sd["ent1.weight"] = torch.cat([w, w.new_zeros(w.shape[0], self.ent1.in_features - w.shape[1])], 1)
+        return super().load_state_dict(sd, strict=strict, assign=assign)
+
+    def _enc(self):
+        return F.relu(self.ent1(self.table))
+
     @staticmethod
     def _bag(emb, sp, rows: int):
         """Sum of embedding rows per state. sp = (ids [T], row [T]) or None."""
@@ -115,8 +172,20 @@ class Net(nn.Module):
 
     def trunk(self, obs_u8, sp=None, style=None):
         h = self.stem(obs_u8.float() * self.obs_scale)
-        if self.n_sparse:
+        if self.n_sparse and self.ids:
             h = h + self._bag(self.sparse, sp, h.shape[0])
+        self._enc_cache = None
+        if self.ent:
+            enc = self._enc()
+            self._enc_cache = enc
+            e = self.ent
+            h = h + self.ent_ctx(enc[e["context_row"]])[None, :]
+            if self.n_sparse and sp is not None and len(sp[0]):
+                # Row-major (row, slot) flattening lines up with sparse ids.
+                per_id = self.ent_out(enc).reshape(-1, self.width)
+                ids, row = sp
+                ok = ids < per_id.shape[0]
+                h = h.index_add(0, row[ok], per_id[ids[ok]])
         if self.styles:
             if style is None:
                 style = torch.zeros(h.shape[0], dtype=torch.long, device=h.device)
@@ -131,9 +200,20 @@ class Net(nn.Module):
         (features [T, d_action] u8, row [T], col [T]) for the T real entries,
         or None. Padding gets -1e9."""
         lg = self.policy(z).gather(1, ids)
+        if not self.ids:
+            lg = lg * 0
         if self.d_action:
             f, row, col = act
-            a = self.act2(F.relu(self.act1(f.float() * self.act_scale)))
+            pre = self.act1(f.float() * self.act_scale)
+            if self.ent:
+                e = self.ent
+                enc = self._enc_cache if self._enc_cache is not None else self._enc()
+                aid = ids[row, col]
+                r = (aid - e["action_offset"]) // max(e["action_div"], 1)
+                ok = (aid >= e["action_offset"]) & (r < e["n_rows"])
+                add = self.ent_act(enc)[r.clamp(0, e["n_rows"] - 1)] * ok[:, None]
+                pre = pre + add
+            a = self.act2(F.relu(pre))
             bonus = (self.act_q(z)[row] * a).sum(1)
             lg = lg.index_put((row, col), bonus, accumulate=True)
         return lg.masked_fill(~mask, -1e9)
@@ -169,11 +249,11 @@ class Net(nn.Module):
 
     def arch(self) -> dict:
         return {"width": self.width, "blocks": self.n_blocks, "head": self.head, "residual": self.residual,
-                "lead": self.lead, "styles": self.styles}
+                "lead": self.lead, "styles": self.styles, "ids": self.ids, "ent_hidden": self.ent_hidden}
 
 
 EXPORTED = ("stem.", "blocks.", "ln_f.", "policy.", "value1.", "value2.", "sparse.", "act_q.", "act1.", "act2.",
-            "style.")
+            "style.", "ent1.", "ent_out.", "ent_ctx.", "ent_act.")
 
 
 def export(model: Net, out: Path, note: str = "", step: int = 0):
@@ -182,6 +262,9 @@ def export(model: Net, out: Path, note: str = "", step: int = 0):
     from safetensors.torch import save_file
 
     sd = {k: v.detach().float().cpu().contiguous().clone() for k, v in model.state_dict().items() if k.startswith(EXPORTED)}
+    if not model.ids:
+        sd["policy.weight"].zero_()
+        sd["policy.bias"].zero_()
     spec = model.spec
     meta = {
         "format": FORMAT,
