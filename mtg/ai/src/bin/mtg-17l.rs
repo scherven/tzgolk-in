@@ -1,0 +1,64 @@
+//! `mtg-17l picks`: 17Lands public draft data → pick-layer training shards
+//! (see `mtg_ai::human`). The format comes from MTG_FORMAT (e.g. set:FDN).
+//!
+//!   gzip -dc draft_data_public.FDN.PremierDraft.csv.gz |
+//!     MTG_FORMAT=set:FDN mtg-17l picks --cards cards.csv --set FDN \
+//!       --holdout-from 2024-12-04 --holdout-every 20 --out DIR
+//!
+//! Writes DIR/train/sNNN, DIR/test/sNNN, DIR/spec.json, DIR/import.json
+//! (counts, the split, unknown card names).
+
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
+use std::io::BufRead;
+use std::path::PathBuf;
+
+use mtg_ai::draft::PickView;
+use mtg_ai::encoder::Encoder;
+use mtg_ai::human::{import_picks, rarities, Split};
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) != Some("picks") {
+        eprintln!("usage: mtg-17l picks --cards CARDS.csv --set SET --out DIR [--holdout-from DATE] [--holdout-every N] [--shard-rows N] [--limit DRAFTS] < draft.csv");
+        std::process::exit(2);
+    }
+    let get = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
+    let need = |k: &str| get(k).unwrap_or_else(|| {
+        eprintln!("mtg-17l: {k} is required");
+        std::process::exit(2)
+    });
+    let out = PathBuf::from(need("--out"));
+    let set = need("--set");
+    let split = Split {
+        holdout_from: get("--holdout-from").unwrap_or_default(),
+        every: get("--holdout-every").map_or(20, |v| v.parse().expect("--holdout-every")),
+    };
+    let shard_rows = get("--shard-rows").map_or(250_000, |v| v.parse().expect("--shard-rows"));
+    let limit = get("--limit").map(|v| v.parse().expect("--limit"));
+    if out.join("import.json").exists() {
+        eprintln!("mtg-17l: {} already holds an import; use a new --out", out.display());
+        std::process::exit(2);
+    }
+    let _ = mtg_ai::ctx::ctx();
+    let rarity = rarities(&PathBuf::from(need("--cards")), &set).expect("cards.csv");
+    std::fs::create_dir_all(&out).expect("create --out");
+    std::fs::write(out.join("spec.json"), serde_json::to_string_pretty(&PickView::spec().to_json()).unwrap()).unwrap();
+    let stdin = std::io::stdin().lock();
+    let input: Box<dyn BufRead> = Box::new(std::io::BufReader::with_capacity(1 << 22, stdin));
+    let r = import_picks(input, &rarity, &split, &out, shard_rows, limit).expect("import");
+    let unknown: Vec<_> = r.unknown.iter().filter(|(_, &n)| n > 0).map(|(k, n)| serde_json::json!([k, n])).collect();
+    let report = serde_json::json!({
+        "source": "17Lands public datasets (CC BY 4.0), https://www.17lands.com/public_datasets",
+        "format": std::env::var("MTG_FORMAT").unwrap_or_default(),
+        "set": set,
+        "split": {"holdout_from": split.holdout_from, "holdout_every": split.every},
+        "train": {"drafts": r.train_drafts, "records": r.train_records},
+        "test": {"drafts": r.test_drafts, "records": r.test_records},
+        "skipped_picks": r.skipped_picks,
+        "unknown_cards": unknown,
+    });
+    std::fs::write(out.join("import.json"), serde_json::to_string_pretty(&report).unwrap()).unwrap();
+    println!("{}", serde_json::to_string_pretty(&report).unwrap());
+}

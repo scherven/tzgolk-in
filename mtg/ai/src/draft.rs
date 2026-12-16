@@ -42,16 +42,6 @@ pub struct PickView {
 
 impl PickView {
     pub fn from_obs(obs: &PickObs) -> PickView {
-        let vocab = &ctx().vocab;
-        let pack: Vec<(String, String)> = obs.pack.iter().map(|c| (c.name.clone(), c.rarity.clone())).collect();
-        let (mut ids, mut index_of) = (Vec::new(), Vec::new());
-        for (i, (name, _)) in pack.iter().enumerate() {
-            let id = vocab.id(name) as u16;
-            if !ids.contains(&id) {
-                ids.push(id);
-                index_of.push(i);
-            }
-        }
         let seen_passed = obs
             .memory
             .seen
@@ -64,16 +54,36 @@ impl PickView {
                 left
             })
             .collect();
-        PickView {
-            pack,
-            pool: obs.pool.iter().map(|c| c.name.clone()).collect(),
+        PickView::new(
+            obs.pack.iter().map(|c| (c.name.clone(), c.rarity.clone())).collect(),
+            obs.pool.iter().map(|c| c.name.clone()).collect(),
             seen_passed,
-            pack_number: obs.pack_number,
-            pick_number: obs.pick_number,
-            pod: obs.pod_size,
-            ids,
-            index_of,
+            obs.pack_number,
+            obs.pick_number,
+            obs.pod_size,
+        )
+    }
+
+    /// From names: `pack` as (name, rarity); `seen_passed` = cards seen in
+    /// earlier packs of this draft and passed on.
+    pub fn new(
+        pack: Vec<(String, String)>,
+        pool: Vec<String>,
+        seen_passed: Vec<String>,
+        pack_number: u8,
+        pick_number: u8,
+        pod: u8,
+    ) -> PickView {
+        let vocab = &ctx().vocab;
+        let (mut ids, mut index_of) = (Vec::new(), Vec::new());
+        for (i, (name, _)) in pack.iter().enumerate() {
+            let id = vocab.id(name) as u16;
+            if !ids.contains(&id) {
+                ids.push(id);
+                index_of.push(i);
+            }
         }
+        PickView { pack, pool, seen_passed, pack_number, pick_number, pod, ids, index_of }
     }
 
     fn pool_pips(&self) -> [u32; 5] {

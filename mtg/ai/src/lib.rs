@@ -15,5 +15,6 @@ pub mod ctx;
 pub mod deck_model;
 pub mod draft;
 pub mod encoder;
+pub mod human;
 pub mod net_agent;
 pub mod play;

@@ -66,7 +66,9 @@ impl Ctx {
         }
         let cards = Arc::new(CardPool::load(&paths)?);
         let format = Format::load(&spec, &paths, &cards, &bans)?;
-        let vocab = Vocab::new(&format.card_list, &cards.db);
+        // Banned cards stay in the vocabulary, so card ids don't shift when a
+        // card becomes supported (and human data can name every card).
+        let vocab = Vocab::new(&[format.card_list.clone(), format.banned.clone()].concat(), &cards.db);
         let (mut decks, mut pools) = (Vec::new(), Vec::new());
         for file in var("MTG_EVENTS").iter().flat_map(|v| v.split(',').map(str::to_string).collect::<Vec<_>>()) {
             let text = std::fs::read_to_string(&file).map_err(|e| format!("{file}: {e}"))?;

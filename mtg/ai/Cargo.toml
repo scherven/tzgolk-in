@@ -33,3 +33,7 @@ path = "src/bin/mtg-play.rs"
 [[bin]]
 name = "mtg"
 path = "src/bin/mtg.rs"
+
+[[bin]]
+name = "mtg-17l"
+path = "src/bin/mtg-17l.rs"

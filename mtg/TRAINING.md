@@ -71,3 +71,26 @@ This lists the cases by decision kind and card, with an example action and the e
 - `ppo.py` rewards a seat's score minus the mean of the other seats. For the draft, that makes the reward relative to the pod's pools, not absolute S*(P), so hate-drafting counts.
 - The pick shaping comes from the residual baseline, not from `rewards.toml`. The Python targets (`train/targets.py`) still follow the config, for supervised or offline training.
 - Search (`selfplay` `--search`) is not supported for the MTG layers: `determinize` does not resample hidden cards.
+
+## Human data (17Lands)
+
+17Lands publishes Arena draft, game and per-turn replay data per set under CC BY 4.0 (https://www.17lands.com/public_datasets; credit 17Lands when sharing results). `tools/fetch-17lands.sh FDN DSK KTK KHM` downloads it into `data.nosync/17lands/`. It fetches one file at a time from their file host, never their API, and rerunning it resumes. Sets with data: FDN, DSK, KTK (draft, game, replay); KHM (game only). M10, ISD, ROE and RTR have none.
+
+**Pick pretraining** (behaviour cloning on human picks):
+
+    gzip -dc data.nosync/17lands/draft_data_public.FDN.PremierDraft.csv.gz |
+      MTG_FORMAT=set:FDN target.nosync/release/mtg-17l picks --cards data.nosync/17lands/cards.csv \
+        --set FDN --holdout-from 2024-12-06 --holdout-every 20 --out data.nosync/human/fdn-premier
+    python3.12 train/pick_baseline.py --data data.nosync/human/fdn-premier
+    python3.12 train/pretrain.py --data data.nosync/human/fdn-premier --run data.nosync/pretrain/fdn-pick --device cpu
+
+- **The split:** a draft is held out if it started on or after `--holdout-from`, or if its id hashes into a 1-in-`--holdout-every` slice. Held-out drafts are never trained on; they are the comparison data.
+- **Encoding:** picks use the room's own `PickView`, so the net (`RUN/net.safetensors`) drafts in the room as `net:pick=…`, and `RUN/state.pt` works as `ppo.py --init`.
+- **Vocabulary:** includes banned (not yet supported) cards, so card ids don't shift as cards get fixed.
+
+FDN Premier Draft (2026-12-16), share of held-out picks matching the human's:
+
+| Model | All | Top drafters | Picks 2-5 | Picks 6-9 |
+|---|---|---|---|---|
+| Pick-rate ranking | 44.3% | 46.0% | 39.7% | 36.9% |
+| Pretrained net (2 epochs) | 68.3% | 69.6% | 64.4% | 64.9% |
