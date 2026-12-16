@@ -241,6 +241,7 @@ All were run with the nets' top choices, 1,000 deals with seats rotated, and the
 | vs 3 × 4p-a (± 0.18) | +3.79 | +3.36 | +3.78 | +4.51 | +5.61 | +5.56 | +5.69 | +5.72 | +5.69 |
 
 - i12060 alone vs 3 × an earlier net, then the reverse (± 0.16): i6010 +0.97 / −2.77, i9000 +0.66 / −1.45.
+- **Queued 2026-12-15:** 24 h more of 4p-cont, starting when brass-pottery stops (service brass-cont-next, `brass/tools/cont_next.py`, `brass/ai/campaigns/cont-next.json`). It then measures the last net itself; results in `brass/data.nosync/bench/cont-next-summary.txt`.
 
 ### 2026-12-14: is noise what blocks learning from the search? No, at this data size (`brass/tools/average_probe.py`)
 

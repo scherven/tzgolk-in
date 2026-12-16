@@ -1,5 +1,11 @@
 # The Architecture restart test
 
+**Shelved 2026-12-15, before it started:** cancelled at the user's request to free the Mac, to run when there's time. Nothing had run; the start positions in `data.nosync/arch/` are kept. To run it:
+
+    python3.12 selfplay/tools/service.py remove tzolkin-arch
+    python3.12 selfplay/tools/service.py start tzolkin-arch --log rs/data.nosync/arch/test.log -- \
+        /usr/local/bin/python3.12 rs/tools/arch_test.py --wait SERVICE-TO-WAIT-FOR
+
 Is early Architecture weak, or did the AI never learn it? The Tzolk'in twin of
 the Brass "Pottery restart test" (`selfplay/LEAGUE.md`). Set up 2026-12-14;
 rule written before any run.
