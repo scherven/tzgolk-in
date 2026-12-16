@@ -56,6 +56,9 @@ $R run --format set:ISD --agents random,phase:Easy*7 --best-of 3 --rooms 10 --ou
 # Audit: crashes, stuck games, timing, per-card draw counts and GIH win rates
 $R audit data/runs/ktk-audit.jsonl --out data/runs/ktk-audit.json
 
+# Traced run for the viewer (boards + per-play weights; ~100x larger records)
+$R run --format set:M10 --agents phase:Medium*8 --rooms 1 --trace --out data/runs/m10-trace.jsonl
+
 # Exact replay of recorded games
 $R replay data/runs/ktk-audit.jsonl --games 50
 ```
@@ -67,6 +70,40 @@ cd train
 python3 deck_strength.py ../data/runs/*.jsonl --out ../data/deck_model.json
 python3 targets.py ../data/runs/*.jsonl --model ../data/deck_model.json --out ../data/targets.jsonl
 ```
+
+## Rewards
+
+The reward definitions are in `train/rewards.toml`. You choose there:
+
+- the play outcome values;
+- how aborted games are treated;
+- the game or match unit;
+- the deck strength field;
+- the build and pick terms and their weights;
+- the pick shaping.
+
+The terms themselves are named functions in `train/rewards.py`. To add one, write a function and register it, then name it in the config.
+
+`targets.py --config other.toml` makes targets under another definition. Every row carries the config's hash, and one output file never mixes two configs.
+
+## Viewer
+
+`viewer/index.html` is one static page with no build step.
+
+**Opening it:** drop an events file on it, plus `targets.jsonl` and `deck_model.json` if you want rewards shown. Or serve `mtg/` and pass the files in the URL:
+
+```bash
+python3 -m http.server 8765 --bind 127.0.0.1    # from mtg/
+# http://127.0.0.1:8765/viewer/?events=../data/runs/x.jsonl&targets=../data/targets.jsonl&model=../data/deck_model.json
+```
+
+**Tabs:**
+- **Draft:** every pack as the seat saw it, with the agent's weight per card. Also the cards taken since the seat last saw that pack, the pick's shaping reward and return, and the pool so far.
+- **Build:** pool cards split into main deck and sideboard, with the builder's weight per card. Also the agent's note on how it built, and S(D), S*(P) and the build reward.
+- **Games:** every decision, with the board at that moment, the options with the agent's weight on each, and the one chosen. This needs a run made with `room run --trace`.
+- **Event:** standings, deck strengths, pick and build rewards per seat.
+
+Hovering a card name shows its image from Scryfall; only the card name is sent. There's a checkbox to turn this off.
 
 ## Agents
 
