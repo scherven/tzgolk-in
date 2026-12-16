@@ -316,7 +316,42 @@ If the seeds disagree, the result is inconclusive. Rule 2 still uses the crude p
 | 4. strength vs control | −0.12 | −0.22 | ±0.5 |
 
 - From "III just built" the restart nets end 0.6–1.1 VP better than the control (−7.85 and −7.36 vs −8.49, ± 0.39), so they learned a little, far short of rule 1.
-- 15% of games from such starts for 2,000 iterations was not enough to teach selling Pottery III.
+- It was not too few games. Each run played about 90,000 games from "III just built" in stage 1 and 40,000 more in stage 2. All of the small gain came in stage 1 (Pottery VP 12.4 and 12.8 at i600, vs control 12.2), and stage 2 added nothing. Learning stalled; it didn't run out of time.
+- So a bigger dose of the same thing is unlikely to help. First find out whether there is anything to learn.
+
+### Pottery follow-up: is there more to get from Pottery III? (plan 2026-12-16, not built)
+
+The restart nets end with about 12 Pottery VP after building III, of a possible 21 for I and III, and their seat finishes about 8 VP behind. Either III can't usually be sold from those positions (then the net is right and Pottery III is weak here), or it can and the net doesn't see how (a blind spot that training failed to fix). Search at play time is our strongest player (+8 to +10 VP over the plain net), so it is the oracle: if search can't do better from these positions either, there is probably nothing to learn.
+
+**Step A, measure (no training).** Extend `route` with `--agent SPEC` for the followed seat (any agent spec, e.g. `search:NET@sims=64`); the other three seats stay the plain net. Also record, per free game, whether Pottery III was sold and, if not, why at game end: no link to a merchant that buys pottery, no beer in reach, those merchant spaces taken, or the game ended first. Run on the 1,000 held-out positions per cell (`starts/pottery-eval.jsonl`) with 4p-cont-final as the net:
+
+| Followed seat | Cells |
+|---|---|
+| plain net (repeat of the test, as the baseline) | III just built, III legal, Pottery I built |
+| search, 64 simulations | the same |
+| search, 256 simulations | III just built only |
+
+About 1–2 h to build, 2–3 h to run with the Mac free.
+
+**Rule, set before running.** Compare search with the plain net on the same positions:
+
+1. **Room to sell:** from "III just built", search gets at least 2 more Pottery VP than the plain net.
+2. **Route worth taking for a strong player:** from "III legal", search's forced − free (build III now vs play freely) is −1 VP or better. The plain net's is −6.
+3. **Search wants it:** from "III legal", playing freely, search builds III at least 10× as often as the plain net (0.3–0.5% now).
+
+| Outcome | Reading | Next |
+|---|---|---|
+| 1, 2 and 3 fail | Even our strongest player gets little from Pottery III here: treat it as weak in this field and stop. | Nothing. |
+| 1 passes, 2 fails | III can be sold, but building it still costs more than it returns. Weak, but for a different reason (cost, not selling). | Nothing, or look at which step costs the most. |
+| 1 and 2 pass | A blind spot: search finds a line the net doesn't. | Step B. |
+| 1 fails, 2 passes | Contradictory; check the blocker counts before deciding. | Decide then. |
+
+Caveat: search uses the same net to judge positions, so it can share the net's blind spot. A failed rule means "not visible to the net or to search on it", not "proven weak". The blocker counts help: if most unsold III were blocked by the board (no link, no beer), the weakness is real.
+
+**Step B, only if A shows a blind spot.** Teach the net the line search found instead of hoping PPO finds it. Two options to choose between then:
+- Starts from the positions where search sold III, cut a few moves before the sale, so the selling moves are within reach of the trained policy (same `--starts` mechanism, about 1 day).
+- A larger share of starts (50% instead of 15%) in a short branch, as a cheap first check (about half a day of Mac time).
+Judged by the same four rules as the first test.
 
 ## Principles
 
