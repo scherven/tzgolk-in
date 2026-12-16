@@ -110,6 +110,11 @@ impl BuildView {
 }
 
 impl Encoder for BuildView {
+    fn entities() -> Option<std::sync::Arc<selfplay::game::Entities>> {
+        static E: std::sync::OnceLock<std::sync::Arc<selfplay::game::Entities>> = std::sync::OnceLock::new();
+        Some(E.get_or_init(|| ctx().entities(SLOTS, 0, 1)).clone())
+    }
+
     fn spec() -> Spec {
         let v = ctx().vocab.len();
         let mut action_scale = card_scale().to_vec();
@@ -190,6 +195,10 @@ impl Encoder for BuildView {
 pub struct BuildGame(pub BuildView);
 
 impl Game for BuildGame {
+    fn entities() -> Option<std::sync::Arc<selfplay::game::Entities>> {
+        <BuildView as Encoder>::entities()
+    }
+
     fn spec() -> Spec {
         BuildView::spec()
     }

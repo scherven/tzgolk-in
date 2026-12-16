@@ -1,3 +1,4 @@
+//! `mtg-17l cards`: the format's cards as JSON (colours, land) for the fitters.
 //! `mtg-17l picks`: 17Lands public draft data → pick-layer training shards
 //! (see `mtg_ai::human`). The format comes from MTG_FORMAT (e.g. set:FDN).
 //!
@@ -5,7 +6,8 @@
 //!     MTG_FORMAT=set:FDN mtg-17l picks --cards cards.csv --set FDN \
 //!       --holdout-from 2024-12-04 --holdout-every 20 --out DIR
 //!
-//! Writes DIR/train/sNNN, DIR/test/sNNN, DIR/spec.json, DIR/import.json
+//! Writes DIR/train/sNNN, DIR/test/sNNN, DIR/spec.json, DIR/entities.f32 (the
+//! card table), DIR/import.json
 //! (counts, the split, unknown card names).
 
 #[global_allocator]
@@ -20,6 +22,20 @@ use mtg_ai::human::{import_picks, rarities, Split};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("cards") {
+        // The format's cards as the deck model sees them: colour mask of the
+        // mana cost (W U B R G = bits 0..4), land, basic.
+        let c = mtg_ai::ctx::ctx();
+        let v = &c.vocab;
+        let mut out = serde_json::Map::new();
+        for (n, f) in v.names.iter().zip(&v.features).skip(1) {
+            let mask = (0..5).filter(|&k| f[1 + k] > 0).fold(0u8, |m, k| m | (1 << k));
+            out.insert(n.clone(), serde_json::json!({"colors": mask, "land": f[13] > 0,
+                "basic": mtg_room::vocab::BASICS.contains(&n.as_str()), "mv": f[0]}));
+        }
+        println!("{}", serde_json::to_string(&out).unwrap());
+        return;
+    }
     if args.first().map(String::as_str) != Some("picks") {
         eprintln!("usage: mtg-17l picks --cards CARDS.csv --set SET --out DIR [--holdout-from DATE] [--holdout-every N] [--shard-rows N] [--limit DRAFTS] < draft.csv");
         std::process::exit(2);
@@ -44,7 +60,12 @@ fn main() {
     let _ = mtg_ai::ctx::ctx();
     let rarity = rarities(&PathBuf::from(need("--cards")), &set).expect("cards.csv");
     std::fs::create_dir_all(&out).expect("create --out");
-    std::fs::write(out.join("spec.json"), serde_json::to_string_pretty(&PickView::spec().to_json()).unwrap()).unwrap();
+    let mut spec = PickView::spec().to_json();
+    if let Some(e) = PickView::entities() {
+        spec["entity"] = e.header_json();
+        e.write(&out.join("entities.f32")).expect("entities.f32");
+    }
+    std::fs::write(out.join("spec.json"), serde_json::to_string_pretty(&spec).unwrap()).unwrap();
     let stdin = std::io::stdin().lock();
     let input: Box<dyn BufRead> = Box::new(std::io::BufReader::with_capacity(1 << 22, stdin));
     let r = import_picks(input, &rarity, &split, &out, shard_rows, limit).expect("import");

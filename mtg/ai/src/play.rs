@@ -315,6 +315,11 @@ fn fnv(text: &str) -> u32 {
 }
 
 impl Encoder for PlayDecision {
+    fn entities() -> Option<std::sync::Arc<selfplay::game::Entities>> {
+        static E: std::sync::OnceLock<std::sync::Arc<selfplay::game::Entities>> = std::sync::OnceLock::new();
+        Some(E.get_or_init(|| ctx().entities(SLOTS, N_POS as u32, N_SEM as u32)).clone())
+    }
+
     fn spec() -> Spec {
         let v = ctx().vocab.len();
         let mut obs_scale = vec![1.0 / 4.0; D_OBS];
@@ -603,6 +608,10 @@ impl PlayGame {
 }
 
 impl Game for PlayGame {
+    fn entities() -> Option<std::sync::Arc<selfplay::game::Entities>> {
+        <PlayDecision as Encoder>::entities()
+    }
+
     fn spec() -> Spec {
         PlayDecision::spec()
     }

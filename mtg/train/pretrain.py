@@ -5,7 +5,8 @@ cloning), from shards written by `mtg-17l` (mtg/ai/src/human.rs).
   python3 mtg/train/pretrain.py --data mtg/data.nosync/human/fdn-premier \
       --run mtg/data.nosync/pretrain/fdn-pick [--epochs 2] [--min-skill 0]
 
-DATA holds spec.json, train/sNNN and test/sNNN. The net is selfplay's
+DATA holds spec.json, entities.f32 (the card table, when the spec has an
+"entity" section), train/sNNN and test/sNNN. The net is selfplay's
 `model.Net` with the same architecture flags as ppo.py, so RUN/state.pt is a
 valid `ppo.py --init` and RUN/net.safetensors a room agent (`net:`).
 
@@ -141,6 +142,9 @@ def main():
     ap.add_argument("--head", type=int, default=128)
     ap.add_argument("--residual", action=argparse.BooleanOptionalAction, default=True,
                     help="match the draft layer's ppo.py --residual (default on)")
+    ap.add_argument("--ids", action=argparse.BooleanOptionalAction, default=True,
+                    help="--no-ids: cards only through the card table (format-free; see model.py)")
+    ap.add_argument("--ent-hidden", type=int, default=256)
     ap.add_argument("--skill-weight", type=float, default=0.0)
     ap.add_argument("--eval-limit", type=int, default=0, help="max held-out records per evaluation (0 = all)")
     ap.add_argument("--seed", type=int, default=0)
@@ -156,18 +160,26 @@ def main():
         raise SystemExit(f"{a.data}/train: no shards")
     a.run.mkdir(parents=True, exist_ok=True)
     dev = torch.device(a.device)
+    table = None
+    if "entity" in spec:
+        table = np.fromfile(a.data / "entities.f32", dtype=np.float32).reshape(spec["entity"]["n_rows"], -1)
     st_path = a.run / "state.pt"
     if st_path.exists():
         st = torch.load(st_path, weights_only=False, map_location="cpu")
         model = Net(spec, **st["arch"]).to(dev)
         model.load_state_dict(st["model"])
+        if table is not None:
+            model.set_entities(table)
         opt = torch.optim.Adam([p for n, p in model.named_parameters() if not n.startswith(("value", "critic", "hid_stem", "aux", "hsparse"))], lr=a.lr)
         opt.load_state_dict(st["opt"])
         epoch, pos, step = st["epoch"], st["pos"], st["step"]
         print(f"resumed: epoch {epoch} shard {pos} step {step}", flush=True)
     else:
         torch.manual_seed(a.seed)
-        model = Net(spec, width=a.width, blocks=a.blocks, head=a.head, residual=a.residual).to(dev)
+        model = Net(spec, width=a.width, blocks=a.blocks, head=a.head, residual=a.residual, ids=a.ids,
+                    ent_hidden=a.ent_hidden).to(dev)
+        if table is not None:
+            model.set_entities(table)
         opt = torch.optim.Adam([p for n, p in model.named_parameters() if not n.startswith(("value", "critic", "hid_stem", "aux", "hsparse"))], lr=a.lr)
         epoch, pos, step = 0, 0, 0
         (a.run / "config.json").write_text(json.dumps({**vars(a), "data": str(a.data), "run": str(a.run)}, indent=1))

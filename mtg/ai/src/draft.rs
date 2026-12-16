@@ -100,6 +100,11 @@ impl PickView {
 }
 
 impl Encoder for PickView {
+    fn entities() -> Option<std::sync::Arc<selfplay::game::Entities>> {
+        static E: std::sync::OnceLock<std::sync::Arc<selfplay::game::Entities>> = std::sync::OnceLock::new();
+        Some(E.get_or_init(|| ctx().entities(SLOTS, 0, 1)).clone())
+    }
+
     fn spec() -> Spec {
         let v = ctx().vocab.len();
         let mut obs_scale = vec![1.0 / 8.0; D_OBS];
@@ -223,6 +228,10 @@ impl DraftGame {
 }
 
 impl Game for DraftGame {
+    fn entities() -> Option<std::sync::Arc<selfplay::game::Entities>> {
+        <PickView as Encoder>::entities()
+    }
+
     fn spec() -> Spec {
         PickView::spec()
     }

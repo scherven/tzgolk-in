@@ -8,6 +8,10 @@ use selfplay::game::{Game, Spec};
 
 pub trait Encoder: Clone + Send + Sync + 'static {
     fn spec() -> Spec;
+    /// The card table its ids refer to (see `Ctx::entities`).
+    fn entities() -> Option<std::sync::Arc<selfplay::game::Entities>> {
+        None
+    }
     fn legal(&self, out: &mut Vec<u16>);
     fn encode(&self, obs: &mut [u8]);
     fn encode_sparse(&self, out: &mut Vec<u32>);
@@ -31,6 +35,9 @@ pub struct Detached<E: Encoder>(pub E);
 impl<E: Encoder> Game for Detached<E> {
     fn spec() -> Spec {
         E::spec()
+    }
+    fn entities() -> Option<std::sync::Arc<selfplay::game::Entities>> {
+        E::entities()
     }
     fn new(_n: u8, _deal: u64) -> Self {
         unreachable!("Detached is an evaluation wrapper")

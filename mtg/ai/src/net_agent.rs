@@ -55,9 +55,9 @@ impl NetAgent {
             let (k, v) = part.split_once('=').ok_or(format!("net agent: bad part '{part}' (want key=value)"))?;
             let err = |e: std::io::Error| format!("net agent {k}: {e}");
             match k {
-                "pick" => agent.pick = Some(Net::load(v, &PickView::spec()).map_err(err)?),
-                "build" => agent.build = Some(Net::load(v, &BuildView::spec()).map_err(err)?),
-                "play" => agent.play = Some(Net::load(v, &PlayDecision::spec()).map_err(err)?),
+                "pick" => agent.pick = Some(Net::load_for::<Detached<PickView>>(v, &PickView::spec()).map_err(err)?),
+                "build" => agent.build = Some(Net::load_for::<Detached<BuildView>>(v, &BuildView::spec()).map_err(err)?),
+                "play" => agent.play = Some(Net::load_for::<Detached<PlayDecision>>(v, &PlayDecision::spec()).map_err(err)?),
                 "temp" => agent.temp = v.parse().map_err(|_| format!("net agent: bad temp '{v}'"))?,
                 _ => return Err(format!("net agent: unknown key '{k}' (pick, build, play, temp)")),
             }
