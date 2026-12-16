@@ -5,138 +5,117 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Training</title>
 <style>
-  :root {
-    --surface-0: #f6f6f4; --surface-1: #ffffff; --border: #e2e2de;
-    --text-primary: #191919; --text-secondary: #666666; --grid: #ececea;
-    --series-1: #257de0; --series-2: #f47230; --series-3: #00b894;
-    --good: #008a17; --warn: #b36b00; --bad: #c62828;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --surface-0: #111111; --surface-1: #191919; --border: #2e2e2e;
-      --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #262626;
-      --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
-      --good: #0aac23; --warn: #d28e05; --bad: #eb6263;
-    }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
-         background: var(--surface-0); color: var(--text-primary); }
-  main { max-width: 1200px; margin: 0 auto; padding: 16px; }
-  h1 { font-size: 18px; margin: 0 0 12px; display: flex; gap: 12px; align-items: baseline; }
-  h1 small { font-weight: 400; color: var(--text-secondary); font-size: 13px; }
-  h2 { font-size: 15px; margin: 24px 0 8px; }
-  .machines { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
-  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
-  .card h3 { margin: 0 0 6px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
-  .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
-  .meta { color: var(--text-secondary); font-size: 12px; }
-  .tiles { display: flex; gap: 18px; margin-top: 8px; flex-wrap: wrap; }
-  .tile b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
-  .tile span { color: var(--text-secondary); font-size: 12px; }
-  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-  th { color: var(--text-secondary); font-weight: 500; font-size: 12px; }
-  tr.sel td { background: color-mix(in srgb, var(--series-1) 8%, transparent); }
+  :root { color-scheme: light dark; --line: #8884; --dim: #888; }
+  body { margin: 0; padding: 8px 12px; font: 12px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h2 { font-size: 13px; margin: 14px 0 4px; }
+  .top { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; }
+  .top a { cursor: pointer; text-decoration: underline; }
+  .top a.on { font-weight: 700; text-decoration: none; }
+  .dim { color: var(--dim); }
+  .err { color: #d33; }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 2px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; vertical-align: top; }
+  th { font-weight: 600; position: sticky; top: 0; background: Canvas; }
+  td.l, th.l { text-align: left; }
+  tr.sel td { font-weight: 600; }
   tr[data-run] { cursor: pointer; }
-  .state { display: inline-flex; gap: 5px; align-items: center; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; }
-  button, select { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px;
-                   border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
-  button.primary { background: var(--series-1); border-color: var(--series-1); color: #fff; }
-  button:disabled { opacity: .45; cursor: default; }
-  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
-  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
-  .chart h4 { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
-  .chart .sub { color: var(--text-secondary); font-size: 12px; margin-bottom: 4px; }
-  .chart svg { width: 100%; height: 160px; display: block; overflow: visible; }
-  .chart text { fill: var(--text-secondary); font-size: 10px; }
-  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); margin: 4px 0 8px; }
-  .legend span { display: inline-flex; gap: 5px; align-items: center; }
-  #tip { position: fixed; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
-         border-radius: 6px; padding: 6px 8px; font-size: 12px; display: none; box-shadow: 0 2px 8px rgb(0 0 0 / .12); z-index: 9; }
-  #msg { min-height: 20px; font-size: 13px; color: var(--text-secondary); }
-  .err { color: var(--bad); }
-  details { margin-top: 12px; }
-  .scroll { overflow-x: auto; }
+  button { font: inherit; padding: 0 5px; }
+  .scroll { overflow: auto; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 10px; }
+  .chart { min-width: 0; }
+  .chart div { display: flex; justify-content: space-between; gap: 6px; }
+  .chart svg { width: 100%; height: 70px; display: block; }
+  .chart text { font-size: 9px; fill: var(--dim); }
+  #tip { position: fixed; pointer-events: none; background: Canvas; border: 1px solid var(--line); padding: 2px 5px; display: none; z-index: 9; }
+  .watch { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 10px; height: calc(100vh - 44px); }
+  .watch iframe { width: 100%; height: 100%; border: 1px solid var(--line); }
+  .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0 12px; }
+  .kv span { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); }
+  @media (max-width: 700px) { .watch { grid-template-columns: 1fr; height: auto; } .watch iframe { height: 80vh; } }
 </style>
 </head>
 <body>
-<main>
-  <h1>Training <small id="updated"></small></h1>
-  <div class="machines" id="machines"></div>
+<div class="top">
+  <b>Training</b>
+  <a data-tab="overview" class="on">overview</a><a data-tab="watch">watch</a>
+  <span class="dim" id="updated">connecting…</span>
+  <span id="msg"></span>
+</div>
+<section id="tab-overview">
+  <h2>Computers</h2>
+  <div class="scroll"><table id="machines"></table></div>
   <h2>Runs</h2>
-  <div class="card scroll"><table id="runs"><thead><tr>
-    <th>Run</th><th>Computer</th><th>State</th><th>Iteration</th><th>Time / iteration</th><th>Remaining</th><th></th>
-  </tr></thead><tbody></tbody></table>
-  <div id="msg"></div></div>
-  <h2 id="chartsTitle">Progress</h2>
-  <div class="legend" id="legend"></div>
-  <div class="charts" id="charts"></div>
-  <details><summary>Table</summary><div class="card scroll" id="table"></div></details>
-</main>
+  <div class="scroll"><table id="runs"></table></div>
+  <h2 id="runTitle"></h2>
+  <div class="kv" id="last"></div>
+  <div class="charts" id="charts" style="margin-top:8px"></div>
+  <h2>Iterations</h2>
+  <div class="scroll" style="max-height:60vh"><table id="table"></table></div>
+</section>
+<section id="tab-watch" hidden>
+  <div class="watch">
+    <div class="scroll" id="wlist"></div>
+    <iframe id="viewer" title="Draft, build and game viewer"></iframe>
+  </div>
+</section>
 <div id="tip"></div>
 <script>
-const T = new URLSearchParams(location.search).get("t") || localStorage.getItem("trainctl-token") || "";
-if (new URLSearchParams(location.search).get("t")) { localStorage.setItem("trainctl-token", T); history.replaceState(null, "", location.pathname); }
+const Q = new URLSearchParams(location.search);
+const T = Q.get("t") || localStorage.getItem("trainctl-token") || "";
+if (Q.get("t")) { localStorage.setItem("trainctl-token", T); history.replaceState(null, "", location.pathname + location.hash); }
 const H = { "X-Token": T };
 const api = (p) => fetch(p, { headers: H }).then(r => r.json());
 const post = (p, body) => fetch(p, { method: "POST", headers: { ...H, "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json());
-const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const dur = (s) => s == null ? "–" : s < 90 ? `${Math.round(s)}s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
+const dur = (s) => s == null ? "" : s < 90 ? `${Math.round(s)}s` : s < 5400 ? `${Math.round(s / 60)}m` : `${(s / 3600).toFixed(1)}h`;
+const ago = (t) => { const s = Date.now() / 1000 - t; return s < 60 ? "now" : s < 3600 ? `${Math.round(s / 60)}m ago` : s < 86400 ? `${Math.round(s / 3600)}h ago` : `${Math.round(s / 86400)}d ago`; };
+const num = (v) => typeof v !== "number" ? esc(v) : Number.isInteger(v) ? v.toLocaleString() : Math.abs(v) >= 100 ? v.toFixed(1) : Math.abs(v) >= 1 ? v.toFixed(3) : v.toPrecision(3);
+const $ = (s) => document.querySelector(s);
 
-let cluster = [], selected = localStorage.getItem("trainctl-run"), logs = {};
-// Colour follows the computer (fixed order of first appearance, never re-ranked).
-const hostSlot = JSON.parse(localStorage.getItem("trainctl-hosts") || "{}");
-function hostColor(h) {
-  if (!(h in hostSlot)) { hostSlot[h] = Object.keys(hostSlot).length; localStorage.setItem("trainctl-hosts", JSON.stringify(hostSlot)); }
-  return css(`--series-${(hostSlot[h] % 3) + 1}`);
+let cluster = [], selected = localStorage.getItem("trainctl-run"), logs = {}, tab = location.hash.slice(1) || "overview";
+
+function setTab(t) {
+  tab = t; location.hash = t;
+  document.querySelectorAll(".top a").forEach(a => a.classList.toggle("on", a.dataset.tab === t));
+  $("#tab-overview").hidden = t !== "overview"; $("#tab-watch").hidden = t !== "watch";
+  if (t === "watch") loadWatches();
 }
-
-const METRICS = [
-  ["mean_score", "Mean score", "the net's average reward per game", 2],
-  ["critic_ev", "Critic explained variance", "how well the value head predicts outcomes (1 = perfectly)", 2],
-  ["games_per_s", "Games per second", "collection speed", 1],
-  ["iter_s", "Seconds per iteration", "collect + update", 0],
-  ["ent_act", "Policy entropy", "how spread the choices are (falls as the net commits)", 2],
-  ["kl", "KL per update", "size of each policy step", 4],
-];
+document.querySelectorAll(".top a").forEach(a => a.onclick = () => setTab(a.dataset.tab));
 
 async function refresh() {
   try { cluster = await api("/api/cluster"); }
-  catch (e) { document.getElementById("msg").innerHTML = `<span class="err">server unreachable</span>`; return; }
-  if (cluster.error) { document.getElementById("msg").innerHTML = `<span class="err">wrong or missing token: open the address trainctl serve printed</span>`; return; }
-  document.getElementById("updated").textContent = "updated " + new Date().toLocaleTimeString();
+  catch (e) { $("#updated").textContent = "server unreachable"; return; }
+  if (cluster.error) { $("#updated").textContent = "needs the token: open the address `trainctl.py serve` printed"; return; }
+  $("#updated").textContent = "updated " + new Date().toLocaleTimeString();
   drawMachines(); drawRuns();
-  if (selected) await loadLog();
+  if (selected && tab === "overview") await loadLog();
+  if (tab === "watch") drawWatchList();
 }
 
 function drawMachines() {
-  document.getElementById("machines").innerHTML = cluster.map(m => {
-    if (m.error) return `<div class="card"><h3>${esc(m.name)}</h3><div class="err">unreachable</div><div class="meta">${esc(m.error)}</div></div>`;
-    const live = m.runs.filter(r => r.owner === m.name && r.running);
-    const est = m.bench?.estimate ? Object.entries(m.bench.estimate).map(([k, v]) => `${k} ${v.iters_per_hour}/h`).join(" · ") : "no benchmark yet (mtg/tools/bench.py)";
-    const code = Object.entries(m.code || {}).map(([k, v]) => `${k} ${v.head.slice(0, 8)}${v.dirty ? "*" : ""}`).join(" · ");
-    return `<div class="card"><h3><i class="swatch" style="background:${hostColor(m.name)}"></i>${esc(m.name)}
-      <span class="meta">${esc(m.host)} · ${esc(m.os)}</span></h3>
-      <div class="tiles">
-        <div class="tile"><b>${live.length}</b><span>training</span></div>
-        <div class="tile"><b>${m.cpus}</b><span>threads (uses ${m.threads})</span></div>
-        <div class="tile"><b>${m.load ?? "–"}</b><span>load</span></div>
-        <div class="tile"><b>${esc(m.device)}</b><span>update device</span></div>
-      </div>
-      <div class="meta" style="margin-top:8px">Benchmark: ${esc(est)}</div>
-      <div class="meta">Code: ${esc(code)}</div></div>`;
-  }).join("");
+  const layers = [...new Set(cluster.flatMap(m => Object.keys(m.bench?.estimate || {})))];
+  const devs = [...new Set(cluster.flatMap(m => Object.keys(m.bench?.train || {})))];
+  $("#machines").innerHTML = `<tr><th class="l">name</th><th class="l">host</th><th class="l">os</th><th>cpus</th><th>uses</th><th>load</th>
+    <th class="l">device</th><th>runs</th><th>training</th>${layers.map(l => `<th>${l} it/h</th>`).join("")}
+    ${devs.map(d => `<th>update ${d} rec/s</th>`).join("")}<th class="l">bench</th><th class="l">code</th></tr>` +
+    cluster.map(m => {
+      if (m.error) return `<tr><td class="l">${esc(m.name)}</td><td class="l err" colspan="99">unreachable: ${esc(m.error)}</td></tr>`;
+      const own = m.runs.filter(r => r.owner === m.name);
+      const code = Object.entries(m.code || {}).map(([k, v]) => `${k} ${v.head.slice(0, 8)}${v.dirty ? "*" : ""} (${esc(v.branch)})`).join(", ");
+      return `<tr><td class="l">${esc(m.name)}</td><td class="l">${esc(m.host)}</td><td class="l">${esc(m.os)}</td><td>${m.cpus}</td>
+        <td>${m.threads}</td><td>${m.load ?? ""}</td><td class="l">${esc(m.device)}</td><td>${own.length}</td>
+        <td>${own.filter(r => r.running).length}</td>
+        ${layers.map(l => `<td>${m.bench?.estimate?.[l]?.iters_per_hour ?? ""}</td>`).join("")}
+        ${devs.map(d => `<td>${m.bench?.train?.[d] ?? ""}</td>`).join("")}
+        <td class="l dim">${esc(m.bench?.time || "none (mtg/tools/bench.py)")}</td><td class="l">${esc(code)}</td></tr>`;
+    }).join("");
 }
 
 function allRuns() {
-  // One row per run, from its owner (mirrors on other computers are hidden).
-  const seen = {};
-  for (const m of cluster) for (const r of (m.runs || [])) {
-    if (r.owner === m.name || !seen[r.run]) seen[r.run] = { ...r, at: m.name, host: m.host };
-  }
+  const seen = {};  // one row per run, from its owner (mirrors hidden)
+  for (const m of cluster) for (const r of (m.runs || []))
+    if (r.owner === m.name || !seen[r.run]) seen[r.run] = { ...r, mirrors: [] };
+  for (const m of cluster) for (const r of (m.runs || [])) if (r.owner !== m.name && seen[r.run]) seen[r.run].mirrors.push(m.name);
   return Object.values(seen).sort((a, b) => (b.running - a.running) || a.run.localeCompare(b.run));
 }
 
@@ -144,40 +123,39 @@ function drawRuns() {
   const names = cluster.filter(m => !m.error).map(m => m.name);
   const rows = allRuns();
   if (!selected && rows.length) selected = rows[0].run;
-  document.querySelector("#runs tbody").innerHTML = rows.map(r => {
-    const st = r.job && !["done", "failed"].includes(r.job.state) ? [r.job.what + ": " + r.job.state, "--warn"]
-      : r.running ? (r.stopping ? ["stopping", "--warn"] : ["training", "--good"]) : ["stopped", "--text-secondary"];
-    const others = names.filter(n => n !== r.owner);
-    const failed = r.job?.state === "failed" ? `<div class="err">${esc(r.job.what)} failed: ${esc(r.job.msg)}</div>` : "";
-    return `<tr data-run="${esc(r.run)}" class="${r.run === selected ? "sel" : ""}">
-      <td><b>${esc(r.run)}</b><div class="meta">${esc(r.bin)}</div>${failed}</td>
-      <td>${esc(r.owner)}</td>
-      <td><span class="state"><i class="dot" style="background:var(${st[1]})"></i>${esc(st[0])}</span></td>
-      <td>${r.iter} / ${r.iters ?? "?"}</td>
-      <td>${dur(r.sec_per_iter)}</td>
-      <td>${r.running ? dur(r.eta_s) : "–"}</td>
-      <td><div class="actions">
-        ${r.running ? `<button data-act="stop" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">Stop</button>`
-                    : `<button data-act="start" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">Start</button>`}
-        ${others.map(o => `<button class="primary" data-act="switch" data-to="${esc(o)}" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">Switch to ${esc(o)}</button>`).join("")}
-      </div></td></tr>`;
-  }).join("") || `<tr><td colspan="7" class="meta">No runs yet. Start one with trainctl.py new.</td></tr>`;
+  $("#runs").innerHTML = `<tr><th class="l">run</th><th class="l">on</th><th class="l">state</th><th>iter</th><th>of</th><th>%</th>
+    <th>s/iter</th><th>left</th><th class="l">updated</th><th class="l">bin</th><th>players</th><th class="l">mirrors</th><th class="l">last job</th><th class="l"></th></tr>` +
+    rows.map(r => {
+      const state = r.running ? (r.stopping ? "stopping" : "training") : "stopped";
+      const job = r.job ? `${r.job.what}: ${r.job.state} ${r.job.msg} (${r.job.time})` : "";
+      const watchable = /^mtg-(draft|build|play)/.test(r.bin || "");
+      return `<tr data-run="${esc(r.run)}" class="${r.run === selected ? "sel" : ""}">
+        <td class="l">${esc(r.run)}</td><td class="l">${esc(r.owner)}</td><td class="l">${state}</td><td>${r.iter}</td><td>${r.iters ?? ""}</td>
+        <td>${r.iters ? Math.round(100 * r.iter / r.iters) : ""}</td><td>${r.sec_per_iter ? r.sec_per_iter.toFixed(1) : ""}</td>
+        <td>${r.running ? dur(r.eta_s) : ""}</td><td class="l">${esc(r.updated || "")}</td><td class="l">${esc(r.bin)}</td>
+        <td>${r.players ?? ""}</td><td class="l">${esc(r.mirrors.join(", "))}</td>
+        <td class="l ${r.job?.state === "failed" ? "err" : "dim"}" style="white-space:normal;max-width:320px">${esc(job)}</td>
+        <td class="l">${watchable ? `<button data-act="watch" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">watch</button> ` : ""}${
+          r.running ? `<button data-act="stop" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">stop</button>`
+                    : `<button data-act="start" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">start</button>`}
+          ${names.filter(n => n !== r.owner).map(o => `<button data-act="switch" data-to="${esc(o)}" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">switch to ${esc(o)}</button>`).join(" ")}</td></tr>`;
+    }).join("");
 }
 
-document.getElementById("runs").addEventListener("click", async (e) => {
+async function act(b) {
+  const { act, m, run, to } = b.dataset;
+  const what = act === "switch" ? `Move ${run} to ${to}? It finishes its current iteration, copies over and resumes there.` :
+               act === "stop" ? `Stop ${run} after its current iteration?` : act === "start" ? `Start ${run} on ${m}?` : null;
+  if (what && !confirm(what)) return;
+  b.disabled = true;
+  const r = await post(`/api/${act}`, { machine: m, run, to });
+  $("#msg").innerHTML = r.error ? `<span class="err">${esc(r.error)}</span>` : esc(r.ok);
+  if (act === "watch" && !r.error) { pendingWatch = { machine: m, run, since: Date.now() / 1000 - 5 }; setTab("watch"); }
+  setTimeout(refresh, 800);
+}
+$("#runs").addEventListener("click", (e) => {
   const b = e.target.closest("button");
-  if (b) {
-    e.stopPropagation();
-    const { act, m, run, to } = b.dataset;
-    const what = act === "switch" ? `Move ${run} to ${to}? It finishes its current iteration, copies over and resumes there.` :
-                 act === "stop" ? `Stop ${run} after its current iteration?` : `Start ${run} on ${m}?`;
-    if (!confirm(what)) return;
-    b.disabled = true;
-    const r = await post(`/api/${act}`, { machine: m, run, to });
-    document.getElementById("msg").innerHTML = r.error ? `<span class="err">${esc(r.error)}</span>` : esc(r.ok);
-    setTimeout(refresh, 1000);
-    return;
-  }
+  if (b) { e.stopPropagation(); act(b); return; }
   const tr = e.target.closest("tr[data-run]");
   if (tr) { selected = tr.dataset.run; localStorage.setItem("trainctl-run", selected); logs = {}; drawRuns(); loadLog(); }
 });
@@ -185,75 +163,101 @@ document.getElementById("runs").addEventListener("click", async (e) => {
 async function loadLog() {
   const r = allRuns().find(x => x.run === selected);
   if (!r) return;
-  const since = logs.rows?.length ? logs.rows[logs.rows.length - 1].iter : 0;
-  if (logs.run !== selected) { logs = { run: selected, rows: [] }; }
+  if (logs.run !== selected) logs = { run: selected, rows: [] };
+  const since = logs.rows.length ? logs.rows[logs.rows.length - 1].iter : 0;
   const fresh = await api(`/api/log?machine=${encodeURIComponent(r.owner)}&run=${encodeURIComponent(selected)}&since=${since}`);
-  if (Array.isArray(fresh)) logs.rows.push(...fresh.map(x => ({ ...x, iter_s: (x.collect_s || 0) + (x.update_s || 0) })));
-  drawCharts();
+  if (Array.isArray(fresh)) logs.rows.push(...fresh.map(x => {
+    const g = x.groups || {}; delete x.groups;
+    return { ...x, iter_s: (x.collect_s || 0) + (x.update_s || 0), ...Object.fromEntries(Object.entries(g).map(([k, v]) => [`share_${k}`, v])) };
+  }));
+  drawRun();
 }
 
-function drawCharts() {
+function drawRun() {
   const rows = logs.rows || [];
-  document.getElementById("chartsTitle").textContent = `Progress: ${selected || ""}`;
-  const hosts = [...new Set(rows.map(r => r.host || "?"))];
-  document.getElementById("legend").innerHTML = hosts.length > 1
-    ? hosts.map(h => `<span><i class="swatch" style="background:${hostColor(h)}"></i>trained on ${esc(h)}</span>`).join("") : "";
-  const el = document.getElementById("charts");
-  if (!rows.length) { el.innerHTML = `<div class="meta">No iterations logged yet.</div>`; document.getElementById("table").innerHTML = ""; return; }
-  const metrics = METRICS.filter(([k]) => rows.some(r => typeof r[k] === "number"));
-  el.innerHTML = metrics.map(([k, t, sub]) => `<div class="card chart"><h4>${t}</h4><div class="sub">${sub}</div><svg data-k="${k}"></svg></div>`).join("");
-  for (const [k, , , dp] of metrics) line(el.querySelector(`svg[data-k="${k}"]`), rows, k, dp);
-  const cols = ["iter", "host", ...metrics.map(m => m[0]), "games"];
-  document.getElementById("table").innerHTML = `<table><thead><tr>${cols.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>${
-    rows.slice(-200).reverse().map(r => `<tr>${cols.map(c => `<td>${typeof r[c] === "number" ? +r[c].toFixed(4) : esc(r[c])}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  $("#runTitle").textContent = selected ? `${selected}: ${rows.length} iterations logged` : "";
+  if (!rows.length) { $("#last").innerHTML = $("#charts").innerHTML = $("#table").innerHTML = ""; return; }
+  const cols = [...new Set(rows.flatMap(r => Object.keys(r)))];
+  const numeric = cols.filter(c => c !== "iter" && rows.some(r => typeof r[c] === "number"));
+  const last = rows[rows.length - 1];
+  $("#last").innerHTML = cols.map(c => `<span><b>${esc(c)}</b><span>${num(last[c])}</span></span>`).join("");
+  $("#charts").innerHTML = numeric.map(c => `<div class="chart"><div><b>${esc(c)}</b><span>${num(last[c])}</span></div><svg data-k="${esc(c)}"></svg></div>`).join("");
+  numeric.forEach(c => spark($(`svg[data-k="${CSS.escape(c)}"]`), rows, c));
+  $("#table").innerHTML = `<tr>${cols.map(c => `<th${c === "host" ? ' class="l"' : ""}>${esc(c)}</th>`).join("")}</tr>` +
+    rows.slice().reverse().map(r => `<tr>${cols.map(c => `<td${c === "host" ? ' class="l"' : ""}>${num(r[c])}</td>`).join("")}</tr>`).join("");
 }
 
-function line(svg, rows, k, dp) {
-  const W = svg.clientWidth || 340, Hh = 160, L = 40, R = 8, Tp = 8, B = 20;
+function spark(svg, rows, k) {
+  const W = svg.clientWidth || 230, Hh = 70, L = 34, R = 2, Tp = 3, B = 11;
   const pts = rows.filter(r => typeof r[k] === "number");
-  const xs = pts.map(r => r.iter), ys = pts.map(r => r[k]);
-  let y0 = Math.min(...ys), y1 = Math.max(...ys);
+  if (!pts.length) return;
+  let y0 = Math.min(...pts.map(r => r[k])), y1 = Math.max(...pts.map(r => r[k]));
   if (y0 === y1) { y0 -= 1; y1 += 1; }
-  const pad = (y1 - y0) * 0.08; y0 -= pad; y1 += pad;
-  const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 1);
+  const x0 = pts[0].iter, x1 = Math.max(pts[pts.length - 1].iter, x0 + 1);
   const X = (v) => L + (v - x0) / (x1 - x0) * (W - L - R), Y = (v) => Tp + (1 - (v - y0) / (y1 - y0)) * (Hh - Tp - B);
-  const ticks = [y0 + pad, (y0 + y1) / 2, y1 - pad];
-  let s = ticks.map(t => `<line x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}" stroke="${css("--grid")}" stroke-width="1"/>
-    <text x="${L - 4}" y="${Y(t) + 3}" text-anchor="end">${fmt(t, dp)}</text>`).join("");
-  s += `<text x="${L}" y="${Hh - 4}">${x0}</text><text x="${W - R}" y="${Hh - 4}" text-anchor="end">iteration ${x1}</text>`;
-  // One path per stretch on the same computer, coloured by computer.
-  let seg = [], host = null;
-  const flush = () => { if (seg.length) s += `<path d="M${seg.join("L")}" fill="none" stroke="${hostColor(host)}" stroke-width="2" stroke-linejoin="round"/>`; };
-  pts.forEach((r, i) => {
-    const h = r.host || "?";
-    if (h !== host) { const last = seg[seg.length - 1]; flush(); seg = last ? [last] : []; host = h; }
-    seg.push(`${X(r.iter).toFixed(1)},${Y(r[k]).toFixed(1)}`);
-  });
-  flush();
-  s += `<line class="cross" y1="${Tp}" y2="${Hh - B}" stroke="${css("--text-secondary")}" stroke-width="1" visibility="hidden"/>
-        <circle class="mk" r="4" fill="${css("--surface-1")}" stroke-width="2" visibility="hidden"/>
-        <rect x="${L}" y="0" width="${W - L - R}" height="${Hh}" fill="transparent"/>`;
+  let s = `<line x1="${L}" x2="${W - R}" y1="${Y(y0)}" y2="${Y(y0)}" stroke="currentColor" stroke-opacity=".25"/>
+    <text x="${L - 3}" y="${Y(y1) + 7}" text-anchor="end">${num(y1)}</text><text x="${L - 3}" y="${Y(y0)}" text-anchor="end">${num(y0)}</text>
+    <text x="${L}" y="${Hh - 1}">${x0}</text><text x="${W - R}" y="${Hh - 1}" text-anchor="end">${x1}</text>`;
+  // A dashed mark where the run moved to another computer, labelled with it.
+  pts.forEach((r, i) => { if (i && r.host !== pts[i - 1].host)
+    s += `<line x1="${X(r.iter)}" x2="${X(r.iter)}" y1="${Tp}" y2="${Hh - B}" stroke="currentColor" stroke-opacity=".5" stroke-dasharray="2 2"/>
+          <text x="${X(r.iter) + 2}" y="${Tp + 7}">${esc(r.host)}</text>`; });
+  s += `<path d="M${pts.map(r => `${X(r.iter).toFixed(1)},${Y(r[k]).toFixed(1)}`).join("L")}" fill="none" stroke="currentColor" stroke-width="1.2"/>
+    <rect x="${L}" width="${W - L - R}" height="${Hh}" fill="transparent"/>`;
   svg.setAttribute("viewBox", `0 0 ${W} ${Hh}`);
   svg.innerHTML = s;
-  const cross = svg.querySelector(".cross"), mk = svg.querySelector(".mk"), tip = document.getElementById("tip");
+  const tip = $("#tip");
   svg.onmousemove = (e) => {
-    const bx = svg.getBoundingClientRect(), px = (e.clientX - bx.left) * W / bx.width;
-    const it = x0 + (px - L) / (W - L - R) * (x1 - x0);
+    const bx = svg.getBoundingClientRect(), it = x0 + ((e.clientX - bx.left) * W / bx.width - L) / (W - L - R) * (x1 - x0);
     let best = pts[0];
     for (const p of pts) if (Math.abs(p.iter - it) < Math.abs(best.iter - it)) best = p;
-    const cx = X(best.iter), cy = Y(best[k]);
-    cross.setAttribute("x1", cx); cross.setAttribute("x2", cx); cross.setAttribute("visibility", "visible");
-    mk.setAttribute("cx", cx); mk.setAttribute("cy", cy); mk.setAttribute("stroke", hostColor(best.host || "?")); mk.setAttribute("visibility", "visible");
-    tip.style.display = "block"; tip.style.left = (e.clientX + 12) + "px"; tip.style.top = (e.clientY + 12) + "px";
-    tip.innerHTML = `iteration ${best.iter}<br><b>${fmt(best[k], dp)}</b><br><span class="meta">on ${esc(best.host || "?")}</span>`;
+    tip.style.display = "block"; tip.style.left = Math.min(innerWidth - 150, e.clientX + 10) + "px"; tip.style.top = (e.clientY + 12) + "px";
+    tip.textContent = `${k} ${num(best[k])} · iter ${best.iter} · ${best.host || ""}`;
   };
-  svg.onmouseleave = () => { cross.setAttribute("visibility", "hidden"); mk.setAttribute("visibility", "hidden"); tip.style.display = "none"; };
+  svg.onmouseleave = () => tip.style.display = "none";
 }
-const fmt = (v, dp) => Math.abs(v) >= 1000 ? Math.round(v).toLocaleString() : v.toFixed(dp);
 
+// ---------------------------------------------------------------- watch
+let watches = [], current = null, pendingWatch = null;
+async function loadWatches() {
+  const all = [];
+  for (const m of cluster.filter(m => !m.error)) {
+    try { (await api(`/api/watches?machine=${encodeURIComponent(m.name)}`)).forEach(w => all.push({ ...w, machine: m.name })); } catch (e) {}
+  }
+  watches = all.sort((a, b) => b.mtime - a.mtime);
+  if (pendingWatch) {
+    const w = watches.find(w => w.run === pendingWatch.run && w.machine === pendingWatch.machine && w.mtime >= pendingWatch.since);
+    if (w) { pendingWatch = null; open(w); }
+  }
+  drawWatchList();
+}
+function drawWatchList() {
+  const runs = allRuns().filter(r => /^mtg-(draft|build|play)/.test(r.bin || ""));
+  let h = `<b>play a room with a run's newest net</b><br>` + (runs.map(r => {
+    const busy = r.job?.what === "watch" && r.job.state === "playing";
+    return `<button ${busy ? "disabled" : ""} data-act="watch" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">${busy ? "playing… " : ""}${esc(r.run)} (iter ${r.iter})</button>`;
+  }).join(" ") || `<span class="dim">no mtg runs</span>`);
+  h += `<table style="margin-top:8px"><tr><th class="l">run</th><th class="l">file</th><th class="l">on</th><th>MB</th><th class="l">made</th></tr>` +
+    watches.map((w, i) => `<tr data-i="${i}" style="cursor:pointer" class="${current && current.file === w.file && current.run === w.run && current.machine === w.machine ? "sel" : ""}">
+      <td class="l">${esc(w.run || "(room file)")}</td><td class="l">${esc(w.file)}</td><td class="l">${esc(w.machine)}</td>
+      <td>${(w.size / 1e6).toFixed(1)}</td><td class="l">${ago(w.mtime)}</td></tr>`).join("") + `</table>`;
+  $("#wlist").innerHTML = h;
+}
+$("#wlist").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (b) { act(b); return; }
+  const tr = e.target.closest("tr[data-i]"); if (tr) open(watches[+tr.dataset.i]);
+});
+function open(w) {
+  current = w;
+  const ev = `/api/events?machine=${encodeURIComponent(w.machine)}&run=${encodeURIComponent(w.run)}&file=${encodeURIComponent(w.file)}&t=${encodeURIComponent(T)}`;
+  $("#viewer").src = `/viewer/?embed=1&events=${encodeURIComponent(ev)}`;
+  drawWatchList();
+}
+
+setTab(tab);
 refresh();
-setInterval(refresh, 10000);
-addEventListener("resize", drawCharts);
+setInterval(() => { refresh(); if (tab === "watch") loadWatches(); }, 8000);
+addEventListener("resize", () => tab === "overview" && drawRun());
 </script>
 </body>
 </html>

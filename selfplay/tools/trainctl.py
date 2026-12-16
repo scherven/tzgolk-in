@@ -17,6 +17,7 @@ phone on the network. From it, or the command line:
     trainctl.py stop RUN [--now]
     trainctl.py start RUN
     trainctl.py sync-code mac          # fetch this repo and phase from mac
+    trainctl.py sync-data mac [--all]  # copy card data and human data from mac
 
 How it works
 - Runs live in ROOT/RUN (config "runs"). ppo.py saves everything needed to
@@ -64,6 +65,13 @@ SKIP_DIRS = {"bin"}  # per-machine (the game binary is rebuilt for each OS)
 SKIP_FILES = {"STOP", "ppo.pid", "OWNER", "ppo.out", "trainctl.err"}
 ENV_PREFIXES = ("MTG_", "SELFPLAY_")
 MIRROR_EVERY = 300  # seconds
+# Generated data `sync-data` copies (paths relative to the repository). The
+# rest (17Lands downloads, pretraining shards) only with --all.
+DATA = ["mtg/phase.nosync/client/public/card-data.json", "mtg/phase.nosync/client/public/coverage-data.json",
+        "mtg/phase.nosync/client/public/draft-pools.json", "mtg/data.nosync/draft-pools.json",
+        "mtg/data.nosync/cubes/*", "mtg/data.nosync/human/*.json", "mtg/data.nosync/human/*.jsonl",
+        "mtg/data.nosync/pretrain/*/*"]
+DATA_ALL = ["mtg/data.nosync/17lands/*", "mtg/data.nosync/human/*/*"]
 
 
 # ---------------------------------------------------------------- config
@@ -353,6 +361,65 @@ class Node:
         self.job(run, f"adopt from {frm}", "done", f"copied {r['bytes'] / 1e6:.1f} MB; {msg}")
         return msg
 
+    # -- watching (mtg runs: a traced room with the run's newest net)
+    def watches(self) -> list:
+        """Event files the viewer can open: each run's watch/ rooms, and room
+        files at the top of the runs folder."""
+        out = []
+        for p in sorted(self.root.glob("*.jsonl")):
+            out.append({"run": "", "file": p.name, "size": p.stat().st_size, "mtime": p.stat().st_mtime})
+        for p in sorted(self.root.glob("*/watch/*.jsonl")):
+            out.append({"run": p.parent.parent.name, "file": p.name, "size": p.stat().st_size, "mtime": p.stat().st_mtime})
+        return sorted(out, key=lambda r: -r["mtime"])
+
+    def events_path(self, run: str, file: str) -> Path:
+        if "/" in file or "\\" in file or not file.endswith(".jsonl"):
+            raise PermissionError("bad file")
+        return (self.run_dir(run) / "watch" / file) if run else self.root / file
+
+    def watch(self, run: str) -> str:
+        """Play one traced room: the run's newest net in seat 0 for its layer,
+        heuristic seats elsewhere. Runs in the background; the file appears
+        in watches when the room is done."""
+        rd = self.run_dir(run)
+        cfg = json.loads((rd / "config.json").read_text())
+        layer = Path(cfg["bin"]).name.removesuffix(".exe").removeprefix("mtg-")
+        key = {"draft": "pick", "build": "build", "play": "play"}.get(layer)
+        if not key:
+            raise RuntimeError(f"{run}: watching needs an mtg run (draft, build or play), not {layer}")
+        nets = sorted((rd / "nets").glob("i*.safetensors"))
+        if not nets:
+            raise RuntimeError(f"{run}: no net yet")
+        net = nets[-1]
+        it = int(net.stem[1:])
+        dirs = self.cfg.get("bin_dirs") or [str(REPO / "mtg" / "target.nosync" / d) for d in ("release", "iter")]
+        found = [Path(d) / ("mtg" + EXE) for d in dirs if (Path(d) / ("mtg" + EXE)).exists()]
+        if not found:
+            raise RuntimeError("no mtg binary: cargo build --release -p mtg-ai --bin mtg")
+        mtg = max(found, key=lambda p: p.stat().st_mtime)
+        env = dict(os.environ, **load_env(rd))
+        fmt = env.get("MTG_FORMAT") or "set:FDN"
+        seed = secrets.randbelow(1 << 31)
+        (rd / "watch").mkdir(exist_ok=True)
+        out = rd / "watch" / f"i{it:05d}-{seed}.jsonl"
+        players = 8  # a full pod: the net drafts, builds or plays in seat 0
+        cmd = [str(mtg), "run", "--format", fmt, "--agents", f"net:{key}={net},heuristic*{players - 1}",
+               "--rooms", "1", "--seed", str(seed), "--trace", "--threads", "1",
+               "--out", str(out.with_suffix(".part"))]
+
+        def go():
+            self.job(run, "watch", "playing", f"iteration {it}, seed {seed}")
+            r = subprocess.run(cmd, env=env, capture_output=True, text=True, cwd=str(REPO / "mtg"))
+            part = out.with_suffix(".part")
+            if r.returncode == 0 and part.exists() and part.stat().st_size:
+                os.replace(part, out)
+                self.job(run, "watch", "done", out.name)
+            else:
+                part.unlink(missing_ok=True)
+                self.job(run, "watch", "failed", (r.stderr or "")[-300:])
+        threading.Thread(target=go, daemon=True).start()
+        return f"playing a room with iteration {it}'s net"
+
     def mirror_loop(self):
         while True:
             time.sleep(MIRROR_EVERY)
@@ -434,6 +501,40 @@ def bundle(repo: str, have: list[str]) -> Path:
     return out
 
 
+def data_manifest(all_: bool) -> dict:
+    out = {}
+    for g in DATA + (DATA_ALL if all_ else []):
+        for p in REPO.glob(g):
+            if p.is_file() and not p.name.endswith((".tmp", ".part")):
+                s = p.stat()
+                out[p.relative_to(REPO).as_posix()] = [s.st_size, int(s.st_mtime)]
+    return out
+
+
+def sync_data(node: Node, peer: str, all_: bool):
+    url = node.peer_url(peer)
+    tok = node.cfg["token"]
+    m = call(url, "datamanifest", {"all": int(all_)}, tok, timeout=120)
+    todo = {k: v for k, v in m.items() if not ((REPO / k).exists() and (REPO / k).stat().st_size == v[0])}
+    total = sum(v[0] for v in todo.values())
+    print(f"{len(m)} files, {len(todo)} to copy ({total / 1e9:.2f} GB)", flush=True)
+    done = 0
+    for rel, (size, mtime) in sorted(todo.items()):
+        dest = REPO / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_name(dest.name + ".part")
+        req = urllib.request.Request(f"{url}/api/datafile?{urllib.parse.urlencode({'path': rel})}", headers={"X-Token": tok})
+        with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+        if tmp.stat().st_size != size:
+            tmp.unlink()
+            sys.exit(f"{rel}: incomplete copy; rerun to resume")
+        os.utime(tmp, (mtime, mtime))
+        os.replace(tmp, dest)  # finished files stay: rerunning resumes
+        done += size
+        print(f"  {rel} ({size / 1e6:.1f} MB)  {100 * done / max(total, 1):.0f}%", flush=True)
+
+
 def sync_code(node: Node, peer: str):
     url = node.peer_url(peer)
     theirs = call(url, "status", {}, node.cfg["token"])["code"]
@@ -465,7 +566,7 @@ def sync_code(node: Node, peer: str):
 # ---------------------------------------------------------------- http
 
 def call(url: str, action: str, args: dict, token: str, timeout: float = 30):
-    if action in ("status", "manifest", "log"):
+    if action in ("status", "manifest", "log", "datamanifest"):
         req = urllib.request.Request(f"{url}/api/{action}?{urllib.parse.urlencode(args)}", headers={"X-Token": token})
     else:
         req = urllib.request.Request(f"{url}/api/{action}", data=json.dumps(args).encode(), method="POST",
@@ -495,7 +596,8 @@ def read_log(rd: Path, since: int) -> list:
 
 
 def make_handler(node: Node):
-    page = (Path(__file__).with_name("trainctl.html")).read_text()
+    here = Path(__file__).with_name("trainctl.html")
+    viewer = REPO / "mtg" / "viewer" / "index.html"
 
     class H(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -522,7 +624,9 @@ def make_handler(node: Node):
             q = urllib.parse.parse_qs(u.query)
             arg = lambda k, d="": q.get(k, [d])[0]
             if u.path in ("/", "/index.html"):
-                return self.send(200, page, "text/html; charset=utf-8")
+                return self.send(200, here.read_text(), "text/html; charset=utf-8")
+            if u.path in ("/viewer", "/viewer/", "/viewer/index.html") and viewer.exists():
+                return self.send(200, viewer.read_text(), "text/html; charset=utf-8")
             if not self.authed(q):
                 return self.send(403, {"error": "token"})
             try:
@@ -542,6 +646,32 @@ def make_handler(node: Node):
                         return self.send(200, call(node.peer_url(m), "log", {"run": run, "since": arg("since", "0")},
                                                    node.cfg["token"]))
                     return self.send(200, read_log(node.run_dir(run), int(arg("since", "0"))))
+                m = arg("machine", node.name)
+                if u.path in ("/api/watches", "/api/events") and m != node.name:
+                    # Another computer's files, through this server.
+                    q2 = {k: v[0] for k, v in q.items() if k not in ("machine", "t")}
+                    req = urllib.request.Request(f"{node.peer_url(m)}{u.path}?{urllib.parse.urlencode(q2)}",
+                                                 headers={"X-Token": node.cfg["token"]})
+                    with urllib.request.urlopen(req, timeout=120) as r:
+                        return self.send(200, r.read(), r.headers.get("Content-Type", "application/json"))
+                if u.path == "/api/watches":
+                    return self.send(200, node.watches())
+                if u.path == "/api/events":
+                    return self.send(200, node.events_path(arg("run"), arg("file")).read_bytes(), "text/plain; charset=utf-8")
+                if u.path == "/api/datamanifest":
+                    return self.send(200, data_manifest(arg("all") == "1"))
+                if u.path == "/api/datafile":
+                    rel = arg("path")
+                    if rel not in data_manifest(True):
+                        return self.send(403, {"error": "not a shared data file"})
+                    p = REPO / rel
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Length", str(p.stat().st_size))
+                    self.end_headers()
+                    with open(p, "rb") as f:
+                        shutil.copyfileobj(f, self.wfile, 1 << 20)
+                    return
                 if u.path == "/api/manifest":
                     return self.send(200, node.manifest(arg("run")))
                 if u.path == "/api/file":
@@ -590,6 +720,8 @@ def make_handler(node: Node):
                             (node.run_dir(run) / "trainctl.err").write_text(str(e))
                     threading.Thread(target=go, daemon=True).start()
                     return self.send(200, {"ok": f"switching {run} to {a['to']}"})
+                if act == "watch":
+                    return self.send(200, {"ok": node.watch(run)})
                 if act == "adopt":
                     return self.send(200, {"ok": node.adopt(run, a["from"])})
                 return self.send(404, {"error": f"no action {act}"})
@@ -641,6 +773,9 @@ def main():
     p = sub.add_parser("new", help="start a new run owned by this computer: trainctl.py new RUN -- PPO ARGS")
     p.add_argument("run")
     p.add_argument("ppo_args", nargs=argparse.REMAINDER)
+    p = sub.add_parser("sync-data", help="copy generated card data and human data from another computer (resumable)")
+    p.add_argument("peer")
+    p.add_argument("--all", action="store_true", help="also the 17Lands downloads and pretraining shards (~8 GB)")
     p = sub.add_parser("sync-code", help="fetch this repo and phase from another computer (fast-forward)")
     p.add_argument("peer")
     a = ap.parse_args()
@@ -714,6 +849,9 @@ def main():
         p = subprocess.Popen(cmd, cwd=str(REPO), env=dict(os.environ, TRAINCTL_MACHINE=node.name), stdout=open(rd / "ppo.out", "ab"), stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, **kw)
         print(f"started {a.run} (pid {p.pid}); log in {rd / 'ppo.out'}")
+        return
+    if a.cmd == "sync-data":
+        sync_data(node, a.peer, a.all)
         return
     if a.cmd == "sync-code":
         sync_code(node, a.peer)

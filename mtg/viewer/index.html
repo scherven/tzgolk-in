@@ -17,6 +17,8 @@
     --accent: #7aa5f5; --accent-soft: #24324d; --bar: #3d5a92; --chosen: #3b3320; --chosen-line: #b8902e; }
 }
 * { box-sizing: border-box; }
+body.embed header h1, body.embed header label:has(input[type=file]) { display: none; }
+
 body { margin: 0; background: var(--bg); color: var(--ink); }
 header { display: flex; gap: 12px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line);
   background: var(--panel); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
@@ -144,6 +146,8 @@ document.addEventListener("drop", (e) => { e.preventDefault(); readFiles(e.dataT
 
 (async function fromQuery() {
   const q = new URLSearchParams(location.search);
+  if (q.get("embed")) document.body.classList.add("embed");  // inside the training dashboard
+  if (q.get("events")) { const d = $("#drop"); if (d) d.textContent = "Loading the room…"; }
   const get = async (k) => q.get(k) ? (await fetch(q.get(k))).text() : null;
   try {
     const m = await get("model"); if (m) S.model = JSON.parse(m);

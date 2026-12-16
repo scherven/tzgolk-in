@@ -137,7 +137,11 @@ Dev builds: `cargo build --profile iter` (release without LTO; seconds for an in
   - The other computer then resumes the run with its own build, thread count and device.
   - Non-owners mirror runs every 5 minutes, so a switch copies little.
   - Both computers must be on the same commits; `trainctl.py sync-code PEER` fetches them over the network as git bundles, with nothing pushed anywhere.
-- **Setup on a new computer:**
+- **Dashboard:**
+  - Plain tables of computers and runs, plus a chart for every number a run logs; a dashed line marks where a run changed computers.
+  - The watch tab plays a room with a run's newest net (`mtg run --trace`, about 3 s) and opens it in `viewer/`. It also lists earlier rooms and the room files in the runs folder.
+- **`trainctl.py sync-data PEER`** copies generated card data and the human data over the network. It is resumable; `--all` adds the 17Lands downloads.
+- **Setup on a new computer:** step by step for the Windows PC, written for Claude there, in `WINDOWS_SETUP.md`. In short:
   1. Clone tzgolk-in and phase, then run `trainctl.py init --name NAME --token TOKEN` using the token from the first computer's `~/.trainctl.json`.
   2. Run `trainctl.py pair` on both computers, then `sync-code`.
   3. Run `cargo build --release -p mtg-room -p mtg-ai`.
