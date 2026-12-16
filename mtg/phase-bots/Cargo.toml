@@ -1,0 +1,12 @@
+[package]
+name = "phase-bots"
+version = "0.1.0"
+edition = "2021"
+description = "phase's heuristic draft pick and deck suggestion, lifted from the draft-wasm cdylib for native use"
+
+[dependencies]
+engine = { workspace = true }
+draft-core = { workspace = true }
+phase-ai = { workspace = true }
+rand = { workspace = true }
+serde = { workspace = true }

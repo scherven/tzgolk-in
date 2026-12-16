@@ -11,3 +11,6 @@ rs/.DS_Store
 .DS_Store
 mtg/phase.nosync
 mtg/phase-wt.nosync
+mtg/target.nosync
+mtg/data.nosync
+mtg/data

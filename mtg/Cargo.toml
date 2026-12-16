@@ -1,0 +1,27 @@
+# MTG draft-and-play training scaffolding on top of phase-rs.
+# phase is a pinned checkout at mtg/phase.nosync (gitignored; see mtg/README.md).
+[workspace]
+resolver = "2"
+members = ["room", "phase-bots"]
+exclude = ["phase.nosync", "phase-wt.nosync"]
+
+[workspace.dependencies]
+engine = { path = "phase.nosync/crates/engine", package = "phase-engine" }
+draft-core = { path = "phase.nosync/crates/draft-core" }
+phase-ai = { path = "phase.nosync/crates/phase-ai" }
+rand = "0.9"
+rand_chacha = "0.9"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+
+# Training runs need speed; phase's own release profile optimises for WASM size.
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 16
+debug = "line-tables-only"
+panic = "unwind"
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"

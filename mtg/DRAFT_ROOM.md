@@ -8,7 +8,13 @@ open packs → 3 × pick-and-pass → each seat builds 40 → Swiss rounds of ma
 
 Each seat is driven by a **seat controller**: learned net, phase heuristic bot, random, or (later) a human. The room records everything needed to replay the event exactly and to hand each controller a reward.
 
-Built on phase's `draft-core` and `engine` crates, pinned in `mtg/phase.nosync`. Our code lives in `mtg/room/`, a Rust crate.
+Built on phase's `draft-core` and `engine` crates, pinned in `mtg/phase.nosync`. Our code lives in `mtg/room/`, a Rust crate; see `mtg/README.md` for setup and commands.
+
+**As built (differs from the first plan below):** the room uses draft-core only for **pack generation** (`PackGenerator` for sets, `CubePackSource` for cubes). The pick-and-pass loop, Swiss pairing and match play are our own, about 150 lines.
+- phase's `DraftSession` reducer carries clocks, seat connections, FIFO flow and server admission, none of which a training loop needs.
+- Our loop has a single code path, which makes it easy to keep deterministic.
+- `DraftSession` stays the route for a future human seat.
+- phase's `bot_pick` and `suggest_deck` are compiled natively by `mtg/phase-bots`, which includes the `draft-wasm` source files by path, unchanged.
 
 ## 1. What phase already does (we reuse, not rewrite)
 
