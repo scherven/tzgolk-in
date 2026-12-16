@@ -306,6 +306,18 @@ The stages matter. The net builds III about 0.3% of the time it can, and at pres
 
 If the seeds disagree, the result is inconclusive. Rule 2 still uses the crude plan (take each step as soon as it is legal), so failing it alone proves little.
 
+**Result (finished 2026-12-16 00:09; log `brass/data.nosync/bench/pottery-test.log`): rule 1 fails in both seeds, so the test failed to teach it and says nothing about Pottery.**
+
+| | 4p-pot-a | 4p-pot-b | needs |
+|---|---|---|---|
+| 1. Pottery VP with III just built, vs control | +0.18 | +0.83 | +2 |
+| 2. forced − free from "Pottery I just built" | −9.43 | −9.42 (control −9.77) | interval reaching 0 |
+| 3. Pottery III+ per player-game | 0.0000 | 0.0001 | 0.02 |
+| 4. strength vs control | −0.12 | −0.22 | ±0.5 |
+
+- From "III just built" the restart nets end 0.6–1.1 VP better than the control (−7.85 and −7.36 vs −8.49, ± 0.39), so they learned a little, far short of rule 1.
+- 15% of games from such starts for 2,000 iterations was not enough to teach selling Pottery III.
+
 ## Principles
 
 1. **Measure the deviation gain.** In a 4-player symmetric game the useful exploitability number is how much one seat gains by best-responding to 3 frozen copies of the main net (the per-player NashConv term). It is defined for our margin objective, and it is exactly what "the slow opening is never punished" means.
