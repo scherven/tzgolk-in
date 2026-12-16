@@ -91,6 +91,8 @@ pub struct GameResult {
     pub records: Vec<Record>,
     /// Decisions where a plan restricted the choice.
     pub forced: u32,
+    /// The game's diagnostic lines (`Game::take_notes`).
+    pub notes: Vec<String>,
 }
 
 struct Lane<G: Game> {
@@ -148,13 +150,14 @@ pub fn play<G: Game, R: Rng>(
                     i += 1;
                 }
                 None => {
-                    let l = live.swap_remove(i);
+                    let mut l = live.swap_remove(i);
+                    let notes = l.g.take_notes();
                     let n = l.g.n_players() as usize;
                     let mut aux = vec![vec![0.0; spec.aux_names.len()]; n];
                     for (s, a) in aux.iter_mut().enumerate() {
                         l.g.aux(s as u8, a);
                     }
-                    done(GameResult { scores: l.g.scores(), aux, setup: l.setup, actions: l.actions, records: l.records, forced: l.forced });
+                    done(GameResult { scores: l.g.scores(), aux, setup: l.setup, actions: l.actions, records: l.records, forced: l.forced, notes });
                     if let Some(setup) = todo.next() {
                         live.push(start_lane(setup));
                     }
@@ -333,7 +336,8 @@ pub fn play<G: Game, R: Rng>(
             let (j, logp) = choice[k];
             l.forced += forced_now[k] as u32;
             let a = l.legal[j];
-            if l.setup.record[l.mover as usize] && wild[k].is_none() {
+            let recorded = l.setup.record[l.mover as usize] && wild[k].is_none();
+            if recorded {
                 let n = l.g.n_players() as usize;
                 let mut o = vec![0u8; spec.d_obs];
                 l.g.encode(&mut o);
@@ -359,6 +363,10 @@ pub fn play<G: Game, R: Rng>(
             }
             l.actions.push(a);
             l.g.apply(a);
+            if recorded && l.g.last_refused() {
+                // The game struck the action; the seat decides again.
+                l.records.pop();
+            }
         }
     }
 }

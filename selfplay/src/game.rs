@@ -186,6 +186,21 @@ pub trait Game: Clone + Send + Sync + 'static {
         0
     }
 
+    /// True if the last `apply` was refused: the game struck that action from
+    /// the current decision and nothing else changed, so the same seat decides
+    /// again with one fewer legal action. The runner keeps the action in the
+    /// game's action list (replaying it is refused again, deterministically)
+    /// but drops its training record, since the choice had no effect.
+    fn last_refused(&self) -> bool {
+        false
+    }
+
+    /// Diagnostic lines (one JSON object each) gathered since the last call,
+    /// e.g. actions the game refused. `collect` appends them to DIR/notes.jsonl.
+    fn take_notes(&mut self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// Named scripted policies this game offers (e.g. a greedy bot), for the
     /// arena and as evaluation anchors. Returns the index into `legal`.
     fn bot(_name: &str) -> Option<BotFn<Self>> {

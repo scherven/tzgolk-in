@@ -40,7 +40,9 @@
 //! `bot:NAME` (the game's scripted bots), `random`.
 //!
 //! **collect** writes DIR/sNN/ (training shards, one per thread),
-//! DIR/games-NN.bin.zst (game logs) and, last, DIR/done (JSON). A DIR
+//! DIR/games-NN.bin.zst (game logs), DIR/notes.jsonl (the game's
+//! diagnostic lines, e.g. refused actions; only if there are any) and,
+//! last, DIR/done (JSON). A DIR
 //! without `done` is incomplete and should be deleted. A logged game's tag
 //! is its index, plus (in the upper 32 bits) how many leading decisions
 //! were not the trained policy's (a start prefix, an explore window from
@@ -340,6 +342,7 @@ fn collect<G: Game>(a: &Args) {
         .collect();
     let t0 = Instant::now();
     let scores = Mutex::new(Vec::<f32>::new());
+    let notes: Mutex<Option<std::io::BufWriter<std::fs::File>>> = Mutex::new(None);
     // Planned seats: (games, forced decisions, summed margin over the others).
     let planned = Mutex::new((0u64, 0u64, 0.0f64));
     // Opponent games: (games, summed mean margin of the recorded seats);
@@ -351,6 +354,18 @@ fn collect<G: Game>(a: &Args) {
         let mut w = writers[t].lock().unwrap();
         w.0.add(&r).unwrap_or_else(|e| die(&e.to_string()));
         w.1.add(&r).unwrap_or_else(|e| die(&e.to_string()));
+        drop(w);
+        if !r.notes.is_empty() {
+            use std::io::Write;
+            let mut n = notes.lock().unwrap();
+            let f = n.get_or_insert_with(|| {
+                let file = std::fs::File::create(out.join("notes.jsonl")).unwrap_or_else(|e| die(&e.to_string()));
+                std::io::BufWriter::new(file)
+            });
+            for line in &r.notes {
+                writeln!(f, "{line}").unwrap_or_else(|e| die(&e.to_string()));
+            }
+        }
         scores.lock().unwrap().extend(r.scores.iter().copied());
         // Planned seats' margins, averaged within each game.
         {
@@ -381,6 +396,10 @@ fn collect<G: Game>(a: &Args) {
             pl.2 += seats.iter().map(|&s| margin(&r.scores, s)).sum::<f64>() / seats.len() as f64;
         }
     });
+    if let Some(mut f) = notes.into_inner().unwrap() {
+        use std::io::Write;
+        f.flush().unwrap_or_else(|e| die(&e.to_string()));
+    }
     let (pg, pf, pm) = planned.into_inner().unwrap();
     let (og, om, eg, sg, os) = opp_stat.into_inner().unwrap();
     let (mut recs, mut gs) = (0u64, 0u64);

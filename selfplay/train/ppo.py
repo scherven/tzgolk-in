@@ -224,7 +224,17 @@ def init_weights(path: str) -> tuple[dict, dict]:
 
 
 def keep_logs(d: Path, dst: Path):
-    """Concatenate an iteration's game logs (zstd frames) into dst, atomically."""
+    """Concatenate an iteration's game logs (zstd frames) into dst, atomically.
+    The game's diagnostic notes (DIR/notes.jsonl, e.g. refused actions), if
+    any, go to RUN/notes/iNNNNN.jsonl beside RUN/games/."""
+    notes = d / "notes.jsonl"
+    if notes.exists():
+        nd = dst.parent.parent / "notes" / (dst.name.split(".")[0] + ".jsonl")
+        if not nd.exists():
+            nd.parent.mkdir(parents=True, exist_ok=True)
+            tmp = nd.with_name(nd.name + ".tmp")
+            shutil.copyfile(notes, tmp)
+            os.replace(tmp, nd)
     if dst.exists():
         return
     tmp = dst.with_name(dst.name + ".tmp")
