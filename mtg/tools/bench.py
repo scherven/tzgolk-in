@@ -15,7 +15,10 @@ per hour. Writes mtg/data.nosync/bench/<host>.json; compare machines with
 
 --real instead runs actual ppo.py iterations per layer (1000 games each by
 default, the training net shape, release binaries) in scratch runs and writes
-<host>-real.json: the numbers a training run would see.
+<host>-real.json: the numbers a training run would see. It plays 2 iterations
+per layer and times each update on 20 minibatches, scaled up (update time is
+proportional to the minibatches trained); --full plays 3 with a warm-up and
+whole updates (about 3x longer, same numbers within noise).
 
 Needs the layer binaries (target.nosync/iter or release: mtg-draft, mtg-build,
 mtg-play), python with torch and numpy, and the format's card data. Uses
@@ -162,13 +165,16 @@ def real(a, env: dict) -> dict:
         if a.residual:
             cmd.append("--residual")
         t = time.time()
-        r = subprocess.run(cmd, env=env, capture_output=True, text=True)
+        r = subprocess.run(cmd, env={**env, "PPO_BENCH_MINIBATCHES": str(0 if a.full else a.update_minibatches)},
+                           capture_output=True, text=True)
         rows = [json.loads(x) for x in (rd / "log.jsonl").read_text().splitlines()] if (rd / "log.jsonl").exists() else []
         shutil.rmtree(rd, ignore_errors=True)
         if r.returncode != 0 or not rows:
             print(f"{layer}: ppo failed\n{r.stdout[-1500:]}{r.stderr[-1500:]}", flush=True)
             continue
-        warm = rows[1:] or rows
+        # The first iteration is no slower than later ones (measured), so
+        # every iteration counts unless --full asks for a warm-up.
+        warm = (rows[1:] or rows) if a.full else rows
         avg = lambda k: sum(x[k] for x in warm) / len(warm)
         it = avg("collect_s") + avg("update_s")
         out[layer] = {"binary": str(b), "games": a.games, "iters": len(rows), "collect_s": round(avg("collect_s"), 1),
@@ -202,7 +208,10 @@ def main():
     g = ap.add_argument_group("--real: actual ppo.py iterations per layer")
     g.add_argument("--real", action="store_true", help="time real training iterations instead of the quick measurements")
     g.add_argument("--games", type=int, default=1000, help="games per iteration (ppo.py default)")
-    g.add_argument("--iters", type=int, default=3, help="iterations per layer (the first is warm-up)")
+    g.add_argument("--iters", type=int, default=None, help="iterations per layer (default 2; --full: 3, the first warm-up)")
+    g.add_argument("--update-minibatches", type=int, default=20,
+                   help="time the update on this many minibatches and scale up to the full update (0: the whole update)")
+    g.add_argument("--full", action="store_true", help="the slow way: 3 iterations with a warm-up, whole updates")
     g.add_argument("--device", default="cpu")
     g.add_argument("--width", type=int, default=256)
     g.add_argument("--blocks", type=int, default=6)
@@ -225,8 +234,14 @@ def main():
     res = {"machine": machine(), "format": a.format, "time": time.strftime("%Y-%m-%d %H:%M:%S"),
            "collect": {}, "train": {}, "estimate": {}}
     print(json.dumps(res["machine"], indent=1), flush=True)
+    if a.real and a.iters is None:
+        a.iters = 3 if a.full else 2
     if a.real:
         res["real"] = real(a, env)
+        prev = MTG / "data.nosync" / "bench" / f"{res['machine']['host']}-real.json"
+        if a.layers and prev.exists():
+            # A partial run keeps the other layers' earlier results.
+            res["real"] = {**json.loads(prev.read_text()).get("real", {}), **res["real"]}
         res["real_shape"] = {k: getattr(a, k) for k in ("games", "width", "blocks", "residual", "device", "threads")}
         res["estimate"] = {k: {"iters_per_hour": v["iters_per_hour"]} for k, v in res["real"].items()}
         out = MTG / "data.nosync" / "bench" / f"{res['machine']['host']}-real.json"

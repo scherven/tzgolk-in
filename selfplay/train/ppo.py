@@ -708,9 +708,22 @@ def main():
             p_.requires_grad_(not warm or pn.startswith(CRITIC_ONLY))
         stats = {"pl": 0.0, "ent": 0.0, "vl": 0.0, "pvl": 0.0, "auxl": 0.0, "kl": 0.0, "clip": 0.0, "k": 0}
         skipped = 0
+        # Benchmarks only (bench.py --real): train on the first N minibatches
+        # and scale their time up to the full update, timed from the third
+        # minibatch on (the first ones carry one-off allocation costs).
+        bench_mb = int(os.environ.get("PPO_BENCH_MINIBATCHES") or 0)
+        mb_total, mb_done, t_mb = cfg["epochs"] * -(-n // cfg["minibatch"]), 0, None
         for ep in range(cfg["epochs"]):
+            if bench_mb and mb_done >= bench_mb:
+                break
             perm_np = rng.permutation(n)
             for i in range(0, n, cfg["minibatch"]):
+                if bench_mb:
+                    if mb_done == 2:
+                        t_mb = time.time()
+                    if mb_done >= bench_mb:
+                        break
+                    mb_done += 1
                 rows = perm_np[i:i + cfg["minibatch"]]
                 sl = torch.from_numpy(rows).to(dev)
                 lp, lmask, v, c, ax = fwd(rows)
@@ -772,6 +785,9 @@ def main():
             # Never save broken weights: the last good state stays on disk.
             say(f"ERROR: non-finite weights after iteration {it + 1}; not saving, stopping", log)
             sys.exit(3)
+        bench_extra = 0.0
+        if bench_mb and t_mb is not None and mb_done > 2 and mb_total > mb_done:
+            bench_extra = (time.time() - t_mb) / (mb_done - 2) * (mb_total - mb_done)
         k = max(1, stats.pop("k"))
         stats = {kk: v / k for kk, v in stats.items()}
         # Keep the game logs (small) before the state moves on.
@@ -822,7 +838,8 @@ def main():
                "critic_ev": float(ev), "ent_act": float(ent_k[acts_main].mean()) if acts_main.any() else 0.0,
                "ent_sub": float(ent_k[~acts_main].mean()) if (~acts_main).any() else 0.0,
                "parity_max_abs": parity, "lr": lr_at(it - 1), "collect_s": round(t1 - t0, 1),
-               "update_s": round(time.time() - t1, 1), "games_per_s": coll["games_per_s"],
+               "update_s": round(time.time() - t1 + bench_extra, 1), "games_per_s": coll["games_per_s"],
+               **({"update_scaled_from": f"{mb_done}/{mb_total} minibatches"} if bench_extra else {}),
                **{kk: round(v, 5) for kk, v in stats.items()}, "groups": groups,
                **{f"games_on_{kk}": vv for kk, vv in (coll.get("by_machine") or {}).items()},
                **{kk: coll[kk] for kk in ("opp_games", "opp_margin", "opp_seat_margin", "explore_games", "start_games") if coll.get(kk)},
