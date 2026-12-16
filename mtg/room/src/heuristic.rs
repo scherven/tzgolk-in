@@ -187,6 +187,21 @@ impl Agent for HeuristicAgent {
     }
 }
 
+/// The heuristic's score for each candidate at a decision, from the seat's
+/// filtered view. Also an input feature for learned play nets.
+pub fn score_actions(view: &GameState, me: PlayerId, candidates: &[engine::ai_support::CandidateAction]) -> Vec<f32> {
+    let board = Board::new(view, me);
+    candidates.iter().map(|c| board.score(&c.action)).collect()
+}
+
+/// The heuristic's pick weights for a pack, standalone (for bots in the
+/// selfplay draft layer).
+pub fn pick_weights(cards: &Arc<CardPool>, obs: &PickObs) -> Vec<f32> {
+    let mut agent = HeuristicAgent::new(Arc::clone(cards));
+    let mut rng = <ChaCha8Rng as rand::SeedableRng>::seed_from_u64(0);
+    agent.pick(obs, &mut rng).weights
+}
+
 fn is_basic(name: &str) -> bool {
     COLOURS.iter().any(|(_, b)| *b == name)
 }

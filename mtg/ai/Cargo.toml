@@ -1,0 +1,35 @@
+[package]
+name = "mtg-ai"
+version = "0.1.0"
+edition = "2021"
+description = "Encoders and selfplay game layers (draft, build, play) for the draft room, and a net-driven room agent."
+
+[dependencies]
+mtg-room = { path = "../room" }
+engine = { workspace = true }
+draft-core = { workspace = true }
+phase-ai = { workspace = true }
+selfplay = { path = "../../selfplay" }
+rand = { workspace = true }
+rand_chacha = { workspace = true }
+# selfplay's API uses rand 0.8 (SmallRng in BotFn / determinize).
+rand08 = { package = "rand", version = "0.8", default-features = false, features = ["std", "std_rng", "small_rng"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+mimalloc = "0.1"
+
+[[bin]]
+name = "mtg-draft"
+path = "src/bin/mtg-draft.rs"
+
+[[bin]]
+name = "mtg-build"
+path = "src/bin/mtg-build.rs"
+
+[[bin]]
+name = "mtg-play"
+path = "src/bin/mtg-play.rs"
+
+[[bin]]
+name = "mtg"
+path = "src/bin/mtg.rs"

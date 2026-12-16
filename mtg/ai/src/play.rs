@@ -1,0 +1,696 @@
+//! Play layer: the game encoder, and one game of Magic as a selfplay game.
+//!
+//! The policy's inputs are built from phase's `filter_state_for_viewer` for
+//! the deciding seat, so they hold exactly what a human in the seat sees. Only
+//! the critic's hidden inputs (`encode_hidden*`) read the opponent's hand.
+//!
+//! Dense (`D_OBS` bytes): turn, phase, the pending decision kind; per side
+//! life, zone sizes, lands and mana by colour, creature totals; up to 12
+//! creatures per side (P/T, tapped, damage, summoning sickness, keywords);
+//! the stack.
+//! Sparse ids: vocabulary × zone slot (my hand, battlefields tapped and
+//! untapped, graveyards, exiles, stack, my library by deduction from my own
+//! decklist, opponent cards seen earlier in the match).
+//!
+//! Actions: an action naming one card gets a semantic id, card × kind
+//! (play land, cast, activate, target mine/theirs, attack with, block with,
+//! select), so the id head learns per-card values; anything else gets a
+//! positional id (0 = pass, then list order). Action features describe the
+//! action generically (kind, the card's features, attack/block totals, the
+//! target) plus the heuristic agent's score for it.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use engine::ai_support::{apply_ai_action_proposal, AiDecisionContract, AiProposalApplication, CandidateAction};
+use engine::game::filter_state_for_viewer;
+use engine::game::game_object::GameObject;
+use engine::types::ability::TargetRef;
+use engine::types::actions::{GameAction, MulliganChoice};
+use engine::types::card_type::CoreType;
+use engine::types::game_state::{GameState, WaitingFor};
+use engine::types::identifiers::ObjectId;
+use engine::types::player::PlayerId;
+use engine::types::zones::Zone;
+use mtg_room::vocab::{card_scale, BASICS, CARD_F};
+use phase_ai::auto_play::eligible_ai_decision;
+use phase_ai::contest::settle_headless_contest;
+use rand::SeedableRng;
+use rand08::rngs::SmallRng;
+use rand_chacha::ChaCha8Rng;
+use selfplay::game::{BotFn, Game, Spec};
+
+use crate::ctx::ctx;
+use crate::encoder::{bytes, Encoder};
+
+pub const N_POS: usize = 64;
+pub const N_SEM: usize = 8;
+pub const SLOTS: u32 = 14;
+const HIDDEN_SLOT: u32 = 13;
+pub const D_OBS: usize = 448;
+pub const D_ACT: usize = 72;
+pub const D_HIDDEN: usize = 4;
+pub const MAX_DECISIONS: usize = mtg_room::game::MAX_DECISIONS;
+
+const PHASES: [&str; 13] = [
+    "Untap", "Upkeep", "Draw", "PreCombatMain", "BeginCombat", "DeclareAttackers", "DeclareBlockers",
+    "FirstStrikeDamage", "CombatDamage", "EndCombat", "PostCombatMain", "End", "Cleanup",
+];
+const CREATURE_KW: [&str; 8] = ["Flying", "FirstStrike", "DoubleStrike", "Deathtouch", "Lifelink", "Vigilance", "Trample", "Reach"];
+const SIDE: usize = 24;
+const CRE: usize = 14;
+const CRE_SLOTS: usize = 12;
+
+/// One decision of one seat, encoded from its filtered view.
+#[derive(Clone)]
+pub struct PlayDecision {
+    pub view: GameState,
+    pub me: PlayerId,
+    pub candidates: Vec<CandidateAction>,
+    /// Action id per candidate (`u16::MAX`: not offered to the net).
+    pub ids: Vec<u16>,
+    pub deck: Arc<Vec<String>>,
+    pub opp_seen: Vec<String>,
+    /// Opponent's hand names, for the critic only (empty outside selfplay).
+    pub hidden_opp_hand: Vec<String>,
+    pub heuristic: Vec<f32>,
+}
+
+fn kw_head(k: &impl std::fmt::Debug) -> String {
+    let d = format!("{k:?}");
+    d.split(['(', ' ', '{']).next().unwrap_or("").to_string()
+}
+
+fn is_type(o: &GameObject, t: CoreType) -> bool {
+    o.card_types.core_types.contains(&t)
+}
+
+impl PlayDecision {
+    pub fn new(
+        view: GameState,
+        me: PlayerId,
+        candidates: Vec<CandidateAction>,
+        deck: Arc<Vec<String>>,
+        opp_seen: Vec<String>,
+        hidden_opp_hand: Vec<String>,
+    ) -> PlayDecision {
+        let heuristic = mtg_room::heuristic::score_actions(&view, me, &candidates);
+        let mut d = PlayDecision { view, me, candidates, ids: Vec::new(), deck, opp_seen, hidden_opp_hand, heuristic };
+        d.ids = d.assign_ids();
+        d
+    }
+
+    fn obj(&self, id: ObjectId) -> Option<&GameObject> {
+        self.view.objects.get(&id)
+    }
+
+    fn name(&self, id: ObjectId) -> Option<&str> {
+        self.obj(id).map(|o| o.name.as_str())
+    }
+
+    /// (card name, semantic kind) for actions about exactly one card.
+    fn semantic(&self, action: &GameAction) -> Option<(&str, usize)> {
+        let target_obj = |t: &TargetRef| match t {
+            TargetRef::Object(id) => self.obj(*id).map(|o| (o.name.as_str(), if o.controller == self.me { 3 } else { 4 })),
+            TargetRef::Player(_) => None,
+        };
+        match action {
+            GameAction::PlayLand { object_id, .. } => self.name(*object_id).map(|n| (n, 0)),
+            GameAction::CastSpell { object_id, .. } => self.name(*object_id).map(|n| (n, 1)),
+            GameAction::ActivateAbility { source_id, .. } => self.name(*source_id).map(|n| (n, 2)),
+            GameAction::ChooseTarget { target: Some(t) } => target_obj(t),
+            GameAction::SelectTargets { targets } if targets.len() == 1 => target_obj(&targets[0]),
+            GameAction::DeclareAttackers { attacks, .. } if attacks.len() == 1 => self.name(attacks[0].0).map(|n| (n, 5)),
+            GameAction::DeclareBlockers { assignments } if assignments.len() == 1 => self.name(assignments[0].0).map(|n| (n, 6)),
+            GameAction::SelectCards { cards } if cards.len() == 1 => self.name(cards[0]).map(|n| (n, 7)),
+            _ => None,
+        }
+    }
+
+    fn assign_ids(&self) -> Vec<u16> {
+        let vocab = &ctx().vocab;
+        let mut used = vec![false; N_POS];
+        let mut sem_used = std::collections::HashSet::new();
+        let mut ids = Vec::with_capacity(self.candidates.len());
+        for c in &self.candidates {
+            let mut id = None;
+            if matches!(c.action, GameAction::PassPriority) && !used[0] {
+                used[0] = true;
+                id = Some(0u16);
+            } else if let Some((name, kind)) = self.semantic(&c.action) {
+                let v = vocab.id(name) as usize;
+                let sid = N_POS + v * N_SEM + kind;
+                if v != 0 && sem_used.insert(sid) {
+                    id = Some(sid as u16);
+                }
+            }
+            if id.is_none() {
+                if let Some(p) = (1..N_POS).find(|&p| !used[p]) {
+                    used[p] = true;
+                    id = Some(p as u16);
+                }
+            }
+            ids.push(id.unwrap_or(u16::MAX));
+        }
+        ids
+    }
+
+    pub fn index_of(&self, id: u16) -> Option<usize> {
+        self.ids.iter().position(|&x| x == id)
+    }
+
+    fn side(&self, p: PlayerId, out: &mut [u8]) {
+        let Some(player) = self.view.players.iter().find(|pl| pl.id == p) else { return };
+        out[0] = (player.life + 20).clamp(0, 255) as u8;
+        out[1] = bytes(player.library.len());
+        out[2] = bytes(player.hand.len());
+        out[3] = bytes(player.graveyard.len());
+        let mut exile = 0;
+        for o in self.view.objects.values() {
+            if o.owner == p && o.zone == Zone::Exile {
+                exile += 1;
+            }
+            if o.zone != Zone::Battlefield || o.controller != p {
+                continue;
+            }
+            if is_type(o, CoreType::Land) {
+                out[5] = out[5].saturating_add(1);
+                if !o.tapped {
+                    out[6] = out[6].saturating_add(1);
+                    for (k, b) in BASICS.iter().enumerate() {
+                        if o.name == *b || o.card_types.subtypes.iter().any(|s| s == &BASIC_TYPES[k]) {
+                            out[12 + k] = out[12 + k].saturating_add(1);
+                        }
+                    }
+                }
+            }
+            if is_type(o, CoreType::Creature) {
+                let (pw, t) = (o.power.unwrap_or(0).max(0) as usize, o.toughness.unwrap_or(0).max(0) as usize);
+                out[7] = out[7].saturating_add(1);
+                out[9] = out[9].saturating_add(bytes(pw));
+                out[10] = out[10].saturating_add(bytes(t));
+                if !o.tapped {
+                    out[8] = out[8].saturating_add(1);
+                    out[11] = out[11].saturating_add(bytes(pw));
+                }
+                if o.summoning_sick {
+                    out[23] = out[23].saturating_add(1);
+                }
+            }
+            if is_type(o, CoreType::Artifact) {
+                out[17] = out[17].saturating_add(1);
+            }
+            if is_type(o, CoreType::Enchantment) {
+                out[18] = out[18].saturating_add(1);
+            }
+            if is_type(o, CoreType::Planeswalker) {
+                out[19] = out[19].saturating_add(1);
+                out[20] = out[20].saturating_add(bytes(o.loyalty.unwrap_or(0) as usize));
+            }
+        }
+        out[4] = bytes(exile);
+        out[21] = bytes(self.view.stack.iter().filter(|e| e.controller == p).count());
+    }
+
+    fn creatures(&self, p: PlayerId, out: &mut [u8]) {
+        let mut list: Vec<&GameObject> = self
+            .view
+            .objects
+            .values()
+            .filter(|o| o.zone == Zone::Battlefield && o.controller == p && is_type(o, CoreType::Creature))
+            .collect();
+        list.sort_by_key(|o| (std::cmp::Reverse(o.power.unwrap_or(0)), std::cmp::Reverse(o.toughness.unwrap_or(0)), o.id.0));
+        for (slot, o) in list.iter().take(CRE_SLOTS).enumerate() {
+            let r = &mut out[slot * CRE..(slot + 1) * CRE];
+            r[0] = (o.power.unwrap_or(0) + 1).clamp(0, 255) as u8;
+            r[1] = (o.toughness.unwrap_or(0) + 1).clamp(0, 255) as u8;
+            r[2] = u8::from(o.tapped);
+            r[3] = bytes(o.damage_marked as usize);
+            r[4] = u8::from(o.summoning_sick);
+            for k in &o.keywords {
+                if let Some(i) = CREATURE_KW.iter().position(|w| *w == kw_head(k)) {
+                    r[5 + i] = 1;
+                }
+            }
+            r[13] = bytes(o.mana_cost.mana_value() as usize);
+        }
+    }
+
+    fn opp(&self) -> PlayerId {
+        PlayerId(1 - self.me.0.min(1))
+    }
+
+    fn lands_in_hand(&self) -> usize {
+        self.view
+            .players
+            .iter()
+            .find(|p| p.id == self.me)
+            .map_or(0, |p| p.hand.iter().filter_map(|id| self.obj(*id)).filter(|o| is_type(o, CoreType::Land)).count())
+    }
+
+    fn group(action: &GameAction) -> usize {
+        match action {
+            GameAction::PassPriority => 0,
+            GameAction::PlayLand { .. } => 1,
+            GameAction::CastSpell { .. } => 2,
+            GameAction::ActivateAbility { .. } => 3,
+            GameAction::DeclareAttackers { .. } => 4,
+            GameAction::DeclareBlockers { .. } => 5,
+            GameAction::ChooseTarget { .. } | GameAction::SelectTargets { .. } => 6,
+            GameAction::SelectCards { .. } => 7,
+            GameAction::MulliganDecision { choice: MulliganChoice::Keep } => 8,
+            GameAction::MulliganDecision { .. } => 9,
+            GameAction::TapLandForMana { .. }
+            | GameAction::ActivateManaSource { .. }
+            | GameAction::SpendPoolMana { .. }
+            | GameAction::UntapLandForMana { .. }
+            | GameAction::UnspendPoolMana { .. }
+            | GameAction::BackToManaPayment => 10,
+            GameAction::CancelCast => 11,
+            GameAction::ChooseOption { .. } | GameAction::SelectModes { .. } | GameAction::ChooseBranch { .. } => 12,
+            _ => 13,
+        }
+    }
+
+    fn primary(&self, action: &GameAction) -> Option<ObjectId> {
+        match action {
+            GameAction::PlayLand { object_id, .. } | GameAction::CastSpell { object_id, .. } => Some(*object_id),
+            GameAction::ActivateAbility { source_id, .. } => Some(*source_id),
+            GameAction::DeclareAttackers { attacks, .. } => attacks.first().map(|a| a.0),
+            GameAction::DeclareBlockers { assignments } => assignments.first().map(|a| a.0),
+            GameAction::ChooseTarget { target: Some(TargetRef::Object(id)) } => Some(*id),
+            GameAction::SelectTargets { targets } => targets.iter().find_map(|t| match t {
+                TargetRef::Object(id) => Some(*id),
+                _ => None,
+            }),
+            GameAction::SelectCards { cards } => cards.first().copied(),
+            _ => None,
+        }
+    }
+
+    pub fn kind(&self) -> u8 {
+        let mut kind = 0;
+        for c in &self.candidates {
+            kind = match &c.action {
+                GameAction::DeclareAttackers { .. } => 1,
+                GameAction::DeclareBlockers { .. } => 2,
+                GameAction::MulliganDecision { .. } => 3,
+                GameAction::ChooseTarget { .. } | GameAction::SelectTargets { .. } => 4,
+                _ => continue,
+            };
+            break;
+        }
+        kind
+    }
+}
+
+const BASIC_TYPES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+
+fn fnv(text: &str) -> u32 {
+    let mut h: u32 = 0x811c_9dc5;
+    for b in text.bytes() {
+        h = (h ^ u32::from(b)).wrapping_mul(0x0100_0193);
+    }
+    h
+}
+
+impl Encoder for PlayDecision {
+    fn spec() -> Spec {
+        let v = ctx().vocab.len();
+        let mut obs_scale = vec![1.0 / 4.0; D_OBS];
+        obs_scale[0] = 1.0 / 10.0;
+        for side in [48, 72] {
+            obs_scale[side] = 1.0 / 20.0; // life + 20
+            obs_scale[side + 1] = 1.0 / 20.0; // library
+            for k in [9, 10, 11, 20] {
+                obs_scale[side + k] = 1.0 / 10.0;
+            }
+        }
+        let mut action_scale = vec![1.0f32; D_ACT];
+        action_scale[16..16 + CARD_F].copy_from_slice(&card_scale());
+        for k in [56, 57, 58, 59, 64, 65, 67, 70, 71] {
+            action_scale[k] = 1.0 / 6.0;
+        }
+        action_scale[66] = 1.0 / 16.0;
+        Spec {
+            game: format!("mtg-play:{}", ctx().format.spec.label()),
+            rules_version: 1,
+            encoder_version: 1,
+            max_players: 2,
+            d_obs: D_OBS,
+            obs_scale,
+            d_hidden: D_HIDDEN,
+            hidden_scale: vec![1.0 / 4.0; D_HIDDEN],
+            n_actions: N_POS + v * N_SEM,
+            score_scale: 1.0,
+            aux_names: vec![],
+            kind_names: ["priority", "attack", "block", "mulligan", "target"].map(String::from).to_vec(),
+            action_groups: vec![],
+            eval_opponent: "bot:heuristic".into(),
+            n_sparse: v * SLOTS as usize,
+            d_action: D_ACT,
+            action_scale,
+        }
+    }
+
+    fn legal(&self, out: &mut Vec<u16>) {
+        out.extend(self.ids.iter().copied().filter(|&id| id != u16::MAX));
+    }
+
+    fn encode(&self, obs: &mut [u8]) {
+        obs.fill(0);
+        let v = &self.view;
+        obs[0] = bytes(v.turn_number as usize);
+        obs[1] = u8::from(v.active_player == self.me);
+        obs[2] = u8::from(v.priority_player == self.me);
+        let phase = format!("{:?}", v.phase);
+        obs[3 + PHASES.iter().position(|p| *p == phase).unwrap_or(12)] = 1;
+        let waiting = format!("{:?}", v.waiting_for);
+        let head = waiting.split(['(', ' ', '{']).next().unwrap_or("");
+        obs[16 + (fnv(head) % 32) as usize] = 1;
+        self.side(self.me, &mut obs[48..48 + SIDE]);
+        self.side(self.opp(), &mut obs[72..72 + SIDE]);
+        self.creatures(self.me, &mut obs[96..96 + CRE * CRE_SLOTS]);
+        self.creatures(self.opp(), &mut obs[264..264 + CRE * CRE_SLOTS]);
+        obs[432] = bytes(v.stack.len());
+        obs[433] = u8::from(v.stack.last().is_some_and(|e| e.controller == self.me));
+        obs[434] = bytes(self.candidates.len());
+        obs[435] = self.view.players.iter().find(|p| p.id == self.me).map_or(0, |p| bytes(p.library.len()));
+    }
+
+    fn encode_sparse(&self, out: &mut Vec<u32>) {
+        let vocab = &ctx().vocab;
+        let id = |name: &str, slot: u32| vocab.id(name) * SLOTS + slot;
+        let me = self.me;
+        let mut mine_outside_library: HashMap<&str, usize> = HashMap::new();
+        if let Some(player) = self.view.players.iter().find(|p| p.id == me) {
+            for oid in &player.hand {
+                if let Some(o) = self.obj(*oid) {
+                    out.push(id(&o.name, 0));
+                }
+            }
+        }
+        for o in self.view.objects.values() {
+            if o.owner == me && o.zone != Zone::Library && !o.is_token {
+                *mine_outside_library.entry(o.name.as_str()).or_default() += 1;
+            }
+            let mine = o.controller == me;
+            let slot = match o.zone {
+                Zone::Battlefield => match (mine, o.tapped) {
+                    (true, false) => 1,
+                    (true, true) => 2,
+                    (false, false) => 5,
+                    (false, true) => 6,
+                },
+                Zone::Graveyard => if o.owner == me { 3 } else { 7 },
+                Zone::Exile => if o.owner == me { 4 } else { 8 },
+                _ => continue,
+            };
+            out.push(id(&o.name, slot));
+        }
+        for e in &self.view.stack {
+            if let Some(name) = self.name(e.source_id) {
+                out.push(id(name, if e.controller == me { 9 } else { 10 }));
+            }
+        }
+        // My library by deduction: my decklist minus my cards seen elsewhere.
+        let mut left: HashMap<&str, usize> = HashMap::new();
+        for c in self.deck.iter() {
+            *left.entry(c.as_str()).or_default() += 1;
+        }
+        for (name, n) in left {
+            let k = n.saturating_sub(mine_outside_library.get(name).copied().unwrap_or(0));
+            out.extend(std::iter::repeat_n(id(name, 11), k));
+        }
+        out.extend(self.opp_seen.iter().map(|c| id(c, 12)));
+    }
+
+    fn encode_hidden(&self, out: &mut [u8]) {
+        let vocab = &ctx().vocab;
+        out.fill(0);
+        out[0] = bytes(self.hidden_opp_hand.len());
+        for c in &self.hidden_opp_hand {
+            let f = vocab.feat(c);
+            if f[13] > 0 {
+                out[1] = out[1].saturating_add(1);
+            } else {
+                out[2] = out[2].saturating_add(f[0]);
+                if f[10] > 0 {
+                    out[3] = out[3].saturating_add(1);
+                }
+            }
+        }
+    }
+
+    fn encode_hidden_sparse(&self, out: &mut Vec<u32>) {
+        let vocab = &ctx().vocab;
+        out.extend(self.hidden_opp_hand.iter().map(|c| vocab.id(c) * SLOTS + HIDDEN_SLOT));
+    }
+
+    fn action_features(&self, legal: &[u16], out: &mut [u8]) {
+        let vocab = &ctx().vocab;
+        for (k, &id) in legal.iter().enumerate() {
+            let row = &mut out[k * D_ACT..(k + 1) * D_ACT];
+            row.fill(0);
+            let Some(i) = self.index_of(id) else { continue };
+            let action = &self.candidates[i].action;
+            row[Self::group(action)] = 1;
+            if let Some(o) = self.primary(action).and_then(|p| self.obj(p)) {
+                row[16..16 + CARD_F].copy_from_slice(vocab.feat(&o.name));
+                row[68] = u8::from(o.zone == Zone::Battlefield);
+                row[69] = u8::from(o.controller == self.me);
+            }
+            match action {
+                GameAction::DeclareAttackers { attacks, .. } => {
+                    row[56] = bytes(attacks.len());
+                    row[57] = bytes(attacks.len());
+                    row[58] = bytes(attacks.iter().filter_map(|a| self.obj(a.0)).map(|o| o.power.unwrap_or(0).max(0) as usize).sum());
+                }
+                GameAction::DeclareBlockers { assignments } => {
+                    row[56] = bytes(assignments.len());
+                    row[59] = bytes(assignments.len());
+                }
+                GameAction::SelectCards { cards } => row[56] = bytes(cards.len()),
+                _ => {}
+            }
+            let target = match action {
+                GameAction::ChooseTarget { target: Some(t) } => Some(t),
+                GameAction::SelectTargets { targets } => targets.first(),
+                _ => None,
+            };
+            match target {
+                Some(TargetRef::Player(p)) => row[if *p == self.me { 61 } else { 60 }] = 1,
+                Some(TargetRef::Object(o)) => {
+                    if let Some(o) = self.obj(*o) {
+                        row[if o.controller == self.me { 63 } else { 62 }] = 1;
+                        row[64] = (o.power.unwrap_or(0) + 1).clamp(0, 255) as u8;
+                        row[65] = (o.toughness.unwrap_or(0) + 1).clamp(0, 255) as u8;
+                    }
+                }
+                None => {}
+            }
+            row[66] = ((self.heuristic.get(i).copied().unwrap_or(0.0) + 8.0) * 4.0).clamp(0.0, 255.0) as u8;
+            row[67] = bytes(self.lands_in_hand());
+            row[70] = bytes(i);
+            row[71] = bytes(self.candidates.len());
+        }
+    }
+}
+
+// ── the game ────────────────────────────────────────────────────────────────
+
+#[derive(Clone)]
+struct Pending {
+    decision: PlayDecision,
+    contract: AiDecisionContract,
+    actor: PlayerId,
+}
+
+/// One game between two decks from the event bank (`MTG_EVENTS`).
+#[derive(Clone)]
+pub struct PlayGame {
+    full: GameState,
+    decks: [Arc<Vec<String>>; 2],
+    pending: Option<Pending>,
+    steps: usize,
+    host_rng: ChaCha8Rng,
+    over: bool,
+}
+
+impl PlayGame {
+    pub fn with_decks(decks: [Arc<Vec<String>>; 2], seed: u64) -> PlayGame {
+        let c = ctx();
+        let full = mtg_room::game::start(&c.cards, [&decks[0][..], &decks[1][..]], seed);
+        PlayGame { full, decks, pending: None, steps: 0, host_rng: ChaCha8Rng::seed_from_u64(seed ^ 0x5A5A_0000_0000_0003), over: false }
+    }
+
+    fn pending(&self) -> &Pending {
+        self.pending.as_ref().expect("no decision pending")
+    }
+
+    fn apply_index(&mut self, i: usize) -> bool {
+        let p = self.pending.take().expect("no decision pending");
+        let action = p.contract.candidates[i].action.clone();
+        self.steps += 1;
+        matches!(
+            apply_ai_action_proposal(&mut self.full, &p.contract, p.actor, action, 0),
+            AiProposalApplication::AppliedAction { .. } | AiProposalApplication::AppliedStackPass { .. }
+        )
+    }
+
+    pub fn winner(&self) -> Option<u8> {
+        match &self.full.waiting_for {
+            WaitingFor::GameOver { winner } => winner.map(|w| w.0),
+            _ => None,
+        }
+    }
+}
+
+impl Game for PlayGame {
+    fn spec() -> Spec {
+        PlayDecision::spec()
+    }
+
+    fn new(_n: u8, deal: u64) -> Self {
+        let decks = &ctx().decks;
+        assert!(decks.len() >= 2, "the play layer needs decks: set MTG_EVENTS to room event files");
+        let n = decks.len() as u64;
+        let a = deal % n;
+        let b = (a + 1 + (deal / n) % (n - 1)) % n;
+        PlayGame::with_decks([Arc::new(decks[a as usize].clone()), Arc::new(decks[b as usize].clone())], deal)
+    }
+
+    fn n_players(&self) -> u8 {
+        2
+    }
+
+    fn to_move(&mut self) -> Option<u8> {
+        if let Some(p) = &self.pending {
+            return Some(p.actor.0);
+        }
+        let players = [PlayerId(0), PlayerId(1)].into_iter().collect();
+        loop {
+            if self.over || matches!(self.full.waiting_for, WaitingFor::GameOver { .. }) || self.steps >= MAX_DECISIONS {
+                self.over = true;
+                return None;
+            }
+            let Some((owner, actor)) = eligible_ai_decision(&self.full, &players) else {
+                if settle_headless_contest(&mut self.full, &players, &mut self.host_rng) {
+                    continue;
+                }
+                self.over = true; // stuck: scored as a draw
+                return None;
+            };
+            let contract = AiDecisionContract::issue(&self.full, owner);
+            if contract.candidates.is_empty() {
+                self.over = true;
+                return None;
+            }
+            let view = filter_state_for_viewer(&self.full, actor);
+            let opp = PlayerId(1 - actor.0.min(1));
+            let hidden: Vec<String> = self
+                .full
+                .players
+                .iter()
+                .find(|p| p.id == opp)
+                .map(|p| p.hand.iter().filter_map(|id| self.full.objects.get(id)).map(|o| o.name.clone()).collect())
+                .unwrap_or_default();
+            let decision = PlayDecision::new(view, actor, contract.candidates.clone(), Arc::clone(&self.decks[actor.0 as usize]), Vec::new(), hidden);
+            let offered = decision.ids.iter().filter(|&&x| x != u16::MAX).count();
+            self.pending = Some(Pending { decision, contract, actor });
+            if offered <= 1 {
+                let i = self.pending().decision.ids.iter().position(|&x| x != u16::MAX).unwrap_or(0);
+                if !self.apply_index(i) {
+                    self.over = true;
+                    return None;
+                }
+                continue;
+            }
+            return Some(actor.0);
+        }
+    }
+
+    fn legal(&self, out: &mut Vec<u16>) {
+        self.pending().decision.legal(out)
+    }
+
+    fn apply(&mut self, action: u16) {
+        let i = self.pending().decision.index_of(action).expect("illegal action id");
+        if !self.apply_index(i) {
+            self.over = true;
+        }
+    }
+
+    fn encode(&self, obs: &mut [u8]) {
+        self.pending().decision.encode(obs)
+    }
+
+    fn encode_hidden(&self, out: &mut [u8]) {
+        self.pending().decision.encode_hidden(out)
+    }
+
+    fn encode_sparse(&self, out: &mut Vec<u32>) {
+        self.pending().decision.encode_sparse(out)
+    }
+
+    fn encode_hidden_sparse(&self, out: &mut Vec<u32>) {
+        self.pending().decision.encode_hidden_sparse(out)
+    }
+
+    fn action_features(&self, legal: &[u16], out: &mut [u8]) {
+        self.pending().decision.action_features(legal, out)
+    }
+
+    fn baseline(&self, out: &mut [f32]) {
+        out.fill(0.0)
+    }
+
+    fn decision_kind(&self) -> u8 {
+        self.pending().decision.kind()
+    }
+
+    fn scores(&self) -> Vec<f32> {
+        match self.winner() {
+            Some(0) => vec![1.0, -1.0],
+            Some(1) => vec![-1.0, 1.0],
+            _ => vec![0.0, 0.0],
+        }
+    }
+
+    fn aux(&self, _seat: u8, _out: &mut [f32]) {}
+
+    /// Search is not supported: a determinized copy would need hidden cards
+    /// resampled from what the observer knows, which this layer does not do.
+    fn determinize(&self, _observer: u8, _rng: &mut SmallRng) -> Self {
+        self.clone()
+    }
+
+    fn action_name(&self, action: u16) -> String {
+        let p = self.pending();
+        p.decision
+            .index_of(action)
+            .map(|i| mtg_room::trace::describe(&p.decision.view, &p.decision.candidates[i].action))
+            .unwrap_or_else(|| format!("#{action}"))
+    }
+
+    fn phase(&self) -> u32 {
+        self.full.turn_number
+    }
+
+    fn bot(name: &str) -> Option<BotFn<Self>> {
+        match name {
+            "heuristic" => Some(heuristic_bot),
+            _ => None,
+        }
+    }
+}
+
+fn heuristic_bot(g: &PlayGame, legal: &[u16], _rng: &mut SmallRng) -> usize {
+    let d = &g.pending().decision;
+    (0..legal.len())
+        .max_by(|&a, &b| {
+            let s = |k: usize| d.index_of(legal[k]).map_or(f32::MIN, |i| d.heuristic[i]);
+            s(a).total_cmp(&s(b)).then(b.cmp(&a)) // ties: earliest
+        })
+        .unwrap_or(0)
+}

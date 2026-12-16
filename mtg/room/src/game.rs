@@ -141,21 +141,22 @@ type Summary = (
     Option<Box<crate::trace::TraceStep>>,
 );
 
-fn new_game(setup: &GameSetup<'_>) -> GameState {
+/// A started game between two deck lists (player 0 gets `decks[0]`).
+pub fn start(cards: &CardPool, decks: [&[String]; 2], seed: u64) -> GameState {
     let list = DeckList {
         player: PlayerDeckList {
-            main_deck: setup.decks[0].to_vec(),
+            main_deck: decks[0].to_vec(),
             ..Default::default()
         },
         opponent: PlayerDeckList {
-            main_deck: setup.decks[1].to_vec(),
+            main_deck: decks[1].to_vec(),
             ..Default::default()
         },
         ..Default::default()
     };
-    let payload = resolve_deck_list(&setup.cards.db, &ComboTable::default(), &list);
-    let mut state = GameState::new_two_player(setup.seed);
-    load_and_hydrate_decks(&mut state, &payload, Some(&setup.cards.db));
+    let payload = resolve_deck_list(&cards.db, &ComboTable::default(), &list);
+    let mut state = GameState::new_two_player(seed);
+    load_and_hydrate_decks(&mut state, &payload, Some(&cards.db));
     engine::game::engine::start_game(&mut state);
     state
 }
@@ -166,7 +167,7 @@ fn play_inner(
     decisions: &mut Vec<Decision>,
     summary: &mut Option<Summary>,
 ) -> EndReason {
-    let mut state = new_game(setup);
+    let mut state = start(setup.cards, setup.decks, setup.seed);
     let players = both_players();
     // One stream per seat for agent sampling, one for the host (contests).
     let mut seat_rngs = [
@@ -270,7 +271,7 @@ fn zone_names(state: &GameState, public: bool) -> [Vec<String>; 2] {
     out
 }
 
-fn short_debug(value: &impl std::fmt::Debug) -> String {
+pub fn short_debug(value: &impl std::fmt::Debug) -> String {
     let mut text = format!("{value:?}");
     text.truncate(300);
     text
