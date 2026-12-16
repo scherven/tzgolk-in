@@ -897,6 +897,13 @@ def main():
     if a.cmd == "serve":
         if not a.no_mirror:
             threading.Thread(target=node.mirror_loop, daemon=True).start()
+        # Another server on the port (even on 127.0.0.1 only) would silently
+        # take this computer's own requests: refuse instead.
+        try:
+            socket.create_connection(("127.0.0.1", cfg["port"]), timeout=1).close()
+            sys.exit(f"port {cfg['port']} is already in use on this computer (another trainctl serve, or another server); stop it or change the port with init --port")
+        except OSError:
+            pass
         srv = http.server.ThreadingHTTPServer(("0.0.0.0", cfg["port"]), make_handler(node))
         print(f"{node.name}: dashboard at http://{lan_ip()}:{cfg['port']}/?t={cfg['token']}", flush=True)
         try:
