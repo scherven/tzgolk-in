@@ -285,6 +285,6 @@ def export(model: Net, out: Path, note: str = "", step: int = 0):
     out = Path(out)
     tmp = out.with_name(out.name + ".tmp")
     save_file(sd, str(tmp), metadata=meta)
-    with open(tmp, "rb") as f:
+    with open(tmp, "r+b") as f:  # writable: fsync needs it on Windows
         os.fsync(f.fileno())
     os.replace(tmp, out)

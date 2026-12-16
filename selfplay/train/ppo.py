@@ -171,7 +171,7 @@ def atomic_write(path: Path, text: str):
 def atomic_torch_save(obj, path: Path):
     tmp = path.with_name(path.name + ".tmp")
     torch.save(obj, tmp)
-    with open(tmp, "rb") as f:
+    with open(tmp, "r+b") as f:  # writable: fsync needs it on Windows
         os.fsync(f.fileno())
     os.replace(tmp, path)
 
