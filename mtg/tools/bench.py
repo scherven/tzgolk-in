@@ -13,6 +13,10 @@ then estimates a PPO iteration (--iter-games games per layer) and iterations
 per hour. Writes mtg/data.nosync/bench/<host>.json; compare machines with
 `bench.py --compare`.
 
+--real instead runs actual ppo.py iterations per layer (1000 games each by
+default, the training net shape, release binaries) in scratch runs and writes
+<host>-real.json: the numbers a training run would see.
+
 Needs the layer binaries (target.nosync/iter or release: mtg-draft, mtg-build,
 mtg-play), python with torch and numpy, and the format's card data. Uses
 MTG_HUMAN_DECKS / MTG_HUMAN_POOLS / MTG_DECK_MODEL when set (or found in
@@ -82,8 +86,14 @@ def machine() -> dict:
             "python": platform.python_version(), "torch": torch.__version__, "gpu": gpu, "devices": devs}
 
 
-def find_bin(name: str) -> Path:
-    """The newer of the release and iter builds (training uses release)."""
+def find_bin(name: str, prefer: str | None = None) -> Path:
+    """The newer of the release and iter builds (training uses release), or
+    the PREFER profile's build."""
+    if prefer:
+        p = MTG / "target.nosync" / prefer / (name + EXE)
+        if not p.exists():
+            raise SystemExit(f"no {p}: cargo build --profile {prefer} -p mtg-ai")
+        return p
     found = [p for prof in ("release", "iter") if (p := MTG / "target.nosync" / prof / (name + EXE)).exists()]
     if found:
         return max(found, key=lambda p: p.stat().st_mtime)
@@ -134,6 +144,41 @@ def train_speed(spec: dict, table, shard_dir: Path, dev: str, steps: int) -> flo
     return done / (time.perf_counter() - t)
 
 
+def real(a, env: dict) -> dict:
+    """Actual PPO iterations per layer (ppo.py, the training defaults or the
+    given shape), in scratch runs: the per-iteration collect and update time
+    a training run would see here. The first iteration is warm-up."""
+    out = {}
+    py = sys.executable
+    for layer, players in LAYERS:
+        b = find_bin(f"mtg-{layer}", prefer=a.profile)
+        rd = Path(tempfile.mkdtemp(prefix=f"mtg-bench-{layer}-"))
+        cmd = [py, str(MTG.parent / "selfplay" / "train" / "ppo.py"), "--bin", str(b), "--run", str(rd),
+               "--players", str(players), "--games", str(a.games), "--iters", str(a.iters),
+               "--threads", str(a.threads), "--device", a.device, "--eval-every", "100000",
+               "--width", str(a.width), "--blocks", str(a.blocks)]
+        if a.residual:
+            cmd.append("--residual")
+        t = time.time()
+        r = subprocess.run(cmd, env=env, capture_output=True, text=True)
+        rows = [json.loads(x) for x in (rd / "log.jsonl").read_text().splitlines()] if (rd / "log.jsonl").exists() else []
+        shutil.rmtree(rd, ignore_errors=True)
+        if r.returncode != 0 or not rows:
+            print(f"{layer}: ppo failed\n{r.stdout[-1500:]}{r.stderr[-1500:]}", flush=True)
+            continue
+        warm = rows[1:] or rows
+        avg = lambda k: sum(x[k] for x in warm) / len(warm)
+        it = avg("collect_s") + avg("update_s")
+        out[layer] = {"binary": str(b), "games": a.games, "iters": len(rows), "collect_s": round(avg("collect_s"), 1),
+                      "update_s": round(avg("update_s"), 1), "games_per_s": round(avg("games_per_s"), 1),
+                      "decisions_per_game": round(avg("dec_per_game"), 1), "iters_per_hour": round(3600 / it, 1),
+                      "wall_s": round(time.time() - t)}
+        e = out[layer]
+        print(f"{layer:6} {a.games} games/iteration: collect {e['collect_s']}s, update {e['update_s']}s "
+              f"({e['games_per_s']} games/s, {e['decisions_per_game']} decisions/game) -> {e['iters_per_hour']} iterations/hour", flush=True)
+    return out
+
+
 def compare(files: list[Path]):
     rows = [json.loads(f.read_text()) for f in files]
     print(f"{'host':20} {'threads':>7} {'play g/s':>9} {'draft g/s':>9} {'train rec/s':>12} {'play it/h':>9}")
@@ -152,6 +197,15 @@ def main():
     ap.add_argument("--iter-games", type=int, default=400, help="games per PPO iteration, for the estimate")
     ap.add_argument("--epochs", type=int, default=4, help="PPO epochs per iteration, for the estimate")
     ap.add_argument("--compare", nargs="*", type=Path, help="print a table of earlier results and exit")
+    g = ap.add_argument_group("--real: actual ppo.py iterations per layer")
+    g.add_argument("--real", action="store_true", help="time real training iterations instead of the quick measurements")
+    g.add_argument("--games", type=int, default=1000, help="games per iteration (ppo.py default)")
+    g.add_argument("--iters", type=int, default=3, help="iterations per layer (the first is warm-up)")
+    g.add_argument("--device", default="cpu")
+    g.add_argument("--width", type=int, default=256)
+    g.add_argument("--blocks", type=int, default=6)
+    g.add_argument("--residual", action="store_true")
+    g.add_argument("--profile", default="release", help="cargo profile of the binaries (training uses release)")
     a = ap.parse_args()
     if a.compare is not None:
         compare(a.compare or sorted((MTG / "data.nosync" / "bench").glob("*.json")))
@@ -168,6 +222,15 @@ def main():
     res = {"machine": machine(), "format": a.format, "time": time.strftime("%Y-%m-%d %H:%M:%S"),
            "collect": {}, "train": {}, "estimate": {}}
     print(json.dumps(res["machine"], indent=1), flush=True)
+    if a.real:
+        res["real"] = real(a, env)
+        res["real_shape"] = {k: getattr(a, k) for k in ("games", "width", "blocks", "residual", "device", "threads")}
+        res["estimate"] = {k: {"iters_per_hour": v["iters_per_hour"]} for k, v in res["real"].items()}
+        out = MTG / "data.nosync" / "bench" / f"{res['machine']['host']}-real.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(res, indent=1))
+        print(f"\nwrote {out}")
+        return
     games = {"draft": 8, "build": 16, "play": 16} if a.quick else {"draft": 32, "build": 128, "play": 96}
     tmp = Path(tempfile.mkdtemp(prefix="mtg-bench-"))
     try:
