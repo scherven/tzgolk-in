@@ -9,5 +9,10 @@ rand = { version = "0.8", default-features = false, features = ["std", "std_rng"
 serde_json = "1"
 zstd = { version = "0.13", default-features = false }
 
+[features]
+# Use the built-in matrix kernel instead of Apple's Accelerate (always on
+# other platforms; on macOS for testing parity).
+portable = []
+
 [profile.release]
 debug = true

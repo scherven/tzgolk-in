@@ -123,3 +123,22 @@ FDN Premier Draft (2026-12-16), share of held-out picks matching the human's:
 - **Held-out drafts** are excluded from all of the above.
 
 Dev builds: `cargo build --profile iter` (release without LTO; seconds for an incremental build). Use `--release` for training binaries.
+
+## Several computers (and Windows)
+
+- **Platforms:** training runs on macOS, Linux and Windows. Off macOS, the net runs on a built-in matrix kernel instead of Apple's Accelerate; outputs match to within 2e-6, at the same speed.
+- **How fast a computer is:**
+  - `python mtg/tools/bench.py` measures game collection per layer and the update speed on every torch device the computer has. It then estimates iterations per hour.
+  - Results go to `data.nosync/bench/<host>.json`.
+  - `bench.py --compare` prints a table of all results.
+- **Moving a run** (`selfplay/tools/trainctl.py`, standard library only):
+  - Each computer runs `trainctl.py serve`, which also serves a dashboard: runs, charts coloured by the computer that trained each stretch, and Stop, Start and Switch buttons.
+  - `trainctl.py switch RUN OTHER` (or the Switch button) stops the run after its current iteration (`--now` interrupts it) and copies the changed files over the network.
+  - The other computer then resumes the run with its own build, thread count and device.
+  - Non-owners mirror runs every 5 minutes, so a switch copies little.
+  - Both computers must be on the same commits; `trainctl.py sync-code PEER` fetches them over the network as git bundles, with nothing pushed anywhere.
+- **Setup on a new computer:**
+  1. Clone tzgolk-in and phase, then run `trainctl.py init --name NAME --token TOKEN` using the token from the first computer's `~/.trainctl.json`.
+  2. Run `trainctl.py pair` on both computers, then `sync-code`.
+  3. Run `cargo build --release -p mtg-room -p mtg-ai`.
+  4. Copy or regenerate the card data, then run `bench.py`.

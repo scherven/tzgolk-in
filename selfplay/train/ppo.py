@@ -85,8 +85,9 @@ atomically each iteration, so rerunning the same command resumes.
 - DIR/status.json and DIR/log.jsonl track progress (tools/watch.py draws the
   bar).
 
-Ctrl-C (or SIGTERM) once: stop after the current iteration. Twice: exit now
-(the last saved iteration is kept).
+Ctrl-C (or SIGTERM, or a file DIR/STOP) once: stop after the current
+iteration. Twice (or DIR/STOP containing "now"): exit now (the last saved
+iteration is kept). selfplay/tools/trainctl.py moves runs between machines.
 """
 
 from __future__ import annotations
@@ -94,11 +95,16 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import resource
+try:
+    import resource  # POSIX only
+except ImportError:
+    resource = None
 import shutil
+import socket
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -120,6 +126,23 @@ LOGP_FLOOR = float(np.log(1e-3))  # plan runs: no further push-down below 0.1%
 STOP = {"n": 0}
 CHILD = {"p": None}
 PANEL = (10, 30, 100, 300, 1000, 3000, 10000)
+
+
+def watch_stop_file(path: Path):
+    """Cross-platform stop request (tools/trainctl.py writes DIR/STOP):
+    "now" stops at once (kills the running collect; the last saved iteration
+    is kept), anything else after the current iteration."""
+    def loop():
+        while True:
+            time.sleep(2)
+            try:
+                how = path.read_text().strip()
+            except OSError:
+                continue
+            STOP["n"] = max(STOP["n"], 1)
+            if how == "now" and CHILD["p"] is not None:
+                CHILD["p"].kill()
+    threading.Thread(target=loop, daemon=True).start()
 
 
 def on_signal(sig, frame):
@@ -347,12 +370,15 @@ def main():
     (run / "iters").mkdir(exist_ok=True)
     log = run / "ppo.log"
     (run / "ppo.pid").write_text(str(os.getpid()))
+    (run / "STOP").unlink(missing_ok=True)
+    watch_stop_file(run / "STOP")
 
     # launchd's default limit (256 open files) is too low for collect with many threads.
-    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
-    want = 8192 if hard == resource.RLIM_INFINITY else min(8192, hard)
-    if soft < want:
-        resource.setrlimit(resource.RLIMIT_NOFILE, (want, hard))
+    if resource is not None:
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        want = 8192 if hard == resource.RLIM_INFINITY else min(8192, hard)
+        if soft < want:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (want, hard))
     # Pin the game binary: a rebuild elsewhere can't change this run.
     pinned = run / "bin" / Path(a.bin).name
     if not pinned.exists():
@@ -770,7 +796,7 @@ def main():
         taken = taken_all[acts_main]
         groups = {g: float(np.isin(taken, np.array(gids)).mean()) if len(taken) else 0.0
                   for g, gids in spec.get("action_groups", {}).items()}
-        row = {"iter": it, "games": coll["games"], "records": n, "dec_per_game": n / max(1, coll["games"]),
+        row = {"iter": it, "host": os.environ.get("TRAINCTL_MACHINE") or socket.gethostname(), "games": coll["games"], "records": n, "dec_per_game": n / max(1, coll["games"]),
                "mean_score": float(score_new[:, 0].mean()), "abs_margin": float(np.abs(real * scale).mean()),
                "critic_ev": float(ev), "ent_act": float(ent_k[acts_main].mean()) if acts_main.any() else 0.0,
                "ent_sub": float(ent_k[~acts_main].mean()) if (~acts_main).any() else 0.0,

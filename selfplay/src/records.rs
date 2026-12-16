@@ -83,7 +83,8 @@ impl ShardWriter {
         names.push("style.u8");
         let real: Vec<bool> = names.iter().map(|f| !f.is_empty()).collect();
         for f in names {
-            let file = if f.is_empty() { File::create("/dev/null")? } else { File::create(dir.join(f))? };
+            let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
+            let file = if f.is_empty() { File::create(null)? } else { File::create(dir.join(f))? };
             files.push(BufWriter::with_capacity(1 << 20, file));
         }
         Ok(ShardWriter { dir: dir.to_path_buf(), p: spec.max_players, files, real, records: 0, games: 0 })

@@ -187,6 +187,34 @@ pub struct Scratch {
     q: Vec<f32>,
 }
 
+/// y[B][out] += x[B][in] · w[out][in]ᵀ without a BLAS (Linux, Windows):
+/// dot products over contiguous rows with 8 independent accumulators, which
+/// the compiler vectorises.
+#[cfg(any(not(target_os = "macos"), feature = "portable"))]
+fn portable_gemm(x: &[f32], w: &[f32], batch: usize, n_in: usize, n_out: usize, y: &mut [f32]) {
+    for bi in 0..batch {
+        let xr = &x[bi * n_in..(bi + 1) * n_in];
+        let yr = &mut y[bi * n_out..(bi + 1) * n_out];
+        for (o, yo) in yr.iter_mut().enumerate() {
+            let wr = &w[o * n_in..(o + 1) * n_in];
+            let mut acc = [0f32; 8];
+            let (xc, xt) = xr.split_at(n_in - n_in % 8);
+            let (wc, wt) = wr.split_at(n_in - n_in % 8);
+            for (a, b) in xc.chunks_exact(8).zip(wc.chunks_exact(8)) {
+                for k in 0..8 {
+                    acc[k] += a[k] * b[k];
+                }
+            }
+            let mut s: f32 = acc.iter().sum();
+            for (a, b) in xt.iter().zip(wt) {
+                s += a * b;
+            }
+            *yo += s;
+        }
+    }
+}
+
+#[cfg(all(target_os = "macos", not(feature = "portable")))]
 mod accelerate {
     //! Apple's BLAS, linked as a framework.
     pub const ROW_MAJOR: i32 = 101;
@@ -231,6 +259,7 @@ impl Linear {
         for _ in 0..batch {
             y.extend_from_slice(&self.b);
         }
+        #[cfg(all(target_os = "macos", not(feature = "portable")))]
         unsafe {
             accelerate::cblas_sgemm(
                 accelerate::ROW_MAJOR,
@@ -249,6 +278,8 @@ impl Linear {
                 self.n_out as i32,
             );
         }
+        #[cfg(any(not(target_os = "macos"), feature = "portable"))]
+        portable_gemm(x, &self.w, batch, self.n_in, self.n_out, y);
     }
 }
 

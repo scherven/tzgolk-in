@@ -1,0 +1,751 @@
+#!/usr/bin/env python3
+"""Run self-play training on several computers on one network, and move a
+run between them (macOS, Linux, Windows; python standard library only).
+
+Each computer runs a small server:
+
+    python selfplay/tools/trainctl.py init --name mac          # once per computer
+    python selfplay/tools/trainctl.py pair pc http://PC-IP:8765 # once, on each side
+    python selfplay/tools/trainctl.py serve                     # leave running
+
+and the dashboard is at http://THIS-IP:8765/?t=TOKEN, from any computer or
+phone on the network. From it, or the command line:
+
+    trainctl.py new RUN -- --bin mtg/target.nosync/release/mtg-play --players 2 ...
+    trainctl.py status
+    trainctl.py switch RUN pc          # stop here, copy to pc, resume there
+    trainctl.py stop RUN [--now]
+    trainctl.py start RUN
+    trainctl.py sync-code mac          # fetch this repo and phase from mac
+
+How it works
+- Runs live in ROOT/RUN (config "runs"). ppo.py saves everything needed to
+  resume each iteration; `trainctl` restarts it with this computer's own game
+  binary, thread count and torch device (those are not part of the run).
+- A run has one owner (ROOT/RUN/OWNER). Only the owner trains it; other
+  computers keep a mirror that they refresh every few minutes, so a switch
+  copies only what changed since.
+- switch: the owner asks ppo to stop (ROOT/RUN/STOP; "now" interrupts the
+  current iteration, otherwise it finishes it), waits for it to exit, and
+  tells the target to adopt it. The target pulls the changed files (and the
+  data files the run's environment names), checks both computers are on the
+  same commits, takes ownership and starts. If anything fails the run stays
+  with the old owner, which restarts it.
+- The environment a run was created with (MTG_* and SELFPLAY_* variables) is
+  kept in ROOT/RUN/env.json with paths relative to the repository, so it
+  means the same on every computer.
+- Every request needs the token (the dashboard keeps it after the first
+  ?t=); only computers on the network that know it can control training.
+"""
+from __future__ import annotations
+
+import argparse
+import http.server
+import json
+import os
+import secrets
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+PPO = REPO / "selfplay" / "train" / "ppo.py"
+CONFIG = Path(os.environ.get("TRAINCTL_CONFIG") or Path.home() / ".trainctl.json")
+EXE = ".exe" if os.name == "nt" else ""
+SKIP_DIRS = {"bin"}  # per-machine (the game binary is rebuilt for each OS)
+SKIP_FILES = {"STOP", "ppo.pid", "OWNER", "ppo.out", "trainctl.err"}
+ENV_PREFIXES = ("MTG_", "SELFPLAY_")
+MIRROR_EVERY = 300  # seconds
+
+
+# ---------------------------------------------------------------- config
+
+def load_cfg() -> dict:
+    if not CONFIG.exists():
+        sys.exit(f"no {CONFIG}: run `trainctl.py init --name NAME` first")
+    return json.loads(CONFIG.read_text())
+
+
+def save_cfg(cfg: dict):
+    tmp = CONFIG.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, indent=1) + "\n")
+    os.replace(tmp, CONFIG)
+
+
+def atomic_write(path: Path, text: str):
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+# ---------------------------------------------------------------- processes
+
+def pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        ok = k.GetExitCodeProcess(h, ctypes.byref(code))
+        k.CloseHandle(h)
+        return bool(ok) and code.value == 259  # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+CHILDREN: dict[str, subprocess.Popen] = {}
+
+
+def running(rd: Path) -> bool:
+    p = CHILDREN.get(rd.name)
+    if p is not None:
+        if p.poll() is None:
+            return True
+        CHILDREN.pop(rd.name, None)
+        return False
+    try:
+        pid = int((rd / "ppo.pid").read_text())
+    except (OSError, ValueError):
+        return False
+    # A pid file is only trusted while the run is writing status (pids get reused).
+    st = rd / "status.json"
+    fresh = st.exists() and time.time() - st.stat().st_mtime < 6 * 3600
+    return fresh and pid_alive(pid)
+
+
+# ---------------------------------------------------------------- runs
+
+class Node:
+    def __init__(self, cfg: dict):
+        self.cfg = cfg
+        self.name = cfg["name"]
+        self.root = Path(cfg["runs"]).expanduser()
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.jobs: dict[str, dict] = {}  # run -> {"what", "state", "msg", "time"}
+        self.lock = threading.Lock()
+
+    # -- info
+    def owner(self, rd: Path) -> str:
+        try:
+            return (rd / "OWNER").read_text().strip()
+        except OSError:
+            return self.name  # runs made before trainctl belong to the computer they are on
+
+    def run_dir(self, run: str) -> Path:
+        if not run or "/" in run or "\\" in run or run.startswith("."):
+            raise ValueError(f"bad run name {run!r}")
+        return self.root / run
+
+    def run_info(self, rd: Path) -> dict:
+        def j(name):
+            try:
+                return json.loads((rd / name).read_text())
+            except (OSError, ValueError):
+                return None
+        st = j("status.json") or {}
+        cfg = j("config.json") or {}
+        return {"run": rd.name, "owner": self.owner(rd), "running": running(rd),
+                "stopping": (rd / "STOP").exists(), "iter": st.get("iter", 0),
+                "iters": st.get("iters", cfg.get("iters")), "updated": st.get("updated"),
+                "sec_per_iter": st.get("sec_per_iter"), "eta_s": st.get("eta_s"),
+                "bin": Path(cfg.get("bin", "")).name, "players": cfg.get("players"),
+                "job": self.jobs.get(rd.name)}
+
+    def status(self) -> dict:
+        runs = [self.run_info(rd) for rd in sorted(self.root.iterdir())
+                if rd.is_dir() and (rd / "config.json").exists()]
+        bench = None
+        bd = Path(self.cfg.get("bench", REPO / "mtg" / "data.nosync" / "bench"))
+        bf = bd / f"{socket.gethostname()}.json"
+        if bf.exists():
+            try:
+                b = json.loads(bf.read_text())
+                bench = {"time": b.get("time"), "estimate": b.get("estimate"), "train": b.get("train"),
+                         "machine": b.get("machine")}
+            except ValueError:
+                pass
+        load = None
+        if hasattr(os, "getloadavg"):
+            load = round(os.getloadavg()[0], 1)
+        return {"name": self.name, "host": socket.gethostname(), "os": sys.platform, "cpus": os.cpu_count(),
+                "load": load, "threads": self.threads(), "device": self.cfg.get("device", "cpu"),
+                "code": code_versions(), "runs": runs, "bench": bench, "time": time.time()}
+
+    def threads(self) -> int:
+        return int(self.cfg.get("threads") or max(1, (os.cpu_count() or 2) - 2))
+
+    # -- files
+    def manifest(self, run: str) -> dict:
+        rd = self.run_dir(run)
+        files = {}
+        for p in rd.rglob("*"):
+            rel = p.relative_to(rd)
+            if not p.is_file() or rel.parts[0] in SKIP_DIRS or rel.name in SKIP_FILES or p.name.endswith(".tmp"):
+                continue
+            s = p.stat()
+            files[rel.as_posix()] = [s.st_size, int(s.st_mtime)]
+        aux = {}
+        for rel in env_files(rd):
+            p = REPO / rel
+            if p.is_file():
+                s = p.stat()
+                aux[rel] = [s.st_size, int(s.st_mtime)]
+        return {"files": files, "aux": aux}
+
+    def file_path(self, run: str, path: str, aux: bool) -> Path:
+        rd = self.run_dir(run)
+        if aux:
+            if path not in env_files(rd):
+                raise PermissionError("not a file this run's environment names")
+            return REPO / path
+        p = (rd / path).resolve()
+        if rd.resolve() not in p.parents:
+            raise PermissionError("outside the run")
+        return p
+
+    # -- control
+    def stop(self, run: str, now: bool):
+        rd = self.run_dir(run)
+        atomic_write(rd / "STOP", "now" if now else "after")
+
+    def wait_stopped(self, run: str, timeout: float) -> bool:
+        rd = self.run_dir(run)
+        t = time.time()
+        while running(rd):
+            if time.time() - t > timeout:
+                return False
+            time.sleep(2)
+        return True
+
+    def start(self, run: str, force=False) -> str:
+        rd = self.run_dir(run)
+        if self.owner(rd) != self.name and not force:
+            raise RuntimeError(f"{run} is owned by {self.owner(rd)}: switch it here instead")
+        if running(rd):
+            return "already running"
+        cfg = json.loads((rd / "config.json").read_text())
+        name = Path(cfg["bin"]).name
+        name = name[:-4] if name.endswith(".exe") else name
+        # The newest build of the binary here (config "bin_dirs"; default the
+        # mtg release and iter profiles). Builds are per computer, never copied.
+        dirs = self.cfg.get("bin_dirs") or [str(REPO / "mtg" / "target.nosync" / d) for d in ("release", "iter")]
+        found = [Path(d) / (name + EXE) for d in dirs if (Path(d) / (name + EXE)).exists()]
+        if not found:
+            raise RuntimeError(f"no {name}{EXE} in {', '.join(dirs)}: build it here first")
+        local = max(found, key=lambda p: p.stat().st_mtime)
+        pinned = rd / "bin" / (name + EXE)
+        if pinned.exists() and (pinned.stat().st_size, int(pinned.stat().st_mtime)) != \
+                (local.stat().st_size, int(local.stat().st_mtime)):
+            pinned.unlink()  # pin this computer's current build (ppo copies it)
+        env = dict(os.environ, **load_env(rd), TRAINCTL_MACHINE=self.name)
+        (rd / "STOP").unlink(missing_ok=True)
+        cmd = [sys.executable, str(PPO), "--run", str(rd), "--bin", str(local),
+               "--threads", str(self.threads()), "--device", self.cfg.get("device", "cpu")]
+        out = open(rd / "ppo.out", "ab")
+        kw = {"creationflags": 0x00000200 | 0x00000008} if os.name == "nt" else {"start_new_session": True}
+        CHILDREN[run] = subprocess.Popen(cmd, cwd=str(REPO), env=env, stdout=out, stderr=subprocess.STDOUT,
+                                         stdin=subprocess.DEVNULL, **kw)
+        atomic_write(rd / "OWNER", self.name)
+        return f"started (pid {CHILDREN[run].pid})"
+
+    # -- copying
+    def pull(self, run: str, peer: str, mirror: bool) -> dict:
+        """Copy RUN from PEER: only files whose size or time differ. A mirror
+        also deletes files the peer no longer has."""
+        url = self.peer_url(peer)
+        m = call(url, "manifest", {"run": run}, self.cfg["token"])
+        rd = self.run_dir(run)
+        rd.mkdir(exist_ok=True)
+        got = 0
+        for aux, table in ((False, m["files"]), (True, m["aux"])):
+            for rel, (size, mtime) in table.items():
+                dest = (REPO / rel) if aux else rd / rel
+                if dest.exists():
+                    s = dest.stat()
+                    if s.st_size == size and int(s.st_mtime) == mtime:
+                        continue
+                    if aux and s.st_size == size:
+                        continue  # same data file under another time stamp
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                tmp = dest.with_name(dest.name + ".part")
+                q = urllib.parse.urlencode({"run": run, "path": rel, "aux": int(aux)})
+                req = urllib.request.Request(f"{url}/api/file?{q}", headers={"X-Token": self.cfg["token"]})
+                with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
+                    shutil.copyfileobj(r, f, 1 << 20)
+                if tmp.stat().st_size != size:
+                    tmp.unlink()
+                    raise RuntimeError(f"{rel}: size changed while copying (is the run still going?)")
+                os.utime(tmp, (mtime, mtime))
+                os.replace(tmp, dest)
+                got += size
+        removed = 0
+        if mirror:
+            for p in list(rd.rglob("*")):
+                rel = p.relative_to(rd)
+                if p.is_file() and rel.parts[0] not in SKIP_DIRS and rel.name not in SKIP_FILES \
+                        and rel.as_posix() not in m["files"]:
+                    p.unlink()
+                    removed += 1
+        return {"bytes": got, "removed": removed}
+
+    def peer_url(self, peer: str) -> str:
+        peers = self.cfg.get("peers", {})
+        if peer not in peers:
+            raise ValueError(f"unknown computer {peer!r} (known: {', '.join(peers) or 'none'}; see `pair`)")
+        return peers[peer].rstrip("/")
+
+    def job(self, run: str, what: str, state: str, msg: str = ""):
+        self.jobs[run] = {"what": what, "state": state, "msg": msg, "time": time.strftime("%H:%M:%S")}
+
+    def switch(self, run: str, to: str, now: bool):
+        """Owner side. Runs in a thread; progress shows in status."""
+        rd = self.run_dir(run)
+        if self.owner(rd) != self.name:
+            raise RuntimeError(f"{run} is owned by {self.owner(rd)}: ask it to switch")
+        url = self.peer_url(to)
+        mine, theirs = code_versions(), call(url, "status", {}, self.cfg["token"])["code"]
+        diff = [k for k in mine if mine[k].get("head") != theirs.get(k, {}).get("head")]
+        if diff:
+            raise RuntimeError(f"{to} is on other commits ({', '.join(diff)}): run `trainctl.py sync-code {self.name}` on {to}, and rebuild")
+        was_running = running(rd)
+        self.job(run, f"switch to {to}", "stopping")
+        try:
+            if was_running:
+                self.stop(run, now)
+                if not self.wait_stopped(run, 3600):
+                    raise RuntimeError("ppo did not stop within an hour")
+            self.job(run, f"switch to {to}", "copying")
+            call(url, "adopt", {"run": run, "from": self.name}, self.cfg["token"], timeout=7200)
+            atomic_write(rd / "OWNER", to)
+            self.job(run, f"switch to {to}", "done", f"now training on {to}")
+        except Exception as e:
+            self.job(run, f"switch to {to}", "failed", str(e))
+            (rd / "STOP").unlink(missing_ok=True)
+            if was_running and self.owner(rd) == self.name:
+                self.start(run)
+            raise
+
+    def adopt(self, run: str, frm: str) -> str:
+        rd = self.run_dir(run)
+        if rd.exists() and running(rd):
+            raise RuntimeError(f"{run} is already running here")
+        self.job(run, f"adopt from {frm}", "copying")
+        r = self.pull(run, frm, mirror=True)
+        atomic_write(rd / "OWNER", self.name)
+        msg = self.start(run)
+        self.job(run, f"adopt from {frm}", "done", f"copied {r['bytes'] / 1e6:.1f} MB; {msg}")
+        return msg
+
+    def mirror_loop(self):
+        while True:
+            time.sleep(MIRROR_EVERY)
+            for peer in list(self.cfg.get("peers", {})):
+                try:
+                    st = call(self.peer_url(peer), "status", {}, self.cfg["token"])
+                except Exception:
+                    continue
+                for r in st["runs"]:
+                    if r["owner"] != peer:
+                        continue
+                    rd = self.run_dir(r["run"])
+                    if rd.exists() and self.owner(rd) == self.name:
+                        continue  # both claim it: leave it for a person to sort out
+                    try:
+                        self.pull(r["run"], peer, mirror=True)
+                        atomic_write(rd / "OWNER", peer)
+                    except Exception as e:
+                        (self.root / f"{r['run']}.mirror-error").write_text(str(e))
+
+
+# ---------------------------------------------------------------- environment
+
+def to_portable(v: str) -> str:
+    try:
+        return "{repo}/" + Path(v).resolve().relative_to(REPO).as_posix()
+    except (ValueError, OSError):
+        return v
+
+
+def load_env(rd: Path) -> dict:
+    try:
+        env = json.loads((rd / "env.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    return {k: v.replace("{repo}", str(REPO)) for k, v in env.items()}
+
+
+def env_files(rd: Path) -> list[str]:
+    try:
+        env = json.loads((rd / "env.json").read_text())
+    except (OSError, ValueError):
+        return []
+    out = []
+    for v in env.values():
+        for part in v.split(","):
+            if part.startswith("{repo}/"):
+                out.append(part[len("{repo}/"):])
+    return out
+
+
+# ---------------------------------------------------------------- code
+
+def git(repo: Path, *args, check=True) -> str:
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=check).stdout.strip()
+
+
+REPOS = {"main": REPO, "phase": REPO / "mtg" / "phase.nosync"}
+
+
+def code_versions() -> dict:
+    out = {}
+    for k, p in REPOS.items():
+        if (p / ".git").exists():
+            try:
+                out[k] = {"head": git(p, "rev-parse", "HEAD"), "branch": git(p, "rev-parse", "--abbrev-ref", "HEAD"),
+                          "dirty": bool(git(p, "status", "--porcelain", "--untracked-files=no"))}
+            except subprocess.CalledProcessError:
+                pass
+    return out
+
+
+def bundle(repo: str, have: list[str]) -> Path:
+    p = REPOS[repo]
+    out = Path(tempfile.mkdtemp()) / f"{repo}.bundle"
+    known = [h for h in have if subprocess.run(["git", "-C", str(p), "cat-file", "-e", h + "^{commit}"],
+                                               capture_output=True).returncode == 0]
+    git(p, "bundle", "create", str(out), "HEAD", *[f"^{h}" for h in known])
+    return out
+
+
+def sync_code(node: Node, peer: str):
+    url = node.peer_url(peer)
+    theirs = call(url, "status", {}, node.cfg["token"])["code"]
+    for k, p in REPOS.items():
+        if k not in theirs:
+            continue
+        if not (p / ".git").exists():
+            print(f"{k}: no checkout at {p}; clone it first (phase: git clone https://github.com/phase-rs/phase {p})")
+            continue
+        want = theirs[k]["head"]
+        if git(p, "rev-parse", "HEAD") == want:
+            print(f"{k}: up to date ({want[:10]})")
+            continue
+        have = git(p, "rev-list", "--max-count=50", "HEAD").split()
+        q = urllib.parse.urlencode({"repo": k, "have": ",".join(have)})
+        req = urllib.request.Request(f"{url}/api/bundle?{q}", headers={"X-Token": node.cfg["token"]})
+        tmp = Path(tempfile.mkdtemp()) / f"{k}.bundle"
+        with urllib.request.urlopen(req, timeout=600) as r, open(tmp, "wb") as f:
+            shutil.copyfileobj(r, f)
+        git(p, "fetch", str(tmp), f"HEAD:refs/remotes/{peer}/{theirs[k]['branch']}")
+        if git(p, "status", "--porcelain", "--untracked-files=no"):
+            print(f"{k}: local changes; fetched {peer}/{theirs[k]['branch']} but did not merge")
+            continue
+        git(p, "checkout", "-q", "-B", theirs[k]["branch"], want)
+        print(f"{k}: now at {want[:10]} ({theirs[k]['branch']})")
+    print("rebuild: cd mtg && cargo build --release -p mtg-room -p mtg-ai")
+
+
+# ---------------------------------------------------------------- http
+
+def call(url: str, action: str, args: dict, token: str, timeout: float = 30):
+    if action in ("status", "manifest", "log"):
+        req = urllib.request.Request(f"{url}/api/{action}?{urllib.parse.urlencode(args)}", headers={"X-Token": token})
+    else:
+        req = urllib.request.Request(f"{url}/api/{action}", data=json.dumps(args).encode(), method="POST",
+                                     headers={"X-Token": token, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"{url}: {e.read().decode(errors='replace')}") from None
+
+
+def read_log(rd: Path, since: int) -> list:
+    rows = []
+    try:
+        with open(rd / "log.jsonl") as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if r.get("iter", 0) > since:
+                    keep = {k: v for k, v in r.items() if isinstance(v, (int, float, str)) or k == "groups"}
+                    rows.append(keep)
+    except OSError:
+        pass
+    return rows
+
+
+def make_handler(node: Node):
+    page = (Path(__file__).with_name("trainctl.html")).read_text()
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def send(self, code, body, ctype="application/json"):
+            if not isinstance(body, (bytes, str)):
+                body = json.dumps(body)
+            if isinstance(body, str):
+                body = body.encode()
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def authed(self, q) -> bool:
+            t = self.headers.get("X-Token") or q.get("t", [""])[0]
+            return secrets.compare_digest(t, node.cfg["token"])
+
+        def do_GET(self):
+            u = urllib.parse.urlparse(self.path)
+            q = urllib.parse.parse_qs(u.query)
+            arg = lambda k, d="": q.get(k, [d])[0]
+            if u.path in ("/", "/index.html"):
+                return self.send(200, page, "text/html; charset=utf-8")
+            if not self.authed(q):
+                return self.send(403, {"error": "token"})
+            try:
+                if u.path == "/api/status":
+                    return self.send(200, node.status())
+                if u.path == "/api/cluster":
+                    out = [node.status()]
+                    for peer, url in node.cfg.get("peers", {}).items():
+                        try:
+                            out.append(call(url.rstrip("/"), "status", {}, node.cfg["token"], timeout=5))
+                        except Exception as e:
+                            out.append({"name": peer, "error": str(e)})
+                    return self.send(200, out)
+                if u.path == "/api/log":
+                    m, run = arg("machine", node.name), arg("run")
+                    if m != node.name:
+                        return self.send(200, call(node.peer_url(m), "log", {"run": run, "since": arg("since", "0")},
+                                                   node.cfg["token"]))
+                    return self.send(200, read_log(node.run_dir(run), int(arg("since", "0"))))
+                if u.path == "/api/manifest":
+                    return self.send(200, node.manifest(arg("run")))
+                if u.path == "/api/file":
+                    p = node.file_path(arg("run"), arg("path"), arg("aux") == "1")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Length", str(p.stat().st_size))
+                    self.end_headers()
+                    with open(p, "rb") as f:
+                        shutil.copyfileobj(f, self.wfile, 1 << 20)
+                    return
+                if u.path == "/api/bundle":
+                    b = bundle(arg("repo"), [h for h in arg("have").split(",") if h])
+                    data = b.read_bytes()
+                    shutil.rmtree(b.parent, ignore_errors=True)
+                    return self.send(200, data, "application/octet-stream")
+                return self.send(404, {"error": "no such page"})
+            except Exception as e:
+                return self.send(500, {"error": str(e)})
+
+        def do_POST(self):
+            u = urllib.parse.urlparse(self.path)
+            if not self.authed({}):
+                return self.send(403, {"error": "token"})
+            n = int(self.headers.get("Content-Length") or 0)
+            a = json.loads(self.rfile.read(n) or b"{}")
+            try:
+                m = a.get("machine", node.name)
+                if m != node.name:  # the dashboard of one computer controls the others through it
+                    return self.send(200, call(node.peer_url(m), u.path.rsplit("/", 1)[1],
+                                               {k: v for k, v in a.items() if k != "machine"}, node.cfg["token"]))
+                act = u.path.rsplit("/", 1)[1]
+                run = a.get("run", "")
+                if act == "stop":
+                    node.stop(run, bool(a.get("now")))
+                    return self.send(200, {"ok": f"stopping {run}" + (" now" if a.get("now") else " after this iteration")})
+                if act == "start":
+                    return self.send(200, {"ok": node.start(run)})
+                if act == "switch":
+                    node.peer_url(a["to"])
+
+                    def go():
+                        try:
+                            node.switch(run, a["to"], bool(a.get("now")))
+                        except Exception as e:
+                            (node.run_dir(run) / "trainctl.err").write_text(str(e))
+                    threading.Thread(target=go, daemon=True).start()
+                    return self.send(200, {"ok": f"switching {run} to {a['to']}"})
+                if act == "adopt":
+                    return self.send(200, {"ok": node.adopt(run, a["from"])})
+                return self.send(404, {"error": f"no action {act}"})
+            except Exception as e:
+                return self.send(500, {"error": str(e)})
+
+    return H
+
+
+# ---------------------------------------------------------------- cli
+
+def lan_ip() -> str:
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))  # no packet is sent; picks the LAN interface
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except OSError:
+        return "127.0.0.1"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("init", help="set up this computer")
+    p.add_argument("--name", required=True)
+    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--runs", default=str(REPO / "mtg" / "data.nosync" / "runs"))
+    p.add_argument("--threads", type=int, help="collect threads (default: cores - 2)")
+    p.add_argument("--device", default="cpu", help="torch device for updates (see mtg/tools/bench.py)")
+    p.add_argument("--token", help="the shared token (default: copy the other computer's, or make one)")
+    p = sub.add_parser("pair", help="add another computer")
+    p.add_argument("name")
+    p.add_argument("url")
+    p = sub.add_parser("serve", help="run the server and dashboard")
+    p.add_argument("--no-mirror", action="store_true")
+    sub.add_parser("status")
+    for c in ("stop", "start"):
+        p = sub.add_parser(c)
+        p.add_argument("run")
+        p.add_argument("--machine")
+        if c == "stop":
+            p.add_argument("--now", action="store_true", help="interrupt the current iteration")
+    p = sub.add_parser("switch", help="move a run to another computer and resume it there")
+    p.add_argument("run")
+    p.add_argument("to")
+    p.add_argument("--now", action="store_true", help="interrupt the current iteration instead of finishing it")
+    p = sub.add_parser("new", help="start a new run owned by this computer: trainctl.py new RUN -- PPO ARGS")
+    p.add_argument("run")
+    p.add_argument("ppo_args", nargs=argparse.REMAINDER)
+    p = sub.add_parser("sync-code", help="fetch this repo and phase from another computer (fast-forward)")
+    p.add_argument("peer")
+    a = ap.parse_args()
+
+    if a.cmd == "init":
+        cfg = json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
+        cfg.update({"name": a.name, "port": a.port, "runs": a.runs, "device": a.device,
+                    "token": a.token or cfg.get("token") or secrets.token_urlsafe(16)})
+        if a.threads:
+            cfg["threads"] = a.threads
+        cfg.setdefault("peers", {})
+        save_cfg(cfg)
+        print(f"{CONFIG} written. Token (give it to the other computer's init --token): {cfg['token']}")
+        return
+    cfg = load_cfg()
+    node = Node(cfg)
+    if a.cmd == "pair":
+        cfg.setdefault("peers", {})[a.name] = a.url.rstrip("/")
+        save_cfg(cfg)
+        try:
+            st = call(a.url.rstrip("/"), "status", {}, cfg["token"], timeout=5)
+            print(f"paired with {st['name']} ({st['host']}, {st['os']}, {st['cpus']} threads)")
+        except Exception as e:
+            print(f"saved, but {a.url} did not answer yet ({e})")
+        return
+    if a.cmd == "serve":
+        if not a.no_mirror:
+            threading.Thread(target=node.mirror_loop, daemon=True).start()
+        srv = http.server.ThreadingHTTPServer(("0.0.0.0", cfg["port"]), make_handler(node))
+        print(f"{node.name}: dashboard at http://{lan_ip()}:{cfg['port']}/?t={cfg['token']}", flush=True)
+        try:
+            srv.serve_forever()
+        except KeyboardInterrupt:
+            print("server stopped (training runs keep going)")
+        return
+
+    url = f"http://127.0.0.1:{cfg['port']}"
+    tok = cfg["token"]
+    if a.cmd == "status":
+        for m in cluster(url, tok):
+            if "error" in m:
+                print(f"{m['name']}: unreachable ({m['error']})")
+                continue
+            code = " ".join(f"{k}@{v['head'][:8]}{'*' if v['dirty'] else ''}" for k, v in m["code"].items())
+            print(f"{m['name']} ({m['host']}, {m['cpus']} threads, load {m['load']}) {code}")
+            for r in m["runs"]:
+                if r["owner"] != m["name"]:
+                    continue
+                state = "running" if r["running"] else "stopped"
+                print(f"  {r['run']:24} {state:8} iteration {r['iter']}/{r['iters']}"
+                      + (f"  {r['sec_per_iter']:.0f}s/it" if r.get("sec_per_iter") else "")
+                      + (f"  [{r['job']['what']}: {r['job']['state']} {r['job']['msg']}]" if r.get("job") else ""))
+        return
+    if a.cmd == "new":
+        rd = node.run_dir(a.run)
+        if rd.exists():
+            sys.exit(f"{rd} exists: use start")
+        rd.mkdir(parents=True)
+        env = {k: ",".join(to_portable(x) if os.path.exists(x) else x for x in v.split(","))
+               for k, v in os.environ.items() if k.startswith(ENV_PREFIXES)}
+        atomic_write(rd / "env.json", json.dumps(env, indent=1))
+        atomic_write(rd / "OWNER", node.name)
+        args = [x for x in a.ppo_args if x != "--"]
+        # The first launch writes config.json; later starts go through `start`.
+        cmd = [sys.executable, str(PPO), "--run", str(rd), *args]
+        if "--threads" not in args:
+            cmd += ["--threads", str(node.threads())]
+        if "--device" not in args:
+            cmd += ["--device", cfg.get("device", "cpu")]
+        kw = {"creationflags": 0x00000200 | 0x00000008} if os.name == "nt" else {"start_new_session": True}
+        p = subprocess.Popen(cmd, cwd=str(REPO), env=dict(os.environ, TRAINCTL_MACHINE=node.name), stdout=open(rd / "ppo.out", "ab"), stderr=subprocess.STDOUT,
+                             stdin=subprocess.DEVNULL, **kw)
+        print(f"started {a.run} (pid {p.pid}); log in {rd / 'ppo.out'}")
+        return
+    if a.cmd == "sync-code":
+        sync_code(node, a.peer)
+        return
+    body = {"run": a.run}
+    if getattr(a, "machine", None):
+        body["machine"] = a.machine
+    if a.cmd == "stop":
+        body["now"] = a.now
+    if a.cmd == "switch":
+        body.update(to=a.to, now=a.now)
+    print(call(url, a.cmd, body, tok).get("ok"))
+    if a.cmd == "switch":
+        last = None
+        while True:
+            time.sleep(3)
+            r = next((x for x in call(url, "status", {}, tok)["runs"] if x["run"] == a.run), {})
+            job = r.get("job") or {}
+            now = f"  {job.get('state', '?')} {job.get('msg', '')}"
+            if now != last:
+                print(now, flush=True)
+                last = now
+            if job.get("state") in ("done", "failed"):
+                break
+
+
+def cluster(url, tok):
+    req = urllib.request.Request(f"{url}/api/cluster", headers={"X-Token": tok})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return json.loads(r.read())
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    main()
