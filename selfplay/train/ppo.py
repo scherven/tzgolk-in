@@ -111,7 +111,7 @@ from model import EXPORTED, Net, entity_table, export  # noqa: E402
 from shards import Ragged, concat_iterations, load_iteration  # noqa: E402
 from league import League, Lifecycle, eval_name, resolve_spec  # noqa: E402
 
-NEW_HEADS = ("critic_lead.", "style.")  # heads --init may lack
+NEW_HEADS = ("critic_lead.", "style.", "ent1.", "ent_out.", "ent_ctx.", "ent_act.")  # heads --init may lack
 # Training-only critic parameters: they never reach the policy, so --warmup
 # trains them (and only them) while the policy stays put.
 CRITIC_ONLY = ("critic1.", "critic2.", "critic_lead.", "hid_stem.", "hsparse.")

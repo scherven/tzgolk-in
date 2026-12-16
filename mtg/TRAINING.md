@@ -94,3 +94,32 @@ FDN Premier Draft (2026-12-16), share of held-out picks matching the human's:
 |---|---|---|---|---|
 | Pick-rate ranking | 44.3% | 46.0% | 39.7% | 36.9% |
 | Pretrained net (2 epochs) | 68.3% | 69.6% | 64.4% | 64.9% |
+
+## Card table (format-free card descriptions)
+
+- **Card vectors:** every layer's ids name cards, and each card is also described by a vector built from phase's parsed card (`room/src/rules_tokens.rs`).
+  - It holds: types, keywords, every ability's context, effect chains, targets, costs, numbers, and both faces.
+  - `mtg-cards show "Card Name"` prints a card's tokens.
+- **Format row:** the table's last row describes the format: the mean vector of its cards.
+- **How the net reads it** (selfplay `Entities`; `model.py`): an encoder over the table feeds the trunk (per sparse slot and through the format row) and the action head. Free per-card vectors remain by default.
+- **`--no-ids`** (ppo.py, pretrain.py): cards are read only through the table. That is the cross-set and old-set mode.
+- **Absorbing phase changes:** the token list (`room/rules-tokens.txt`) is append-only. `tools/sync-phase.sh` appends tokens introduced by phase updates, and unlisted tokens hash into reserved slots. Nets trained on a shorter table load with zero weights for the new columns.
+
+## Human data for every layer (FDN)
+
+    MTG_FORMAT=set:FDN target.nosync/iter/mtg-17l cards > data.nosync/human/fdn-cards.json
+    python3.12 train/human_deck_strength.py --games data.nosync/17lands/game_data_public.FDN.PremierDraft.csv.gz \
+        --cards data.nosync/human/fdn-cards.json --out data.nosync/human/fdn-deck-model.json
+    python3.12 train/human_decks.py --set FDN --data data.nosync/17lands --out data.nosync/human/fdn
+    export MTG_DECK_MODEL=$PWD/data.nosync/human/fdn-deck-model.json \
+           MTG_HUMAN_DECKS=$PWD/data.nosync/human/fdn-decks.jsonl MTG_HUMAN_POOLS=$PWD/data.nosync/human/fdn-pools.jsonl
+
+- **Deck model** (the draft and build reward). Fitted on 645k human games; play/draw and drafter skill are controls.
+  - Per-card weights, plus a term for the number of colours.
+  - The greedy "best deck from this pool" tries each colour pair.
+  - Held-out AUC: 0.597, against 0.581 for the controls alone.
+- **Decks:** 137k human decks give the play layer real decks. Decks containing unsupported cards are skipped.
+- **Pools:** 107k final pools give the build layer real pools. Unsupported cards are dropped from them.
+- **Held-out drafts** are excluded from all of the above.
+
+Dev builds: `cargo build --profile iter` (release without LTO; seconds for an incremental build). Use `--release` for training binaries.
