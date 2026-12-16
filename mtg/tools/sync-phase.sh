@@ -1,6 +1,7 @@
 #!/bin/bash
 # Pull phase-rs main into our phase branch (tzgolk/base in phase.nosync),
-# then regenerate phase's card data and rebuild the room and the AI layers.
+# then regenerate phase's card data, append new rules tokens
+# (room/rules-tokens.txt), and rebuild the room and the AI layers.
 #
 #   tools/sync-phase.sh             fetch, merge, regenerate, rebuild
 #   tools/sync-phase.sh --no-regen  fetch and merge only
@@ -40,4 +41,9 @@ fi
 ./scripts/gen-card-data.sh
 cd "$MTG"
 cargo build --release -p mtg-room -p mtg-ai
+# New mechanics / parser structure: append their rules tokens (append-only, so
+# card vectors of trained nets keep their layout), then rebuild to embed them.
+out=$(target.nosync/release/mtg-cards tokens --append room/rules-tokens.txt)
+echo "$out"
+case "$out" in *": 0 appended"*) ;; *) cargo build --release -p mtg-room -p mtg-ai ;; esac
 target.nosync/release/room format --format set:M10 | head -1

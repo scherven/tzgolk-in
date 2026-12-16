@@ -16,6 +16,7 @@ pub mod heuristic;
 pub mod obs;
 pub mod record;
 pub mod refusal;
+pub mod rules_tokens;
 pub mod room;
 pub mod swiss;
 pub mod trace;

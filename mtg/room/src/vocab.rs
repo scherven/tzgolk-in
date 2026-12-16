@@ -29,6 +29,11 @@ pub struct Vocab {
     index: HashMap<String, u32>,
     /// `CARD_F` bytes per vocabulary entry.
     pub features: Vec<[u8; CARD_F]>,
+    /// Format-free card vectors, `rules_dim` floats per entry (row 0 = zeros):
+    /// the scaled `features`, then the rules tokens (`rules_tokens`) of
+    /// every face of the card as phase parses it.
+    pub rules: Vec<f32>,
+    pub rules_dim: usize,
 }
 
 impl Vocab {
@@ -38,11 +43,31 @@ impl Vocab {
         names.dedup();
         names.insert(0, String::new());
         let index = names.iter().enumerate().skip(1).map(|(i, n)| (n.clone(), i as u32)).collect();
-        let features = names
+        let features: Vec<[u8; CARD_F]> = names
             .iter()
             .map(|n| face(db, n).map_or([0; CARD_F], card_features))
             .collect();
-        Self { names, index, features }
+        let tokens = crate::rules_tokens::TokenList::builtin();
+        let rules_dim = CARD_F + tokens.dim();
+        let mut rules = vec![0f32; names.len() * rules_dim];
+        let scale = card_scale();
+        for (i, n) in names.iter().enumerate().skip(1) {
+            let row = &mut rules[i * rules_dim..(i + 1) * rules_dim];
+            for k in 0..CARD_F {
+                row[k] = features[i][k] as f32 * scale[k];
+            }
+            let toks = crate::rules_tokens::card_tokens(&card_faces_json(db, n));
+            tokens.vector(&toks, &mut row[CARD_F..]);
+            for x in row[CARD_F..].iter_mut() {
+                *x *= 0.5;
+            }
+        }
+        Self { names, index, features, rules, rules_dim }
+    }
+
+    /// A card's rules vector (`rules_dim` floats).
+    pub fn rules_row(&self, id: u32) -> &[f32] {
+        &self.rules[id as usize * self.rules_dim..(id as usize + 1) * self.rules_dim]
     }
 
     pub fn len(&self) -> usize {
@@ -64,6 +89,21 @@ impl Vocab {
     pub fn feat(&self, name: &str) -> &[u8; CARD_F] {
         &self.features[self.id(name) as usize]
     }
+}
+
+/// Every face of a card, serialized as phase's card data does (front first).
+pub fn card_faces_json(db: &CardDatabase, name: &str) -> Vec<serde_json::Value> {
+    let front = name.split(" // ").next().unwrap_or(name);
+    let names: Vec<String> = match db.get_by_name(front).or_else(|| db.get_by_name(name)) {
+        Some(r) => r.face_names().iter().map(|s| s.to_string()).collect(),
+        None => vec![front.to_string()],
+    };
+    names
+        .iter()
+        .filter_map(|n| db.get_face_by_name(n))
+        .filter_map(|f| serde_json::to_value(f).ok())
+        .map(|v| crate::rules_tokens::rules_part(&v))
+        .collect()
 }
 
 fn face<'a>(db: &'a CardDatabase, name: &str) -> Option<&'a CardFace> {

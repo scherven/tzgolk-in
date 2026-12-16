@@ -25,3 +25,12 @@ panic = "unwind"
 [profile.dev]
 opt-level = 1
 debug = "line-tables-only"
+
+# Iteration builds (cargo build --profile iter): release speed for the engine
+# without link-time optimisation, which re-optimises all of phase into every
+# binary (8.5 min for a one-line change in mtg-ai). Training runs use release.
+[profile.iter]
+inherits = "release"
+lto = false
+codegen-units = 256
+incremental = true

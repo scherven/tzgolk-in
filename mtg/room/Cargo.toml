@@ -17,3 +17,7 @@ mimalloc = "0.1"
 [[bin]]
 name = "room"
 path = "src/bin/room.rs"
+
+[[bin]]
+name = "mtg-cards"
+path = "src/bin/mtg-cards.rs"
