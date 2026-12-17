@@ -185,7 +185,9 @@ class Net(nn.Module):
                 per_id = self.ent_out(enc).reshape(-1, self.width)
                 ids, row = sp
                 ok = ids < per_id.shape[0]
-                h = h.index_add(0, row[ok], per_id[ids[ok]])
+                # Masked by multiplying, not by boolean indexing (that makes
+                # the host wait for the device to learn the result's size).
+                h = h.index_add(0, row, per_id[torch.where(ok, ids, 0)] * ok[:, None])
         if self.styles:
             if style is None:
                 style = torch.zeros(h.shape[0], dtype=torch.long, device=h.device)
