@@ -454,6 +454,12 @@ class Node:
             if dest.exists() and (rel.startswith("nets/") or rel == "env.json"):
                 continue  # nets never change once written
             fetch(url, tok, {"run": run, "path": rel, "aux": 0}, dest)
+        # Data files the run's environment names (e.g. a decks file the owner
+        # rebuilds as it goes): fetched when missing or a different size.
+        for rel, (size, _mtime) in call(url, "manifest", {"run": run}, tok).get("aux", {}).items():
+            dest = REPO / rel
+            if not dest.exists() or dest.stat().st_size != size:
+                fetch(url, tok, {"run": run, "path": rel, "aux": 1}, dest)
         local = self.local_bin(a["bin"])
         env = dict(os.environ, **load_env(rd))
         spec = json.loads(subprocess.run([str(local), "spec"], capture_output=True, text=True, check=True,
