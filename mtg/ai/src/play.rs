@@ -554,6 +554,19 @@ pub struct PlayGame {
     first: u8,
     /// Mulligans taken by each player.
     mulligans: [u8; 2],
+    /// Each player's combat decisions, for `stats` (game length checks).
+    combat: [Combat; 2],
+}
+
+/// One player's combat over a game: creatures sent to attack, creatures
+/// assigned to block, block declarations with a real choice (more than one
+/// candidate), and how many of those declared no blockers.
+#[derive(Clone, Copy, Default)]
+struct Combat {
+    attackers: u32,
+    blockers: u32,
+    block_choices: u32,
+    no_blocks: u32,
 }
 
 impl PlayGame {
@@ -561,7 +574,7 @@ impl PlayGame {
         let c = ctx();
         let full = mtg_room::game::start(&c.cards, [&decks[0][..], &decks[1][..]], seed);
         let first = full.active_player.0;
-        PlayGame { full, decks, pending: None, steps: 0, host_rng: ChaCha8Rng::seed_from_u64(seed ^ 0x5A5A_0000_0000_0003), over: false, refused: 0, last_refused: false, notes: Vec::new(), seed, guard: Default::default(), busy: 0.0, forced_skips: 0, end: "", first, mulligans: [0; 2] }
+        PlayGame { full, decks, pending: None, steps: 0, host_rng: ChaCha8Rng::seed_from_u64(seed ^ 0x5A5A_0000_0000_0003), over: false, refused: 0, last_refused: false, notes: Vec::new(), seed, guard: Default::default(), busy: 0.0, forced_skips: 0, end: "", first, mulligans: [0; 2], combat: Default::default() }
     }
 
     /// Stop the game (scored as a draw unless it is over by the rules).
@@ -708,6 +721,7 @@ impl PlayGame {
         let before = self.full.clone();
         let forced = p.decision.ids.iter().filter(|&&x| x != u16::MAX).count() == 1;
         let actor = p.actor.0.min(1) as usize;
+        let choices = p.contract.candidates.len();
         self.steps += 1;
         let t = std::time::Instant::now();
         let applied = apply_ai_action_proposal(&mut self.full, &p.contract, p.actor, action.clone(), 0);
@@ -721,6 +735,15 @@ impl PlayGame {
                     // CR 103.1: the d20 winner names who takes the first turn
                     // (until then the engine's active player is just seat 0).
                     GameAction::ChooseStartingPlayer { player } => self.first = player.0,
+                    GameAction::DeclareAttackers { attacks, .. } => self.combat[actor].attackers += attacks.len() as u32,
+                    GameAction::DeclareBlockers { assignments } => {
+                        let c = &mut self.combat[actor];
+                        c.blockers += assignments.len() as u32;
+                        if choices > 1 {
+                            c.block_choices += 1;
+                            c.no_blocks += assignments.is_empty() as u32;
+                        }
+                    }
                     _ => {}
                 }
                 self.pending = None;
@@ -889,7 +912,9 @@ impl Game for PlayGame {
     /// Turns, who was on the play, the winner (null: a draw or a stopped
     /// game), how it ended ("game_over" by the rules, else a
     /// `mtg_room::game::EndReason` kind or "time_cap"), each player's deck
-    /// colours, mulligans and final life, refused candidates and decisions.
+    /// colours, mulligans and final life, refused candidates and decisions,
+    /// and each player's combat: attackers sent, blockers assigned, block
+    /// declarations with a choice and how many of those blocked nothing.
     fn stats(&self) -> Option<serde_json::Value> {
         let model = &ctx().model;
         let over = matches!(self.full.waiting_for, WaitingFor::GameOver { .. });
@@ -907,6 +932,10 @@ impl Game for PlayGame {
             "life": life,
             "refused": self.refused,
             "decisions": self.steps,
+            "attackers": self.combat.map(|c| c.attackers),
+            "blockers": self.combat.map(|c| c.blockers),
+            "block_choices": self.combat.map(|c| c.block_choices),
+            "no_blocks": self.combat.map(|c| c.no_blocks),
         }))
     }
 
