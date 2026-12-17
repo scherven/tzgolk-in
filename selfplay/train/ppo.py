@@ -982,11 +982,17 @@ def main():
                 pn = run / "nets" / f"i{panel[-1]:05d}.safetensors"
                 run_arena(pinned, f"net:{enet}", f"net:{pn}", cfg["eval_deals"], cfg["players"],
                           run / "eval" / f"i{it:05d}-vs-i{panel[-1]:05d}.json", ev_threads, 8)
-        # Keep only past-pool nets, eval nets and panel nets.
-        old = run / "nets" / f"i{it - 1:05d}.safetensors"
-        j = it - 1
-        if old.exists() and j % cfg["past_every"] != 0 and j % cfg["eval_every"] != 0 and j not in PANEL:
-            old.unlink()
+        # Keep only past-pool nets, eval nets and panel nets. Windows refuses to
+        # delete a file another process has open (trainctl serving it to a
+        # mirror, a watch room): leave it, and a later iteration's sweep takes it.
+        for old in (run / "nets").glob("i*.safetensors"):
+            j = int(old.stem[1:]) if old.stem[1:].isdigit() else None
+            if j is None or j >= it or j % cfg["past_every"] == 0 or j % cfg["eval_every"] == 0 or j in PANEL:
+                continue
+            try:
+                old.unlink()
+            except PermissionError:
+                pass
     say(f"stopped at iteration {it}", log)
 
 

@@ -874,9 +874,10 @@ def make_handler(node: Node):
             q = urllib.parse.parse_qs(u.query)
             arg = lambda k, d="": q.get(k, [d])[0]
             if u.path in ("/", "/index.html"):
-                return self.send(200, here.read_text(), "text/html; charset=utf-8")
+                # utf-8 explicitly: Windows' default (cp1252) can't read these pages.
+                return self.send(200, here.read_text(encoding="utf-8"), "text/html; charset=utf-8")
             if u.path in ("/viewer", "/viewer/", "/viewer/index.html") and viewer.exists():
-                return self.send(200, viewer.read_text(), "text/html; charset=utf-8")
+                return self.send(200, viewer.read_text(encoding="utf-8"), "text/html; charset=utf-8")
             if not self.authed(q):
                 return self.send(403, {"error": "token"})
             try:
