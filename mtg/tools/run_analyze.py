@@ -152,7 +152,7 @@ def colors_key(s) -> str:
 def replay_stats(binp: Path, log: Path, env: dict, players: int, sample: int) -> list[dict]:
     """The binary's `stats` lines for a sample of the log's games."""
     n_games = None
-    out = subprocess.run([str(binp), "stats", "--log", str(log), "--players", str(players), "--max", str(sample)],
+    out = subprocess.run([str(binp), "stats", "--log", str(log), "--max", str(sample)],
                          capture_output=True, text=True, env=env, timeout=900)
     if out.returncode != 0:
         raise RuntimeError(out.stderr.strip()[-400:] or f"exit {out.returncode}")
@@ -204,16 +204,24 @@ def aggregate(layer: str, rows: list[dict]) -> dict:
         out.update({"lands": {str(k): round(v / n, 4) for k, v in sorted(lands.items())},
                     "mean_lands": round(sum(k * v for k, v in lands.items()) / max(sum(lands.values()), 1), 3),
                     "curve": [round(c / n, 3) for c in curve],
+                    "mean_strength": round(sum(r["game"]["strength"] for r in ok if isinstance(r["game"].get("strength"), (int, float))) / n, 4),
                     "colors": {c: round(v / n, 4) for c, v in colors.most_common()}})
     elif layer == "play":
-        turns, ends = [], Counter()
-        play_w, draw_w = [0, 0], [0, 0]
+        turns, ends, mull = [], Counter(), Counter()
+        play_w, draw_w, net_w = [0, 0], [0, 0], [0, 0.0]
         for r in ok:
             g = r["game"]
             if isinstance(g.get("turns"), (int, float)):
                 turns.append(g["turns"])
-            ends[str(g.get("end") or g.get("end_reason") or "unknown")] += 1
-            op, w = g.get("on_play"), g.get("winner")
+            # A time-capped game replays as "unfinished" (the cap is wall time).
+            ends["time_cap" if g.get("unfinished") else str(g.get("end") or "unknown")] += 1
+            for m in g.get("mulligans") or []:
+                mull[min(int(m), 3)] += 1
+            for s, sc in enumerate(r.get("scores") or []):
+                if net_seat(r, s) and isinstance(sc, (int, float)):
+                    net_w[0] += 1
+                    net_w[1] += (sc + 1) / 2 if -1 <= sc <= 1 else (sc > 0)
+            op, w = g.get("first", g.get("on_play")), g.get("winner")
             if isinstance(op, int) and isinstance(w, int):
                 for s in (0, 1):
                     rec = play_w if s == op else draw_w
@@ -223,7 +231,9 @@ def aggregate(layer: str, rows: list[dict]) -> dict:
                     "turns": dict(sorted(Counter(min(int(t), 30) for t in turns).items())),
                     "win_on_play": round(play_w[1] / play_w[0], 4) if play_w[0] else None,
                     "win_on_draw": round(draw_w[1] / draw_w[0], 4) if draw_w[0] else None,
-                    "ends": {k: round(v / len(ok), 4) for k, v in ends.most_common()}})
+                    "ends": {k: round(v / len(ok), 4) for k, v in ends.most_common()},
+                    "net_win": round(net_w[1] / net_w[0], 4) if net_w[0] else None,
+                    "mulligans": {str(k): round(v / max(sum(mull.values()), 1), 4) for k, v in sorted(mull.items())}})
     return out
 
 
@@ -252,7 +262,7 @@ def has_stats(p: Path) -> bool:
         found, tail = False, b""
         with open(p, "rb") as f:
             while chunk := f.read(1 << 22):
-                if b"stats --log" in tail + chunk:
+                if b"| stats (see" in tail + chunk:
                     found = True
                     break
                 tail = chunk[-16:]

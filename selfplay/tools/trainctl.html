@@ -417,6 +417,8 @@ function poolGames(games, k) {
     for (const [e, v] of Object.entries(x.ends || {})) out.ends[e] = (out.ends[e] || 0) + v * (x.games || 1);
     if (typeof x.win_on_play === "number") out.wp.push([x.win_on_play, x.games]);
     if (typeof x.win_on_draw === "number") out.wd.push([x.win_on_draw, x.games]);
+    if (typeof x.net_win === "number") (out.nw ||= []).push([x.net_win, x.games]);
+    for (const [m, v] of Object.entries(x.mulligans || {})) (out.mu ||= {})[m] = ((out.mu ||= {})[m] || 0) + v * (x.games || 1);
   }
   const tot = (o) => Object.values(o).reduce((a, b) => a + b, 0) || 1;
   const norm = (o) => { const t = tot(o); return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v / t])); };
@@ -424,7 +426,8 @@ function poolGames(games, k) {
   const ng = g.reduce((s, x) => s + (x.games || 0), 0) || 1;
   return { ...out, colors: norm(out.colors), lands: norm(out.lands), ends: norm(out.ends), curve: out.curve.map(v => v / ng),
     cards: Object.fromEntries(Object.entries(out.cards).map(([n, o]) => [n, { n: o.n, ata: o.s / o.n }])),
-    mean_turns: wavg(out.turns), win_on_play: wavg(out.wp), win_on_draw: wavg(out.wd), iters: g.map(x => x.iter) };
+    mean_turns: wavg(out.turns), win_on_play: wavg(out.wp), win_on_draw: wavg(out.wd), net_win: wavg(out.nw || []),
+    mulligans: out.mu ? norm(out.mu) : null, iters: g.map(x => x.iter) };
 }
 async function drawGames(games, info) {
   const layer = layerOf(info.bin);
@@ -449,6 +452,8 @@ async function drawGames(games, info) {
       <tr><td class="l">mean turns</td><td>${num(p.mean_turns)}</td><td>${num(ref?.mean_turns)}</td></tr>
       <tr><td class="l">win on the play</td><td>${num(p.win_on_play)}</td><td>${num(ref?.win_on_play)}</td></tr>
       <tr><td class="l">win on the draw</td><td>${num(p.win_on_draw)}</td><td>${num(ref?.win_on_draw)}</td></tr>
+      <tr><td class="l">trained seat's win rate</td><td>${num(p.net_win)}</td><td></td></tr>
+      ${Object.entries(p.mulligans || {}).map(([k, v]) => `<tr><td class="l">${k} mulligans</td><td>${(100 * v).toFixed(1)}%</td><td>${ref?.mulligans?.[k] != null ? (100 * ref.mulligans[k]).toFixed(1) + "%" : ""}</td></tr>`).join("")}
       ${Object.entries(p.ends).map(([e, v]) => `<tr><td class="l">ended: ${esc(e)}</td><td>${num(v)}</td><td></td></tr>`).join("")}</table>`;
   }
   $("#games").innerHTML = (charts.length ? `<div class="charts big">${charts.map(c => chartBox(c.title, c.legend, true)).join("")}</div>` : "") + `<div class="cols">${h}</div>`;
