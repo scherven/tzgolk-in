@@ -55,5 +55,7 @@
 
 ## Known gaps
 - **The Mac can't reach the PC** ("No route to host"). Probably macOS's Local Network permission for this app: System Settings → Privacy & Security → Local Network; the user decides. Until then, scorer data reaches the Mac only if the PC sends it.
-- **Search sees other seats' true pools** (determinize keeps them). A cleaner version would sample them; check the leak by comparing search with and without that information.
+- **Search sees other seats' true pools** (determinize keeps them). With `MTG_SEARCH_HIDE_POOLS=1`, those pools come from a shadow draft of fresh packs by the heuristic bot instead (no leak; it also loses the legitimate reads from passed packs, so it errs low).
+  - **The final test must include a no-leak arm:** the best search setting, run again with `MTG_SEARCH_HIDE_POOLS=1`, in real games.
+  - The leak is accepted while we experiment, and patched before anything ships.
 - **The builder's deck in scorer data comes from the 17Lands model's builder.** A refit model builds its own decks when it is used for search. Building with the scorer itself is a later step.
