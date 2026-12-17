@@ -163,12 +163,28 @@ class Net(nn.Module):
         return F.relu(self.ent1(self.table))
 
     @staticmethod
-    def _bag(emb, sp, rows: int):
+    def _sparse_sum(table, ids, row, rows: int):
+        """Per state, the sum of `table` rows named by (ids [T], row [T]):
+        out[r] = sum of table[ids[t]] over t with row[t] == r. Written as a
+        count matrix times the table, which is the same sum but much cheaper
+        than gathering T rows and scattering them back (and its backward is
+        one matrix product instead of a T-row scatter). Dense counts while
+        they are small, a sparse matrix otherwise."""
+        n = table.shape[0]
+        if rows * n <= 64_000_000:
+            counts = torch.zeros(rows, n, device=table.device, dtype=table.dtype)
+            counts.index_put_((row, ids), torch.ones_like(ids, dtype=table.dtype), accumulate=True)
+            return counts @ table
+        counts = torch.sparse_coo_tensor(torch.stack([row, ids]), torch.ones_like(ids, dtype=table.dtype),
+                                         (rows, n), device=table.device).coalesce()
+        return torch.sparse.mm(counts, table)
+
+    @classmethod
+    def _bag(cls, emb, sp, rows: int):
         """Sum of embedding rows per state. sp = (ids [T], row [T]) or None."""
-        out = torch.zeros(rows, emb.embedding_dim, device=emb.weight.device)
         if sp is not None and len(sp[0]):
-            out = out.index_add(0, sp[1], emb(sp[0]))
-        return out
+            return cls._sparse_sum(emb.weight, sp[0], sp[1], rows)
+        return torch.zeros(rows, emb.embedding_dim, device=emb.weight.device)
 
     def trunk(self, obs_u8, sp=None, style=None):
         h = self.stem(obs_u8.float() * self.obs_scale)
@@ -185,7 +201,7 @@ class Net(nn.Module):
                 per_id = self.ent_out(enc).reshape(-1, self.width)
                 ids, row = sp
                 ok = ids < per_id.shape[0]
-                h = h.index_add(0, row[ok], per_id[ids[ok]])
+                h = h + self._sparse_sum(per_id, ids[ok], row[ok], h.shape[0])
         if self.styles:
             if style is None:
                 style = torch.zeros(h.shape[0], dtype=torch.long, device=h.device)
@@ -215,7 +231,9 @@ class Net(nn.Module):
                 pre = pre + add
             a = self.act2(F.relu(pre))
             bonus = (self.act_q(z)[row] * a).sum(1)
-            lg = lg.index_put((row, col), bonus, accumulate=True)
+            # Each (row, col) names one legal action, so no accumulation is
+            # needed (the accumulating path sorts and is much slower).
+            lg = lg + torch.zeros_like(lg).index_put((row, col), bonus)
         return lg.masked_fill(~mask, -1e9)
 
     def forward(self, obs_u8, hid_u8=None, baseline=None, sp=None, hsp=None, style=None):

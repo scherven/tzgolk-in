@@ -712,12 +712,23 @@ def main():
         # and scale their time up to the full update, timed from the third
         # minibatch on (the first ones carry one-off allocation costs).
         bench_mb = int(os.environ.get("PPO_BENCH_MINIBATCHES") or 0)
+        # Profiling only: PPO_TORCH_PROFILE=N prints torch's op table for N
+        # minibatches (from the third), with PPO_BENCH_MINIBATCHES >= N + 2.
+        prof_mb, prof = int(os.environ.get("PPO_TORCH_PROFILE") or 0), None
         mb_total, mb_done, t_mb = cfg["epochs"] * -(-n // cfg["minibatch"]), 0, None
         for ep in range(cfg["epochs"]):
             if bench_mb and mb_done >= bench_mb:
                 break
             perm_np = rng.permutation(n)
             for i in range(0, n, cfg["minibatch"]):
+                if prof_mb:
+                    if mb_done == 2:
+                        prof = torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU])
+                        prof.__enter__()
+                    elif mb_done == 2 + prof_mb and prof is not None:
+                        prof.__exit__(None, None, None)
+                        say("torch profile of %d minibatches:\n%s" % (prof_mb, prof.key_averages().table(sort_by="self_cpu_time_total", row_limit=25)), log)
+                        prof = None
                 if bench_mb:
                     if mb_done == 2:
                         t_mb = time.time()
