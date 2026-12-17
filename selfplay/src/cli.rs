@@ -504,6 +504,9 @@ pub fn arena<G: Game>(a: &Args) -> serde_json::Value {
     let total = setups.len() as u64;
     let per_deal = Mutex::new(vec![(0.0f64, 0.0f64, 0u32); deals]);
     let log = a.get("log").map(|p| Mutex::new(GameLogWriter::create(Path::new(p)).unwrap_or_else(|e| die(&e.to_string()))));
+    // --results FILE: one JSON line per game ({"deal", "a_seat", "scores"}),
+    // so tools get each game's result without replaying the log.
+    let results = a.get("results").map(|p| Mutex::new(std::io::BufWriter::new(std::fs::File::create(p).unwrap_or_else(|e| die(&e.to_string())))));
     let finished = AtomicU64::new(0);
     let bar = Mutex::new(Bar::new("arena", total));
     let mut ags: Vec<&Agent<G>> = vec![&ag_a, &ag_b];
@@ -525,6 +528,11 @@ pub fn arena<G: Game>(a: &Args) -> serde_json::Value {
         if let Some(l) = &log {
             l.lock().unwrap().add(&r).unwrap_or_else(|e| die(&e.to_string()));
         }
+        if let Some(w) = &results {
+            use std::io::Write;
+            let line = serde_json::json!({"deal": r.setup.deal, "a_seat": s, "scores": r.scores});
+            writeln!(w.lock().unwrap(), "{line}").unwrap_or_else(|e| die(&e.to_string()));
+        }
         let k = finished.fetch_add(1, Ordering::Relaxed) + 1;
         if !quiet {
             bar.lock().unwrap().tick(k, "");
@@ -535,6 +543,10 @@ pub fn arena<G: Game>(a: &Args) -> serde_json::Value {
     }
     if let Some(l) = log {
         l.into_inner().unwrap().finish().unwrap_or_else(|e| die(&e.to_string()));
+    }
+    if let Some(w) = results {
+        use std::io::Write;
+        w.into_inner().unwrap().flush().unwrap_or_else(|e| die(&e.to_string()));
     }
     let pd = per_deal.into_inner().unwrap();
     let ms: Vec<f64> = pd.iter().map(|&(m, _, k)| m / k as f64).collect();
