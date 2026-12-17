@@ -789,8 +789,16 @@ def sync_code(node: Node, peer: str):
         if git(p, "status", "--porcelain", "--untracked-files=no"):
             print(f"{k}: local changes; fetched {peer}/{theirs[k]['branch']} but did not merge")
             continue
-        git(p, "checkout", "-q", "-B", theirs[k]["branch"], want)
-        print(f"{k}: now at {want[:10]} ({theirs[k]['branch']})")
+        # Only a fast-forward: commits made here and not on the peer would
+        # otherwise vanish from the branch (checkout -B resets it).
+        br = theirs[k]["branch"]
+        mine = git(p, "rev-parse", "-q", "--verify", f"refs/heads/{br}", check=False)
+        if mine and subprocess.run(["git", "-C", str(p), "merge-base", "--is-ancestor", mine, want]).returncode != 0:
+            print(f"{k}: {br} has commits {peer} doesn't; fetched {peer}/{br} but did not move {br} "
+                  f"(merge it, or have {peer} sync-code from here first)")
+            continue
+        git(p, "checkout", "-q", "-B", br, want)
+        print(f"{k}: now at {want[:10]} ({br})")
     print("rebuild: cd mtg && cargo build --release -p mtg-room -p mtg-ai")
 
 
