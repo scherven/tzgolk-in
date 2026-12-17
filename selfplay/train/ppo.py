@@ -87,6 +87,9 @@ iteration of games and 3 epochs the critic memorises each game's result):
      value losses; after the update, critic_ev_fit (on games trained on) and
      critic_ev_hold (on the held-out ones) are logged. A large gap is
      memorisation.
+  --value-detach: the value heads read the trunk without training it
+     (stop-gradient), so memorising games can't reshape the policy's
+     features; only the heads' own layers fit the value targets.
   --adv-fallback T: while critic_ev (measured before the update, on this
      iteration's games) is <= T, advantages are the normalised outcome
      (GAE with no critic, lambda 1), so a critic worse than none can't add
@@ -480,6 +483,8 @@ def main():
                     help="value heads train on the last N iterations' records (see above)")
     ap.add_argument("--value-holdout", dest="value_holdout", type=float, default=0.0,
                     help="share of games kept out of the value losses; logs critic_ev_fit / critic_ev_hold")
+    ap.add_argument("--value-detach", dest="value_detach", action="store_true",
+                    help="value heads don't train the shared trunk (see above)")
     ap.add_argument("--adv-fallback", dest="adv_fallback", type=float, default=None,
                     help="while critic_ev <= this, advantages ignore the critic (see above)")
     ap.add_argument("--stop-at", type=float, default=None,
@@ -867,6 +872,7 @@ def main():
             vstep = 0
         prof.mark("value_pool")
         model.train()
+        model.value_detach = bool(cfg.get("value_detach"))
         # Warm-up: only the critic's own layers train, so a new head's early
         # errors can't reach the shared trunk (and through it the policy).
         warm = it < cfg.get("warmup", 0)
