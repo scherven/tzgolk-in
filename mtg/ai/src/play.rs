@@ -549,7 +549,8 @@ pub struct PlayGame {
     /// Why the game stopped, when not by the rules (a `mtg_room::game::EndReason`
     /// kind, or "time_cap"); "" while running or after a normal end.
     end: &'static str,
-    /// The player who took the first turn.
+    /// The player who took the first turn (CR 103.1: set when the d20
+    /// winner's choice is applied).
     first: u8,
     /// Mulligans taken by each player.
     mulligans: [u8; 2],
@@ -713,10 +714,14 @@ impl PlayGame {
         self.note_slow("apply", t, &before, Some(&action));
         match applied {
             AiProposalApplication::AppliedAction { .. } | AiProposalApplication::AppliedStackPass { .. } => {
-                if let GameAction::MulliganDecision { choice } = &action {
-                    if !matches!(choice, MulliganChoice::Keep) {
+                match &action {
+                    GameAction::MulliganDecision { choice } if !matches!(choice, MulliganChoice::Keep) => {
                         self.mulligans[actor] = self.mulligans[actor].saturating_add(1);
                     }
+                    // CR 103.1: the d20 winner names who takes the first turn
+                    // (until then the engine's active player is just seat 0).
+                    GameAction::ChooseStartingPlayer { player } => self.first = player.0,
+                    _ => {}
                 }
                 self.pending = None;
                 if let Some(note) = self.guard.applied(&before, &action, &self.full, forced, "play", self.seed) {
@@ -914,7 +919,17 @@ impl Game for PlayGame {
 }
 
 fn heuristic_bot(g: &PlayGame, legal: &[u16], _rng: &mut SmallRng) -> usize {
-    let d = &g.pending().decision;
+    let p = g.pending();
+    let d = &p.decision;
+    // CR 103.1: the d20 winner chooses who starts; play first, as nearly every
+    // human does (the scores tie here, and the earliest candidate is seat 0,
+    // so without this the bot as seat 1 would always choose to draw).
+    if let Some(k) = (0..legal.len()).find(|&k| {
+        d.index_of(legal[k]).is_some_and(|i| matches!(p.contract.candidates[i].action,
+            GameAction::ChooseStartingPlayer { player } if player == p.actor))
+    }) {
+        return k;
+    }
     (0..legal.len())
         .max_by(|&a, &b| {
             let s = |k: usize| d.index_of(legal[k]).map_or(f32::MIN, |i| d.heuristic[i]);
