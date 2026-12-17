@@ -151,6 +151,69 @@ def running(rd: Path) -> bool:
     return fresh and pid_alive(pid)
 
 
+# ---------------------------------------------------------------- live machine
+
+class Live:
+    """CPU, memory, swap and GPU use, sampled every 10 s (the last hour kept)."""
+
+    def __init__(self):
+        self.hist: list[dict] = []
+        self.lock = threading.Lock()
+
+    @staticmethod
+    def gpu() -> dict:
+        try:
+            if sys.platform == "darwin":
+                out = subprocess.run(["ioreg", "-r", "-d", "1", "-c", "IOAccelerator"], capture_output=True, text=True, timeout=5).stdout
+                m = re.search(r'"Device Utilization %"=(\d+)', out)
+                u = re.search(r'"In use system memory"=(\d+)', out)
+                return {"gpu": int(m.group(1)) if m else None, "gpu_mem_gb": round(int(u.group(1)) / 1e9, 2) if u else None}
+            if shutil.which("nvidia-smi"):
+                out = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu,memory.used,memory.total",
+                                      "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=5).stdout
+                g, used, tot = [float(x) for x in out.splitlines()[0].split(",")]
+                return {"gpu": int(g), "gpu_mem_gb": round(used / 1024, 2), "gpu_mem_total_gb": round(tot / 1024, 1)}
+        except Exception:
+            pass
+        return {}
+
+    def sample(self) -> dict:
+        d = {"t": round(time.time())}
+        try:
+            import psutil
+            vm, sw = psutil.virtual_memory(), psutil.swap_memory()
+            d.update({"cpu": psutil.cpu_percent(interval=None), "mem_gb": round(vm.used / 1e9, 1),
+                      "mem_total_gb": round(vm.total / 1e9, 1), "swap_gb": round(sw.used / 1e9, 1)})
+        except Exception:
+            if hasattr(os, "getloadavg"):
+                d["cpu"] = round(100 * os.getloadavg()[0] / (os.cpu_count() or 1), 1)
+        d.update(self.gpu())
+        return d
+
+    def loop(self):
+        try:
+            import psutil
+            psutil.cpu_percent(interval=None)  # primes the counter
+        except Exception:
+            pass
+        while True:
+            time.sleep(10)
+            d = self.sample()
+            with self.lock:
+                self.hist = (self.hist + [d])[-360:]
+
+    def latest(self) -> dict:
+        with self.lock:
+            return self.hist[-1] if self.hist else {}
+
+    def history(self) -> list:
+        with self.lock:
+            return [[h.get("t"), h.get("cpu"), h.get("gpu"), h.get("mem_gb"), h.get("swap_gb")] for h in self.hist[::3]]
+
+
+LIVE = Live()
+
+
 # ---------------------------------------------------------------- runs
 
 class Node:
@@ -202,6 +265,7 @@ class Node:
                 "sec_per_iter": st.get("sec_per_iter"), "eta_s": st.get("eta_s"),
                 "bin": Path(cfg.get("bin", "")).name, "players": cfg.get("players"),
                 "helpers": (j("helpers.json") or {}).get("helpers", []),
+                "format": load_env(rd).get("MTG_FORMAT"),
                 "job": self.jobs.get(rd.name)}
 
     def status(self) -> dict:
@@ -217,13 +281,54 @@ class Node:
                          "machine": b.get("machine")}
             except ValueError:
                 pass
+        real = None
+        rf = bd / f"{socket.gethostname()}-real.json"
+        if rf.exists():
+            try:
+                b = json.loads(rf.read_text())
+                real = {"time": b.get("time"), "estimate": b.get("estimate"), "shape": b.get("real_shape")}
+            except ValueError:
+                pass
         load = None
         if hasattr(os, "getloadavg"):
             load = round(os.getloadavg()[0], 1)
         return {"name": self.name, "host": socket.gethostname(), "os": sys.platform, "cpus": os.cpu_count(),
                 "load": load, "threads": self.threads(), "device": device(),
-                "code": code_versions(), "runs": runs, "bench": bench, "time": time.time(),
+                "code": code_versions(), "runs": runs, "bench": bench, "bench_real": real, "time": time.time(),
+                "live": LIVE.latest(), "live_hist": LIVE.history(),
                 "jobs": {k: v for k, v in self.jobs.items()}}
+
+    # -- analyses (mtg/tools/run_analyze.py), for the runs this computer owns
+    def analyze_loop(self, every: float = 120):
+        script = REPO / "mtg" / "tools" / "run_analyze.py"
+        while script.exists():
+            for rd in sorted(self.root.iterdir()):
+                try:
+                    if not (rd / "config.json").exists() or self.owner(rd) != self.name:
+                        continue
+                    st = rd / "status.json"
+                    if not (running(rd) or (st.exists() and time.time() - st.stat().st_mtime < 3600)):
+                        continue
+                    if not re.search(r"mtg-(draft|build|play)", json.loads((rd / "config.json").read_text()).get("bin", "")):
+                        continue
+                    subprocess.run([sys.executable, str(script), str(rd), "--budget", "240"], cwd=str(REPO),
+                                   stdout=open(rd / "analysis.log", "a"), stderr=subprocess.STDOUT, timeout=1800)
+                except Exception as e:  # never let one run's analysis stop the loop
+                    print(f"analyze {rd.name}: {e}", flush=True)
+            time.sleep(every)
+
+    def analysis(self, run: str) -> dict:
+        an = self.run_dir(run) / "analysis"
+        out = {}
+        for kind in ("humanpick", "games"):
+            rows = []
+            for p in sorted((an / kind).glob("i*.json")) if (an / kind).is_dir() else []:
+                try:
+                    rows.append(json.loads(p.read_text()))
+                except (OSError, ValueError):
+                    pass
+            out[kind] = rows
+        return out
 
     def threads(self) -> int:
         """Game threads: ~/.trainctl.json "threads" (read fresh, like the
@@ -656,7 +761,7 @@ def sync_code(node: Node, peer: str):
 # ---------------------------------------------------------------- http
 
 def call(url: str, action: str, args: dict, token: str, timeout: float = 30):
-    if action in ("status", "manifest", "log", "datamanifest", "evals"):
+    if action in ("status", "manifest", "log", "datamanifest", "evals", "analysis"):
         req = urllib.request.Request(f"{url}/api/{action}?{urllib.parse.urlencode(args)}", headers={"X-Token": token})
     else:
         req = urllib.request.Request(f"{url}/api/{action}", data=json.dumps(args).encode(), method="POST",
@@ -791,6 +896,18 @@ def make_handler(node: Node):
                         return self.send(200, call(node.peer_url(m), "log", {"run": run, "since": arg("since", "0")},
                                                    node.cfg["token"]))
                     return self.send(200, read_log(node.run_dir(run), int(arg("since", "0"))))
+                if u.path == "/api/analysis":
+                    m, run = arg("machine", node.name), arg("run")
+                    if m != node.name:
+                        return self.send(200, call(node.peer_url(m), "analysis", {"run": run}, node.cfg["token"], timeout=60))
+                    return self.send(200, node.analysis(run))
+                if u.path == "/api/reference":
+                    # The 17Lands reference for a set (mtg/tools/human_reference.py).
+                    st = re.sub(r"[^a-z0-9]", "", arg("set").lower())
+                    f = REPO / "mtg" / "data.nosync" / "human" / f"{st}-17l-reference.json"
+                    if not f.exists():
+                        return self.send(404, {"error": f"no 17Lands reference for {st or '?'}: run mtg/tools/human_reference.py --set {st.upper() or 'SET'}"})
+                    return self.send(200, f.read_bytes(), "application/json")
                 if u.path == "/api/evals":
                     m, run = arg("machine", node.name), arg("run")
                     if m != node.name:
@@ -913,6 +1030,7 @@ def main():
     p.add_argument("url")
     p = sub.add_parser("serve", help="run the server and dashboard")
     p.add_argument("--no-mirror", action="store_true")
+    p.add_argument("--no-analyze", action="store_true", help="don't run mtg/tools/run_analyze.py on this computer's runs")
     sub.add_parser("status")
     for c in ("stop", "start"):
         p = sub.add_parser(c)
@@ -961,6 +1079,9 @@ def main():
     if a.cmd == "serve":
         if not a.no_mirror:
             threading.Thread(target=node.mirror_loop, daemon=True).start()
+        threading.Thread(target=LIVE.loop, daemon=True).start()
+        if not a.no_analyze:
+            threading.Thread(target=node.analyze_loop, daemon=True).start()
         # Another server on the port (even on 127.0.0.1 only) would silently
         # take this computer's own requests: refuse instead.
         try:

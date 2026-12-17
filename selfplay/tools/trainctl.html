@@ -31,13 +31,28 @@
   .watch iframe { width: 100%; height: 100%; border: 1px solid var(--line); }
   .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0 12px; }
   .kv span { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 12px; margin: 10px 0 2px; }
+  .charts.big { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .charts.big .chart svg { height: 120px; }
+  .group { margin-top: 6px; }
+  .group > b { display: block; margin: 6px 0 2px; }
+  .legend { color: var(--dim); font-size: 10px; }
+  .health span { display: inline-block; margin-right: 12px; }
+  .bar { display: block; height: 5px; margin: 1px 0; background: currentColor; opacity: .55; }
+  .bar.h { opacity: .2; }
+  .ctl { margin-left: 10px; font-weight: 400; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 8px 18px; align-items: start; }
+  th.sort { cursor: pointer; text-decoration: underline dotted; }
+  svg.scatter { width: 100%; max-width: 520px; height: 360px; display: block; }
+  svg.scatter text, svg.mini text { font-size: 9px; fill: var(--dim); }
+  svg.mini { width: 90px; height: 18px; vertical-align: middle; }
   @media (max-width: 700px) { .watch { grid-template-columns: 1fr; height: auto; } .watch iframe { height: 80vh; } }
 </style>
 </head>
 <body>
 <div class="top">
   <b>Training</b>
-  <a data-tab="overview" class="on">overview</a><a data-tab="watch">watch</a>
+  <a data-tab="overview" class="on">overview</a><a data-tab="17lands">17lands</a><a data-tab="watch">watch</a>
   <span class="dim" id="updated">connecting…</span>
   <span id="msg"></span>
 </div>
@@ -47,10 +62,23 @@
   <h2>Runs</h2>
   <div class="scroll"><table id="runs"></table></div>
   <h2 id="runTitle"></h2>
+  <div id="runView" hidden>
+  <div class="health" id="health"></div>
+  <h3>Is it learning?</h3>
+  <div class="charts big" id="learn"></div>
+  <h3>Sampled games <span class="dim" id="gamesNote"></span></h3>
+  <div id="games"></div>
+  <h3>Latest iteration</h3>
   <div class="kv" id="last"></div>
-  <div class="charts" id="charts" style="margin-top:8px"></div>
+  <h3>Training numbers <label class="ctl">smoothing <select id="smooth"><option value="0">off</option><option value="5">5 iterations</option><option value="20" selected>20 iterations</option><option value="50">50 iterations</option></select></label></h3>
+  <div id="charts"></div>
   <h2>Iterations</h2>
   <div class="scroll" style="max-height:60vh"><table id="table"></table></div>
+  </div>
+</section>
+<section id="tab-17lands" hidden>
+  <div class="top" style="margin-top:6px"><span>run <select id="hRun"></select></span><span>our sample: last <select id="hLast"><option>5</option><option selected>20</option><option>100</option><option value="0">all</option></select> analysed iterations</span><span class="dim" id="hNote"></span></div>
+  <div id="human"></div>
 </section>
 <section id="tab-watch" hidden>
   <div class="watch">
@@ -77,8 +105,9 @@ let cluster = [], selected = localStorage.getItem("trainctl-run"), logs = {}, ta
 function setTab(t) {
   tab = t; location.hash = t;
   document.querySelectorAll(".top a").forEach(a => a.classList.toggle("on", a.dataset.tab === t));
-  $("#tab-overview").hidden = t !== "overview"; $("#tab-watch").hidden = t !== "watch";
+  $("#tab-overview").hidden = t !== "overview"; $("#tab-watch").hidden = t !== "watch"; $("#tab-17lands").hidden = t !== "17lands";
   if (t === "watch") loadWatches();
+  if (t === "17lands") loadHuman();
 }
 document.querySelectorAll(".top a").forEach(a => a.onclick = () => setTab(a.dataset.tab));
 
@@ -89,27 +118,46 @@ async function refresh() {
   $("#updated").textContent = "updated " + new Date().toLocaleTimeString();
   drawMachines(); drawRuns();
   if (selected && tab === "overview") await loadLog();
+  if (tab === "17lands") await loadHuman(true);
   if (tab === "watch") drawWatchList();
 }
 
 function drawMachines() {
-  const layers = [...new Set(cluster.flatMap(m => Object.keys(m.bench?.estimate || {})))];
-  const devs = [...new Set(cluster.flatMap(m => Object.keys(m.bench?.train || {})))];
-  $("#machines").innerHTML = `<tr><th class="l">name</th><th class="l">host</th><th class="l">os</th><th>cpus</th><th>uses</th><th>load</th>
+  // Real it/h per layer: the bench of whole training iterations (bench.py
+  // --real), else the older estimate; "now" is what the running runs do.
+  const est = (m) => m.bench_real?.estimate || m.bench?.estimate || {};
+  const layers = [...new Set(cluster.flatMap(m => Object.keys(est(m))))];
+  const pct = (v) => v == null ? "" : `${Math.round(v)}%`;
+  $("#machines").innerHTML = `<tr><th class="l">name</th><th class="l">host</th><th class="l">os</th><th>cpus</th><th>uses</th>
+    <th>cpu</th><th>gpu</th><th>mem GB</th><th>swap GB</th><th class="l">last hour <span class="legend">cpu ── gpu ╌╌</span></th><th>load</th>
     <th class="l">device</th><th>runs</th><th>training</th>${layers.map(l => `<th>${l} it/h</th>`).join("")}
-    ${devs.map(d => `<th>update ${d} rec/s</th>`).join("")}<th class="l">bench</th><th class="l">code</th><th class="l">jobs</th></tr>` +
+    <th class="l">now (running runs)</th><th class="l">bench</th><th class="l">code</th><th class="l">jobs</th></tr>` +
     cluster.map(m => {
       if (m.error) return `<tr><td class="l">${esc(m.name)}</td><td class="l err" colspan="99">unreachable: ${esc(m.error)}</td></tr>`;
       const own = m.runs.filter(r => r.owner === m.name);
       const code = Object.entries(m.code || {}).map(([k, v]) => `${k} ${v.head.slice(0, 8)}${v.dirty ? "*" : ""} (${esc(v.branch)})`).join(", ");
+      const lv = m.live || {};
+      const now = own.filter(r => r.running && r.sec_per_iter).map(r => `${esc(r.run)} ${Math.round(3600 / r.sec_per_iter)}/h`).join(", ");
+      const b = m.bench_real || m.bench;
       return `<tr><td class="l">${esc(m.name)}</td><td class="l">${esc(m.host)}</td><td class="l">${esc(m.os)}</td><td>${m.cpus}</td>
-        <td>${m.threads}</td><td>${m.load ?? ""}</td><td class="l">${esc(m.device)}</td><td>${own.length}</td>
+        <td>${m.threads}</td><td>${pct(lv.cpu)}</td><td>${pct(lv.gpu)}</td>
+        <td>${lv.mem_gb != null ? `${lv.mem_gb}/${lv.mem_total_gb}` : ""}</td><td>${lv.swap_gb ?? ""}</td>
+        <td class="l"><svg class="mini" data-live="${esc(m.name)}"></svg></td><td>${m.load ?? ""}</td><td class="l">${esc(m.device)}</td><td>${own.length}</td>
         <td>${own.filter(r => r.running).length}</td>
-        ${layers.map(l => `<td>${m.bench?.estimate?.[l]?.iters_per_hour ?? ""}</td>`).join("")}
-        ${devs.map(d => `<td>${m.bench?.train?.[d] ?? ""}</td>`).join("")}
-        <td class="l dim">${esc(m.bench?.time || "none (mtg/tools/bench.py)")}</td><td class="l">${esc(code)}</td>
+        ${layers.map(l => `<td>${est(m)[l]?.iters_per_hour ?? ""}</td>`).join("")}
+        <td class="l">${now}</td>
+        <td class="l dim">${esc(b ? `${m.bench_real ? "real" : "estimate"} ${b.time || ""}` : "none (mtg/tools/bench.py --real)")}</td><td class="l">${esc(code)}</td>
         <td class="l dim" style="white-space:normal">${esc(Object.entries(m.jobs || {}).map(([k, j]) => `${k}: ${j.what} ${j.state} ${j.msg} (${j.time})`).join("; "))}</td></tr>`;
     }).join("");
+  for (const m of cluster) {
+    const svg = document.querySelector(`svg[data-live="${CSS.escape(m.name || "")}"]`);
+    const h = m.live_hist || [];
+    if (!svg || h.length < 2) continue;
+    const W = 90, Hh = 18, t0 = h[0][0], t1 = Math.max(h[h.length - 1][0], t0 + 1);
+    const path = (i) => { const p = h.filter(x => typeof x[i] === "number"); return p.length ? `M${p.map(x => `${((x[0] - t0) / (t1 - t0) * W).toFixed(1)},${(Hh - 1 - x[i] / 100 * (Hh - 2)).toFixed(1)}`).join("L")}` : ""; };
+    svg.setAttribute("viewBox", `0 0 ${W} ${Hh}`);
+    svg.innerHTML = `<path d="${path(1)}" fill="none" stroke="currentColor" stroke-width="1"/><path d="${path(2)}" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="2 2"/>`;
+  }
 }
 
 function allRuns() {
@@ -177,74 +225,333 @@ async function loadLog() {
   if (!r) return;
   if (logs.run !== selected) logs = { run: selected, rows: [] };
   const since = logs.rows.length ? logs.rows[logs.rows.length - 1].iter : 0;
-  const fresh = await api(`/api/log?machine=${encodeURIComponent(r.owner)}&run=${encodeURIComponent(selected)}&since=${since}`);
+  const q = `machine=${encodeURIComponent(r.owner)}&run=${encodeURIComponent(selected)}`;
+  const fresh = await api(`/api/log?${q}&since=${since}`);
   if (Array.isArray(fresh)) logs.rows.push(...fresh.map(x => {
     const g = x.groups || {}; delete x.groups;
     return { ...x, iter_s: (x.collect_s || 0) + (x.update_s || 0), ...Object.fromEntries(Object.entries(g).map(([k, v]) => [`share_${k}`, v])) };
   }));
-  // Arena evals (every --eval-every iterations, finished in the background):
-  // merged into the row of the iteration they evaluate, as eval_win_<vs> and
-  // eval_margin_<vs>, so they chart like the rest; the title line gives the
-  // latest of each with its 95% interval.
-  const evals = await api(`/api/evals?machine=${encodeURIComponent(r.owner)}&run=${encodeURIComponent(selected)}`);
-  if (Array.isArray(evals) && logs.run === selected) {
-    const byIter = new Map(logs.rows.map(x => [x.iter, x]));
-    for (const e of evals) {
-      const row = byIter.get(e.iter); if (!row) continue;
-      const vs = e.vs.replace(/^bot_/, "");
-      for (const k of ["win", "margin"])
-        if (typeof e[k] === "number") row[`eval_${k}_${vs}`] = e[k];
-    }
-    logs.evals = evals;
-  }
+  // Arena evals (every --eval-every iterations, finished in the background).
+  const evals = await api(`/api/evals?${q}`).catch(() => null);
+  if (Array.isArray(evals) && logs.run === selected) logs.evals = evals;
+  // Analyses (mtg/tools/run_analyze.py): held-out human picks, sampled games.
+  const an = await api(`/api/analysis?${q}`).catch(() => null);
+  if (an && !an.error && logs.run === selected) logs.analysis = an;
+  logs.info = r;
   drawRun();
 }
 
+// ---- small helpers
+const ema = (pts, span) => {
+  if (!span) return pts;
+  const a = 2 / (span + 1); let m = null;
+  return pts.map(([x, y]) => [x, m = m == null ? y : m + a * (y - m)]);
+};
+const series = (rows, k) => rows.filter(r => typeof r[k] === "number" && isFinite(r[k])).map(r => [r.iter, r[k]]);
+const GROUPS = [
+  ["Progress", /^(mean_score|abs_margin|critic_ev|score)$/],
+  ["Losses", /^(pl|vl|pvl|auxl|sce|loss.*)$/],
+  ["Policy health", /^(ent|ent_.*|kl|clip|lr|sfrac)$/],
+  ["Speed", /^(collect_s|update_s|iter_s|games_per_s|records|dec_per_game|games|update_scaled_from)$/],
+  ["Computers sharing the games", /^(games_on_.*|share_.*)$/],
+  ["Rust/PyTorch parity", /^parity_max_abs$/],
+  ["Arena evals", /^eval_.*/],
+];
+
+// One chart: several series on one x axis (iterations) and ONE y scale.
+// series: [{name, pts:[[x,y]], dash, faint, band:[[x,lo,hi]]}]; refs: [{name, y}] dashed lines.
+function plot(svg, ser, opt = {}) {
+  const W = svg.clientWidth || 300, Hh = svg.clientHeight || 70, L = 46, R = 4, Tp = 4, B = 12;
+  const all = ser.flatMap(s => s.pts.concat((s.band || []).flatMap(b => [[b[0], b[1]], [b[0], b[2]]])));
+  if (!all.length) { svg.innerHTML = ""; return; }
+  const ys = all.map(p => p[1]).concat((opt.refs || []).map(r => r.y));
+  let y0 = opt.y0 ?? Math.min(...ys), y1 = opt.y1 ?? Math.max(...ys);
+  if (y0 === y1) { y0 -= 1; y1 += 1; }
+  const x0 = Math.min(...all.map(p => p[0])), x1 = Math.max(Math.max(...all.map(p => p[0])), x0 + 1);
+  const X = (v) => L + (v - x0) / (x1 - x0) * (W - L - R), Y = (v) => Tp + (1 - (v - y0) / (y1 - y0)) * (Hh - Tp - B);
+  let h = `<line x1="${L}" x2="${W - R}" y1="${Y(y0)}" y2="${Y(y0)}" stroke="currentColor" stroke-opacity=".25"/>
+    <text x="${L - 3}" y="${Y(y1) + 7}" text-anchor="end">${num(y1)}</text><text x="${L - 3}" y="${Y(y0)}" text-anchor="end">${num(y0)}</text>
+    <text x="${L}" y="${Hh - 1}">${x0}</text><text x="${W - R}" y="${Hh - 1}" text-anchor="end">${x1}</text>`;
+  for (const r of opt.refs || [])
+    h += `<line x1="${L}" x2="${W - R}" y1="${Y(r.y)}" y2="${Y(r.y)}" stroke="currentColor" stroke-opacity=".6" stroke-dasharray="1 3"/>
+      <text x="${W - R - 2}" y="${Y(r.y) - 2}" text-anchor="end">${esc(r.name)} ${num(r.y)}</text>`;
+  for (const m of opt.marks || [])
+    h += `<line x1="${X(m.x)}" x2="${X(m.x)}" y1="${Tp}" y2="${Hh - B}" stroke="currentColor" stroke-opacity=".5" stroke-dasharray="2 2"/><text x="${X(m.x) + 2}" y="${Tp + 7}">${esc(m.label)}</text>`;
+  for (const s of ser) {
+    if (s.band?.length) h += `<path d="M${s.band.map(b => `${X(b[0]).toFixed(1)},${Y(b[2]).toFixed(1)}`).join("L")}L${s.band.slice().reverse().map(b => `${X(b[0]).toFixed(1)},${Y(b[1]).toFixed(1)}`).join("L")}Z" fill="currentColor" fill-opacity=".12"/>`;
+    if (s.pts.length === 1) h += `<circle cx="${X(s.pts[0][0])}" cy="${Y(s.pts[0][1])}" r="2.5" fill="currentColor"/>`;
+    else if (s.pts.length) h += `<path d="M${s.pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L")}" fill="none" stroke="currentColor"
+      stroke-width="${s.faint ? 0.8 : 1.4}" stroke-opacity="${s.faint ? 0.3 : 1}" ${s.dash ? 'stroke-dasharray="4 3"' : ""}/>`;
+    if (s.dots) for (const p of s.pts) h += `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="1.8" fill="currentColor"/>`;
+  }
+  h += `<rect x="${L}" width="${W - L - R}" height="${Hh}" fill="transparent"/>`;
+  svg.setAttribute("viewBox", `0 0 ${W} ${Hh}`);
+  svg.innerHTML = h;
+  const tip = $("#tip");
+  svg.onmousemove = (e) => {
+    const bx = svg.getBoundingClientRect(), it = x0 + ((e.clientX - bx.left) * W / bx.width - L) / (W - L - R) * (x1 - x0);
+    const lines = ser.filter(s => s.pts.length && !s.faint).map(s => {
+      let best = s.pts[0]; for (const p of s.pts) if (Math.abs(p[0] - it) < Math.abs(best[0] - it)) best = p;
+      const band = (s.band || []).find(b => b[0] === best[0]);
+      return `${s.name}: ${num(best[1])}${band ? ` (${num(band[1])}–${num(band[2])})` : ""} @ ${best[0]}`;
+    });
+    tip.style.display = "block"; tip.style.left = Math.min(innerWidth - 260, e.clientX + 10) + "px"; tip.style.top = (e.clientY + 12) + "px";
+    tip.innerHTML = lines.map(esc).join("<br>");
+  };
+  svg.onmouseleave = () => tip.style.display = "none";
+}
+const chartBox = (title, legend, big) => `<div class="chart"><div><b>${esc(title)}</b><span class="legend">${legend || ""}</span></div><svg style="height:${big ? 120 : 70}px"></svg></div>`;
+
+// ---- health
+function health(rows, info) {
+  const out = [];
+  const last = rows[rows.length - 1] || {};
+  const tail = rows.slice(-5);
+  const mean = (k) => { const v = tail.map(r => r[k]).filter(x => typeof x === "number"); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const warn = (msg, bad) => out.push(`<span class="${bad ? "err" : ""}">${bad ? "✖" : "⚠"} ${esc(msg)}</span>`);
+  if (info?.running && info.updated && Date.now() / 1000 - Date.parse(info.updated.replace(" ", "T")) / 1000 > 900) warn(`no iteration logged for ${dur(Date.now() / 1000 - Date.parse(info.updated.replace(" ", "T")) / 1000)}`, true);
+  const par = mean("parity_max_abs");
+  if (par != null && par > 1e-3) warn(`Rust and PyTorch log-probs disagree (${num(par)})`, true);
+  else if (par != null && par > 1e-5) warn(`parity drift ${num(par)}`);
+  const kl = mean("kl"); if (kl != null && kl > 0.05) warn(`KL ${num(kl)} (policy moving fast)`);
+  const clip = mean("clip"); if (clip != null && clip > 0.3) warn(`clip fraction ${num(clip)}`);
+  const e0 = rows.find(r => typeof r.ent === "number")?.ent, e1 = mean("ent");
+  if (e0 && e1 != null && rows.length > 20 && e1 < 0.25 * e0) warn(`entropy fell to ${num(e1)} from ${num(e0)}`);
+  const ev = mean("critic_ev"); if (ev != null && rows.length > 50 && ev < 0) warn(`critic explains no variance (${num(ev)})`);
+  for (const h of info?.helpers || []) {
+    const got = tail.map(r => r[`games_on_${h}`]).filter(x => typeof x === "number");
+    if (tail.length >= 3 && !got.some(x => x > 0)) warn(`helper ${h} played no games in the last ${tail.length} iterations`);
+  }
+  const gl = (logs.analysis?.games || []).slice(-1)[0];
+  if (gl?.error) warn(`game analysis: ${gl.error}`);
+  if (gl?.ends) { const cap = (gl.ends.time_cap || 0) + (gl.ends.object_cap || 0); if (cap > 0.05) warn(`${Math.round(cap * 100)}% of sampled games hit a cap`); }
+  return out.length ? out.join("") : `<span class="dim">✓ no warnings</span>`;
+}
+
+// ---- the run view
 function drawRun() {
-  const rows = logs.rows || [];
-  const latest = {};
-  for (const e of logs.evals || []) latest[e.vs] = e;
+  const rows = logs.rows || [], info = logs.info || {};
+  const evals = logs.evals || [], hp = (logs.analysis?.humanpick || []).filter(r => r.all), games = (logs.analysis?.games || []).filter(g => !g.error && g.games);
+  // Evals merged into rows (charts + table) as eval_win_<vs>, eval_margin_<vs>.
+  const byIter = new Map(rows.map(x => [x.iter, x]));
+  for (const e of evals) { const row = byIter.get(e.iter); if (!row) continue; const vs = e.vs.replace(/^bot_/, "");
+    for (const k of ["win", "margin"]) if (typeof e[k] === "number") row[`eval_${k}_${vs}`] = e[k]; }
+  for (const h of hp) { const row = byIter.get(h.iter); if (row) row.human_pick_top1 = h.all.top1; }
+  const latest = {}; for (const e of evals) latest[e.vs] = e;
   const ev = Object.values(latest).map(e => `vs ${e.vs === "past" ? `iteration ${e.past_iter}` : e.vs.replace(/^bot_/, "")} at ${e.iter}: win ${num(e.win)} ± ${num(e.win_ci95)}, margin ${num(e.margin)} ± ${num(e.margin_ci95)} (${e.games} games)`);
   $("#runTitle").textContent = selected ? `${selected}: ${rows.length} iterations logged` + (ev.length ? ` · latest eval ${ev.join(" · ")}` : " · no eval yet") : "";
-  if (!rows.length) { $("#last").innerHTML = $("#charts").innerHTML = $("#table").innerHTML = ""; return; }
+  $("#runView").hidden = !rows.length;
+  if (!rows.length) { for (const id of ["#last", "#charts", "#table", "#learn", "#games", "#health"]) $(id).innerHTML = ""; return; }
+  $("#health").innerHTML = health(rows, info);
+  const span = +$("#smooth").value;
+
+  // Is it learning? Small multiples on one x axis (iterations), one scale each.
+  const panels = [];
+  const byVs = {}; for (const e of evals) (byVs[e.vs] ||= []).push(e);
+  for (const [vs, es] of Object.entries(byVs)) {
+    const name = vs === "past" ? "eval: win vs its past self" : `eval: win vs ${vs.replace(/^bot_/, "")}`;
+    panels.push({ title: name, legend: "line: win rate · band: 95% interval", ser: [{ name: "win", pts: es.map(e => [e.iter, e.win]), dots: true,
+      band: es.filter(e => typeof e.win_ci95 === "number").map(e => [e.iter, Math.max(0, e.win - e.win_ci95), Math.min(1, e.win + e.win_ci95)]) }], refs: [{ name: "even", y: 0.5 }], y0: 0, y1: 1 });
+    panels.push({ title: name.replace("win", "score margin"), legend: "line: margin · band: 95% interval", ser: [{ name: "margin", pts: es.map(e => [e.iter, e.margin]), dots: true,
+      band: es.filter(e => typeof e.margin_ci95 === "number").map(e => [e.iter, e.margin - e.margin_ci95, e.margin + e.margin_ci95]) }], refs: [{ name: "even", y: 0 }] });
+  }
+  if (hp.length) panels.push({ title: "held-out human picks: agreement", legend: "share of 17Lands picks the net also makes",
+    ser: [{ name: "all picks", pts: hp.map(h => [h.iter, h.all.top1]), dots: true }, { name: "picks 2-5", pts: hp.filter(h => h["pick2-5"]).map(h => [h.iter, h["pick2-5"].top1]), dash: true }],
+    refs: [{ name: "pretrained net", y: 0.6832 }], y0: 0, y1: 1 });
+  const ms = series(rows, "mean_score");
+  if (ms.length) panels.push({ title: "training score", legend: span ? `faint: raw · solid: ${span}-iteration average` : "",
+    ser: span ? [{ name: "raw", pts: ms, faint: true }, { name: `avg ${span}`, pts: ema(ms, span) }] : [{ name: "score", pts: ms }] });
+  $("#learn").innerHTML = panels.length ? panels.map(p => chartBox(p.title, p.legend, true)).join("") : `<span class="dim">no evals yet (every --eval-every iterations)</span>`;
+  [...$("#learn").querySelectorAll("svg")].forEach((svg, i) => plot(svg, panels[i].ser, { refs: panels[i].refs, y0: panels[i].y0, y1: panels[i].y1 }));
+
+  drawGames(games, info);
+
+  // Latest iteration (every number), then grouped, smoothed charts.
   const cols = [...new Set(rows.flatMap(r => Object.keys(r)))];
   const numeric = cols.filter(c => c !== "iter" && rows.some(r => typeof r[c] === "number"));
   const last = rows[rows.length - 1];
   $("#last").innerHTML = cols.map(c => `<span><b>${esc(c)}</b><span>${num(last[c])}</span></span>`).join("");
-  $("#charts").innerHTML = numeric.map(c => `<div class="chart"><div><b>${esc(c)}</b><span>${num(last[c])}</span></div><svg data-k="${esc(c)}"></svg></div>`).join("");
-  numeric.forEach(c => spark($(`svg[data-k="${CSS.escape(c)}"]`), rows, c));
+  const used = new Set(), groups = [];
+  for (const [name, re] of GROUPS) { const ks = numeric.filter(k => re.test(k) && !used.has(k)); ks.forEach(k => used.add(k)); if (ks.length) groups.push([name, ks]); }
+  const rest = numeric.filter(k => !used.has(k)); if (rest.length) groups.push(["Other", rest]);
+  const marks = rows.filter((r, i) => i && r.host !== rows[i - 1].host).map(r => ({ x: r.iter, label: r.host }));
+  $("#charts").innerHTML = groups.map(([name, ks]) => `<div class="group"><b>${esc(name)}</b><div class="charts">${ks.map(k =>
+    `<div class="chart"><div><b>${esc(k)}</b><span>${num(last[k])}</span></div><svg data-k="${esc(k)}"></svg></div>`).join("")}</div></div>`).join("");
+  for (const k of numeric) {
+    const svg = $(`svg[data-k="${CSS.escape(k)}"]`); if (!svg) continue;
+    const pts = series(rows, k), sparse = pts.length < rows.length / 3;
+    plot(svg, span && !sparse && pts.length > 3 ? [{ name: "raw", pts, faint: true }, { name: k, pts: ema(pts, span) }] : [{ name: k, pts, dots: sparse }], { marks });
+  }
   $("#table").innerHTML = `<tr>${cols.map(c => `<th${c === "host" ? ' class="l"' : ""}>${esc(c)}</th>`).join("")}</tr>` +
     rows.slice().reverse().map(r => `<tr>${cols.map(c => `<td${c === "host" ? ' class="l"' : ""}>${num(r[c])}</td>`).join("")}</tr>`).join("");
 }
+$("#smooth").onchange = () => drawRun();
 
-function spark(svg, rows, k) {
-  const W = svg.clientWidth || 230, Hh = 70, L = 34, R = 2, Tp = 3, B = 11;
-  const pts = rows.filter(r => typeof r[k] === "number");
-  if (!pts.length) return;
-  let y0 = Math.min(...pts.map(r => r[k])), y1 = Math.max(...pts.map(r => r[k]));
-  if (y0 === y1) { y0 -= 1; y1 += 1; }
-  const x0 = pts[0].iter, x1 = Math.max(pts[pts.length - 1].iter, x0 + 1);
-  const X = (v) => L + (v - x0) / (x1 - x0) * (W - L - R), Y = (v) => Tp + (1 - (v - y0) / (y1 - y0)) * (Hh - Tp - B);
-  let s = `<line x1="${L}" x2="${W - R}" y1="${Y(y0)}" y2="${Y(y0)}" stroke="currentColor" stroke-opacity=".25"/>
-    <text x="${L - 3}" y="${Y(y1) + 7}" text-anchor="end">${num(y1)}</text><text x="${L - 3}" y="${Y(y0)}" text-anchor="end">${num(y0)}</text>
-    <text x="${L}" y="${Hh - 1}">${x0}</text><text x="${W - R}" y="${Hh - 1}" text-anchor="end">${x1}</text>`;
-  // A dashed mark where the run moved to another computer, labelled with it.
-  pts.forEach((r, i) => { if (i && r.host !== pts[i - 1].host)
-    s += `<line x1="${X(r.iter)}" x2="${X(r.iter)}" y1="${Tp}" y2="${Hh - B}" stroke="currentColor" stroke-opacity=".5" stroke-dasharray="2 2"/>
-          <text x="${X(r.iter) + 2}" y="${Tp + 7}">${esc(r.host)}</text>`; });
-  s += `<path d="M${pts.map(r => `${X(r.iter).toFixed(1)},${Y(r[k]).toFixed(1)}`).join("L")}" fill="none" stroke="currentColor" stroke-width="1.2"/>
-    <rect x="${L}" width="${W - L - R}" height="${Hh}" fill="transparent"/>`;
-  svg.setAttribute("viewBox", `0 0 ${W} ${Hh}`);
-  svg.innerHTML = s;
-  const tip = $("#tip");
-  svg.onmousemove = (e) => {
-    const bx = svg.getBoundingClientRect(), it = x0 + ((e.clientX - bx.left) * W / bx.width - L) / (W - L - R) * (x1 - x0);
-    let best = pts[0];
-    for (const p of pts) if (Math.abs(p.iter - it) < Math.abs(best.iter - it)) best = p;
-    tip.style.display = "block"; tip.style.left = Math.min(innerWidth - 150, e.clientX + 10) + "px"; tip.style.top = (e.clientY + 12) + "px";
-    tip.textContent = `${k} ${num(best[k])} · iter ${best.iter} · ${best.host || ""}`;
-  };
-  svg.onmouseleave = () => tip.style.display = "none";
+// ---- sampled games (mtg/tools/run_analyze.py), with the 17Lands reference
+let refCache = {};
+async function reference(fmt, machine) {
+  const st = /^set:([A-Za-z0-9]+)$/.exec(fmt || "")?.[1];
+  if (!st) return null;
+  if (!(st in refCache)) refCache[st] = await api(`/api/reference?set=${st}&machine=${encodeURIComponent(machine || "")}`).catch(() => null);
+  const r = refCache[st];
+  return r && !r.error ? r : null;
+}
+const layerOf = (bin) => /mtg-(draft|build|play)/.exec(bin || "")?.[1];
+function spearman(pairs) {
+  if (pairs.length < 3) return null;
+  const rank = (v) => { const o = v.map((x, i) => [x, i]).sort((a, b) => a[0] - b[0]), r = []; o.forEach(([, i], k) => r[i] = k); return r; };
+  const a = rank(pairs.map(p => p[0])), b = rank(pairs.map(p => p[1])), n = pairs.length;
+  return 1 - 6 * a.reduce((s, x, i) => s + (x - b[i]) ** 2, 0) / (n * (n * n - 1));
+}
+function poolGames(games, k) {
+  const g = k ? games.slice(-k) : games;
+  const out = { games: 0, seats: 0, colors: {}, cards: {}, lands: {}, curve: [], turns: [], ends: {}, wp: [], wd: [] };
+  for (const x of g) {
+    out.games += x.games || 0; out.seats += x.seats || 0;
+    const w = x.seats || x.games || 1;
+    for (const [c, v] of Object.entries(x.colors || {})) out.colors[c] = (out.colors[c] || 0) + v * w;
+    for (const [n, v] of Object.entries(x.cards || {})) { const o = out.cards[n] ||= { n: 0, s: 0 }; o.n += v.n; o.s += v.ata * v.n; }
+    for (const [l, v] of Object.entries(x.lands || {})) out.lands[l] = (out.lands[l] || 0) + v * (x.games || 1);
+    (x.curve || []).forEach((v, i) => out.curve[i] = (out.curve[i] || 0) + v * (x.games || 1));
+    if (typeof x.mean_turns === "number") out.turns.push([x.mean_turns, x.games]);
+    for (const [e, v] of Object.entries(x.ends || {})) out.ends[e] = (out.ends[e] || 0) + v * (x.games || 1);
+    if (typeof x.win_on_play === "number") out.wp.push([x.win_on_play, x.games]);
+    if (typeof x.win_on_draw === "number") out.wd.push([x.win_on_draw, x.games]);
+  }
+  const tot = (o) => Object.values(o).reduce((a, b) => a + b, 0) || 1;
+  const norm = (o) => { const t = tot(o); return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v / t])); };
+  const wavg = (l) => l.length ? l.reduce((s, [v, n]) => s + v * n, 0) / (l.reduce((s, [, n]) => s + n, 0) || 1) : null;
+  const ng = g.reduce((s, x) => s + (x.games || 0), 0) || 1;
+  return { ...out, colors: norm(out.colors), lands: norm(out.lands), ends: norm(out.ends), curve: out.curve.map(v => v / ng),
+    cards: Object.fromEntries(Object.entries(out.cards).map(([n, o]) => [n, { n: o.n, ata: o.s / o.n }])),
+    mean_turns: wavg(out.turns), win_on_play: wavg(out.wp), win_on_draw: wavg(out.wd), iters: g.map(x => x.iter) };
+}
+async function drawGames(games, info) {
+  const layer = layerOf(info.bin);
+  if (!games.length) { $("#games").innerHTML = `<span class="dim">none yet: the server replays a sample of every 5th iteration's games (needs a build with the \`stats\` subcommand)</span>`; $("#gamesNote").textContent = ""; return; }
+  const ref = await reference(info.format, info.owner);
+  const p = poolGames(games, 5);
+  $("#gamesNote").textContent = `(last ${p.iters.length} analysed iterations, ${p.games} games${p.seats ? `, ${p.seats} drafter seats` : ""}; dashed or "17L": human 17Lands data)`;
+  let h = "";
+  const charts = [];
+  if (layer === "draft") {
+    const per = games.map(g => { const pairs = ref ? Object.entries(g.cards || {}).filter(([n, v]) => ref.cards[n]?.ata && v.n >= 3).map(([n, v]) => [ref.cards[n].ata, v.ata]) : []; return [g.iter, spearman(pairs)]; }).filter(x => x[1] != null);
+    if (per.length) charts.push({ title: "pick order vs humans (Spearman ρ of ATA)", legend: "1 = same order as 17Lands drafters", ser: [{ name: "ρ", pts: per, dots: true }] });
+    h += colorTable(p.colors, ref?.colors, "decks");
+  } else if (layer === "build") {
+    charts.push({ title: "lands per deck", legend: ref ? "dashed: 17Lands mean" : "", ser: [{ name: "lands", pts: games.filter(g => g.mean_lands != null).map(g => [g.iter, g.mean_lands]), dots: true }], refs: ref ? [{ name: "17L", y: ref.mean_lands }] : [] });
+    h += colorTable(p.colors, ref?.colors, "decks") + curveTable(p.curve, ref?.curve);
+  } else if (layer === "play") {
+    charts.push({ title: "turns per game", legend: ref ? "dashed: 17Lands mean" : "", ser: [{ name: "turns", pts: games.filter(g => g.mean_turns != null).map(g => [g.iter, g.mean_turns]), dots: true }], refs: ref ? [{ name: "17L", y: ref.mean_turns }] : [] });
+    const caps = games.filter(g => g.ends).map(g => [g.iter, (g.ends.time_cap || 0) + (g.ends.object_cap || 0)]);
+    if (caps.length) charts.push({ title: "games ended by a cap", legend: "time or object cap, share of sampled games", ser: [{ name: "capped", pts: caps, dots: true }] });
+    h += `<table><tr><th class="l"></th><th>ours</th><th>17L</th></tr>
+      <tr><td class="l">mean turns</td><td>${num(p.mean_turns)}</td><td>${num(ref?.mean_turns)}</td></tr>
+      <tr><td class="l">win on the play</td><td>${num(p.win_on_play)}</td><td>${num(ref?.win_on_play)}</td></tr>
+      <tr><td class="l">win on the draw</td><td>${num(p.win_on_draw)}</td><td>${num(ref?.win_on_draw)}</td></tr>
+      ${Object.entries(p.ends).map(([e, v]) => `<tr><td class="l">ended: ${esc(e)}</td><td>${num(v)}</td><td></td></tr>`).join("")}</table>`;
+  }
+  $("#games").innerHTML = (charts.length ? `<div class="charts big">${charts.map(c => chartBox(c.title, c.legend, true)).join("")}</div>` : "") + `<div class="cols">${h}</div>`;
+  [...$("#games").querySelectorAll("svg")].forEach((svg, i) => plot(svg, charts[i].ser, { refs: charts[i].refs }));
+}
+function colorTable(ours, ref, what) {
+  const keys = [...new Set([...Object.keys(ref || {}), ...Object.keys(ours || {})])]
+    .sort((a, b) => ((ref?.[b]?.deck_share || 0) + (ours?.[b] || 0)) - ((ref?.[a]?.deck_share || 0) + (ours?.[a] || 0))).slice(0, 16);
+  const mx = Math.max(...keys.map(k => Math.max(ours?.[k] || 0, ref?.[k]?.deck_share || 0)), 0.01);
+  return `<table><tr><th class="l">colours</th><th>ours</th><th class="l"></th><th>17L</th><th>17L win</th></tr>` + keys.map(k => `<tr><td class="l">${esc(k || "colourless")}</td>
+    <td>${ours?.[k] != null ? (100 * ours[k]).toFixed(1) + "%" : ""}</td>
+    <td class="l" style="vertical-align:middle"><span class="bar" style="width:${Math.round(80 * (ours?.[k] || 0) / mx)}px"></span><span class="bar h" style="width:${Math.round(80 * (ref?.[k]?.deck_share || 0) / mx)}px"></span></td>
+    <td>${ref?.[k] ? (100 * ref[k].deck_share).toFixed(1) + "%" : ""}</td><td>${ref?.[k] ? (100 * ref[k].win).toFixed(1) + "%" : ""}</td></tr>`).join("") +
+    `<tr><td class="l dim" colspan="5">share of ${what}; upper bar ours, lower (faint) 17Lands</td></tr></table>`;
+}
+function curveTable(ours, ref) {
+  const lab = ["0", "1", "2", "3", "4", "5", "6", "7+"];
+  return `<table><tr><th class="l">mana value</th>${lab.map(l => `<th>${l}</th>`).join("")}</tr>
+    <tr><td class="l">ours (non-land cards)</td>${lab.map((_, i) => `<td>${num(ours?.[i])}</td>`).join("")}</tr>
+    <tr><td class="l">17Lands</td>${lab.map((_, i) => `<td>${num(ref?.[i])}</td>`).join("")}</tr></table>`;
+}
+
+// ---------------------------------------------------------------- 17lands
+let hState = { run: localStorage.getItem("trainctl-hrun"), sort: "d", an: {}, at: 0 };
+const maskColors = (m) => typeof m === "number" ? [..."WUBRG"].filter((_, k) => m >> k & 1).join("") || "C" : "";
+async function loadHuman(tick) {
+  const runs = allRuns().filter(r => layerOf(r.bin) && /^set:/.test(r.format || ""));
+  if (!hState.run || !runs.some(r => r.run === hState.run)) hState.run = runs.find(r => r.run === selected)?.run || runs[0]?.run || "";
+  $("#hRun").innerHTML = runs.map(r => `<option ${r.run === hState.run ? "selected" : ""}>${esc(r.run)}</option>`).join("") || `<option value="">(no set runs)</option>`;
+  const r = runs.find(x => x.run === hState.run);
+  if (tick && r && hState.an[r.run] && Date.now() - hState.at < 60000) return;  // analyses change slowly
+  if (r) {
+    hState.at = Date.now();
+    const an = await api(`/api/analysis?machine=${encodeURIComponent(r.owner)}&run=${encodeURIComponent(r.run)}`).catch(() => null);
+    hState.an[r.run] = an && !an.error ? an : { games: [] };
+  }
+  drawHuman();
+}
+$("#hRun").onchange = (e) => { hState.run = e.target.value; localStorage.setItem("trainctl-hrun", hState.run); hState.at = 0; loadHuman(); };
+$("#hLast").onchange = () => drawHuman();
+async function drawHuman() {
+  const r = allRuns().find(x => x.run === hState.run);
+  const fmt = r?.format || "set:FDN", layer = layerOf(r?.bin);
+  const ref = await reference(fmt, r?.owner);
+  if (!ref) { $("#human").innerHTML = `<span class="err">no 17Lands reference for ${esc(fmt)}: run mtg/tools/human_reference.py --set ${esc(fmt.slice(4))}</span>`; return; }
+  const games = (hState.an[hState.run]?.games || []).filter(g => !g.error && g.games);
+  const p = games.length ? poolGames(games, +$("#hLast").value) : null;
+  $("#hNote").textContent = `17Lands ${ref.set} PremierDraft: ${ref.drafts.toLocaleString()} drafts, ${ref.decks.toLocaleString()} decks, ${ref.games.toLocaleString()} games (made ${ref.made})` +
+    (p ? ` · ours: ${esc(layer)} run, iterations ${p.iters[0]}–${p.iters[p.iters.length - 1]}, ${p.games} games` : " · ours: no analysed games for this run yet");
+  let h = `<div class="cols">`;
+  // Colours: draft and build runs have deck colours of their own.
+  h += `<div><h3>Colour pairs</h3>${colorTable(layer === "draft" || layer === "build" ? p?.colors : null, ref.colors, "decks")}</div>`;
+  // Decks.
+  const lk = Object.keys(ref.lands);
+  h += `<div><h3>Decks</h3><table><tr><th class="l">lands</th>${lk.map(l => `<th>${l}</th>`).join("")}<th>mean</th></tr>
+    <tr><td class="l">17Lands</td>${lk.map(l => `<td>${(100 * ref.lands[l]).toFixed(1)}%</td>`).join("")}<td>${num(ref.mean_lands)}</td></tr>
+    ${layer === "build" && p ? `<tr><td class="l">ours</td>${lk.map(l => `<td>${p.lands[l] != null ? (100 * p.lands[l]).toFixed(1) + "%" : ""}</td>`).join("")}<td></td></tr>` : ""}</table>
+    ${curveTable(layer === "build" ? p?.curve : null, ref.curve)}</div>`;
+  // Games.
+  const tk = Object.keys(ref.turns).map(Number).filter(t => t >= 4 && t <= 16);
+  h += `<div><h3>Games</h3><table><tr><th class="l"></th><th>17Lands</th>${layer === "play" ? "<th>ours</th>" : ""}</tr>
+    <tr><td class="l">mean turns</td><td>${num(ref.mean_turns)}</td>${layer === "play" ? `<td>${num(p?.mean_turns)}</td>` : ""}</tr>
+    <tr><td class="l">win on the play</td><td>${num(ref.win_on_play)}</td>${layer === "play" ? `<td>${num(p?.win_on_play)}</td>` : ""}</tr>
+    <tr><td class="l">win on the draw</td><td>${num(ref.win_on_draw)}</td>${layer === "play" ? `<td>${num(p?.win_on_draw)}</td>` : ""}</tr>
+    ${Object.entries(ref.mulligans).map(([k, v]) => `<tr><td class="l">${k} mulligans</td><td>${(100 * v).toFixed(1)}%</td>${layer === "play" ? "<td></td>" : ""}</tr>`).join("")}
+    </table><table style="margin-top:4px"><tr><th class="l">turns</th>${tk.map(t => `<th>${t}</th>`).join("")}</tr>
+    <tr><td class="l">17Lands</td>${tk.map(t => `<td>${(100 * ref.turns[t] / ref.games).toFixed(1)}</td>`).join("")}</tr></table>
+    <span class="dim">17Lands players win more than half their games: they are better than the average Arena opponent.</span></div>`;
+  h += `</div>`;
+  // Cards: human pick order (ATA) vs ours.
+  const ours = layer === "draft" && p ? p.cards : {};
+  const rows = Object.entries(ref.cards).filter(([, c]) => !c.land || c.picks > 500).map(([n, c]) => ({ n, c, o: ours[n] }));
+  const sort = Object.keys(ours).length || !["d", "o"].includes(hState.sort) ? hState.sort : "h";
+  const key = { n: (x) => x.n, h: (x) => x.c.ata ?? 99, o: (x) => x.o?.ata ?? 99, d: (x) => x.o ? -Math.abs(x.o.ata - x.c.ata) : 1e9, g: (x) => -(x.c.gih_wr ?? 0), p: (x) => -(x.c.p1p1_rate ?? 0), r: (x) => -(x.c.deck_rate ?? 0) }[sort] || ((x) => x.c.ata);
+  rows.sort((a, b) => { const ka = key(a), kb = key(b); return typeof ka === "string" ? ka.localeCompare(kb) : ka - kb; });
+  const both = rows.filter(x => x.o && x.o.n >= 3);
+  const rho = spearman(both.map(x => [x.c.ata, x.o.ata]));
+  h += `<h3>Cards: pick order (ATA = average overall pick taken, 1–42; lower = taken earlier)${rho != null ? ` · Spearman ρ ours vs 17Lands ${rho.toFixed(3)} over ${both.length} cards` : ""}</h3>
+    <div class="cols"><div>${both.length ? `<svg class="scatter" id="ataScatter"></svg><span class="legend">each dot a card: x 17Lands ATA, y ours; dashed: same order</span>` : `<span class="dim">our pick positions appear once a draft run's games are analysed</span>`}</div>
+    <div class="scroll" style="max-height:420px"><table id="cardTable"><tr>
+      <th class="l sort" data-s="n">card</th><th class="l">col</th><th class="sort" data-s="h">17L ATA</th><th class="sort" data-s="o">our ATA</th><th class="sort" data-s="d">Δ</th><th>our n</th>
+      <th class="sort" data-s="p">17L P1P1</th><th class="sort" data-s="g">17L GIH WR</th><th class="sort" data-s="r">17L in deck</th></tr>
+      ${rows.map(x => `<tr><td class="l">${esc(x.n)}</td><td class="l">${maskColors(x.c.colors)}</td><td>${x.c.ata?.toFixed(1) ?? ""}</td><td>${x.o ? x.o.ata.toFixed(1) : ""}</td>
+        <td>${x.o ? (x.o.ata - x.c.ata > 0 ? "+" : "") + (x.o.ata - x.c.ata).toFixed(1) : ""}</td><td>${x.o?.n ?? ""}</td>
+        <td>${x.c.p1p1_rate != null ? (100 * x.c.p1p1_rate).toFixed(1) + "%" : ""}</td><td>${x.c.gih_wr != null ? (100 * x.c.gih_wr).toFixed(1) + "%" : ""}</td>
+        <td>${x.c.deck_rate != null ? (100 * x.c.deck_rate).toFixed(1) + "%" : ""}</td></tr>`).join("")}</table></div></div>`;
+  $("#human").innerHTML = h;
+  $("#cardTable")?.addEventListener("click", (e) => { const th = e.target.closest("th[data-s]"); if (th) { hState.sort = th.dataset.s; drawHuman(); } });
+  const svg = $("#ataScatter");
+  if (svg) {
+    const W = svg.clientWidth || 500, Hh = 360, L = 30, B = 22, T = 6, R = 6, X = (v) => L + (v - 1) / 41 * (W - L - R), Y = (v) => T + (1 - (v - 1) / 41) * (Hh - T - B);
+    let g = `<line x1="${X(1)}" y1="${Y(1)}" x2="${X(42)}" y2="${Y(42)}" stroke="currentColor" stroke-opacity=".4" stroke-dasharray="3 3"/>
+      <line x1="${L}" x2="${W - R}" y1="${Y(1)}" y2="${Y(1)}" stroke="currentColor" stroke-opacity=".25"/><line x1="${L}" x2="${L}" y1="${T}" y2="${Y(1)}" stroke="currentColor" stroke-opacity=".25"/>
+      ${[1, 14, 28, 42].map(v => `<text x="${X(v)}" y="${Hh - 8}" text-anchor="middle">${v}</text><text x="${L - 3}" y="${Y(v) + 3}" text-anchor="end">${v}</text>`).join("")}
+      <text x="${(L + W) / 2}" y="${Hh - 0}" text-anchor="middle">17Lands ATA</text><text x="8" y="${T + 8}">ours</text>`;
+    g += both.map((x, i) => `<circle data-i="${i}" cx="${X(x.c.ata).toFixed(1)}" cy="${Y(x.o.ata).toFixed(1)}" r="${Math.min(5, 1.5 + Math.sqrt(x.o.n) / 3).toFixed(1)}" fill="currentColor" fill-opacity=".45" stroke="Canvas" stroke-width="1"/>`).join("");
+    svg.setAttribute("viewBox", `0 0 ${W} ${Hh}`); svg.innerHTML = g;
+    const tip = $("#tip");
+    svg.onmousemove = (e) => { const c = e.target.closest("circle"); if (!c) { tip.style.display = "none"; return; } const x = both[+c.dataset.i];
+      tip.style.display = "block"; tip.style.left = Math.min(innerWidth - 260, e.clientX + 10) + "px"; tip.style.top = (e.clientY + 12) + "px";
+      tip.textContent = `${x.n}: 17L ${num(x.c.ata)} · ours ${num(x.o.ata)} (${x.o.n} picks)`; };
+    svg.onmouseleave = () => tip.style.display = "none";
+  }
 }
 
 // ---------------------------------------------------------------- watch
