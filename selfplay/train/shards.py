@@ -130,3 +130,32 @@ class Ragged:
     def first(self, k: np.ndarray) -> np.ndarray:
         """Item k[i] of every row i (e.g. the action taken)."""
         return self.flat[self.off[:-1] + k]
+
+
+class DevRagged:
+    """A Ragged held on a torch device: `take` gathers a minibatch there, so
+    training copies the iteration once instead of every minibatch. Sizes
+    come from the counts kept on the host, so nothing waits for the device.
+    Same values as Ragged.take, as tensors."""
+
+    def __init__(self, r: Ragged, dev):
+        import torch
+        self._t = torch
+        self.count_np = r.count
+        self.flat = torch.from_numpy(np.ascontiguousarray(r.flat)).to(dev)
+        self.off = torch.from_numpy(r.off).to(dev)
+        self.count = torch.from_numpy(np.ascontiguousarray(r.count, dtype=np.int64)).to(dev)
+        self.dev = dev
+
+    def take(self, rows_np: np.ndarray, rows):
+        """rows_np: the minibatch's row indices (host); rows: the same on
+        the device. -> (values, row, col, width) like Ragged.take."""
+        t = self._t
+        c_np = self.count_np[rows_np]
+        total = int(c_np.sum())
+        width = int(c_np.max()) if len(c_np) else 0
+        c = self.count[rows]
+        row = t.repeat_interleave(t.arange(len(rows_np), device=self.dev), c, output_size=total)
+        col = t.arange(total, device=self.dev) - t.repeat_interleave(t.cumsum(c, 0) - c, c, output_size=total)
+        vals = self.flat[t.repeat_interleave(self.off[rows], c, output_size=total) + col]
+        return vals, row, col, width

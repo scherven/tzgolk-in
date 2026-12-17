@@ -163,20 +163,21 @@ class Net(nn.Module):
         return F.relu(self.ent1(self.table))
 
     @staticmethod
-    def _sparse_sum(table, ids, row, rows: int):
+    def _sparse_sum(table, ids, row, rows: int, weight=None):
         """Per state, the sum of `table` rows named by (ids [T], row [T]):
         out[r] = sum of table[ids[t]] over t with row[t] == r. Written as a
         count matrix times the table, which is the same sum but much cheaper
         than gathering T rows and scattering them back (and its backward is
         one matrix product instead of a T-row scatter). Dense counts while
-        they are small, a sparse matrix otherwise."""
+        they are small, a sparse matrix otherwise. `weight` [T] (bool or
+        float) scales each reference (0 drops it)."""
         n = table.shape[0]
+        w = torch.ones_like(ids, dtype=table.dtype) if weight is None else weight.to(table.dtype)
         if rows * n <= 64_000_000:
             counts = torch.zeros(rows, n, device=table.device, dtype=table.dtype)
-            counts.index_put_((row, ids), torch.ones_like(ids, dtype=table.dtype), accumulate=True)
+            counts.index_put_((row, ids), w, accumulate=True)
             return counts @ table
-        counts = torch.sparse_coo_tensor(torch.stack([row, ids]), torch.ones_like(ids, dtype=table.dtype),
-                                         (rows, n), device=table.device).coalesce()
+        counts = torch.sparse_coo_tensor(torch.stack([row, ids]), w, (rows, n), device=table.device).coalesce()
         return torch.sparse.mm(counts, table)
 
     @classmethod
@@ -201,7 +202,9 @@ class Net(nn.Module):
                 per_id = self.ent_out(enc).reshape(-1, self.width)
                 ids, row = sp
                 ok = ids < per_id.shape[0]
-                h = h + self._sparse_sum(per_id, ids[ok], row[ok], h.shape[0])
+                # Out-of-range ids count zero (a weight, not boolean
+                # indexing, which would make the host wait for the device).
+                h = h + self._sparse_sum(per_id, torch.where(ok, ids, 0), row, h.shape[0], weight=ok)
         if self.styles:
             if style is None:
                 style = torch.zeros(h.shape[0], dtype=torch.long, device=h.device)
@@ -303,6 +306,6 @@ def export(model: Net, out: Path, note: str = "", step: int = 0):
     out = Path(out)
     tmp = out.with_name(out.name + ".tmp")
     save_file(sd, str(tmp), metadata=meta)
-    with open(tmp, "rb") as f:
+    with open(tmp, "r+b") as f:  # writable: fsync needs it on Windows
         os.fsync(f.fileno())
     os.replace(tmp, out)

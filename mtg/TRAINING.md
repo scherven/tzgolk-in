@@ -131,6 +131,7 @@ Dev builds: `cargo build --profile iter` (release without LTO; seconds for an in
   - `python mtg/tools/bench.py` measures game collection per layer and the update speed on every torch device the computer has. It then estimates iterations per hour.
   - Results go to `data.nosync/bench/<host>.json`.
   - `bench.py --compare` prints a table of all results.
+  - `mtg/tools/ab.py --variant A [KEY=VALUE ...] --variant B ...` compares training variants (environment settings, another checkout's `ppo.py` with `PY=DIR`, other binaries with `BIN=DIR`) on real iterations, alternating A B A B, and checks that the first iteration's losses match (a speed-only change must not change them). `--profile-phases` (`PPO_PROFILE=1` in ppo.py) splits each update into load, old_logp, gae, train, save and stats.
   - `bench.py --real` (the one to trust) plays real ppo.py iterations per layer at the training shape: 2 iterations of 1000 games, each update timed on 20 minibatches and scaled up (checked against whole updates: 89.1 s against 89.7 s). It takes about 3.5 minutes and writes `<host>-real.json`. `--full` is the old slow way; `--layers` runs some layers and keeps the others' results; `--profile iter` skips the release build (about 10% slower than release on the build layer).
 - **Moving a run** (`selfplay/tools/trainctl.py`, standard library only):
   - Each computer runs `trainctl.py serve`, which also serves a dashboard: runs, charts coloured by the computer that trained each stretch, and Stop, Start and Switch buttons.

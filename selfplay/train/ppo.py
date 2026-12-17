@@ -115,7 +115,7 @@ import torch.nn.functional as F
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import shared_collect
 from model import EXPORTED, Net, entity_table, export  # noqa: E402
-from shards import Ragged, concat_iterations, load_iteration  # noqa: E402
+from shards import DevRagged, Ragged, concat_iterations, load_iteration  # noqa: E402
 from league import League, Lifecycle, eval_name, resolve_spec  # noqa: E402
 
 NEW_HEADS = ("critic_lead.", "style.", "ent1.", "ent_out.", "ent_ctx.", "ent_act.")  # heads --init may lack
@@ -168,10 +168,41 @@ def atomic_write(path: Path, text: str):
     os.replace(tmp, path)
 
 
+class PhaseTimer:
+    """PPO_PROFILE=1: seconds of each phase of the update (load, old_logp,
+    gae, train, save, stats), logged per iteration as row["phases"]. Each
+    mark waits for the device first, so device work lands in the phase that
+    queued it. Off (the default), marks cost nothing and never synchronize."""
+
+    def __init__(self, dev: torch.device):
+        self.on = bool(os.environ.get("PPO_PROFILE"))
+        self.dev = dev
+        self.out: dict[str, float] = {}
+        self.t = 0.0
+
+    def _sync(self):
+        if self.dev.type == "cuda":
+            torch.cuda.synchronize()
+        elif self.dev.type == "mps":
+            torch.mps.synchronize()
+
+    def start(self):
+        if self.on:
+            self._sync()
+            self.out, self.t = {}, time.time()
+
+    def mark(self, name: str):
+        if self.on:
+            self._sync()
+            now = time.time()
+            self.out[name] = round(self.out.get(name, 0.0) + now - self.t, 3)
+            self.t = now
+
+
 def atomic_torch_save(obj, path: Path):
     tmp = path.with_name(path.name + ".tmp")
     torch.save(obj, tmp)
-    with open(tmp, "rb") as f:
+    with open(tmp, "r+b") as f:  # writable: fsync needs it on Windows
         os.fsync(f.fileno())
     os.replace(tmp, path)
 
@@ -518,6 +549,7 @@ def main():
     t_start, it_start = time.time(), it
     total = cfg["iters"]
     stop_at = cfg.get("stop_at")
+    prof = PhaseTimer(dev)
     while it < total and STOP["n"] == 0:
         if stop_at and time.time() >= stop_at:
             say("reached --stop-at", log)
@@ -585,6 +617,7 @@ def main():
         coll = json.loads((d / "done").read_text())
         pick = json.loads(pick_f.read_text()) if pick_f.exists() else None
         t1 = time.time()
+        prof.start()
 
         b = load_iteration(d, spec)
         if len(b["act"]) != coll["records"] or b["n_games"] != coll["games"]:
@@ -621,29 +654,56 @@ def main():
         else:
             real = margin_rel(b["score_rel"], b["n"]) / scale
 
-        def fwd(rows: np.ndarray):
-            """Rows (numpy indices) -> log-probs over the padded legal actions,
-            their mask, value, critic, aux."""
-            sl = torch.from_numpy(rows).to(dev)
-            ids_f, row, col, L = legal_r.take(rows)
-            ids = np.zeros((len(rows), L), dtype=np.int64)
-            ids[row, col] = ids_f
-            mask = np.zeros((len(rows), L), dtype=bool)
-            mask[row, col] = True
-            ids, mask = torch.from_numpy(ids).to(dev), torch.from_numpy(mask).to(dev)
+        # Ragged columns on the device, gathered there per minibatch (one copy
+        # per iteration). SELFPLAY_HOST_GATHER=1: gather on the host and copy
+        # every minibatch (the old way; same values).
+        dev_gather = not os.environ.get("SELFPLAY_HOST_GATHER")
+        if dev_gather:
+            legal_d = DevRagged(legal_r, dev)
+            afeat_d = DevRagged(afeat_r, dev) if afeat_r is not None else None
+            sp_d = DevRagged(sp_r, dev) if sp_r is not None else None
+            hsp_d = DevRagged(hsp_r, dev) if hsp_r is not None else None
 
-            def sparse(r):
-                if r is None:
-                    return None
-                v, rr, _, _ = r.take(rows)
-                return torch.from_numpy(v).to(dev), torch.from_numpy(rr).to(dev)
+        def fwd(rows: np.ndarray, sl=None):
+            """Rows (numpy indices; sl: the same on the device, if at hand) ->
+            log-probs over the padded legal actions, their mask, value,
+            critic, aux."""
+            if sl is None:
+                sl = torch.from_numpy(rows).to(dev)
+            if dev_gather:
+                ids_f, row, col, L = legal_d.take(rows, sl)
+                ids = torch.zeros((len(rows), L), dtype=torch.int64, device=dev)
+                ids[row, col] = ids_f
+                mask = torch.zeros((len(rows), L), dtype=torch.bool, device=dev)
+                mask[row, col] = True
+
+                def sparse(r):
+                    return None if r is None else r.take(rows, sl)[:2]
+                sp_, hsp_ = sparse(sp_d), sparse(hsp_d)
+            else:
+                ids_f, row, col, L = legal_r.take(rows)
+                ids = np.zeros((len(rows), L), dtype=np.int64)
+                ids[row, col] = ids_f
+                mask = np.zeros((len(rows), L), dtype=bool)
+                mask[row, col] = True
+                ids, mask = torch.from_numpy(ids).to(dev), torch.from_numpy(mask).to(dev)
+
+                def sparse(r):
+                    if r is None:
+                        return None
+                    v, rr, _, _ = r.take(rows)
+                    return torch.from_numpy(v).to(dev), torch.from_numpy(rr).to(dev)
+                sp_, hsp_ = sparse(sp_r), sparse(hsp_r)
 
             st_ = torch.from_numpy(b["style"][rows]).to(dev) if model.styles and "style" in b else None
-            z, v, c, ax = model(obs[sl], hid[sl], base[sl], sparse(sp_r), sparse(hsp_r), st_)
+            z, v, c, ax = model(obs[sl], hid[sl], base[sl], sp_, hsp_, st_)
             a = None
             if afeat_r is not None:
-                f, _, _, _ = afeat_r.take(rows)
-                a = (torch.from_numpy(f).to(dev), torch.from_numpy(row).to(dev), torch.from_numpy(col).to(dev))
+                if dev_gather:
+                    a = (afeat_d.take(rows, sl)[0], row, col)
+                else:
+                    f, _, _, _ = afeat_r.take(rows)
+                    a = (torch.from_numpy(f).to(dev), torch.from_numpy(row).to(dev), torch.from_numpy(col).to(dev))
             lg = model.policy_logits(z, ids, mask, a)
             fwd.rows_cols = (row, col)
             return F.log_softmax(lg, dim=1), mask, v, c, ax
@@ -655,6 +715,7 @@ def main():
             tg[row, col] = v
             return torch.from_numpy(tg).to(dev)
 
+        prof.mark("load")
         # Old log-probs and critic values (the collecting net = these weights).
         model.eval()
         old_lp = torch.zeros(n, device=dev)
@@ -695,11 +756,13 @@ def main():
             extra_v = style_lam[k_] * (aux_pred * W[k_]).sum(1)
             real = real + extra_real
             v_m = v_m + extra_v
+        prof.mark("old_logp")
         adv, ret = gae(b["game"], b["mover"], real, v_m, cfg["gae"], phi, cfg.get("shape_coef", 0.0))
         ev = 1.0 - np.var(real - v_m) / max(np.var(real), 1e-9)
         advn = (adv - adv.mean()) / (adv.std() + 1e-8)
         t_adv = torch.from_numpy(advn.astype(np.float32)).to(dev)
 
+        prof.mark("gae")
         model.train()
         # Warm-up: only the critic's own layers train, so a new head's early
         # errors can't reach the shared trunk (and through it the policy).
@@ -707,6 +770,9 @@ def main():
         for pn, p_ in model.named_parameters():
             p_.requires_grad_(not warm or pn.startswith(CRITIC_ONLY))
         stats = {"pl": 0.0, "ent": 0.0, "vl": 0.0, "pvl": 0.0, "auxl": 0.0, "kl": 0.0, "clip": 0.0, "k": 0}
+        # Summed on the device and read once after the epochs: an .item() per
+        # minibatch would make the host wait for the device every step.
+        dstats = torch.zeros(7, device=dev)
         skipped = 0
         # Benchmarks only (bench.py --real): train on the first N minibatches
         # and scale their time up to the full update, timed from the third
@@ -714,30 +780,35 @@ def main():
         bench_mb = int(os.environ.get("PPO_BENCH_MINIBATCHES") or 0)
         # Profiling only: PPO_TORCH_PROFILE=N prints torch's op table for N
         # minibatches (from the third), with PPO_BENCH_MINIBATCHES >= N + 2.
-        prof_mb, prof = int(os.environ.get("PPO_TORCH_PROFILE") or 0), None
+        prof_mb, tprof = int(os.environ.get("PPO_TORCH_PROFILE") or 0), None
         mb_total, mb_done, t_mb = cfg["epochs"] * -(-n // cfg["minibatch"]), 0, None
         for ep in range(cfg["epochs"]):
             if bench_mb and mb_done >= bench_mb:
                 break
             perm_np = rng.permutation(n)
+            perm_t = torch.from_numpy(perm_np).to(dev)
             for i in range(0, n, cfg["minibatch"]):
                 if prof_mb:
                     if mb_done == 2:
-                        prof = torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU])
-                        prof.__enter__()
-                    elif mb_done == 2 + prof_mb and prof is not None:
-                        prof.__exit__(None, None, None)
-                        say("torch profile of %d minibatches:\n%s" % (prof_mb, prof.key_averages().table(sort_by="self_cpu_time_total", row_limit=25)), log)
-                        prof = None
+                        tprof = torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU])
+                        tprof.__enter__()
+                    elif mb_done == 2 + prof_mb and tprof is not None:
+                        tprof.__exit__(None, None, None)
+                        say("torch profile of %d minibatches:\n%s" % (prof_mb, tprof.key_averages().table(sort_by="self_cpu_time_total", row_limit=25)), log)
+                        tprof = None
                 if bench_mb:
                     if mb_done == 2:
+                        if dev.type == "cuda":
+                            torch.cuda.synchronize()  # earlier minibatches may still be running
+                        elif dev.type == "mps":
+                            torch.mps.synchronize()
                         t_mb = time.time()
                     if mb_done >= bench_mb:
                         break
                     mb_done += 1
                 rows = perm_np[i:i + cfg["minibatch"]]
-                sl = torch.from_numpy(rows).to(dev)
-                lp, lmask, v, c, ax = fwd(rows)
+                sl = perm_t[i:i + cfg["minibatch"]]
+                lp, lmask, v, c, ax = fwd(rows, sl)
                 new = lp.gather(1, act[sl][:, None])[:, 0]
                 ratio = torch.exp(new - old_lp[sl])
                 ent = -(lp.exp() * lp.masked_fill(~lmask, 0)).sum(1).mean()
@@ -784,12 +855,15 @@ def main():
                 torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
                 opt.step()
                 with torch.no_grad():
-                    stats["pl"] += pl.item(); stats["ent"] += ent.item(); stats["vl"] += vl.item()
-                    stats["pvl"] += pvl.item(); stats["auxl"] += auxl.item()
                     # PPO: drift from the collecting policy. Search: KL(target || policy).
-                    stats["kl"] += kl_t.item() if searching and not aux_search else (old_lp[sl] - new).mean().item()
-                    stats["clip"] += ((ratio - 1).abs() > cfg["clip"]).float().mean().item()
+                    kl_ = kl_t if searching and not aux_search else (old_lp[sl] - new).mean()
+                    clip_ = ((ratio - 1).abs() > cfg["clip"]).float().mean()
+                    dstats += torch.stack([pl.detach(), ent.detach(), vl.detach(), pvl.detach(), auxl.detach(),
+                                           kl_.detach(), clip_]).float()
                     stats["k"] += 1
+        for kk, v_ in zip(("pl", "ent", "vl", "pvl", "auxl", "kl", "clip"), dstats.tolist()):
+            stats[kk] += v_
+        prof.mark("train")
         if skipped:
             say(f"WARNING: skipped {skipped} minibatches with a non-finite loss", log)
         if not all(torch.isfinite(p_).all() for p_ in model.parameters()):
@@ -830,6 +904,7 @@ def main():
                 shutil.rmtree(gone)
         else:
             shutil.rmtree(d)
+        prof.mark("save")
         # Statistics below describe this iteration's games only (the window's
         # last n_new rows).
         taken_all = legal_r.first(b["act"])[new_rows]
@@ -844,6 +919,7 @@ def main():
         taken = taken_all[acts_main]
         groups = {g: float(np.isin(taken, np.array(gids)).mean()) if len(taken) else 0.0
                   for g, gids in spec.get("action_groups", {}).items()}
+        prof.mark("stats")
         row = {"iter": it, "host": os.environ.get("TRAINCTL_MACHINE") or socket.gethostname(), "games": coll["games"], "records": n, "dec_per_game": n / max(1, coll["games"]),
                "mean_score": float(score_new[:, 0].mean()), "abs_margin": float(np.abs(real * scale).mean()),
                "critic_ev": float(ev), "ent_act": float(ent_k[acts_main].mean()) if acts_main.any() else 0.0,
@@ -851,6 +927,7 @@ def main():
                "parity_max_abs": parity, "lr": lr_at(it - 1), "collect_s": round(t1 - t0, 1),
                "update_s": round(time.time() - t1 + bench_extra, 1), "games_per_s": coll["games_per_s"],
                **({"update_scaled_from": f"{mb_done}/{mb_total} minibatches"} if bench_extra else {}),
+               **({"phases": prof.out} if prof.on else {}),
                **{kk: round(v, 5) for kk, v in stats.items()}, "groups": groups,
                **{f"games_on_{kk}": vv for kk, vv in (coll.get("by_machine") or {}).items()},
                **{kk: coll[kk] for kk in ("opp_games", "opp_margin", "opp_seat_margin", "explore_games", "start_games") if coll.get(kk)},
