@@ -252,6 +252,7 @@ const ema = (pts, span) => {
 const series = (rows, k) => rows.filter(r => typeof r[k] === "number" && isFinite(r[k])).map(r => [r.iter, r[k]]);
 const GROUPS = [
   ["Progress", /^(mean_score|abs_margin|critic_ev|score)$/],
+  ["Critic", /^(critic_ev_fit|critic_ev_hold|adv_fallback|value_rows)$/],
   ["Losses", /^(pl|vl|pvl|auxl|sce|loss.*)$/],
   ["Policy health", /^(ent|ent_.*|kl|clip|lr|sfrac)$/],
   ["Speed", /^(collect_s|update_s|iter_s|games_per_s|records|dec_per_game|games|update_scaled_from)$/],
@@ -270,6 +271,10 @@ const GUIDE = [
   [/^human_pick_top1$/, { good: "Rises toward the pretrained net (0.68) and stays near it.", judge: (v) => v >= 0.6 ? "ok" : v >= 0.45 ? "warn" : "bad" }],
   [/^mean_score$/, { good: "Self-play: about 0 (both seats are the same net). A little above 0 from games against past nets.", judge: null }],
   [/^abs_margin$/, { good: "Flat. A fall means more draws or capped games.", judge: null }],
+  [/^critic_ev_fit$/, { good: "Explained variance on games the critic just trained on. Should sit close to critic_ev_hold; far above it means the critic memorises its games.", judge: null }],
+  [/^critic_ev_hold$/, { good: "Explained variance on games held out of the critic's training, after the update. Above 0 and rising, close to critic_ev_fit.", judge: (v, n) => n < 20 ? null : v > 0.1 ? "ok" : v > 0 ? "warn" : "bad" }],
+  [/^adv_fallback$/, { good: "1 while the critic is worse than no baseline and advantages ignore it. Should drop to 0 once critic_ev is above the threshold.", judge: (v, n) => n < 30 ? null : v < 0.2 ? "ok" : v < 0.8 ? "warn" : "bad" }],
+  [/^value_rows$/, { good: "Records the value heads draw from (--value-window): grows for the first iterations, then flat.", judge: null }],
   [/^critic_ev$/, { good: "Starts near 0, rises above 0 and stays there (0.2–0.6 is healthy). Below 0: the value head is worse than a constant guess.", judge: (v, n) => n < 20 ? null : v > 0.1 ? "ok" : v > 0 ? "warn" : "bad" }],
   [/^pl$/, { good: "Small and noisy around 0 with no trend. Steady drift or big swings mean unstable updates.", judge: (v) => Math.abs(v) < 0.05 ? "ok" : "warn" }],
   [/^(vl|pvl)$/, { good: "Falls in the first iterations, then flat or slowly down. A long climb: the value head can't keep up with the policy.", judge: "falling" }],
@@ -363,6 +368,8 @@ function health(rows, info) {
   const e0 = rows.find(r => typeof r.ent === "number")?.ent, e1 = mean("ent");
   if (e0 && e1 != null && rows.length > 20 && e1 < 0.25 * e0) warn(`entropy fell to ${num(e1)} from ${num(e0)}`);
   const ev = mean("critic_ev"); if (ev != null && rows.length > 50 && ev < 0) warn(`critic explains no variance (${num(ev)})`);
+  const evf = mean("critic_ev_fit"), evh = mean("critic_ev_hold");
+  if (evf != null && evh != null && rows.length > 20 && evf - evh > 0.3) warn(`critic memorises its games (fit ${num(evf)} vs held out ${num(evh)})`);
   for (const h of info?.helpers || []) {
     const got = tail.map(r => r[`games_on_${h}`]).filter(x => typeof x === "number");
     if (tail.length >= 3 && !got.some(x => x > 0)) warn(`helper ${h} played no games in the last ${tail.length} iterations`);

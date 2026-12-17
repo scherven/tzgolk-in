@@ -77,6 +77,21 @@ leaves. Collection is ~200x slower than plain play, so each update trains on
 the last --window iterations (a replay window; their shards are kept until
 they leave it). --init STATE.pt starts from another run's weights.
 
+Critic generalisation (reports/FDN play run 2026-12-16.md: with one
+iteration of games and 3 epochs the critic memorises each game's result):
+  --value-window N: the critic and the public value head train on records
+     from this iteration and the previous N-1 (kept in memory, emptied on
+     resume), sampled uniformly, epochs x records rows per update; the
+     policy and aux heads still train on this iteration only.
+  --value-holdout F: a share F of this iteration's games is kept out of the
+     value losses; after the update, critic_ev_fit (on games trained on) and
+     critic_ev_hold (on the held-out ones) are logged. A large gap is
+     memorisation.
+  --adv-fallback T: while critic_ev (measured before the update, on this
+     iteration's games) is <= T, advantages are the normalised outcome
+     (GAE with no critic, lambda 1), so a critic worse than none can't add
+     noise to the policy gradient. Logged as adv_fallback.
+
 Runs live in DIR. The state (model, optimiser, iteration, RNG) is saved
 atomically each iteration, so rerunning the same command resumes.
 - Game logs: DIR/games/iNNNNN.bin.zst, about 2 bytes per decision. They are
@@ -261,6 +276,72 @@ def gae(game: np.ndarray, mover: np.ndarray, real: np.ndarray, v: np.ndarray, la
     return adv, adv + v
 
 
+def value_pool(b: dict, n: int, scale: float, present_np: np.ndarray, lead_t: bool, styles: bool,
+               sp_r, hsp_r, vbuf: list, holdout: float, rows: int, rng, dev) -> dict:
+    """The value heads' training rows for one update (--value-window /
+    --value-holdout): `rows` records drawn uniformly from this iteration's
+    games outside the holdout and every record of the past iterations in
+    `vbuf`, gathered once and put on the device.
+    -> {"obs", "hid", "base", "t", "lead", "present", "style", "sp", "hsp"
+    (device), "fit"/"hold" (this iteration's record indices), "entry" (this
+    iteration, for vbuf), "pool_rows"}."""
+    small = lambda r: None if r is None else Ragged(r.flat.astype(np.int32), r.count)  # noqa: E731
+    entry = {"obs": b["obs"], "hid": b["hid"], "base": b["base"], "n": n,
+             "t": (b["score_rel"] / scale).astype(np.float32), "present": present_np,
+             "lead": (lead_rel(b["score_rel"], b["n"]) / scale).astype(np.float32) if lead_t else None,
+             "style": b["style"] if styles and "style" in b else None,
+             "sp": small(sp_r), "hsp": small(hsp_r)}
+    hold_g = rng.random(b["n_games"]) < holdout
+    hold = hold_g[b["game"]]
+    fit = np.flatnonzero(~hold)
+    sources = [(entry, fit)] + [(e, np.arange(e["n"])) for e in vbuf]
+    sizes = np.array([len(r) for _, r in sources], dtype=np.float64)
+    k = rng.multinomial(rows, sizes / sizes.sum())
+    parts = [(e, r[rng.integers(0, len(r), kk)]) for (e, r), kk in zip(sources, k) if kk]
+    perm = rng.permutation(rows)
+
+    def cat(key, dtype=None):
+        if parts[0][0][key] is None:
+            return None
+        x = np.concatenate([e[key][r] for e, r in parts])[perm]
+        return torch.from_numpy(x if dtype is None else x.astype(dtype)).to(dev)
+
+    def cat_sparse(key):
+        if parts[0][0][key] is None:
+            return None
+        vals, counts = [], []
+        for e, r in parts:
+            vals.append(e[key].take(r)[0].astype(np.int64))
+            counts.append(e[key].count[r])
+        allr = Ragged(np.concatenate(vals), np.concatenate(counts))
+        # Shuffle like the dense columns.
+        v_, _, _, _ = allr.take(perm)
+        return DevRagged(Ragged(v_, allr.count[perm]), dev)
+
+    return {"obs": cat("obs"), "hid": cat("hid"), "base": cat("base"), "t": cat("t"), "lead": cat("lead"),
+            "present": cat("present"), "style": cat("style"), "sp": cat_sparse("sp"), "hsp": cat_sparse("hsp"),
+            "rows": rows, "fit": fit, "hold": np.flatnonzero(hold), "entry": entry,
+            "pool_rows": int(sizes.sum())}
+
+
+def value_losses(model, vp: dict, step: int, mb: int, P: int, lead_t: bool):
+    """Critic and public value losses on minibatch `step` of a value_pool."""
+    rows = (np.arange(mb) + step * mb) % vp["rows"]
+    sl = torch.from_numpy(rows).to(vp["t"].device)
+
+    def sparse(r):
+        return None if r is None else r.take(rows, sl)[:2]
+    st = vp["style"][sl] if vp["style"] is not None else None
+    _, v, c, _ = model(vp["obs"][sl], vp["hid"][sl], vp["base"][sl], sparse(vp["sp"]), sparse(vp["hsp"]), st)
+    pm = vp["present"][sl].float()
+    t = vp["t"][sl]
+    vl = (((c[:, :P] - t) ** 2) * pm).sum() / pm.sum()
+    if lead_t:
+        vl = vl + (((c[:, P:] - vp["lead"][sl]) ** 2) * pm).sum() / pm.sum()
+    pvl = (((v - t) ** 2) * pm).sum() / pm.sum()
+    return vl, pvl
+
+
 def init_weights(path: str) -> tuple[dict, dict]:
     """--init: (state dict, arch) from a state.pt or a play-time .safetensors
     net (which holds only the exported tensors)."""
@@ -395,6 +476,12 @@ def main():
     ap.add_argument("--reset-from", default=None, help="STATE.pt to reset to after a freeze (default --init)")
     ap.add_argument("--style-set", default=None, help="style slots file (see above)")
     ap.add_argument("--style-prob", type=float, default=0.3)
+    ap.add_argument("--value-window", dest="value_window", type=int, default=1,
+                    help="value heads train on the last N iterations' records (see above)")
+    ap.add_argument("--value-holdout", dest="value_holdout", type=float, default=0.0,
+                    help="share of games kept out of the value losses; logs critic_ev_fit / critic_ev_hold")
+    ap.add_argument("--adv-fallback", dest="adv_fallback", type=float, default=None,
+                    help="while critic_ev <= this, advantages ignore the critic (see above)")
     ap.add_argument("--stop-at", type=float, default=None,
                     help="unix time: stop after the iteration that passes it (also respected on resume)")
     a = ap.parse_args()
@@ -449,6 +536,8 @@ def main():
                     and v != cfg[k] and v != ap.get_default(k):
                 say(f"note: --{k.replace('_', '-')} {v} ignored on resume (the run uses {cfg[k]})", log)
     else:
+        if a.search and (a.value_window > 1 or a.value_holdout > 0):
+            sys.exit("--value-window / --value-holdout are for PPO runs (search mode has its own --window)")
         if a.search_coef > 0 and (not a.search or "play=net" not in a.search or a.window != 1):
             sys.exit("--search-coef needs --search with play=net and --window 1 (PPO must train on this iteration's on-policy games only)")
         cfg = {"kind": "search" if a.search else "ppo", **vars(a), "bin": str(pinned), "first_start": time.time()}
@@ -547,6 +636,8 @@ def main():
                 keep_logs(old_d, run / "games" / f"i{j:05d}.bin.zst")
             shutil.rmtree(old_d)
     t_start, it_start = time.time(), it
+    # Past iterations' records for the value heads (--value-window), newest last.
+    vbuf: list[dict] = []
     total = cfg["iters"]
     stop_at = cfg.get("stop_at")
     prof = PhaseTimer(dev)
@@ -748,6 +839,7 @@ def main():
         # (In search mode the recorded log-prob is the search's, not the net's.)
         aux_search = searching and cfg.get("search_coef", 0.0) > 0
         parity = 0.0 if searching and not aux_search else float(np.abs(old_lp.cpu().numpy() - b["logp"]).max())
+        real_m = real
         if sty:
             # Styled seats: reward and baseline both get lambda_k x w_k . aux
             # (aux in network units, like `real`).
@@ -757,12 +849,23 @@ def main():
             real = real + extra_real
             v_m = v_m + extra_v
         prof.mark("old_logp")
-        adv, ret = gae(b["game"], b["mover"], real, v_m, cfg["gae"], phi, cfg.get("shape_coef", 0.0))
         ev = 1.0 - np.var(real - v_m) / max(np.var(real), 1e-9)
+        fallback = cfg.get("adv_fallback") is not None and ev <= cfg["adv_fallback"]
+        if fallback:
+            # The critic is worse than no baseline: plain Monte Carlo returns.
+            adv, ret = gae(b["game"], b["mover"], real, np.zeros_like(v_m), 1.0, phi, cfg.get("shape_coef", 0.0))
+        else:
+            adv, ret = gae(b["game"], b["mover"], real, v_m, cfg["gae"], phi, cfg.get("shape_coef", 0.0))
         advn = (adv - adv.mean()) / (adv.std() + 1e-8)
         t_adv = torch.from_numpy(advn.astype(np.float32)).to(dev)
 
         prof.mark("gae")
+        vsep = not searching and (cfg.get("value_window", 1) > 1 or cfg.get("value_holdout", 0.0) > 0)
+        if vsep:
+            vpool = value_pool(b, n, scale, present_np, lead_t, model.styles, sp_r, hsp_r, vbuf,
+                               cfg.get("value_holdout", 0.0), cfg["epochs"] * n, rng, dev)
+            vstep = 0
+        prof.mark("value_pool")
         model.train()
         # Warm-up: only the critic's own layers train, so a new head's early
         # errors can't reach the shared trunk (and through it the policy).
@@ -841,10 +944,15 @@ def main():
                         obj = obj * ~((A < 0) & (new < LOGP_FLOOR))
                     pl = -obj.mean()
                 pm = present[sl].float()
-                vl = (((c[:, :P_] - t_score[sl]) ** 2) * pm).sum() / pm.sum()
-                if lead_t:
-                    vl = vl + (((c[:, P_:] - t_lead[sl]) ** 2) * pm).sum() / pm.sum()
-                pvl = (((v - t_score[sl]) ** 2) * pm).sum() / pm.sum()
+                if vsep:
+                    # Value heads on their own sample (window and holdout).
+                    vl, pvl = value_losses(model, vpool, vstep, cfg["minibatch"], P_, lead_t)
+                    vstep += 1
+                else:
+                    vl = (((c[:, :P_] - t_score[sl]) ** 2) * pm).sum() / pm.sum()
+                    if lead_t:
+                        vl = vl + (((c[:, P_:] - t_lead[sl]) ** 2) * pm).sum() / pm.sum()
+                    pvl = (((v - t_score[sl]) ** 2) * pm).sum() / pm.sum()
                 auxl = (((ax - t_aux[sl]) ** 2) * pm[:, :, None]).sum() / (pm.sum() * max(1, ax.shape[2]))
                 loss = pl - (0.0 if searching and not aux_search else cfg["ent"]) * ent + cfg["vcoef"] * vl + cfg["pvcoef"] * pvl + cfg["auxcoef"] * auxl
                 if not torch.isfinite(loss):
@@ -864,6 +972,27 @@ def main():
         for kk, v_ in zip(("pl", "ent", "vl", "pvl", "auxl", "kl", "clip"), dstats.tolist()):
             stats[kk] += v_
         prof.mark("train")
+        ev_after = {}
+        if vsep:
+            if len(vpool["hold"]):
+                # After the update: games the value heads trained on vs held out.
+                model.eval()
+                fit_s = rng.choice(vpool["fit"], size=min(len(vpool["fit"]), len(vpool["hold"])), replace=False)
+                with torch.no_grad():
+                    for name, rows_ in (("critic_ev_fit", fit_s), ("critic_ev_hold", vpool["hold"])):
+                        vm_ = np.zeros(len(rows_), dtype=np.float32)
+                        for i in range(0, len(rows_), 8192):
+                            rr = rows_[i:i + 8192]
+                            _, _, _, c_, _ = fwd(rr)
+                            cn = c_.cpu().numpy()
+                            vm_[i:i + len(rr)] = cn[:, P_] if lead_t else margin_rel(cn, b["n"][rr])
+                        rm = real_m[rows_]
+                        ev_after[name] = float(1.0 - np.var(rm - vm_) / max(np.var(rm), 1e-9))
+            ev_after["value_rows"] = vpool["pool_rows"]
+            if cfg.get("value_window", 1) > 1:
+                vbuf.append(vpool["entry"])
+                del vbuf[:-(cfg["value_window"] - 1)]
+            del vpool
         if skipped:
             say(f"WARNING: skipped {skipped} minibatches with a non-finite loss", log)
         if not all(torch.isfinite(p_).all() for p_ in model.parameters()):
@@ -922,7 +1051,9 @@ def main():
         prof.mark("stats")
         row = {"iter": it, "host": os.environ.get("TRAINCTL_MACHINE") or socket.gethostname(), "games": coll["games"], "records": n, "dec_per_game": n / max(1, coll["games"]),
                "mean_score": float(score_new[:, 0].mean()), "abs_margin": float(np.abs(real * scale).mean()),
-               "critic_ev": float(ev), "ent_act": float(ent_k[acts_main].mean()) if acts_main.any() else 0.0,
+               "critic_ev": float(ev), **ev_after,
+               **({"adv_fallback": int(fallback)} if cfg.get("adv_fallback") is not None else {}),
+               "ent_act": float(ent_k[acts_main].mean()) if acts_main.any() else 0.0,
                "ent_sub": float(ent_k[~acts_main].mean()) if (~acts_main).any() else 0.0,
                "parity_max_abs": parity, "lr": lr_at(it - 1), "collect_s": round(t1 - t0, 1),
                "update_s": round(time.time() - t1 + bench_extra, 1), "games_per_s": coll["games_per_s"],
