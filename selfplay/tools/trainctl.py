@@ -86,6 +86,15 @@ def load_cfg() -> dict:
     return json.loads(CONFIG.read_text())
 
 
+def device() -> str:
+    """This computer's training device, read fresh from the config each time,
+    so editing ~/.trainctl.json needs no server restart."""
+    try:
+        return json.loads(CONFIG.read_text()).get("device", "cpu")
+    except (OSError, ValueError):
+        return "cpu"
+
+
 def save_cfg(cfg: dict):
     tmp = CONFIG.with_suffix(".tmp")
     tmp.write_text(json.dumps(cfg, indent=1) + "\n")
@@ -199,7 +208,7 @@ class Node:
         if hasattr(os, "getloadavg"):
             load = round(os.getloadavg()[0], 1)
         return {"name": self.name, "host": socket.gethostname(), "os": sys.platform, "cpus": os.cpu_count(),
-                "load": load, "threads": self.threads(), "device": self.cfg.get("device", "cpu"),
+                "load": load, "threads": self.threads(), "device": device(),
                 "code": code_versions(), "runs": runs, "bench": bench, "time": time.time(),
                 "jobs": {k: v for k, v in self.jobs.items()}}
 
@@ -327,7 +336,7 @@ class Node:
         env = dict(os.environ, **load_env(rd), TRAINCTL_MACHINE=self.name)
         (rd / "STOP").unlink(missing_ok=True)
         cmd = [sys.executable, str(PPO), "--run", str(rd), "--bin", str(local),
-               "--threads", str(self.threads()), "--device", self.cfg.get("device", "cpu")]
+               "--threads", str(self.threads()), "--device", device()]
         out = open(rd / "ppo.out", "ab")
         kw = {"creationflags": 0x00000200 | 0x00000008} if os.name == "nt" else {"start_new_session": True}
         CHILDREN[run] = subprocess.Popen(cmd, cwd=str(REPO), env=env, stdout=out, stderr=subprocess.STDOUT,
@@ -944,7 +953,7 @@ def main():
         if "--threads" not in args:
             cmd += ["--threads", str(node.threads())]
         if "--device" not in args:
-            cmd += ["--device", cfg.get("device", "cpu")]
+            cmd += ["--device", device()]
         kw = {"creationflags": 0x00000200 | 0x00000008} if os.name == "nt" else {"start_new_session": True}
         p = subprocess.Popen(cmd, cwd=str(REPO), env=dict(os.environ, TRAINCTL_MACHINE=node.name), stdout=open(rd / "ppo.out", "ab"), stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, **kw)
