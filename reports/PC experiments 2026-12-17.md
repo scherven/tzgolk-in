@@ -1,61 +1,110 @@
-# PC experiments, 2026-12-17 (in progress)
+# PC experiments, 2026-12-17
 
-What the PC is testing today, so the Mac can pick other things. Results will be added here when the runs finish.
+A/B tests of the critic and draft reward fixes, run on the PC (with results from the Mac's runs where noted). All play strength numbers are arena evals after training: 1,000 deals = 2,000 games, ±1.7–1.9 points.
 
-## Done so far
+## Headline
 
-**Critic flags (`fdn-play-critic-t1`, seed 1, 60 iterations, flags `--value-window 20 --value-holdout 0.1 --adv-fallback 0`) vs `fdn-play-night1` (no flags, first 60 iterations):**
-- `critic_ev` goes from −0.12…−0.18 to about 0.00, but `critic_ev_hold` stays at −0.03…+0.02. The critic still doesn't generalise.
-- `adv_fallback` is on in 90–100% of iterations 1–20 and 40–50% of later ones.
-- Strength: no gain.
-  - Head-to-head at i00060: 50.1% ± 2.5 over 1,000 games.
-  - Vs the heuristic bot at iterations 10–60: an average of 0.49 against the control's 0.54, from 400-game evals at ±4.4.
-- Entropy stays higher: 0.63 against 0.37 at iterations 51–60.
+1. **Play: the critic fix that works is taking it off the shared trunk.**
+   - The Mac's dense critic (`--critic-dense 64 --value-detach`) beats the heuristic bot 66.4% at iteration 60. `--value-detach` alone gets 62.4%. Last night's run got 55.7% at the same point.
+   - The user's flags alone (`--value-window 20 --value-holdout 0.1 --adv-fallback 0`) make no difference: 52.9–53.6%.
+   - With no critic at all (always the fallback), play gets much worse: 40.5%.
+2. **Draft: RL makes the decks worse in real games.**
+   - The RL drafters beat the human-imitation drafter they started from by +0.06–0.07 under the deck-model reward.
+   - But their decks win only 42.7% (old deck model) and 44.3% (new deck model) of real games against that drafter's decks, ±1.8, with the same play net on both sides.
+   - So the draft RL is over-optimising the deck model.
 
-**Draft deck model A/B (`fdn-draft-ab-old` = v1 deck model, `fdn-draft-ab-shape` = shape/support deck model; same init, seed 1, 60 iterations):**
+## Play
+
+All arms run for 60 iterations with 1,000 games per iteration. Unless noted, they use the flags `--value-window 20 --value-holdout 0.1 --adv-fallback 0`.
+
+| run | seed | change | vs heuristic at 30 | vs heuristic at 60 |
+|---|---|---|---|---|
+| `fdn-play-night1` | 1 | no critic flags (last night's run) | (0.531, 400 games) | 0.557 |
+| `fdn-play-critic-t1` | 1 | flags only | – | 0.536 |
+| `fdn-ab2-base` | 2 | flags only | 0.501 | 0.529 |
+| `fdn-ab2-reinforce` | 2 | `--adv-fallback 1`: advantages never use the critic | 0.385 | **0.405** |
+| `fdn-ab2-detach` | 2 | `--value-detach` | 0.561 | **0.624** |
+| `mac-play-dense` (Mac) | 2 | `--value-detach --critic-dense 64` | 0.639 | **0.664** |
+
+**Round robin of the iteration-60 nets** (win rate of the row net against the column net):
+
+| | dense | detach | night1 | critic-t1 | base | reinforce |
+|---|---|---|---|---|---|---|
+| dense | | .544 | .616 | .618 | .639 | .736 |
+| detach | .456 | | .562 | .593 | .619 | .700 |
+| critic-t1 | .382 | .407 | .475 | | .529 | .621 |
+| base | .361 | .381 | .456 | .471 | | .604 |
+| reinforce | .264 | .300 | .342 | .379 | .396 | |
+
+**Critic quality** (`critic_ev_hold` is explained variance on held-out games, averaged over each range of iterations):
+
+| run | 1–20 | 21–40 | 41–60 | fit vs hold, 41–60 | fallback used |
+|---|---|---|---|---|---|
+| critic-t1 | −0.09 | −0.04 | −0.01 | 0.56 vs −0.01 | 95% → 40% of iterations |
+| ab2-base | −0.08 | −0.01 | +0.05 | 0.56 vs 0.05 | 95% → 30% |
+| ab2-detach | +0.21 | +0.26 | +0.28 | 0.28 vs 0.28 | 5% → 0% |
+| mac-play-dense | about +0.25 | | about +0.38 (Mac) | fit ≈ hold | never |
+
+- **Detaching ends the memorisation.** With `--value-detach`, fit EV equals held-out EV. The critic is useful from the first iterations, and the fallback switches off by itself.
+- **The shared trunk was the problem, not just the baseline.**
+  - The reinforce arm (no critic in the advantages) still trains the critic through the trunk, and it is the worst of all.
+  - Detach keeps the same critic inputs but stops its gradient at the trunk, and it is the second best.
+  - Memorising games through the trunk was hurting the policy's features. A useful baseline then adds more on top.
+- **The fallback alone doesn't help.** Plain outcome advantages are much worse than even a bad critic (reinforce 0.405 vs base 0.529). With a noisy critic, GAE λ 0.95 still beats λ 1.
+- **Seed noise is small.** ab2-base (seed 2) and critic-t1 (seed 1) differ by 0.7 points vs the heuristic, and base wins 47.1% head-to-head against critic-t1.
+
+## Draft
+
+The two arms (`fdn-draft-ab-old` = v1 deck model, `fdn-draft-ab-shape` = shape/support deck model) share the init (`pretrain/fdn-pick`) and use seed 1, 60 iterations.
 
 | | old model | new model |
 |---|---|---|
 | reward decks inside the support (humans: 93%) | 82% | 99% |
 | drafts that aren't two colours | 4–11% | 1–3% |
 | held-out human-pick top-1 at iteration 50 (66% at the start) | 49.1% | 50.6% |
+| pick order vs 17Lands ATA, Spearman ρ, iterations 0 → 50s | 0.85 → 0.61–0.72 | 0.85 → 0.64–0.76 |
+| deck-model margin vs the pretrained drafter, `i00050`, own model | +0.062 | +0.064 |
+| **real games: RL decks vs pretrained decks** | **42.7% ± 1.8** (2,920 games) | **44.3% ± 1.8** (2,891 games) |
+| null test: pretrained drafter vs itself (method check) | | 50.2% ± 2.3 (1,846 games) |
 
-- Both arms beat the pretrained net (`i00000`) under the deck-model reward.
-  - Margin at `i00050`: +0.06 to +0.07, ±0.004.
-  - Win rate: 58–63% over 800 drafts.
-- So RL does climb the reward while moving away from humans: the reward disagrees with humans somewhere.
-- Cards RL moved earlier and later vs the pretrained net: correlation of the ATA change with 17Lands GIH WR is −0.15, a slight move toward better cards.
-  - Some moves are clearly wrong: Skyknight Squire 9.8 → 17 (GIH 0.589), Secluded Courtyard 25.7 → 18 (GIH 0.468).
-  - Creatures tend to drift later, and non-creature spells earlier.
+The Mac's `mac-draft-ctl` (seed 1) reproduces the human-pick drop: 0.662 → 0.514 at iteration 50.
 
-## Running now (PC)
+**How the real-games test works** (`mtg/tools/draft_real_games.py`):
+- The RL net drafts in one seat and the pretrained net in the other seven, for 100 deals × 8 rotations. The decks are built by the arm's own deck model's builder.
+- Every deck gets basics up to 40 cards, split by its spells' colours, the same way for both sides.
+- The RL and pretrained decks alternate in a decks file, which the play layer deals in pairs.
+- `fdn-play-night1` `i00130` plays both sides; about half the pairings are RL vs pretrained.
+- Each pairing's decks are checked by colour against the replay. Games that don't match (2–3%) are left out.
 
-**Play, three arms.** All use seed 2, 5 threads each, started together, 60 iterations, flags from critic-t1:
+**Caveat:** the play net learned on 17Lands human decks, so it may play human-like decks better. The pretrained drafter's decks are closer to human decks, so some of the gap could be the play net rather than the decks. Retesting once play nets are trained on RL-drafted decks would settle it.
 
-| run | change |
-|---|---|
-| `fdn-ab2-base` | none (`--adv-fallback 0`); the seed-noise reference against critic-t1 |
-| `fdn-ab2-reinforce` | `--adv-fallback 1`: critic never used in advantages (plain outcome) |
-| `fdn-ab2-detach` | `--value-detach` (new, `a8e70bf`): value heads don't train the trunk |
+**What the RL drafters change** (ATA change from `i00000` to `i00050`):
+- Non-creature spells move earlier and creatures later.
+- Some moves are clearly wrong: Skyknight Squire 9.8 → 17 (GIH WR 0.589), Secluded Courtyard 25.7 → 18 (GIH WR 0.468).
+- The correlation between ATA change and GIH WR is only −0.15.
 
-Scored afterwards with 2,000-game arena evals vs the heuristic bot and a round robin of the `i00060` nets.
+## Running at the end of the session
 
-**Draft, real games.** `mtg/tools/draft_real_games.py` checks whether RL-drafted decks win more real games:
-- Basics are added to the drafted decks, and RL decks are interleaved with pretrained ones in a decks file.
-- `fdn-play-night1` `i00130` plays both sides.
-- It counts the RL decks' win rate in mixed pairings, about 3,000 games per arm.
-- A 50-deal trial worked: 0 deck-mapping errors.
+- `fdn-ab3-dense`: the Mac's dense-critic flags, replicated on the PC at seed 3. BATCH3_DENSE
+- `fdn-ab3-dense-gae08`: the same with `--gae 0.8`. BATCH3_GAE
 
-## Not being tried on the PC (free for the Mac)
+## Suggested next steps
 
-- A separate small critic trunk; dropout on the sparse deck inputs for the value heads only; tanh-bounded value outputs.
-- Auxiliary targets for play (life difference, turns left): needs Rust `aux_names`.
-- Draft: a KL or behaviour-cloning anchor to the human-pick pretrained net; lower draft lr; a human-pick loss mixed into the draft update.
-- Play: `--gae 1.0` with the critic; fewer value epochs (critic only, 1 epoch).
+1. **Play:** make `--value-detach --critic-dense 64` the default for play runs and run it long. The Mac has extended `mac-play-dense` to 120 iterations.
+   - Then revisit what was deferred until the critic worked: entropy, λ, aux targets.
+   - Drop `--adv-fallback`: with a working critic it never triggers, and without one it hurts.
+2. **Draft:** don't train the draft net against the deck model as it is.
+   - Options, roughly in order of effort:
+     - Stop early (the human-pick and real-game measures fall from the first iterations).
+     - Anchor to the pretrained drafter (KL or a human-pick loss).
+     - Score drafts by real games played with the current play net, instead of or alongside the deck model.
+   - Use `draft_real_games.py` as the measure for any of these, not the deck-model reward.
+3. **Tooling:** `trainctl sync-code` used to reset the branch to the peer's tip and drop local commits. It's fixed in `f25a5e6`: it now fast-forwards only.
 
 ## Tools
 
 - `mtg/tools/draft_ab.py OUT.json RUN...`
   - Per analysed iteration: human-pick top-1, Spearman of pick order vs 17Lands ATA, and colour mix vs 17Lands.
   - Shape of the reward builder's decks vs human decks and the deck model's support.
-- `mtg/tools/draft_real_games.py DRAFT_RUN NET_ITER PLAY_NET OUT_DIR [deals]`: the real-games deck test above.
+- `mtg/tools/draft_real_games.py DRAFT_RUN NET_ITER PLAY_NET OUT_DIR [deals]`: the real-games deck test.
+- `ppo.py --value-detach` (`a8e70bf`); `--critic-dense W` (Mac, `72a8203`).
