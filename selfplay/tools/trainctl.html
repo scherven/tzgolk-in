@@ -12,7 +12,8 @@
   .top a { cursor: pointer; text-decoration: underline; }
   .top a.on { font-weight: 700; text-decoration: none; }
   .dim { color: var(--dim); }
-  .err { color: #d33; }
+  :root { --ok: light-dark(#1b8a2f, #45c95e); --warn: light-dark(#9a7400, #e6c02e); --bad: light-dark(#c62828, #ff5b52); }
+  .err { color: var(--bad); }
   table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th, td { padding: 2px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; vertical-align: top; }
   th { font-weight: 600; position: sticky; top: 0; background: Canvas; }
@@ -38,7 +39,7 @@
   .group > b { display: block; margin: 6px 0 2px; }
   .legend { color: var(--dim); font-size: 10px; }
   .chart .good { display: block; color: var(--dim); font-size: 10px; line-height: 1.25; min-height: 2.5em; }
-  .v-ok { color: #2a2; } .v-warn { color: #c80; } .v-bad { color: #d33; }
+  .v-ok { color: var(--ok); } .v-warn { color: var(--warn); } .v-bad { color: var(--bad); }
   .health span { display: inline-block; margin-right: 12px; }
   .bar { display: block; height: 5px; margin: 1px 0; background: currentColor; opacity: .55; }
   .bar.h { opacity: .2; }
@@ -50,18 +51,18 @@
   svg.mini { width: 90px; height: 18px; vertical-align: middle; }
   .pbar { display: inline-block; width: 48px; height: 5px; border-radius: 3px; background: var(--line); margin-right: 5px; vertical-align: middle; overflow: hidden; }
   .pbar i { display: block; height: 100%; background: currentColor; opacity: .6; }
-  tr.live .pbar i { background: #c80; opacity: 1; }
+  tr.live .pbar i { background: var(--ok); opacity: 1; }
   .rails { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 4px 0 2px; }
   .rail { display: inline-flex; align-items: center; gap: 6px; }
   .rl { position: relative; display: inline-block; width: 96px; height: 6px; border-radius: 3px; background: var(--line); }
-  .rl i { position: absolute; top: 0; bottom: 0; background: #2a24; border-left: 1px solid #2a28; border-right: 1px solid #2a28; }
+  .rl i { position: absolute; top: 0; bottom: 0; background: var(--ok); opacity: .35; }
   .rl em { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; background: CanvasText; }
   .thist { display: flex; align-items: flex-end; gap: 2px; height: 110px; font-size: 9px; color: var(--dim); max-width: 520px; }
   .thist > div { flex: 1; min-width: 9px; height: 100%; display: flex; flex-direction: column; align-items: center; }
   .thist span { flex: 1; width: 100%; display: flex; align-items: flex-end; gap: 1px; color: CanvasText; }
   .thist i { flex: 1; background: currentColor; opacity: .55; }
   .thist i.h { opacity: .18; }
-  .thist .m i:first-child { background: #c80; opacity: .9; }
+  .thist .m i:first-child { opacity: 1; }
   @media (max-width: 700px) { .watch { grid-template-columns: 1fr; height: auto; } .watch iframe { height: 80vh; } }
 </style>
 </head>
@@ -136,8 +137,8 @@ document.querySelectorAll(".top a").forEach(a => a.onclick = () => setTab(a.data
 
 async function refresh() {
   try { cluster = await api("/api/cluster"); }
-  catch (e) { $("#updated").textContent = "server unreachable"; return; }
-  if (cluster.error) { $("#updated").textContent = "needs the token: open the address `trainctl.py serve` printed"; return; }
+  catch (e) { $("#updated").innerHTML = `<span class="err">✖ server unreachable</span>`; return; }
+  if (cluster.error) { $("#updated").innerHTML = `<span class="v-warn">⚠ needs the token: open the address \`trainctl.py serve\` printed</span>`; return; }
   $("#updated").textContent = "updated " + new Date().toLocaleTimeString();
   drawMachines(); drawRuns();
   drawGRun();
@@ -203,7 +204,7 @@ function drawMachines() {
     $("#machHist").innerHTML = boxes.map(b => chartBox(b.title, b.legend, false)).join("");
     [...$("#machHist").querySelectorAll("svg")].forEach((svg, i) => plot(svg, boxes[i].ser.filter(x => x.pts.length), { y0: boxes[i].y0, y1: boxes[i].y1 }));
   }
-  $("#mwarn").innerHTML = w.map(([c, s]) => `<span class="${c === "warn" ? "v-warn" : "dim"}">${c === "warn" ? "⚠" : "·"} ${esc(s)}</span>`).join("");
+  $("#mwarn").innerHTML = w.length ? w.map(([, s]) => `<span class="v-warn">⚠ ${esc(s)}</span>`).join("") : `<span class="v-ok">✓ computers look fine</span>`;
 }
 
 function allRuns() {
@@ -226,7 +227,7 @@ function drawRuns() {
   $("#runs").innerHTML = `<tr><th class="l">run</th><th class="l">on</th><th class="l">state</th><th>iter</th><th>of</th><th>%</th>
     <th>s/iter</th><th>left</th><th class="l">updated</th><th class="l">bin</th><th>players</th><th class="l">helpers (play part of each iteration)</th><th class="l">mirrors</th><th class="l">last job</th><th class="l"></th></tr>` +
     rows.map(r => {
-      const state = r.running ? (r.stopping ? "stopping" : "training") : "stopped";
+      const state = r.running ? (r.stopping ? `<span class="v-warn">stopping</span>` : `<span class="v-ok">${r.bin ? "training" : "running"}</span>`) : r.job?.state === "failed" ? `<span class="v-bad">failed</span>` : "stopped";
       const job = r.job ? `${r.job.what}: ${r.job.state} ${r.job.msg} (${r.job.time})` : "";
       const watchable = /^mtg-(draft|build|play)/.test(r.bin || "");
       return `<tr data-run="${esc(r.run)}" class="${r.run === selected ? "sel" : ""} ${r.running ? "live" : ""}">
@@ -251,7 +252,7 @@ async function act(b) {
   if (what && !confirm(what)) return;
   b.disabled = true;
   const r = await post(`/api/${act}`, { machine: m, run, to });
-  $("#msg").innerHTML = r.error ? `<span class="err">${esc(r.error)}</span>` : esc(r.ok);
+  $("#msg").innerHTML = r.error ? `<span class="err">${esc(r.error)}</span>` : `<span class="v-ok">${esc(r.ok)}</span>`;
   if (act === "watch" && !r.error) { pendingWatch = { machine: m, run, since: Date.now() / 1000 - 5 }; setTab("watch"); }
   setTimeout(refresh, 800);
 }
@@ -260,7 +261,7 @@ $("#runs").addEventListener("change", async (e) => {
   const r = allRuns().find(x => x.run === c.dataset.run);
   const hs = new Set(r.helpers || []); c.checked ? hs.add(c.dataset.helper) : hs.delete(c.dataset.helper);
   const res = await post("/api/helpers", { machine: c.dataset.m, run: c.dataset.run, helpers: [...hs] });
-  $("#msg").innerHTML = res.error ? `<span class="err">${esc(res.error)}</span>` : esc(res.ok);
+  $("#msg").innerHTML = res.error ? `<span class="err">${esc(res.error)}</span>` : `<span class="v-ok">${esc(res.ok)}</span>`;
   setTimeout(refresh, 500);
 });
 $("#runs").addEventListener("click", (e) => {
@@ -442,7 +443,7 @@ function health(rows, info) {
   const last = rows[rows.length - 1] || {};
   const tail = rows.slice(-5);
   const mean = (k) => { const v = tail.map(r => r[k]).filter(x => typeof x === "number"); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-  const warn = (msg, bad) => out.push(`<span class="${bad ? "err" : ""}">${bad ? "✖" : "⚠"} ${esc(msg)}</span>`);
+  const warn = (msg, bad) => out.push(`<span class="${bad ? "v-bad" : "v-warn"}">${bad ? "✖" : "⚠"} ${esc(msg)}</span>`);
   if (info?.running && info.updated && Date.now() / 1000 - Date.parse(info.updated.replace(" ", "T")) / 1000 > 900) warn(`no iteration logged for ${dur(Date.now() / 1000 - Date.parse(info.updated.replace(" ", "T")) / 1000)}`, true);
   const par = mean("parity_max_abs");
   if (par != null && par > 1e-3) warn(`Rust and PyTorch log-probs disagree (${num(par)})`, true);
@@ -461,7 +462,7 @@ function health(rows, info) {
   const gl = (logs.analysis?.games || []).slice(-1)[0];
   if (gl?.error) warn(`game analysis: ${gl.error}`);
   if (gl?.ends) { const cap = (gl.ends.time_cap || 0) + (gl.ends.object_cap || 0); if (cap > 0.05) warn(`${Math.round(cap * 100)}% of sampled games hit a cap`); }
-  return out.length ? out.join("") : `<span class="dim">✓ no warnings</span>`;
+  return out.length ? out.join("") : `<span class="v-ok">✓ no warnings</span>`;
 }
 
 // ---- the run view
@@ -500,7 +501,7 @@ function drawHigh(evals, hp, games, info) {
     const name = vs === "past" ? "eval: win vs its past self" : `eval: win vs ${vs.replace(/^bot_/, "")}`;
     const key = vs === "past" ? "past" : vs.replace(/^bot_/, "");
     const chg = (f, unit) => { if (es.length < 2) return ""; const d = f(es[es.length - 1]) - f(es[es.length - 2]);
-      return ` <span class="dim" title="change since the previous eval">${d >= 0 ? "▲" : "▼"} ${Math.abs(d).toFixed(unit ? 1 : 2)}${unit}</span>`; };
+      return ` <span class="${d >= 0 ? "v-ok" : "v-warn"}" title="change since the previous eval">${d >= 0 ? "▲" : "▼"} ${Math.abs(d).toFixed(unit ? 1 : 2)}${unit}</span>`; };
     panels.push({ key: `eval_win_${key}`, title: name, legend: "points: win rate · whiskers: 95% interval", delta: chg(e => 100 * e.win, " pts"), peak: vs !== "past",
       ser: [{ name: "win", pts: es.map(e => [e.iter, e.win]), dots: true,
       err: es.filter(e => typeof e.win_ci95 === "number").map(e => [e.iter, Math.max(0, e.win - e.win_ci95), Math.min(1, e.win + e.win_ci95)]) }], refs: [{ name: "even", y: 0.5 }], y0: 0, y1: 1 });
