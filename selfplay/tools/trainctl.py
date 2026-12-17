@@ -74,7 +74,11 @@ MIRROR_EVERY = 300  # seconds
 DATA = ["mtg/phase.nosync/client/public/card-data.json", "mtg/phase.nosync/client/public/coverage-data.json",
         "mtg/phase.nosync/client/public/draft-pools.json", "mtg/data.nosync/draft-pools.json",
         "mtg/data.nosync/cubes/*", "mtg/data.nosync/human/*.json", "mtg/data.nosync/human/*.jsonl",
-        "mtg/data.nosync/pretrain/*/*"]
+        "mtg/data.nosync/pretrain/*/*",
+        # The first held-out shard of each 17Lands pick import, with its spec
+        # and entities: run_analyze scores draft nets on it (never trained on).
+        "mtg/data.nosync/human/*-premier/*.json", "mtg/data.nosync/human/*-premier/entities.f32",
+        "mtg/data.nosync/human/*-premier/test/s000/*"]
 DATA_ALL = ["mtg/data.nosync/17lands/*", "mtg/data.nosync/human/*/*"]
 
 
