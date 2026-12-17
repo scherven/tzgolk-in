@@ -80,14 +80,17 @@ df.write_text("".join(json.dumps({"deck": d}) + "\n" for d in decks))
 penv = dict(env, MTG_HUMAN_DECKS=str(df))
 penv.pop("MTG_HUMAN_POOLS", None)
 plog = out / "play.bin.zst"
+done = out / "play_arena.json"  # written once the arena has finished
 playbin = str(REPO / f"mtg/target.nosync/release/mtg-play{EXE}")
-r = subprocess.run([playbin, "arena", "--a", f"net:{play_net}", "--b", f"net:{play_net}", "--deals", str(deals), "--players", "2",
+r = None if done.exists() else subprocess.run([playbin, "arena", "--a", f"net:{play_net}", "--b", f"net:{play_net}", "--deals", str(deals), "--players", "2",
                     "--threads", "3", "--seed", "9", "--quiet", "--log", str(plog)], capture_output=True, text=True, env=penv)
-if r.returncode:
-    sys.exit(r.stderr)
+if r is not None:
+    if r.returncode:
+        sys.exit(r.stderr)
+    done.write_text(r.stdout)
 n = len(decks)
 w = {"rl_vs_pre": [0, 0], "same": 0, "colour_mismatch": 0, "no_winner": 0}
-p = subprocess.run([playbin, "stats", "--log", str(plog)], capture_output=True, text=True, env=penv)
+p = subprocess.run([playbin, "stats", "--log", str(plog), "--threads", "4"], capture_output=True, text=True, env=penv)
 for line in p.stdout.splitlines():
     j = json.loads(line)
     deal = j["deal"]
