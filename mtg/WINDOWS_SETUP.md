@@ -121,7 +121,7 @@ cargo build --release -p mtg-room -p mtg-ai
    - Expect max |diff| ≲ 1e-5.
 3. **Smoke-test each layer** with the env vars from TRAINING.md (`MTG_FORMAT`, `MTG_DECK_MODEL`, `MTG_HUMAN_DECKS`, `MTG_HUMAN_POOLS`). For each of draft (8 players), build (1) and play (2), run:
    `py -3.12 selfplay\train\ppo.py --bin mtg\target.nosync\release\mtg-<layer>.exe --run <scratch> --players N --games 8 --iters 1 --threads 4 --device cpu --eval-every 1000`
-4. **Benchmark:** the real benchmark plays actual training iterations. Set the FDN human-data variables first (`MTG_FORMAT=set:FDN`, `MTG_HUMAN_DECKS`, `MTG_HUMAN_POOLS`, `MTG_DECK_MODEL`, all under `mtg\data.nosync\human\`), then run `py -3.12 mtg\tools\bench.py --real --threads <all threads>`. It takes about 3–4 minutes on top of the release build. For a first look before the 7–8 minute release build, `--profile iter` works on the fast build (within about 10% of release). Report iterations/hour per layer next to the Mac's quiet-machine numbers: draft 47, build 600, play 68.
+4. **Benchmark:** the real benchmark plays actual training iterations. Set the FDN human-data variables first (`MTG_FORMAT=set:FDN`, `MTG_HUMAN_DECKS`, `MTG_HUMAN_POOLS`, `MTG_DECK_MODEL`, all under `mtg\data.nosync\human\`), then run `py -3.12 mtg\tools\bench.py --real --threads <all threads>`. It takes about 3–4 minutes on top of the release build. For a first look before the 7–8 minute release build, `--profile iter` works on the fast build (within about 10% of release). Report iterations/hour per layer next to the Mac's (2026-12-16 evening, GPU, under load: draft ~125, play ~75; build is fast).
 
 ### 7. Prove a switch, both ways
 
@@ -137,6 +137,18 @@ Things to watch for:
 - **Paths:** `env.json` stores paths as `{repo}/...`, so they resolve on both computers.
 - **Pinned binary:** the run's binary under `RUN/bin` is per computer (`.exe` here) and is never copied.
 - **Process control:** stops go through the `RUN/STOP` file, so they work on Windows without signals. `trainctl` starts ppo detached (`DETACHED_PROCESS`); check that closing the terminal doesn't kill training.
+
+## Every time the Mac's code moves (before a pair run)
+
+Pair training (both computers on one run: the owner trains, the other plays
+part of each iteration's games) needs the same commits and the same card data
+on both. When the Mac says its code is final:
+
+1. `py -3.12 selfplay\tools\trainctl.py sync-code mac` (refuses with local changes: commit them first and say which).
+2. `py -3.12 selfplay\tools\trainctl.py sync-data mac` (card data changes whenever phase's card fixes do).
+3. Rebuild: step 5 (`cargo build --release -p mtg-room -p mtg-ai`).
+4. Check: `trainctl.py status` on the Mac shows both computers on the same `main@` and `phase@` heads, neither marked `*` (dirty).
+5. `bench.py --real --threads <all threads>` (it picks cuda by itself) and report iterations/hour per layer next to the Mac's.
 
 ## Report back
 
