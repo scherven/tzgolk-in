@@ -124,7 +124,12 @@ def main():
         keep = rng.permutation(batches)[: max(1, int(round(frac * len(batches))))]
         t = tr[np.isin(tr[:, 3], keep)]
         m = LogisticRegression(C=a.C, max_iter=2000).fit(D(t), t[:, 2])
-        rep["fitted"][f"{frac:.1f}"] = score(m.predict_proba(D(te))[:, 1], te[:, 2]) | {"games_fit": int(len(t))}
+        # Memorisation check: the same scores on the games it was fitted on.
+        # A large gap (fit much better than held out) means it is learning the
+        # particular decks, not what makes decks win.
+        fit = score(m.predict_proba(D(t))[:, 1], t[:, 2])
+        rep["fitted"][f"{frac:.1f}"] = score(m.predict_proba(D(te))[:, 1], te[:, 2]) | {
+            "games_fit": int(len(t)), "fit_gain_vs_coin": fit["gain_vs_coin"], "fit_auc": fit["auc"]}
         print(frac, rep["fitted"][f"{frac:.1f}"], flush=True)
         final = m
     print("17lands", rep["17lands_model"], "seat", rep["seat_only"], flush=True)
