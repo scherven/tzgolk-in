@@ -83,14 +83,37 @@ The Mac's `mac-draft-ctl` (seed 1) reproduces the human-pick drop: 0.662 → 0.5
 - Some moves are clearly wrong: Skyknight Squire 9.8 → 17 (GIH WR 0.589), Secluded Courtyard 25.7 → 18 (GIH WR 0.468).
 - The correlation between ATA change and GIH WR is only −0.15.
 
-## Running at the end of the session
+## Batch 3: the dense critic replicated, and λ 0.8
 
-- `fdn-ab3-dense`: the Mac's dense-critic flags, replicated on the PC at seed 3. BATCH3_DENSE
-- `fdn-ab3-dense-gae08`: the same with `--gae 0.8`. BATCH3_GAE
+Both arms use the Mac's flags (`--value-detach --critic-dense 64`) at seed 3, 60 iterations, 8 threads each, started together. Same evals as above.
+
+| run | vs heuristic | vs `mac-play-dense` i00060 | held-out critic EV, 1–20 / 21–40 / 41–60 | entropy, 41–60 |
+|---|---|---|---|---|
+| `fdn-ab3-dense` (λ 0.95) | **0.685** | 0.527 | +0.30 / +0.36 / +0.38 | 0.59 |
+| `fdn-ab3-dense-gae08` (λ 0.8) | **0.715** | **0.579** | +0.33 / +0.38 / +0.35 | 0.43 |
+
+Head to head, λ 0.95 vs λ 0.8: 0.455 ± 0.017, so λ 0.8 wins.
+
+- **The dense critic replicates** on another seed and computer:
+  - 0.685 vs the heuristic bot, against the Mac's 0.664.
+  - It's level with the Mac's run head to head (0.527).
+  - Fit EV equals held-out EV, and the fallback never triggers.
+- **λ 0.8 is better now that the critic is useful.** Leaning more on the critic gives +3 points vs the heuristic and wins 54.5% head to head.
+  - The policy also commits faster (entropy 0.43 against 0.59).
+  - This is one seed per arm, but the seeds are matched. λ 0.7 or 0.6 might be worth a try.
+
+**From the Mac** (`reports/Mac experiments 2026-12-17.md`):
+- `mac-play-dense` reaches 68.5% vs the heuristic at i00120, and its i00120 beats its i00060 54.2%. Gains slow after iteration 60.
+- Draft real-games test, about 5,980 games each, ±1.3. RL-drafted decks win:
+  - control i00010: 46.9%
+  - control i00050: 42.9%
+  - lr 1e-4: 45.3%
+  - ent 0.03: 43.9%
+- RL drafting hurts from iteration 10 on; a lower lr only slows the decline.
 
 ## Suggested next steps
 
-1. **Play:** make `--value-detach --critic-dense 64` the default for play runs and run it long. The Mac has extended `mac-play-dense` to 120 iterations.
+1. **Play:** make `--value-detach --critic-dense 64 --gae 0.8` the default for play runs and run it long.
    - Then revisit what was deferred until the critic worked: entropy, λ, aux targets.
    - Drop `--adv-fallback`: with a working critic it never triggers, and without one it hurts.
 2. **Draft:** don't train the draft net against the deck model as it is.
