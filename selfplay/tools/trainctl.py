@@ -42,6 +42,7 @@ How it works
 from __future__ import annotations
 
 import argparse
+import functools
 import http.server
 import io
 import json
@@ -487,6 +488,8 @@ class Node:
         if running(rd):
             return "already running"
         cfg = json.loads((rd / "config.json").read_text())
+        if cfg.get("kind") == "job":
+            return self.start_job(rd, cfg)
         name = Path(cfg["bin"]).name.removesuffix(".exe")
         local = self.local_bin(name)
         pinned = rd / "bin" / (name + EXE)
@@ -503,6 +506,24 @@ class Node:
                                          stdin=subprocess.DEVNULL, **kw)
         atomic_write(rd / "OWNER", self.name)
         return f"started (pid {CHILDREN[run].pid})"
+
+    def start_job(self, rd: Path, cfg: dict) -> str:
+        """A run of kind "job": any resumable command (e.g. scorer_gen.py
+        --job RUN) shown and controlled like a training run. config.json
+        {"kind": "job", "cmd": [...]}; in cmd, {py} is this Python, {threads}
+        this computer's thread count, {run} the run directory. The command
+        writes RUN/ppo.pid and RUN/status.json, and stops at RUN/STOP
+        ("after": at its next checkpoint, "now": at once)."""
+        env = dict(os.environ, **load_env(rd), TRAINCTL_MACHINE=self.name)
+        (rd / "STOP").unlink(missing_ok=True)
+        sub = {"{py}": sys.executable, "{threads}": str(self.threads()), "{run}": str(rd)}
+        cmd = [functools.reduce(lambda x, kv: x.replace(*kv), sub.items(), str(c)) for c in cfg["cmd"]]
+        out = open(rd / "ppo.out", "ab")
+        kw = {"creationflags": 0x00000200 | 0x00000008} if os.name == "nt" else {"start_new_session": True}
+        CHILDREN[rd.name] = subprocess.Popen(cmd, cwd=str(REPO), env=env, stdout=out, stderr=subprocess.STDOUT,
+                                             stdin=subprocess.DEVNULL, **kw)
+        atomic_write(rd / "OWNER", self.name)
+        return f"started job (pid {CHILDREN[rd.name].pid})"
 
     # -- copying
     def pull(self, run: str, peer: str, mirror: bool) -> dict:
@@ -563,6 +584,8 @@ class Node:
         diff = [k for k in mine if mine[k].get("head") != theirs.get(k, {}).get("head")]
         if diff:
             raise RuntimeError(f"{to} is on other commits ({', '.join(diff)}): run `trainctl.py sync-code {self.name}` on {to}, and rebuild")
+        if json.loads((rd / "config.json").read_text()).get("kind") == "job":
+            raise RuntimeError(f"{run} is a job: stop it here and start it on {to} by hand")
         was_running = running(rd)
         self.job(run, f"switch to {to}", "stopping")
         try:

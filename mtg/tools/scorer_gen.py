@@ -17,8 +17,17 @@ redone):
    (score = the draft's deck-model S*), games.jsonl: {"a", "b", "win_a"}
    (deck indices into pools.jsonl; deck a sits in seat 0; win_a 1 / 0 / 0.5).
 
-Stop with Ctrl-C or by creating OUT/STOP; finished batches are kept and a
-rerun continues after them.
+Stop with Ctrl-C or by creating OUT/STOP ("now" in it: at once, losing the
+batch in progress; anything else: after the current batch); finished batches
+are kept and a rerun continues after them. --hours counts running time only
+(kept in OUT/elapsed.json), so pausing doesn't use it up.
+
+--job RUN_DIR runs it as a trainctl job (pause / resume from the dashboard):
+RUN_DIR/config.json {"kind": "job", "cmd": ["{py}", "mtg/tools/scorer_gen.py",
+OUT, NET, "--threads", "{threads}", "--job", "{run}"], "iters": BATCHES}; the
+dashboard's stop writes RUN_DIR/STOP, which works like OUT/STOP, and its
+start runs the command again. Progress goes to RUN_DIR/status.json and
+log.jsonl (one row per batch).
 """
 import argparse, json, os, random, subprocess, sys, time
 from collections import Counter
@@ -57,7 +66,9 @@ def main():
     ap.add_argument("--deals", type=int, default=50)
     ap.add_argument("--games-per-deck", type=int, default=8)
     ap.add_argument("--threads", type=int, default=os.cpu_count())
-    ap.add_argument("--hours", type=float, default=1e9)
+    ap.add_argument("--hours", type=float, default=1e9, help="running time budget (pauses don't count)")
+    ap.add_argument("--batches", type=int, default=None, help="stop after this many finished batches")
+    ap.add_argument("--job", default=None, help="trainctl job run directory (see above)")
     ap.add_argument("--draft-bin", default=str(REPO / f"mtg/target.nosync/release/mtg-draft{EXE}"))
     ap.add_argument("--play-bin", default=str(REPO / f"mtg/target.nosync/release/mtg-play{EXE}"))
     a = ap.parse_args()
@@ -73,9 +84,61 @@ def main():
     env.setdefault("MTG_DECK_MODEL", str(H / "fdn-deck-model.json"))
     meta = {"play_net": a.play_net, "pairs": pairs, "deck_model": env["MTG_DECK_MODEL"], "games_per_deck": a.games_per_deck}
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
-    t_end = time.time() + a.hours * 3600
+    job = Path(a.job) if a.job else None
+    if job:
+        (job / "ppo.pid").write_text(str(os.getpid()))
+    stops = [out / "STOP"] + ([job / "STOP"] if job else [])
+
+    def stop_state():
+        for f in stops:
+            if f.exists():
+                return "now" if "now" in f.read_text() else "after"
+        return None
+
+    def run_child(cmd, env, capture=False):
+        """Like subprocess.run(check=True), but kills the child at a STOP "now"."""
+        with subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE if capture else subprocess.DEVNULL, text=True) as p:
+            if capture:
+                out_text = p.communicate()[0]  # stats is quick; no polling needed
+            else:
+                while p.poll() is None:
+                    if stop_state() == "now":
+                        p.kill(); p.wait()
+                        raise KeyboardInterrupt
+                    time.sleep(2)
+                out_text = None
+        if p.returncode:
+            raise subprocess.CalledProcessError(p.returncode, cmd)
+        return out_text
+
+    el_file = out / "elapsed.json"
+    el0 = json.loads(el_file.read_text())["s"] if el_file.exists() else 0.0
+    t_start = time.time()
+    elapsed = lambda: el0 + time.time() - t_start
+    done_batches = lambda: sum(1 for _ in out.glob("b*/done"))
+    secs = []
+
+    def status(note=""):
+        el_file.write_text(json.dumps({"s": elapsed()}))
+        if not job:
+            return
+        n = done_batches(); spb = sum(secs) / len(secs) if secs else None
+        total = a.batches or (int(n + (a.hours * 3600 - elapsed()) / spb) if spb and a.hours < 1e8 else None)
+        st = {"run": job.name, "iter": n, "iters": total, "elapsed_s": elapsed(), "sec_per_iter": spb,
+              "eta_s": (total - n) * spb if total and spb else None, "updated": time.strftime("%F %T"), "note": note}
+        tmp = job / "status.json.tmp"; tmp.write_text(json.dumps(st)); os.replace(tmp, job / "status.json")
+
+    status("starting")
+    try:
+        loop(a, out, pairs, env, cards, run_child, stop_state, done_batches, elapsed, secs, status, job)
+    except KeyboardInterrupt:
+        status("paused")
+        raise
+
+
+def loop(a, out, pairs, env, cards, run_child, stop_state, done_batches, elapsed, secs, status, job):
     b = 0
-    while time.time() < t_end and not (out / "STOP").exists():
+    while elapsed() < a.hours * 3600 and not stop_state() and not (a.batches and done_batches() >= a.batches):
         d = out / f"b{b:05d}"
         if (d / "done").exists():
             b += 1
@@ -85,13 +148,11 @@ def main():
         A, B = pairs[b % len(pairs)]
         seed = 1000 + b
         dlog = d / "draft.bin.zst"
-        subprocess.run([a.draft_bin, "arena", "--a", A, "--b", B, "--deals", str(a.deals), "--players", "8",
-                        "--threads", str(a.threads), "--seed", str(seed), "--quiet", "--log", str(dlog)],
-                       check=True, env=env, stdout=subprocess.DEVNULL)
-        p = subprocess.run([a.draft_bin, "stats", "--log", str(dlog), "--threads", str(a.threads)],
-                           check=True, env=env, capture_output=True, text=True)
+        run_child([a.draft_bin, "arena", "--a", A, "--b", B, "--deals", str(a.deals), "--players", "8",
+                   "--threads", str(a.threads), "--seed", str(seed), "--quiet", "--log", str(dlog)], env)
+        stats_out = run_child([a.draft_bin, "stats", "--log", str(dlog), "--threads", str(a.threads)], env, capture=True)
         pools = []
-        for line in p.stdout.splitlines():
+        for line in stats_out.splitlines():
             j = json.loads(line)
             for s, seat in enumerate(j["game"]["seats"]):
                 pools.append({"i": len(pools), "drafter": A if j["policies"][s] == 0 else B, "picks": seat["picks"],
@@ -104,9 +165,8 @@ def main():
         # on both sides the two games are the same, so only a_seat 0 is kept.
         deals = max(1, a.games_per_deck * n // 2)
         res = d / "results.jsonl"
-        subprocess.run([a.play_bin, "arena", "--a", f"net:{a.play_net}", "--b", f"net:{a.play_net}", "--deals", str(deals),
-                        "--players", "2", "--threads", str(a.threads), "--seed", str(seed), "--quiet", "--results", str(res)],
-                       check=True, env=penv, stdout=subprocess.DEVNULL)
+        run_child([a.play_bin, "arena", "--a", f"net:{a.play_net}", "--b", f"net:{a.play_net}", "--deals", str(deals),
+                   "--players", "2", "--threads", str(a.threads), "--seed", str(seed), "--quiet", "--results", str(res)], penv)
         games = []
         for line in res.read_text().splitlines():
             j = json.loads(line)
@@ -119,8 +179,15 @@ def main():
         (d / "games.jsonl").write_text("".join(json.dumps(g) + "\n" for g in games))
         dlog.unlink()
         (d / "done").write_text(json.dumps({"pools": n, "games": len(games), "secs": round(time.time() - t0), "pair": [A, B]}))
+        secs.append(time.time() - t0)
+        if job:
+            with open(job / "log.jsonl", "a") as f:
+                f.write(json.dumps({"iter": done_batches(), "batch": b, "pools": n, "games": len(games),
+                                    "collect_s": round(time.time() - t0, 1), "update_s": 0}) + "\n")
+        status()
         print(f"b{b:05d}: {n} pools, {len(games)} games in {time.time() - t0:.0f}s ({A.split('/')[-1]} | {B.split('/')[-1]})", flush=True)
         b += 1
+    status("paused" if stop_state() else "finished")
 
 
 if __name__ == "__main__":
