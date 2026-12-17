@@ -37,6 +37,8 @@
   .group { margin-top: 6px; }
   .group > b { display: block; margin: 6px 0 2px; }
   .legend { color: var(--dim); font-size: 10px; }
+  .chart .good { display: block; color: var(--dim); font-size: 10px; line-height: 1.25; min-height: 2.5em; }
+  .v-ok { color: #2a2; } .v-warn { color: #c80; } .v-bad { color: #d33; }
   .health span { display: inline-block; margin-right: 12px; }
   .bar { display: block; height: 5px; margin: 1px 0; background: currentColor; opacity: .55; }
   .bar.h { opacity: .2; }
@@ -258,6 +260,49 @@ const GROUPS = [
   ["Arena evals", /^eval_.*/],
 ];
 
+// What each number looks like when training is going well, and a verdict on
+// its latest value (mean of the last 10 points, 3 for the sparse evals): "ok", "warn", "bad" or null
+// (no rule; read the shape). First matching pattern wins.
+const GUIDE = [
+  [/^eval_win_past$/, { good: "Above 0.5 while it still beats its older self. Settling at 0.5 means a plateau.", judge: (v) => v > 0.52 ? "ok" : v >= 0.45 ? "warn" : "bad" }],
+  [/^eval_win_/, { good: "Climbs above 0.5 within the first evals, then keeps climbing. Its band should clear 0.5.", judge: (v) => v > 0.55 ? "ok" : v >= 0.45 ? "warn" : "bad" }],
+  [/^eval_margin_/, { good: "Above 0 and rising.", judge: (v) => v > 0 ? "ok" : "warn" }],
+  [/^human_pick_top1$/, { good: "Rises toward the pretrained net (0.68) and stays near it.", judge: (v) => v >= 0.6 ? "ok" : v >= 0.45 ? "warn" : "bad" }],
+  [/^mean_score$/, { good: "Self-play: about 0 (both seats are the same net). A little above 0 from games against past nets.", judge: null }],
+  [/^abs_margin$/, { good: "Flat. A fall means more draws or capped games.", judge: null }],
+  [/^critic_ev$/, { good: "Starts near 0, rises above 0 and stays there (0.2–0.6 is healthy). Below 0: the value head is worse than a constant guess.", judge: (v, n) => n < 20 ? null : v > 0.1 ? "ok" : v > 0 ? "warn" : "bad" }],
+  [/^pl$/, { good: "Small and noisy around 0 with no trend. Steady drift or big swings mean unstable updates.", judge: (v) => Math.abs(v) < 0.05 ? "ok" : "warn" }],
+  [/^(vl|pvl)$/, { good: "Falls in the first iterations, then flat or slowly down. A long climb: the value head can't keep up with the policy.", judge: "falling" }],
+  [/^(auxl|sce|loss.*)$/, { good: "Falls, then flattens.", judge: "falling" }],
+  [/^(ent|ent_act|ent_sub)$/, { good: "Falls slowly and smoothly. A fast drop toward 0 means the policy locked onto one move too early.", judge: "entropy" }],
+  [/^kl$/, { good: "Small and steady, about 0.005–0.03. Above 0.05 the policy moves too far per update.", judge: (v) => v <= 0.03 ? "ok" : v <= 0.05 ? "warn" : "bad" }],
+  [/^clip$/, { good: "About 0.05–0.2. Above 0.3 the updates are too big.", judge: (v) => v <= 0.2 ? "ok" : v <= 0.3 ? "warn" : "bad" }],
+  [/^lr$/, { good: "The schedule you set: flat, or annealing down.", judge: null }],
+  [/^parity_max_abs$/, { good: "Below 1e-5: Rust and PyTorch agree. Above 1e-3 something is broken.", judge: (v) => v <= 1e-5 ? "ok" : v <= 1e-3 ? "warn" : "bad" }],
+  [/^(collect_s|update_s|iter_s)$/, { good: "Flat. Jumps mean the computer is busy or games got longer.", judge: null }],
+  [/^games_per_s$/, { good: "Flat or rising.", judge: null }],
+  [/^dec_per_game$/, { good: "Settles. A steady climb means games drag on (stalling); a crash means games end early.", judge: null }],
+  [/^(records|games|update_scaled_from)$/, { good: "Steady (set by --games).", judge: null }],
+  [/^share_/, { good: "Settles rather than swinging. A kind falling to 0 means the net stopped using it.", judge: null }],
+  [/^games_on_/, { good: "Steady above 0 while the helper is on.", judge: (v) => v > 0 ? "ok" : "warn" }],
+];
+const guideFor = (k) => (GUIDE.find(([re]) => re.test(k)) || [])[1];
+// The verdict on a series' latest stretch, as "✓ / ⚠ / ✖ value" markup.
+function verdict(k, pts) {
+  if (!pts.length) return "";
+  const tail = pts.slice(/^(eval_|human_)/.test(k) ? -3 : -10).map(p => p[1]), v = tail.reduce((a, b) => a + b, 0) / tail.length;
+  const g = guideFor(k);
+  let s = null;
+  if (typeof g?.judge === "function") s = g.judge(v, pts.length);
+  else if (g?.judge === "falling" && pts.length >= 40) {
+    const before = pts.slice(-40, -10).map(p => p[1]), b = before.reduce((a, c) => a + c, 0) / before.length;
+    s = v > 1.25 * b ? "warn" : "ok";
+  } else if (g?.judge === "entropy" && pts.length >= 20) s = v < 0.25 * pts[0][1] ? "warn" : "ok";
+  const icon = { ok: "✓", warn: "⚠", bad: "✖" }[s] || "";
+  const title = pts.length > 1 ? `mean of the last ${tail.length}` : "";
+  return `<span class="${s ? `v-${s}` : ""}" title="${title}">now ${num(v)} ${icon}</span>`;
+}
+
 // One chart: several series on one x axis (iterations) and ONE y scale.
 // series: [{name, pts:[[x,y]], dash, faint, band:[[x,lo,hi]]}]; refs: [{name, y}] dashed lines.
 function plot(svg, ser, opt = {}) {
@@ -300,7 +345,7 @@ function plot(svg, ser, opt = {}) {
   };
   svg.onmouseleave = () => tip.style.display = "none";
 }
-const chartBox = (title, legend, big) => `<div class="chart"><div><b>${esc(title)}</b><span class="legend">${legend || ""}</span></div><svg style="height:${big ? 120 : 70}px"></svg></div>`;
+const chartBox = (title, legend, big, good, now) => `<div class="chart"><div><b>${esc(title)}</b>${now || ""}</div>${good ? `<span class="good">good: ${esc(good)}</span>` : ""}<span class="legend">${legend || ""}</span><svg style="height:${big ? 120 : 70}px"></svg></div>`;
 
 // ---- health
 function health(rows, info) {
@@ -350,18 +395,19 @@ function drawRun() {
   const byVs = {}; for (const e of evals) (byVs[e.vs] ||= []).push(e);
   for (const [vs, es] of Object.entries(byVs)) {
     const name = vs === "past" ? "eval: win vs its past self" : `eval: win vs ${vs.replace(/^bot_/, "")}`;
-    panels.push({ title: name, legend: "line: win rate · band: 95% interval", ser: [{ name: "win", pts: es.map(e => [e.iter, e.win]), dots: true,
+    const key = vs === "past" ? "past" : vs.replace(/^bot_/, "");
+    panels.push({ key: `eval_win_${key}`, title: name, legend: "line: win rate · band: 95% interval", ser: [{ name: "win", pts: es.map(e => [e.iter, e.win]), dots: true,
       band: es.filter(e => typeof e.win_ci95 === "number").map(e => [e.iter, Math.max(0, e.win - e.win_ci95), Math.min(1, e.win + e.win_ci95)]) }], refs: [{ name: "even", y: 0.5 }], y0: 0, y1: 1 });
-    panels.push({ title: name.replace("win", "score margin"), legend: "line: margin · band: 95% interval", ser: [{ name: "margin", pts: es.map(e => [e.iter, e.margin]), dots: true,
+    panels.push({ key: `eval_margin_${key}`, title: name.replace("win", "score margin"), legend: "line: margin · band: 95% interval", ser: [{ name: "margin", pts: es.map(e => [e.iter, e.margin]), dots: true,
       band: es.filter(e => typeof e.margin_ci95 === "number").map(e => [e.iter, e.margin - e.margin_ci95, e.margin + e.margin_ci95]) }], refs: [{ name: "even", y: 0 }] });
   }
-  if (hp.length) panels.push({ title: "held-out human picks: agreement", legend: "share of 17Lands picks the net also makes",
+  if (hp.length) panels.push({ key: "human_pick_top1", title: "held-out human picks: agreement", legend: "share of 17Lands picks the net also makes",
     ser: [{ name: "all picks", pts: hp.map(h => [h.iter, h.all.top1]), dots: true }, { name: "picks 2-5", pts: hp.filter(h => h["pick2-5"]).map(h => [h.iter, h["pick2-5"].top1]), dash: true }],
     refs: [{ name: "pretrained net", y: 0.6832 }], y0: 0, y1: 1 });
   const ms = series(rows, "mean_score");
-  if (ms.length) panels.push({ title: "training score", legend: span ? `faint: raw · solid: ${span}-iteration average` : "",
+  if (ms.length) panels.push({ key: "mean_score", title: "training score", legend: span ? `faint: raw · solid: ${span}-iteration average` : "",
     ser: span ? [{ name: "raw", pts: ms, faint: true }, { name: `avg ${span}`, pts: ema(ms, span) }] : [{ name: "score", pts: ms }] });
-  $("#learn").innerHTML = panels.length ? panels.map(p => chartBox(p.title, p.legend, true)).join("") : `<span class="dim">no evals yet (every --eval-every iterations)</span>`;
+  $("#learn").innerHTML = panels.length ? panels.map(p => chartBox(p.title, p.legend, true, guideFor(p.key)?.good, verdict(p.key, p.ser[0].pts))).join("") : `<span class="dim">no evals yet (every --eval-every iterations)</span>`;
   [...$("#learn").querySelectorAll("svg")].forEach((svg, i) => plot(svg, panels[i].ser, { refs: panels[i].refs, y0: panels[i].y0, y1: panels[i].y1 }));
 
   drawGames(games, info);
@@ -376,7 +422,7 @@ function drawRun() {
   const rest = numeric.filter(k => !used.has(k)); if (rest.length) groups.push(["Other", rest]);
   const marks = rows.filter((r, i) => i && r.host !== rows[i - 1].host).map(r => ({ x: r.iter, label: r.host }));
   $("#charts").innerHTML = groups.map(([name, ks]) => `<div class="group"><b>${esc(name)}</b><div class="charts">${ks.map(k =>
-    `<div class="chart"><div><b>${esc(k)}</b><span>${num(last[k])}</span></div><svg data-k="${esc(k)}"></svg></div>`).join("")}</div></div>`).join("");
+    `<div class="chart"><div><b>${esc(k)}</b>${verdict(k, series(rows, k))}</div>${guideFor(k) ? `<span class="good">good: ${esc(guideFor(k).good)}</span>` : ""}<svg data-k="${esc(k)}"></svg></div>`).join("")}</div></div>`).join("");
   for (const k of numeric) {
     const svg = $(`svg[data-k="${CSS.escape(k)}"]`); if (!svg) continue;
     const pts = series(rows, k), sparse = pts.length < rows.length / 3;
