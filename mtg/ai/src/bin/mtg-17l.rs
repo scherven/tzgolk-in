@@ -24,14 +24,15 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("cards") {
         // The format's cards as the deck model sees them: colour mask of the
-        // mana cost (W U B R G = bits 0..4), land, basic.
+        // mana cost (W U B R G = bits 0..4), land, basic, mana value, creature.
         let c = mtg_ai::ctx::ctx();
         let v = &c.vocab;
         let mut out = serde_json::Map::new();
         for (n, f) in v.names.iter().zip(&v.features).skip(1) {
             let mask = (0..5).filter(|&k| f[1 + k] > 0).fold(0u8, |m, k| m | (1 << k));
             out.insert(n.clone(), serde_json::json!({"colors": mask, "land": f[13] > 0,
-                "basic": mtg_room::vocab::BASICS.contains(&n.as_str()), "mv": f[0]}));
+                "basic": mtg_room::vocab::BASICS.contains(&n.as_str()), "mv": f[0],
+                "creature": f[13] == 0 && f[10] > 0}));
         }
         println!("{}", serde_json::to_string(&out).unwrap());
         return;

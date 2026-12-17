@@ -29,6 +29,9 @@ pub struct Vocab {
     index: HashMap<String, u32>,
     /// `CARD_F` bytes per vocabulary entry.
     pub features: Vec<[u8; CARD_F]>,
+    /// Colour identity (W U B R G = bits 0..4) per entry: for lands, the
+    /// colours they make (a gain land's pair; none for Evolving Wilds).
+    pub identity: Vec<u8>,
     /// Format-free card vectors, `rules_dim` floats per entry (row 0 = zeros):
     /// the scaled `features`, then the rules tokens (`rules_tokens`) of
     /// every face of the card as phase parses it.
@@ -47,6 +50,17 @@ impl Vocab {
             .iter()
             .map(|n| face(db, n).map_or([0; CARD_F], card_features))
             .collect();
+        let identity: Vec<u8> = names
+            .iter()
+            .map(|n| {
+                face(db, n).map_or(0, |f| {
+                    f.color_identity.iter().fold(0u8, |m, c| {
+                        let k = ["White", "Blue", "Black", "Red", "Green"].iter().position(|&x| x == format!("{c:?}"));
+                        k.map_or(m, |k| m | (1 << k))
+                    })
+                })
+            })
+            .collect();
         let tokens = crate::rules_tokens::TokenList::builtin();
         let rules_dim = CARD_F + tokens.dim();
         let mut rules = vec![0f32; names.len() * rules_dim];
@@ -62,7 +76,7 @@ impl Vocab {
                 *x *= 0.5;
             }
         }
-        Self { names, index, features, rules, rules_dim }
+        Self { names, index, features, identity, rules, rules_dim }
     }
 
     /// A card's rules vector (`rules_dim` floats).

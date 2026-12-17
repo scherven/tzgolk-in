@@ -210,12 +210,21 @@ impl Encoder for PickView {
 pub struct DraftGame {
     state: DraftState,
     view: Option<PickView>,
+    /// Per seat: (pool size, S*(pool)), so each pool is built once per pick
+    /// rather than at every seat's decision.
+    strength: Vec<(usize, f32)>,
 }
 
 impl DraftGame {
     fn refresh(&mut self) {
         let c = ctx();
         self.view = self.state.to_move().map(|seat| PickView::from_obs(&self.state.obs(seat, &c.format.card_list)));
+        self.strength.resize(self.state.pools.len(), (usize::MAX, 0.0));
+        for (seat, pool) in self.state.pools.iter().enumerate() {
+            if self.strength[seat].0 != pool.len() {
+                self.strength[seat] = (pool.len(), c.model.pool_strength(pool.iter().map(|c| c.name.as_str())));
+            }
+        }
     }
 
     fn view(&self) -> &PickView {
@@ -238,7 +247,7 @@ impl Game for DraftGame {
 
     fn new(n_players: u8, deal: u64) -> Self {
         let packs = ctx().format.open_packs(deal, n_players).unwrap_or_else(|e| panic!("opening packs: {e}"));
-        let mut g = DraftGame { state: DraftState::new(packs), view: None };
+        let mut g = DraftGame { state: DraftState::new(packs), view: None, strength: Vec::new() };
         g.refresh();
         g
     }
@@ -288,9 +297,8 @@ impl Game for DraftGame {
     }
 
     fn baseline(&self, out: &mut [f32]) {
-        let model = &ctx().model;
-        for (seat, pool) in self.state.pools.iter().enumerate() {
-            out[seat] = model.pool_strength(pool.iter().map(|c| c.name.as_str()));
+        for (seat, &(_, s)) in self.strength.iter().enumerate() {
+            out[seat] = s;
         }
     }
 
@@ -299,8 +307,7 @@ impl Game for DraftGame {
     }
 
     fn scores(&self) -> Vec<f32> {
-        let model = &ctx().model;
-        self.state.pools.iter().map(|p| model.pool_strength(p.iter().map(|c| c.name.as_str()))).collect()
+        self.strength.iter().map(|&(_, s)| s).collect()
     }
 
     fn aux(&self, _seat: u8, _out: &mut [f32]) {}
@@ -339,7 +346,7 @@ impl Game for DraftGame {
                     "packs": (0..self.state.pack_count).map(|k| picks.iter().filter(|p| p.pack as usize == k).count()).collect::<Vec<_>>(),
                     "deck": deck,
                     "colors": crate::ctx::color_letters(mask),
-                    "score": model.pool_strength(pool.iter().map(|c| c.name.as_str())),
+                    "score": self.strength[seat].1,
                 })
             })
             .collect();

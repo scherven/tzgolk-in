@@ -11,22 +11,34 @@ One row per game: the human's maindeck and whether they won. Logistic
 regression (L2):
 
     P(win) = σ( s(D) + δ·on_play + β·skill + b )
-    s(D)   = Σ_card count·w_card + w_#lands·basics + w_colors[#colours]
+    s(D)   = Σ_card count·w_card + w_colors[#colours] + Σ_g w_g[bin_g(D)]
+
+Support: the 2nd–98th percentile of each shape feature (and of the spell
+count) over fitted decks. Humans build sensible decks, so the bins only know
+what happens inside that range; DeckModel's builder keeps its decks inside
+it, and the model is never asked about a deck no human would build.
+
+The shape groups g (SHAPE below) bin counts over the deck: creatures,
+cheap spells (mana value ≤ 2), expensive spells (≥ 5) and lands (basics plus
+nonbasic lands). Card weights are linear, so without these a deck of the 23
+best cards by weight would score well whatever its curve; the bins let the
+data say what 7 six-drops or 30 lands cost.
 
 `skill` is the drafter's game win rate bucket (17Lands; centred, with a
 missing flag) and `on_play` is play/draw: both are controls, so card weights
 measure the deck, not who drafted it or the die roll. Opponents are unknown;
 their average strength is absorbed into b. #colours counts the colours in the
 mana costs of the deck's nonland cards (as `ai/src/deck_model.rs` does, from
-`mtg-17l cards`).
+`mtg-17l cards`). Creature types come from that file when it has them, else
+from 17Lands' cards.csv (--types).
 
 The split is the pick import's (`mtg-17l picks`): a draft is held out if it
 started on or after --holdout-from or its id hashes (FNV-1a 64) into the
 1-in---holdout-every slice. Held-out games are never fitted; the report gives
 their log loss and AUC for: controls only, controls + cards.
 
-Output (read by DeckModel::load): model.weights {card: w, "#lands": w},
-model.colors {"0".."5": w}, model.delta, decks {i: {"s": s}} for a field of
+Output (read by DeckModel::load): model.weights {card: w, "#lands": 0},
+model.colors {"0".."5": w}, model.shape [{feature, upper, w}], model.delta, decks {i: {"s": s}} for a field of
 held-in decks, diagnostics. Progress is kept: the parsed matrix is cached
 next to --out (.npz), so a rerun skips parsing.
 """
@@ -44,6 +56,39 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import log_loss, roc_auc_score
 
 BASICS = ("Plains", "Island", "Swamp", "Mountain", "Forest")
+
+# Shape groups: feature name and the inclusive upper bound of each bin (the
+# last bin is open). ai/src/deck_model.rs computes the same features.
+SHAPE = [
+    ("creatures", [9, 11, 13, 15, 17]),
+    ("cheap", [3, 5, 7, 9]),
+    ("expensive", [0, 2, 4, 6]),
+    ("lands", [15, 16, 17]),
+]
+
+
+def bins(x: np.ndarray, upper: list) -> np.ndarray:
+    return np.searchsorted(np.array(upper), x, side="left")
+
+
+def card_flags(names: list, cards: dict, types: Path | None):
+    """Per 17Lands column name: nonland creature, mana value ≤ 2, ≥ 5 (nonland), land."""
+    tl = {}
+    if types and types.exists():
+        import csv
+        for r in csv.DictReader(types.open()):
+            tl.setdefault(r["name"], r["types"])
+    cre, cheap, exp, land = (np.zeros(len(names)) for _ in range(4))
+    for i, n in enumerate(names):
+        c = cards[n]
+        if c.get("land"):
+            land[i] = 1
+            continue
+        is_cre = c["creature"] if "creature" in c else "Creature" in tl.get(n, "")
+        cre[i] = float(is_cre)
+        cheap[i] = float(c.get("mv", 0) <= 2)
+        exp[i] = float(c.get("mv", 0) >= 5)
+    return {"creatures": cre, "cheap": cheap, "expensive": exp, "land": land}
 
 
 def fnv(s: str) -> int:
@@ -105,13 +150,26 @@ def main():
     ap.add_argument("--holdout-every", type=int, default=20)
     ap.add_argument("--l2", type=float, default=1.0, help="inverse of sklearn's C per game (C = 1/(l2))")
     ap.add_argument("--field", type=int, default=3000)
+    ap.add_argument("--types", type=Path, default=Path("data.nosync/17lands/cards.csv"),
+                    help="17Lands cards.csv, for creature types when --cards lacks them")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
     cards = json.loads(a.cards.read_text())
     X, names, basics, ncol, ctrl, y, test = parse(a.games, cards, a.holdout_from, a.holdout_every,
                                                   a.out.with_suffix(".cache.npz"))
     C1 = sparse.csr_matrix(np.eye(6, dtype=np.float32)[np.minimum(ncol, 5)])
-    full = sparse.hstack([X, sparse.csr_matrix(basics[:, None].astype(np.float32)), C1, sparse.csr_matrix(ctrl)]).tocsr()
+    fl = card_flags(names, cards, a.types)
+    feats = {"creatures": X @ fl["creatures"], "cheap": X @ fl["cheap"], "expensive": X @ fl["expensive"],
+             "lands": basics + X @ fl["land"]}
+    feats["spells"] = np.asarray(X.sum(1)).ravel() - X @ fl["land"]
+    fit = ~test
+    support = {g: [int(np.percentile(v[fit], 2)), int(np.percentile(v[fit], 98))] for g, v in feats.items()}
+    shape_cols, shape_idx = [], []
+    for g, upper in SHAPE:
+        b = bins(feats[g], upper)
+        shape_idx.append(b)
+        shape_cols.append(sparse.csr_matrix(np.eye(len(upper) + 1, dtype=np.float32)[b]))
+    full = sparse.hstack([X, C1, *shape_cols, sparse.csr_matrix(ctrl)]).tocsr()
     tr, te = ~test, test
     print(f"games: {tr.sum()} fit, {te.sum()} held out; {len(names)} cards")
     base = LogisticRegression(C=1.0, max_iter=200).fit(ctrl[tr], y[tr])
@@ -124,8 +182,14 @@ def main():
     }
     w = m.coef_[0]
     n = len(names)
-    wc, wl, wcol, wctrl = w[:n], w[n], w[n + 1:n + 7], w[n + 7:]
-    s_all = X @ wc + basics * wl + wcol[np.minimum(ncol, 5)]
+    wc, wcol = w[:n], w[n:n + 6]
+    k = n + 6
+    shape_w = []
+    for (g, upper), b in zip(SHAPE, shape_idx):
+        shape_w.append(w[k:k + len(upper) + 1])
+        k += len(upper) + 1
+    wctrl = w[k:]
+    s_all = X @ wc + wcol[np.minimum(ncol, 5)] + sum(sw[b] for sw, b in zip(shape_w, shape_idx))
     rng = np.random.default_rng(0)
     field_idx = rng.choice(np.nonzero(tr)[0], size=min(a.field, int(tr.sum())), replace=False)
     # Held-out check of S: does a higher s mean more wins, controls aside?
@@ -133,8 +197,11 @@ def main():
     order = np.argsort(-wc)
     out = {
         "source": "17Lands public game data (CC BY 4.0) " + a.games.name,
-        "model": {"weights": {**{names[i]: float(wc[i]) for i in range(n)}, "#lands": float(wl)},
+        "model": {"weights": {**{names[i]: float(wc[i]) for i in range(n)}, "#lands": 0.0},
                   "colors": {str(k): float(wcol[k]) for k in range(6)},
+                  "shape": [{"feature": g, "upper": upper, "w": [float(x) for x in sw]}
+                            for (g, upper), sw in zip(SHAPE, shape_w)],
+                  "support": support,
                   "delta": float(wctrl[0]), "skill": float(wctrl[1]), "intercept": float(m.intercept_[0])},
         "diagnostics": diag,
         "decks": {str(i): {"s": float(s_all[i])} for i in field_idx},
@@ -144,7 +211,9 @@ def main():
     tmp = a.out.with_suffix(".tmp")
     tmp.write_text(json.dumps(out, indent=1))
     os.replace(tmp, a.out)
-    print(json.dumps({"diagnostics": diag, "colors": out["model"]["colors"], "delta": out["model"]["delta"],
+    print(json.dumps({"diagnostics": diag, "colors": out["model"]["colors"], "shape": out["model"]["shape"],
+                      "support": support,
+                      "delta": out["model"]["delta"],
                       "top": out["top_cards"][:12], "bottom": out["bottom_cards"][-8:]}, indent=1))
 
 
