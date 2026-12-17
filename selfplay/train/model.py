@@ -277,6 +277,24 @@ EXPORTED = ("stem.", "blocks.", "ln_f.", "policy.", "value1.", "value2.", "spars
             "style.", "ent1.", "ent_out.", "ent_ctx.", "ent_act.")
 
 
+def replace_file(tmp, dst, wait_s: float = 120.0):
+    """os.replace(tmp, dst), retried while Windows refuses it: it won't
+    replace a file another process has open (trainctl sending state.pt to a
+    mirror, a dashboard read), even when the reader allows deletes. Those
+    reads take seconds; past `wait_s` the error is raised."""
+    import time
+    t0, pause = time.time(), 0.1
+    while True:
+        try:
+            os.replace(tmp, dst)
+            return
+        except PermissionError:
+            if os.name != "nt" or time.time() - t0 > wait_s:
+                raise
+            time.sleep(pause)
+            pause = min(2.0, pause * 2)
+
+
 def export(model: Net, out: Path, note: str = "", step: int = 0):
     """Write the play-time tensors as safetensors for selfplay/src/nn.rs
     (atomic: OUT.tmp then rename)."""
@@ -308,4 +326,4 @@ def export(model: Net, out: Path, note: str = "", step: int = 0):
     save_file(sd, str(tmp), metadata=meta)
     with open(tmp, "r+b") as f:  # writable: fsync needs it on Windows
         os.fsync(f.fileno())
-    os.replace(tmp, out)
+    replace_file(tmp, out)

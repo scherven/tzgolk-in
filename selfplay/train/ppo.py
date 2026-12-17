@@ -129,7 +129,7 @@ import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import shared_collect
-from model import EXPORTED, Net, entity_table, export  # noqa: E402
+from model import EXPORTED, Net, entity_table, export, replace_file  # noqa: E402
 from shards import DevRagged, Ragged, concat_iterations, load_iteration  # noqa: E402
 from league import League, Lifecycle, eval_name, resolve_spec  # noqa: E402
 
@@ -180,7 +180,7 @@ def say(msg: str, log: Path | None = None):
 def atomic_write(path: Path, text: str):
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text)
-    os.replace(tmp, path)
+    replace_file(tmp, path)
 
 
 class PhaseTimer:
@@ -219,7 +219,7 @@ def atomic_torch_save(obj, path: Path):
     torch.save(obj, tmp)
     with open(tmp, "r+b") as f:  # writable: fsync needs it on Windows
         os.fsync(f.fileno())
-    os.replace(tmp, path)
+    replace_file(tmp, path)
 
 
 def hms(s: float) -> str:
