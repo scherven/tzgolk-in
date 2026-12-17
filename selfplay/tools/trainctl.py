@@ -213,7 +213,13 @@ class Node:
                 "jobs": {k: v for k, v in self.jobs.items()}}
 
     def threads(self) -> int:
-        return int(self.cfg.get("threads") or max(1, (os.cpu_count() or 2) - 2))
+        """Game threads: ~/.trainctl.json "threads" (read fresh, like the
+        device), else every core (best on the Mac: 2026-12-16 A/B)."""
+        try:
+            t = json.loads(CONFIG.read_text()).get("threads")
+        except (OSError, ValueError):
+            t = None
+        return int(t or os.cpu_count() or 1)
 
     # -- files
     def manifest(self, run: str) -> dict:

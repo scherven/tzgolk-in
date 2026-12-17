@@ -357,7 +357,7 @@ def main():
     ap.add_argument("--eval-deals", type=int, default=100)
     ap.add_argument("--eval-vs", default=None, help="arena spec; default: the game's spec eval_opponent")
     ap.add_argument("--threads", type=int, default=12)
-    ap.add_argument("--lanes", type=int, default=64)
+    ap.add_argument("--lanes", type=int, default=128)  # games in flight per thread (2026-12-16 A/B: 128 beat 64)
     ap.add_argument("--device", default="mps")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--search", default=None, help="search-guided mode: search options for collect (see above)")
