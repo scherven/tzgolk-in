@@ -48,6 +48,20 @@
   svg.scatter { width: 100%; max-width: 520px; height: 360px; display: block; }
   svg.scatter text, svg.mini text { font-size: 9px; fill: var(--dim); }
   svg.mini { width: 90px; height: 18px; vertical-align: middle; }
+  .pbar { display: inline-block; width: 48px; height: 5px; border-radius: 3px; background: var(--line); margin-right: 5px; vertical-align: middle; overflow: hidden; }
+  .pbar i { display: block; height: 100%; background: currentColor; opacity: .6; }
+  tr.live .pbar i { background: #c80; opacity: 1; }
+  .rails { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 4px 0 2px; }
+  .rail { display: inline-flex; align-items: center; gap: 6px; }
+  .rl { position: relative; display: inline-block; width: 96px; height: 6px; border-radius: 3px; background: var(--line); }
+  .rl i { position: absolute; top: 0; bottom: 0; background: #2a24; border-left: 1px solid #2a28; border-right: 1px solid #2a28; }
+  .rl em { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; background: CanvasText; }
+  .thist { display: flex; align-items: flex-end; gap: 2px; height: 110px; font-size: 9px; color: var(--dim); max-width: 520px; }
+  .thist > div { flex: 1; min-width: 9px; height: 100%; display: flex; flex-direction: column; align-items: center; }
+  .thist span { flex: 1; width: 100%; display: flex; align-items: flex-end; gap: 1px; color: CanvasText; }
+  .thist i { flex: 1; background: currentColor; opacity: .55; }
+  .thist i.h { opacity: .18; }
+  .thist .m i:first-child { background: #c80; opacity: .9; }
   @media (max-width: 700px) { .watch { grid-template-columns: 1fr; height: auto; } .watch iframe { height: 80vh; } }
 </style>
 </head>
@@ -61,11 +75,13 @@
 <section id="tab-overview">
   <h2>Computers</h2>
   <div class="scroll"><table id="machines"></table></div>
+  <div class="health" id="mwarn" style="margin-top:4px"></div>
   <h2>Runs</h2>
   <div class="scroll"><table id="runs"></table></div>
   <h2 id="runTitle"></h2>
   <div id="runView" hidden>
   <div class="health" id="health"></div>
+  <div class="rails" id="rails"></div>
   <h3>Is it learning?</h3>
   <div class="charts big" id="learn"></div>
   <h3>Sampled games <span class="dim" id="gamesNote"></span></h3>
@@ -160,13 +176,30 @@ function drawMachines() {
     svg.setAttribute("viewBox", `0 0 ${W} ${Hh}`);
     svg.innerHTML = `<path d="${path(1)}" fill="none" stroke="currentColor" stroke-width="1"/><path d="${path(2)}" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="2 2"/>`;
   }
+  // Things to act on: code that differs between computers (a switch refuses it), swap, full memory, missing stats.
+  const ok = cluster.filter(m => !m.error), w = [], heads = {};
+  for (const m of ok) for (const [k, v] of Object.entries(m.code || {})) (heads[k] ||= {})[m.name] = v.head.slice(0, 7) + (v.dirty ? "*" : "");
+  for (const [k, hs] of Object.entries(heads)) if (Object.keys(hs).length > 1 && new Set(Object.values(hs)).size > 1)
+    w.push(["warn", `${k} code differs: ${Object.entries(hs).map(([n, h]) => `${n} ${h}`).join(", ")} (sync-code before a switch)`]);
+  for (const m of ok) {
+    const lv = m.live || {};
+    if (lv.swap_gb > 2) w.push(["warn", `${m.name}: ${lv.swap_gb} GB in swap`]);
+    if (lv.mem_gb != null && lv.mem_total_gb && lv.mem_gb / lv.mem_total_gb > 0.9) w.push(["warn", `${m.name}: memory ${lv.mem_gb} of ${lv.mem_total_gb} GB`]);
+    if (lv.t && lv.cpu == null && lv.mem_gb == null) w.push(["dim", `${m.name}: CPU and memory not sampled (its server predates the Windows fallback, or has no psutil)`]);
+  }
+  $("#mwarn").innerHTML = w.map(([c, s]) => `<span class="${c === "warn" ? "v-warn" : "dim"}">${c === "warn" ? "⚠" : "·"} ${esc(s)}</span>`).join("");
 }
 
 function allRuns() {
-  const seen = {};  // one row per run, from its owner (mirrors hidden)
-  for (const m of cluster) for (const r of (m.runs || []))
-    if (r.owner === m.name || !seen[r.run]) seen[r.run] = { ...r, mirrors: [] };
-  for (const m of cluster) for (const r of (m.runs || [])) if (r.owner !== m.name && seen[r.run]) seen[r.run].mirrors.push(m.name);
+  // One row per run, from its owner (mirrors hidden). A run copied before it had
+  // an OWNER file is claimed by both computers: keep the running or freshest copy.
+  const seen = {}, rank = (r, own) => [own ? 1 : 0, r.running ? 1 : 0, r.updated || "", r.iter || 0];
+  const better = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
+  for (const m of cluster) for (const r of (m.runs || [])) {
+    const k = rank(r, r.owner === m.name);
+    if (!seen[r.run] || better(k, seen[r.run]._k)) seen[r.run] = { ...r, _k: k, _on: m.name, mirrors: [] };
+  }
+  for (const m of cluster) for (const r of (m.runs || [])) if (seen[r.run] && seen[r.run]._on !== m.name) seen[r.run].mirrors.push(m.name);
   return Object.values(seen).sort((a, b) => (b.running - a.running) || a.run.localeCompare(b.run));
 }
 
@@ -180,9 +213,9 @@ function drawRuns() {
       const state = r.running ? (r.stopping ? "stopping" : "training") : "stopped";
       const job = r.job ? `${r.job.what}: ${r.job.state} ${r.job.msg} (${r.job.time})` : "";
       const watchable = /^mtg-(draft|build|play)/.test(r.bin || "");
-      return `<tr data-run="${esc(r.run)}" class="${r.run === selected ? "sel" : ""}">
+      return `<tr data-run="${esc(r.run)}" class="${r.run === selected ? "sel" : ""} ${r.running ? "live" : ""}">
         <td class="l">${esc(r.run)}</td><td class="l">${esc(r.owner)}</td><td class="l">${state}</td><td>${r.iter}</td><td>${r.stop_at ? `stops ${new Date(r.stop_at * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : (r.iters ?? "")}</td>
-        <td>${r.pct != null ? Math.round(r.pct) : (r.iters ? Math.round(100 * r.iter / r.iters) : "")}</td><td>${r.sec_per_iter ? r.sec_per_iter.toFixed(1) : ""}</td>
+        <td>${(() => { const p = r.pct != null ? r.pct : (r.iters ? 100 * r.iter / r.iters : null); return p == null ? "" : `<span class="pbar"><i style="width:${Math.min(100, p)}%"></i></span>${Math.round(p)}`; })()}</td><td>${r.sec_per_iter ? r.sec_per_iter.toFixed(1) : ""}</td>
         <td>${r.running ? dur(r.eta_s) : ""}</td><td class="l">${esc(r.updated || "")}</td><td class="l">${esc(r.bin)}</td>
         <td>${r.players ?? ""}</td>
         <td class="l">${names.filter(n => n !== r.owner).map(n => `<label><input type="checkbox" data-helper="${esc(n)}" data-m="${esc(r.owner)}" data-run="${esc(r.run)}" ${(r.helpers || []).includes(n) ? "checked" : ""}>${esc(n)}</label>`).join(" ") || '<span class="dim">no other computer</span>'}</td>
@@ -292,9 +325,8 @@ const GUIDE = [
   [/^games_on_/, { good: "Steady above 0 while the helper is on.", judge: (v) => v > 0 ? "ok" : "warn" }],
 ];
 const guideFor = (k) => (GUIDE.find(([re]) => re.test(k)) || [])[1];
-// The verdict on a series' latest stretch, as "✓ / ⚠ / ✖ value" markup.
-function verdict(k, pts) {
-  if (!pts.length) return "";
+// The verdict on a series' latest stretch: [mean of the stretch, "ok" | "warn" | "bad" | null, stretch length].
+function judge(k, pts) {
   const tail = pts.slice(/^(eval_|human_)/.test(k) ? -3 : -10).map(p => p[1]), v = tail.reduce((a, b) => a + b, 0) / tail.length;
   const g = guideFor(k);
   let s = null;
@@ -303,6 +335,12 @@ function verdict(k, pts) {
     const before = pts.slice(-40, -10).map(p => p[1]), b = before.reduce((a, c) => a + c, 0) / before.length;
     s = v > 1.25 * b ? "warn" : "ok";
   } else if (g?.judge === "entropy" && pts.length >= 20) s = v < 0.25 * pts[0][1] ? "warn" : "ok";
+  return [v, s, tail.length];
+}
+// The same, as "✓ / ⚠ / ✖ value" markup.
+function verdict(k, pts) {
+  if (!pts.length) return "";
+  const [v, s, n] = judge(k, pts), tail = { length: n };
   const icon = { ok: "✓", warn: "⚠", bad: "✖" }[s] || "";
   const title = pts.length > 1 ? `mean of the last ${tail.length}` : "";
   return `<span class="${s ? `v-${s}` : ""}" title="${title}">now ${num(v)} ${icon}</span>`;
@@ -312,7 +350,7 @@ function verdict(k, pts) {
 // series: [{name, pts:[[x,y]], dash, faint, band:[[x,lo,hi]]}]; refs: [{name, y}] dashed lines.
 function plot(svg, ser, opt = {}) {
   const W = svg.clientWidth || 300, Hh = svg.clientHeight || 70, L = 46, R = 4, Tp = 4, B = 12;
-  const all = ser.flatMap(s => s.pts.concat((s.band || []).flatMap(b => [[b[0], b[1]], [b[0], b[2]]])));
+  const all = ser.flatMap(s => s.pts.concat((s.band || []).concat(s.err || []).flatMap(b => [[b[0], b[1]], [b[0], b[2]]])));
   if (!all.length) { svg.innerHTML = ""; return; }
   const ys = all.map(p => p[1]).concat((opt.refs || []).map(r => r.y));
   let y0 = opt.y0 ?? Math.min(...ys), y1 = opt.y1 ?? Math.max(...ys);
@@ -332,7 +370,10 @@ function plot(svg, ser, opt = {}) {
     if (s.pts.length === 1) h += `<circle cx="${X(s.pts[0][0])}" cy="${Y(s.pts[0][1])}" r="2.5" fill="currentColor"/>`;
     else if (s.pts.length) h += `<path d="M${s.pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("L")}" fill="none" stroke="currentColor"
       stroke-width="${s.faint ? 0.8 : 1.4}" stroke-opacity="${s.faint ? 0.3 : 1}" ${s.dash ? 'stroke-dasharray="4 3"' : ""}/>`;
-    if (s.dots) for (const p of s.pts) h += `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="1.8" fill="currentColor"/>`;
+    for (const b of s.err || []) { const x = X(b[0]).toFixed(1); h += `<path d="M${x},${Y(b[1]).toFixed(1)}V${Y(b[2]).toFixed(1)}M${x - 3},${Y(b[1]).toFixed(1)}h6M${x - 3},${Y(b[2]).toFixed(1)}h6" fill="none" stroke="currentColor" stroke-opacity=".45"/>`; }
+    if (s.dots) for (const p of s.pts) h += `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="${s.err ? 2.4 : 1.8}" fill="currentColor"/>`;
+    if (opt.peak && s.pts.length > 1) { const pk = s.pts.reduce((a, b) => b[1] > a[1] ? b : a), px = X(pk[0]), py = Y(pk[1]);
+      h += `<path d="M${px},${py - 4}l-3,-5h6Z" fill="currentColor"/><text x="${Math.max(L + 20, Math.min(W - R - 20, px))}" y="${py - 11}" text-anchor="middle">best ${num(pk[1])} @ ${pk[0]}</text>`; }
   }
   h += `<rect x="${L}" width="${W - L - R}" height="${Hh}" fill="transparent"/>`;
   svg.setAttribute("viewBox", `0 0 ${W} ${Hh}`);
@@ -342,7 +383,7 @@ function plot(svg, ser, opt = {}) {
     const bx = svg.getBoundingClientRect(), it = x0 + ((e.clientX - bx.left) * W / bx.width - L) / (W - L - R) * (x1 - x0);
     const lines = ser.filter(s => s.pts.length && !s.faint).map(s => {
       let best = s.pts[0]; for (const p of s.pts) if (Math.abs(p[0] - it) < Math.abs(best[0] - it)) best = p;
-      const band = (s.band || []).find(b => b[0] === best[0]);
+      const band = (s.band || s.err || []).find(b => b[0] === best[0]);
       return `${s.name}: ${num(best[1])}${band ? ` (${num(band[1])}–${num(band[2])})` : ""} @ ${best[0]}`;
     });
     tip.style.display = "block"; tip.style.left = Math.min(innerWidth - 260, e.clientX + 10) + "px"; tip.style.top = (e.clientY + 12) + "px";
@@ -351,6 +392,27 @@ function plot(svg, ser, opt = {}) {
   svg.onmouseleave = () => tip.style.display = "none";
 }
 const chartBox = (title, legend, big, good, now) => `<div class="chart"><div><b>${esc(title)}</b>${now || ""}</div>${good ? `<span class="good">good: ${esc(good)}</span>` : ""}<span class="legend">${legend || ""}</span><svg style="height:${big ? 120 : 70}px"></svg></div>`;
+
+// ---- health rails: the latest value (mean of the last 10) against its healthy range (shaded)
+const RAILS = [
+  { k: ["kl"], name: "KL", lo: 0, hi: 0.06, band: [0.005, 0.03] },
+  { k: ["clip"], name: "clip", lo: 0, hi: 0.4, band: [0.05, 0.2] },
+  { k: ["critic_ev_hold", "critic_ev"], name: "critic EV", lo: -0.3, hi: 0.8, band: [0.1, 0.6] },
+  { k: ["ent"], name: "entropy", ent: true },
+  { k: ["parity_max_abs"], name: "parity", log: true, lo: -7, hi: -2, band: [-7, -5] },
+];
+function rails(rows) {
+  return RAILS.map(R => {
+    const k = R.k.find(k => rows.some(r => typeof r[k] === "number"));
+    if (!k) return "";
+    const pts = series(rows, k), [v, s] = judge(k, pts);
+    let { lo, hi, band } = R;
+    if (R.ent) { lo = 0; hi = Math.max(...pts.map(p => p[1])) * 1.05; band = [0.25 * pts[0][1], hi]; }
+    const f = R.log ? x => Math.log10(Math.max(x, 1e-9)) : x => x, pos = x => Math.max(0, Math.min(100, (x - lo) / (hi - lo) * 100));
+    const tip = `${k}: healthy ${R.log ? `below 1e${band[1]}` : R.ent ? "above a quarter of its start" : `${band[0]}–${band[1]}`}`;
+    return `<span class="rail" title="${esc(tip)}">${esc(R.name)} <span class="rl"><i style="left:${pos(band[0])}%;width:${pos(band[1]) - pos(band[0])}%"></i><em style="left:${pos(f(v))}%"></em></span><span class="${s ? `v-${s}` : ""}">${num(v)}</span></span>`;
+  }).join("");
+}
 
 // ---- health
 function health(rows, info) {
@@ -395,6 +457,7 @@ function drawRun() {
   $("#runView").hidden = !rows.length;
   if (!rows.length) { for (const id of ["#last", "#charts", "#table", "#learn", "#games", "#health"]) $(id).innerHTML = ""; return; }
   $("#health").innerHTML = health(rows, info);
+  $("#rails").innerHTML = rails(rows);
   const span = +$("#smooth").value;
 
   // Is it learning? Small multiples on one x axis (iterations), one scale each.
@@ -403,10 +466,14 @@ function drawRun() {
   for (const [vs, es] of Object.entries(byVs)) {
     const name = vs === "past" ? "eval: win vs its past self" : `eval: win vs ${vs.replace(/^bot_/, "")}`;
     const key = vs === "past" ? "past" : vs.replace(/^bot_/, "");
-    panels.push({ key: `eval_win_${key}`, title: name, legend: "line: win rate · band: 95% interval", ser: [{ name: "win", pts: es.map(e => [e.iter, e.win]), dots: true,
-      band: es.filter(e => typeof e.win_ci95 === "number").map(e => [e.iter, Math.max(0, e.win - e.win_ci95), Math.min(1, e.win + e.win_ci95)]) }], refs: [{ name: "even", y: 0.5 }], y0: 0, y1: 1 });
-    panels.push({ key: `eval_margin_${key}`, title: name.replace("win", "score margin"), legend: "line: margin · band: 95% interval", ser: [{ name: "margin", pts: es.map(e => [e.iter, e.margin]), dots: true,
-      band: es.filter(e => typeof e.margin_ci95 === "number").map(e => [e.iter, e.margin - e.margin_ci95, e.margin + e.margin_ci95]) }], refs: [{ name: "even", y: 0 }] });
+    const chg = (f, unit) => { if (es.length < 2) return ""; const d = f(es[es.length - 1]) - f(es[es.length - 2]);
+      return ` <span class="dim" title="change since the previous eval">${d >= 0 ? "▲" : "▼"} ${Math.abs(d).toFixed(unit ? 1 : 2)}${unit}</span>`; };
+    panels.push({ key: `eval_win_${key}`, title: name, legend: "points: win rate · whiskers: 95% interval", delta: chg(e => 100 * e.win, " pts"), peak: vs !== "past",
+      ser: [{ name: "win", pts: es.map(e => [e.iter, e.win]), dots: true,
+      err: es.filter(e => typeof e.win_ci95 === "number").map(e => [e.iter, Math.max(0, e.win - e.win_ci95), Math.min(1, e.win + e.win_ci95)]) }], refs: [{ name: "even", y: 0.5 }], y0: 0, y1: 1 });
+    panels.push({ key: `eval_margin_${key}`, title: name.replace("win", "score margin"), legend: "points: margin · whiskers: 95% interval", delta: chg(e => e.margin, ""),
+      ser: [{ name: "margin", pts: es.map(e => [e.iter, e.margin]), dots: true,
+      err: es.filter(e => typeof e.margin_ci95 === "number").map(e => [e.iter, e.margin - e.margin_ci95, e.margin + e.margin_ci95]) }], refs: [{ name: "even", y: 0 }] });
   }
   if (hp.length) panels.push({ key: "human_pick_top1", title: "held-out human picks: agreement", legend: "share of 17Lands picks the net also makes",
     ser: [{ name: "all picks", pts: hp.map(h => [h.iter, h.all.top1]), dots: true }, { name: "picks 2-5", pts: hp.filter(h => h["pick2-5"]).map(h => [h.iter, h["pick2-5"].top1]), dash: true }],
@@ -414,8 +481,8 @@ function drawRun() {
   const ms = series(rows, "mean_score");
   if (ms.length) panels.push({ key: "mean_score", title: "training score", legend: span ? `faint: raw · solid: ${span}-iteration average` : "",
     ser: span ? [{ name: "raw", pts: ms, faint: true }, { name: `avg ${span}`, pts: ema(ms, span) }] : [{ name: "score", pts: ms }] });
-  $("#learn").innerHTML = panels.length ? panels.map(p => chartBox(p.title, p.legend, true, guideFor(p.key)?.good, verdict(p.key, p.ser[0].pts))).join("") : `<span class="dim">no evals yet (every --eval-every iterations)</span>`;
-  [...$("#learn").querySelectorAll("svg")].forEach((svg, i) => plot(svg, panels[i].ser, { refs: panels[i].refs, y0: panels[i].y0, y1: panels[i].y1 }));
+  $("#learn").innerHTML = panels.length ? panels.map(p => chartBox(p.title, p.legend, true, guideFor(p.key)?.good, verdict(p.key, p.ser[0].pts) + (p.delta || ""))).join("") : `<span class="dim">no evals yet (every --eval-every iterations)</span>`;
+  [...$("#learn").querySelectorAll("svg")].forEach((svg, i) => plot(svg, panels[i].ser, { refs: panels[i].refs, y0: panels[i].y0, y1: panels[i].y1, peak: panels[i].peak }));
 
   drawGames(games, info);
 
@@ -467,6 +534,7 @@ function poolGames(games, k) {
     for (const [l, v] of Object.entries(x.lands || {})) out.lands[l] = (out.lands[l] || 0) + v * (x.games || 1);
     (x.curve || []).forEach((v, i) => out.curve[i] = (out.curve[i] || 0) + v * (x.games || 1));
     if (typeof x.mean_turns === "number") out.turns.push([x.mean_turns, x.games]);
+    for (const [t, c] of Object.entries(x.turns || {})) (out.tdist ||= {})[t] = ((out.tdist ||= {})[t] || 0) + c;
     for (const [e, v] of Object.entries(x.ends || {})) out.ends[e] = (out.ends[e] || 0) + v * (x.games || 1);
     if (typeof x.win_on_play === "number") out.wp.push([x.win_on_play, x.games]);
     if (typeof x.win_on_draw === "number") out.wd.push([x.win_on_draw, x.games]);
@@ -501,6 +569,7 @@ async function drawGames(games, info) {
     charts.push({ title: "turns per game", legend: ref ? "dashed: 17Lands mean" : "", ser: [{ name: "turns", pts: games.filter(g => g.mean_turns != null).map(g => [g.iter, g.mean_turns]), dots: true }], refs: ref ? [{ name: "17L", y: ref.mean_turns }] : [] });
     const caps = games.filter(g => g.ends).map(g => [g.iter, (g.ends.time_cap || 0) + (g.ends.object_cap || 0)]);
     if (caps.length) charts.push({ title: "games ended by a cap", legend: "time or object cap, share of sampled games", ser: [{ name: "capped", pts: caps, dots: true }] });
+    h += turnHist(p.tdist, p.mean_turns, ref);
     h += `<table><tr><th class="l"></th><th>ours</th><th>17L</th></tr>
       <tr><td class="l">mean turns</td><td>${num(p.mean_turns)}</td><td>${num(ref?.mean_turns)}</td></tr>
       <tr><td class="l">win on the play</td><td>${num(p.win_on_play)}</td><td>${num(ref?.win_on_play)}</td></tr>
@@ -511,6 +580,17 @@ async function drawGames(games, info) {
   }
   $("#games").innerHTML = (charts.length ? `<div class="charts big">${charts.map(c => chartBox(c.title, c.legend, true)).join("")}</div>` : "") + `<div class="cols">${h}</div>`;
   [...$("#games").querySelectorAll("svg")].forEach((svg, i) => plot(svg, charts[i].ser, { refs: charts[i].refs }));
+}
+// Game length: share of sampled games ending on each turn, ours (solid) beside 17Lands (faint); our mean turn in orange.
+function turnHist(d, mean, ref) {
+  if (!d) return "";
+  const n = Object.values(d).reduce((a, b) => a + b, 0) || 1;
+  const rs = (t) => ref?.turns?.[t] && ref.games ? ref.turns[t] / ref.games : 0;
+  const ks = [...new Set([...Object.keys(d), ...Object.keys(ref?.turns || {}).filter(t => rs(t) > 0.005)].map(Number))].filter(t => t >= 3 && t <= 30).sort((a, b) => a - b);
+  if (!ks.length) return "";
+  const mx = Math.max(...ks.map(t => Math.max((d[t] || 0) / n, rs(t))), 0.01), mt = Math.round(mean ?? -1);
+  return `<div><b>turns per game</b> <span class="dim">ours mean ${num(mean)}${ref ? ` · 17L ${num(ref.mean_turns)} (faint)` : ""}</span>
+    <div class="thist">${ks.map(t => `<div class="${t === mt ? "m" : ""}" title="turn ${t}: ours ${(100 * (d[t] || 0) / n).toFixed(1)}%${ref ? `, 17L ${(100 * rs(t)).toFixed(1)}%` : ""}"><span><i style="height:${100 * (d[t] || 0) / n / mx}%"></i>${ref ? `<i class="h" style="height:${100 * rs(t) / mx}%"></i>` : ""}</span>${t}</div>`).join("")}</div></div>`;
 }
 function colorTable(ours, ref, what) {
   const keys = [...new Set([...Object.keys(ref || {}), ...Object.keys(ours || {})])]
