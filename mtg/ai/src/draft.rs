@@ -312,9 +312,18 @@ impl Game for DraftGame {
 
     fn aux(&self, _seat: u8, _out: &mut [f32]) {}
 
-    /// Search is not supported for the draft (other seats' packs would leak).
-    fn determinize(&self, _observer: u8, _rng: &mut SmallRng) -> Self {
-        self.clone()
+    /// A world consistent with what `observer` has seen
+    /// (`DraftState::resample_hidden`): unseen and unopened packs are redrawn
+    /// from the set's booster generator, packs seen earlier this round are
+    /// cut at random to their size now. Other seats' pools are kept.
+    fn determinize(&self, observer: u8, rng: &mut SmallRng) -> Self {
+        use rand08::Rng;
+        let mut g = self.clone();
+        let seats = self.state.seats as u8;
+        let fresh = ctx().format.open_packs(rng.gen(), seats).unwrap_or_else(|e| panic!("opening packs: {e}"));
+        g.state.resample_hidden(observer as usize, &fresh, &mut |n| rng.gen_range(0..n));
+        g.refresh();
+        g
     }
 
     fn action_name(&self, action: u16) -> String {

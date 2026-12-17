@@ -169,6 +169,71 @@ impl DraftState {
         }
     }
 
+    /// Replace what `observer` can't see with a sample consistent with what
+    /// it has seen, for search (`Game::determinize`). `fresh[seat][round]` are
+    /// newly opened packs; `rand(n)` is a uniform index below n.
+    /// - Unopened rounds: the fresh packs of those rounds.
+    /// - Other seats' packs this round: a pack the observer saw earlier this
+    ///   round (the latest sighting) keeps those cards minus the observer's
+    ///   pick, cut at random to its current size (the others' picks since
+    ///   are unknown); a pack it never saw is a fresh pack cut the same way.
+    /// - Kept as they are: the observer's own pack, every pool and every
+    ///   memory. Other seats' pools are not resampled, so a search knows
+    ///   its neighbours' colours somewhat better than a human would.
+    pub fn resample_hidden(&mut self, observer: usize, fresh: &[Vec<Vec<DraftCardInstance>>], rand: &mut dyn FnMut(usize) -> usize) {
+        let seats = self.seats;
+        // Name -> a card instance, to rebuild seen packs from names.
+        let mut by_name: std::collections::HashMap<String, DraftCardInstance> = std::collections::HashMap::new();
+        for c in self.pools.iter().chain(self.current.iter()).flatten().chain(fresh.iter().flatten().flatten()) {
+            by_name.entry(c.name.clone()).or_insert_with(|| c.clone());
+        }
+        let cut = |mut cards: Vec<DraftCardInstance>, n: usize, rand: &mut dyn FnMut(usize) -> usize| {
+            while cards.len() > n {
+                let i = rand(cards.len());
+                cards.remove(i);
+            }
+            cards
+        };
+        // Latest sighting this round of the pack now in front of each seat.
+        let k = self.pick_number as usize;
+        let mut known: Vec<Option<Vec<String>>> = vec![None; seats];
+        for s in self.memories[observer].seen.iter().filter(|s| s.pack_number as usize == self.round) {
+            let i = s.pick_number as usize;
+            if i >= k {
+                continue;
+            }
+            let steps = k - i;
+            let to = match self.direction() {
+                Direction::Left => (observer + steps) % seats,
+                Direction::Right => (observer + seats - steps % seats) % seats,
+            };
+            let mut left = s.cards.clone();
+            if let Some(j) = left.iter().position(|c| *c == s.picked) {
+                left.remove(j);
+            }
+            known[to] = Some(left); // later sightings overwrite earlier ones
+        }
+        for seat in 0..seats {
+            if seat == observer {
+                continue;
+            }
+            let n = self.current[seat].len();
+            let cards = match &known[seat] {
+                Some(names) => names.iter().filter_map(|nm| by_name.get(nm).cloned()).collect(),
+                None => fresh[seat].get(self.round).cloned().unwrap_or_default(),
+            };
+            self.current[seat] = cut(cards, n, rand);
+        }
+        for (idx, round) in self.rounds.iter_mut().enumerate() {
+            let r = self.round + 1 + idx;
+            for (seat, pack) in round.iter_mut().enumerate() {
+                if let Some(p) = fresh.get(seat).and_then(|s| s.get(r)) {
+                    *pack = p.clone();
+                }
+            }
+        }
+    }
+
     pub fn finish(self) -> DraftResult {
         DraftResult {
             pools: self.pools,
