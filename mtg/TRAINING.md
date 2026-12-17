@@ -128,6 +128,7 @@ Dev builds: `cargo build --profile iter` (release without LTO; seconds for an in
 
 - **Platforms:** training runs on macOS, Linux and Windows. Off macOS, the net runs on a built-in matrix kernel instead of Apple's Accelerate; outputs match to within 2e-6, at the same speed.
 - **How fast a computer is:**
+  - Training device: each computer's `~/.trainctl.json` `"device"` (this Mac: `mps`). The Mac's GPU needs torch 2.15 or later; torch 2.5 crashes in an MPS index kernel. On FDN, 1000 games, MPS roughly halves the update against CPU (draft ~9 s vs ~17 s) with Rust/PyTorch parity under 1e-6. `bench.py --real` defaults to cuda, else mps, else cpu.
   - `python mtg/tools/bench.py` measures game collection per layer and the update speed on every torch device the computer has. It then estimates iterations per hour.
   - Results go to `data.nosync/bench/<host>.json`.
   - `bench.py --compare` prints a table of all results.

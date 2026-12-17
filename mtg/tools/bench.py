@@ -212,7 +212,7 @@ def main():
     g.add_argument("--update-minibatches", type=int, default=20,
                    help="time the update on this many minibatches and scale up to the full update (0: the whole update)")
     g.add_argument("--full", action="store_true", help="the slow way: 3 iterations with a warm-up, whole updates")
-    g.add_argument("--device", default="cpu")
+    g.add_argument("--device", default=None, help="training device (default: cuda, else mps, else cpu)")
     g.add_argument("--width", type=int, default=256)
     g.add_argument("--blocks", type=int, default=6)
     g.add_argument("--residual", action="store_true")
@@ -234,6 +234,9 @@ def main():
     res = {"machine": machine(), "format": a.format, "time": time.strftime("%Y-%m-%d %H:%M:%S"),
            "collect": {}, "train": {}, "estimate": {}}
     print(json.dumps(res["machine"], indent=1), flush=True)
+    if a.device is None:
+        import torch
+        a.device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
     if a.real and a.iters is None:
         a.iters = 3 if a.full else 2
     if a.real:
