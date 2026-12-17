@@ -36,6 +36,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 EXE = ".exe" if os.name == "nt" else ""
 H = REPO / "mtg/data.nosync/human"
+sys.path.insert(0, str(REPO / "selfplay/train"))
+from model import replace_file  # noqa: E402  (os.replace, retried while Windows has the file open)
 BASIC = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
 
 
@@ -126,7 +128,7 @@ def main():
         total = a.batches or (int(n + (a.hours * 3600 - elapsed()) / spb) if spb and a.hours < 1e8 else None)
         st = {"run": job.name, "iter": n, "iters": total, "elapsed_s": elapsed(), "sec_per_iter": spb,
               "eta_s": (total - n) * spb if total and spb else None, "updated": time.strftime("%F %T"), "note": note}
-        tmp = job / "status.json.tmp"; tmp.write_text(json.dumps(st)); os.replace(tmp, job / "status.json")
+        tmp = job / "status.json.tmp"; tmp.write_text(json.dumps(st)); replace_file(tmp, job / "status.json")
 
     status("starting")
     try:
