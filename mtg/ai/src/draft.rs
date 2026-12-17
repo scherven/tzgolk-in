@@ -205,6 +205,13 @@ impl Encoder for PickView {
     }
 }
 
+/// MTG_SEARCH_HIDE_POOLS=1: search doesn't see other seats' real pools
+/// (`DraftGame::determinize`).
+fn hide_pools() -> bool {
+    static H: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *H.get_or_init(|| std::env::var("MTG_SEARCH_HIDE_POOLS").map_or(false, |v| v == "1"))
+}
+
 /// The whole pod draft as one selfplay game: every seat a player.
 #[derive(Clone)]
 pub struct DraftGame {
@@ -322,6 +329,29 @@ impl Game for DraftGame {
         let seats = self.state.seats as u8;
         let fresh = ctx().format.open_packs(rng.gen(), seats).unwrap_or_else(|e| panic!("opening packs: {e}"));
         g.state.resample_hidden(observer as usize, &fresh, &mut |n| rng.gen_range(0..n));
+        if hide_pools() {
+            // No-leak mode: the other seats' pools (and what they saw) come
+            // from a shadow draft of fresh packs by the heuristic bot, played
+            // to the same pick, instead of the real ones.
+            let c = ctx();
+            let packs = c.format.open_packs(rng.gen(), seats).unwrap_or_else(|e| panic!("opening packs: {e}"));
+            let mut sh = DraftState::new(packs);
+            let target = (self.state.round, self.state.pick_number, observer as usize);
+            while let Some(seat) = sh.to_move() {
+                if (sh.round, sh.pick_number, seat) == target {
+                    break;
+                }
+                let w = mtg_room::heuristic::pick_weights(&c.cards, &sh.obs(seat, &c.format.card_list));
+                let i = (0..w.len()).max_by(|&a, &b| w[a].total_cmp(&w[b])).unwrap_or(0);
+                sh.pick(i, &[]);
+            }
+            for j in (0..seats as usize).filter(|&j| j != observer as usize) {
+                g.state.pools[j] = sh.pools[j].clone();
+                g.state.memories[j] = sh.memories[j].clone();
+                g.state.picks[j] = sh.picks[j].clone();
+            }
+            g.strength.clear();
+        }
         g.refresh();
         g
     }
