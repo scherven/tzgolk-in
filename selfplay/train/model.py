@@ -85,6 +85,7 @@ class Net(nn.Module):
         self.width, self.n_blocks, self.head, self.residual, self.lead = width, blocks, head, residual, lead
         self.styles = styles
         self.ids, self.ent_hidden = ids, ent_hidden
+        self.value_detach = False  # ppo --value-detach: value heads don't train the trunk
         self.ent = spec.get("entity")
         P, A = spec["max_players"], len(spec["aux_names"])
         self.P, self.n_aux = P, A
@@ -246,14 +247,15 @@ class Net(nn.Module):
         `policy_logits`), value, critic, aux, with value / critic / aux in
         network units (score / scale)."""
         z = self.trunk(obs_u8, sp, style)
-        value = self.value2(F.relu(self.value1(z)))
+        zv = z.detach() if self.value_detach else z
+        value = self.value2(F.relu(self.value1(zv)))
         critic = None
         if hid_u8 is not None:
             hid = self.hid_stem(hid_u8.float() * self.hid_scale)
             if self.n_sparse:
                 hid = hid + self._bag(self.hsparse, hsp, hid.shape[0])
             hid = F.relu(hid)
-            hc = F.relu(self.critic1(torch.cat([z, hid], 1)))
+            hc = F.relu(self.critic1(torch.cat([zv, hid], 1)))
             critic = self.critic2(hc)
             lead = self.critic_lead(hc) if self.lead else None
         if self.residual and baseline is not None:
@@ -275,6 +277,24 @@ class Net(nn.Module):
 
 EXPORTED = ("stem.", "blocks.", "ln_f.", "policy.", "value1.", "value2.", "sparse.", "act_q.", "act1.", "act2.",
             "style.", "ent1.", "ent_out.", "ent_ctx.", "ent_act.")
+
+
+def replace_file(tmp, dst, wait_s: float = 120.0):
+    """os.replace(tmp, dst), retried while Windows refuses it: it won't
+    replace a file another process has open (trainctl sending state.pt to a
+    mirror, a dashboard read), even when the reader allows deletes. Those
+    reads take seconds; past `wait_s` the error is raised."""
+    import time
+    t0, pause = time.time(), 0.1
+    while True:
+        try:
+            os.replace(tmp, dst)
+            return
+        except PermissionError:
+            if os.name != "nt" or time.time() - t0 > wait_s:
+                raise
+            time.sleep(pause)
+            pause = min(2.0, pause * 2)
 
 
 def export(model: Net, out: Path, note: str = "", step: int = 0):
@@ -308,4 +328,4 @@ def export(model: Net, out: Path, note: str = "", step: int = 0):
     save_file(sd, str(tmp), metadata=meta)
     with open(tmp, "r+b") as f:  # writable: fsync needs it on Windows
         os.fsync(f.fileno())
-    os.replace(tmp, out)
+    replace_file(tmp, out)

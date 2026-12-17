@@ -111,6 +111,38 @@ def atomic_write(path: Path, text: str):
     os.replace(tmp, path)
 
 
+def open_shared(p: Path):
+    """Open a file to read it out (a mirror or helper copying it) without
+    stopping its writer. Windows refuses to replace or delete a file another
+    process has open unless that process allowed it (FILE_SHARE_DELETE), which
+    a plain open() doesn't: ppo's state.pt save and old-net cleanup failed
+    while a peer copied the file. The reader keeps the content it opened."""
+    if os.name != "nt":
+        return open(p, "rb")
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                                wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    GENERIC_READ, SHARE_ALL, OPEN_EXISTING = 0x80000000, 0x1 | 0x2 | 0x4, 3
+    h = k32.CreateFileW(str(p), GENERIC_READ, SHARE_ALL, None, OPEN_EXISTING, 0x80, None)
+    if h in (None, wintypes.HANDLE(-1).value):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return os.fdopen(msvcrt.open_osfhandle(h, os.O_RDONLY | os.O_BINARY), "rb")
+
+
+def send_file(handler, p: Path):
+    """Stream a file as the response (size from the handle actually opened)."""
+    with open_shared(p) as f:
+        handler.send_response(200)
+        handler.send_header("Content-Type", "application/octet-stream")
+        handler.send_header("Content-Length", str(os.fstat(f.fileno()).st_size))
+        handler.end_headers()
+        shutil.copyfileobj(f, handler.wfile, 1 << 20)
+
+
 # ---------------------------------------------------------------- processes
 
 def pid_alive(pid: int) -> bool:
@@ -936,25 +968,11 @@ def make_handler(node: Node):
                     rel = arg("path")
                     if rel not in data_manifest(True):
                         return self.send(403, {"error": "not a shared data file"})
-                    p = REPO / rel
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/octet-stream")
-                    self.send_header("Content-Length", str(p.stat().st_size))
-                    self.end_headers()
-                    with open(p, "rb") as f:
-                        shutil.copyfileobj(f, self.wfile, 1 << 20)
-                    return
+                    return send_file(self, REPO / rel)
                 if u.path == "/api/manifest":
                     return self.send(200, node.manifest(arg("run")))
                 if u.path == "/api/file":
-                    p = node.file_path(arg("run"), arg("path"), arg("aux") == "1")
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/octet-stream")
-                    self.send_header("Content-Length", str(p.stat().st_size))
-                    self.end_headers()
-                    with open(p, "rb") as f:
-                        shutil.copyfileobj(f, self.wfile, 1 << 20)
-                    return
+                    return send_file(self, node.file_path(arg("run"), arg("path"), arg("aux") == "1"))
                 if u.path == "/api/bundle":
                     b = bundle(arg("repo"), [h for h in arg("have").split(",") if h])
                     data = b.read_bytes()
