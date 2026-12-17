@@ -214,6 +214,39 @@ class Live:
             pass
         return {}
 
+    _win_prev = None  # last GetSystemTimes (idle, kernel, user), for CPU % between samples
+
+    def win_sample(self) -> dict:
+        """CPU, memory and swap on Windows without psutil, through kernel32."""
+        import ctypes
+        from ctypes import wintypes
+
+        class MEMSTAT(ctypes.Structure):
+            _fields_ = [("dwLength", wintypes.DWORD), ("dwMemoryLoad", wintypes.DWORD),
+                        ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                        ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+        k32 = ctypes.windll.kernel32
+        d = {}
+        m = MEMSTAT(); m.dwLength = ctypes.sizeof(MEMSTAT)
+        if k32.GlobalMemoryStatusEx(ctypes.byref(m)):
+            used = m.ullTotalPhys - m.ullAvailPhys
+            # The page-file figures are the commit charge (RAM + page file); what
+            # is committed beyond RAM in use is roughly what sits in the page file.
+            commit = m.ullTotalPageFile - m.ullAvailPageFile
+            d.update({"mem_gb": round(used / 1e9, 1), "mem_total_gb": round(m.ullTotalPhys / 1e9, 1),
+                      "swap_gb": round(max(0, commit - used) / 1e9, 1)})
+        ft = [wintypes.FILETIME() for _ in range(3)]
+        if k32.GetSystemTimes(*[ctypes.byref(f) for f in ft]):
+            idle, kern, user = [f.dwHighDateTime << 32 | f.dwLowDateTime for f in ft]  # kernel includes idle
+            if self._win_prev:
+                di, dk, du = idle - self._win_prev[0], kern - self._win_prev[1], user - self._win_prev[2]
+                if dk + du > 0:
+                    d["cpu"] = round(100 * (dk + du - di) / (dk + du), 1)
+            self._win_prev = (idle, kern, user)
+        return d
+
     def sample(self) -> dict:
         d = {"t": round(time.time())}
         try:
@@ -222,7 +255,12 @@ class Live:
             d.update({"cpu": psutil.cpu_percent(interval=None), "mem_gb": round(vm.used / 1e9, 1),
                       "mem_total_gb": round(vm.total / 1e9, 1), "swap_gb": round(sw.used / 1e9, 1)})
         except Exception:
-            if hasattr(os, "getloadavg"):
+            if sys.platform == "win32":
+                try:
+                    d.update(self.win_sample())
+                except Exception:
+                    pass
+            elif hasattr(os, "getloadavg"):
                 d["cpu"] = round(100 * os.getloadavg()[0] / (os.cpu_count() or 1), 1)
         d.update(self.gpu())
         return d
