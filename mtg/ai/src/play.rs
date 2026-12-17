@@ -546,13 +546,29 @@ pub struct PlayGame {
     /// Forced decisions applied without building a view (diagnostics).
     forced_skips: usize,
     guard: mtg_room::guard::CastGuard,
+    /// Why the game stopped, when not by the rules (a `mtg_room::game::EndReason`
+    /// kind, or "time_cap"); "" while running or after a normal end.
+    end: &'static str,
+    /// The player who took the first turn.
+    first: u8,
+    /// Mulligans taken by each player.
+    mulligans: [u8; 2],
 }
 
 impl PlayGame {
     pub fn with_decks(decks: [Arc<Vec<String>>; 2], seed: u64) -> PlayGame {
         let c = ctx();
         let full = mtg_room::game::start(&c.cards, [&decks[0][..], &decks[1][..]], seed);
-        PlayGame { full, decks, pending: None, steps: 0, host_rng: ChaCha8Rng::seed_from_u64(seed ^ 0x5A5A_0000_0000_0003), over: false, refused: 0, last_refused: false, notes: Vec::new(), seed, guard: Default::default(), busy: 0.0, forced_skips: 0 }
+        let first = full.active_player.0;
+        PlayGame { full, decks, pending: None, steps: 0, host_rng: ChaCha8Rng::seed_from_u64(seed ^ 0x5A5A_0000_0000_0003), over: false, refused: 0, last_refused: false, notes: Vec::new(), seed, guard: Default::default(), busy: 0.0, forced_skips: 0, end: "", first, mulligans: [0; 2] }
+    }
+
+    /// Stop the game (scored as a draw unless it is over by the rules).
+    fn stop(&mut self, why: &'static str) {
+        self.over = true;
+        if self.end.is_empty() {
+            self.end = why;
+        }
     }
 
     fn pending(&self) -> &Pending {
@@ -576,6 +592,9 @@ impl PlayGame {
         let players = [PlayerId(0), PlayerId(1)].into_iter().collect();
         loop {
             if self.over || matches!(self.full.waiting_for, WaitingFor::GameOver { .. }) || self.steps >= MAX_DECISIONS {
+                if !self.over && self.steps >= MAX_DECISIONS && !matches!(self.full.waiting_for, WaitingFor::GameOver { .. }) {
+                    self.stop("decision_cap");
+                }
                 self.over = true;
                 return None;
             }
@@ -585,7 +604,7 @@ impl PlayGame {
                 let line = serde_json::json!({"kind": "time_cap", "seed": self.seed, "secs": secs, "objects": self.full.objects.len(),
                     "decisions": self.steps, "turn": self.full.turn_number, "waiting": format!("{:.80}", format!("{:?}", self.full.waiting_for))});
                 self.notes.push(line.to_string());
-                self.over = true;
+                self.stop("time_cap");
                 return None;
             }
             if self.full.objects.len() > mtg_room::game::max_objects() {
@@ -593,14 +612,14 @@ impl PlayGame {
                 let line = serde_json::json!({"kind": "object_cap", "seed": self.seed, "objects": self.full.objects.len(),
                     "decisions": self.steps, "turn": self.full.turn_number});
                 self.notes.push(line.to_string());
-                self.over = true;
+                self.stop("object_cap");
                 return None;
             }
             let Some((owner, actor)) = eligible_ai_decision(&self.full, &players) else {
                 if settle_headless_contest(&mut self.full, &players, &mut self.host_rng) {
                     continue;
                 }
-                self.over = true; // stuck: scored as a draw
+                self.stop("stuck"); // scored as a draw
                 return None;
             };
             let t = std::time::Instant::now();
@@ -623,7 +642,7 @@ impl PlayGame {
                     self.steps += 1;
                     continue;
                 }
-                self.over = true;
+                self.stop("stuck");
                 return None;
             }
             // Casts cancelled at this very point are not offered again.
@@ -687,12 +706,18 @@ impl PlayGame {
         let action = p.contract.candidates[i].action.clone();
         let before = self.full.clone();
         let forced = p.decision.ids.iter().filter(|&&x| x != u16::MAX).count() == 1;
+        let actor = p.actor.0.min(1) as usize;
         self.steps += 1;
         let t = std::time::Instant::now();
         let applied = apply_ai_action_proposal(&mut self.full, &p.contract, p.actor, action.clone(), 0);
         self.note_slow("apply", t, &before, Some(&action));
         match applied {
             AiProposalApplication::AppliedAction { .. } | AiProposalApplication::AppliedStackPass { .. } => {
+                if let GameAction::MulliganDecision { choice } = &action {
+                    if !matches!(choice, MulliganChoice::Keep) {
+                        self.mulligans[actor] = self.mulligans[actor].saturating_add(1);
+                    }
+                }
                 self.pending = None;
                 if let Some(note) = self.guard.applied(&before, &action, &self.full, forced, "play", self.seed) {
                     if let Ok(line) = serde_json::to_string(&note) {
@@ -725,12 +750,12 @@ impl PlayGame {
             let offered: Vec<usize> = (0..p.decision.ids.len()).filter(|&i| p.decision.ids[i] != u16::MAX).collect();
             match offered.len() {
                 0 => {
-                    self.over = true;
+                    self.stop("rejected");
                     return None;
                 }
                 1 => {
                     if !self.apply_index(offered[0]) {
-                        self.over = true;
+                        self.stop("rejected");
                         return None;
                     }
                 }
@@ -781,7 +806,7 @@ impl Game for PlayGame {
         let i = self.pending().decision.index_of(action).expect("illegal action id");
         let before = self.refused;
         if !self.apply_index(i) {
-            self.over = true;
+            self.stop("rejected");
         }
         self.last_refused = self.refused > before && !self.over;
         self.busy += t.elapsed().as_secs_f64();
@@ -854,6 +879,30 @@ impl Game for PlayGame {
 
     fn phase(&self) -> u32 {
         self.full.turn_number
+    }
+
+    /// Turns, who was on the play, the winner (null: a draw or a stopped
+    /// game), how it ended ("game_over" by the rules, else a
+    /// `mtg_room::game::EndReason` kind or "time_cap"), each player's deck
+    /// colours, mulligans and final life, refused candidates and decisions.
+    fn stats(&self) -> Option<serde_json::Value> {
+        let model = &ctx().model;
+        let over = matches!(self.full.waiting_for, WaitingFor::GameOver { .. });
+        let end = if over { "game_over" } else if self.end.is_empty() { "unknown" } else { self.end };
+        let colors: Vec<String> =
+            self.decks.iter().map(|d| crate::ctx::color_letters(d.iter().fold(0u8, |m, c| m | model.colors(c)))).collect();
+        let life: Vec<i32> = (0..2u8).map(|p| self.full.players.iter().find(|pl| pl.id.0 == p).map_or(0, |pl| pl.life)).collect();
+        Some(serde_json::json!({
+            "turns": self.full.turn_number,
+            "first": self.first,
+            "winner": self.winner(),
+            "end": end,
+            "colors": colors,
+            "mulligans": self.mulligans,
+            "life": life,
+            "refused": self.refused,
+            "decisions": self.steps,
+        }))
     }
 
     fn bot(name: &str) -> Option<BotFn<Self>> {

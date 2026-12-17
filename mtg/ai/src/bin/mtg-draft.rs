@@ -1,4 +1,4 @@
-//! selfplay commands (spec | collect | arena | replay-check) for the draft layer.
+//! selfplay commands (spec | collect | arena | replay-check | stats) for the draft layer.
 //! The format and data come from MTG_* environment variables (see `mtg_ai::ctx`).
 
 #[global_allocator]

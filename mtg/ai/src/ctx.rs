@@ -132,3 +132,9 @@ impl Ctx {
         Ok(Ctx { cards, format, vocab, decks, pools, model })
     }
 }
+
+/// A colour mask (W U B R G = bits 0..4) as letters in WUBRG order, e.g.
+/// "WU"; "" for colourless.
+pub fn color_letters(mask: u8) -> String {
+    "WUBRG".chars().enumerate().filter(|&(k, _)| mask & (1 << k) != 0).map(|(_, c)| c).collect()
+}

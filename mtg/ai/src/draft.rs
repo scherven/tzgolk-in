@@ -318,6 +318,34 @@ impl Game for DraftGame {
         self.state.round as u32 * 32 + u32::from(self.state.pick_number)
     }
 
+    /// Per seat: picks in order (names) and the number of picks in each
+    /// pack (so pick k's pack and pick-in-pack follow), the deck the reward scored (the deck model's greedy deck
+    /// from the pool: its spells; the rest of the 40 is basic filler), its
+    /// colours and the seat's score S*(pool).
+    fn stats(&self) -> Option<serde_json::Value> {
+        let model = &ctx().model;
+        let seats: Vec<serde_json::Value> = (0..self.state.seats)
+            .map(|seat| {
+                let picks = &self.state.picks[seat];
+                let pool = &self.state.pools[seat];
+                let deck: Vec<&str> = model
+                    .greedy(pool.iter().map(|c| c.name.as_str()))
+                    .into_iter()
+                    .filter(|c| !mtg_room::vocab::BASICS.contains(c))
+                    .collect();
+                let mask = deck.iter().fold(0u8, |m, c| m | model.colors(c));
+                serde_json::json!({
+                    "picks": picks.iter().map(|p| p.card.as_str()).collect::<Vec<_>>(),
+                    "packs": (0..self.state.pack_count).map(|k| picks.iter().filter(|p| p.pack as usize == k).count()).collect::<Vec<_>>(),
+                    "deck": deck,
+                    "colors": crate::ctx::color_letters(mask),
+                    "score": model.pool_strength(pool.iter().map(|c| c.name.as_str())),
+                })
+            })
+            .collect();
+        Some(serde_json::json!({ "seats": seats }))
+    }
+
     fn bot(name: &str) -> Option<BotFn<Self>> {
         match name {
             "heuristic" => Some(heuristic_bot),

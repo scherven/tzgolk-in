@@ -29,6 +29,7 @@
 //!             [--a-until PHASE --a-then SPEC]   (A's seat is played by the
 //!             --a-then agent from game phase PHASE on: `Game::phase`)
 //! <bin> replay-check --log GAMES.bin.zst [--players 2]
+//! <bin> stats --log GAMES.bin.zst [--max N] [--every K] [--threads 1]
 //! ```
 //!
 //! Policy SPEC: `net:PATH` (argmax), `net:PATH@T` (sample at temperature T),
@@ -47,6 +48,15 @@
 //! is its index, plus (in the upper 32 bits) how many leading decisions
 //! were not the trained policy's (a start prefix, an explore window from
 //! the start), so tools can skip them.
+//!
+//! **stats** replays logged games (every K-th, at most N of them) and
+//! prints one JSON line per game, in log order: {"i" (index in the log),
+//! "deal", "tag", "pre" (the tag's upper 32 bits: leading decisions not the
+//! trained policy's), "policies", "scores", "game" (`Game::stats`, if the
+//! game has any)}; "unfinished": true if the game was not over after its
+//! last logged action (it was stopped by something replay does not
+//! reproduce, e.g. a wall-clock cap); "error" instead of "game" if the
+//! replay failed. The player count comes from the log.
 //!
 //! **arena** plays paired deals: each deal is played once per seat
 //! rotation, with A in one seat and B in every other, so both sides get the
@@ -132,7 +142,8 @@ pub fn main<G: Game>() {
             println!("{}", serde_json::to_string(&r).unwrap());
         }
         "replay-check" => replay_check::<G>(&a),
-        _ => die("usage: <bin> spec | entities OUT | collect | arena | replay-check (see selfplay/src/cli.rs)"),
+        "stats" => stats::<G>(&a),
+        _ => die("usage: <bin> spec | entities OUT | collect | arena | replay-check | stats (see selfplay/src/cli.rs)"),
     }
 }
 
@@ -565,5 +576,78 @@ fn replay_check<G: Game>(a: &Args) {
     println!("{} games replayed, {bad} mismatches", games.len());
     if bad > 0 {
         std::process::exit(1);
+    }
+}
+
+/// Replay one logged game and describe it (see **stats** above). Engine
+/// panics become an "error".
+fn game_stats<G: Game>(i: usize, lg: &crate::records::LoggedGame) -> serde_json::Value {
+    let mut j = serde_json::json!({
+        "i": i, "deal": lg.deal, "tag": lg.tag, "pre": lg.tag >> 32,
+        "policies": lg.seat_policy, "scores": lg.scores,
+    });
+    let run = || -> Result<(Option<serde_json::Value>, bool), String> {
+        let mut g = G::new(lg.n_players, lg.deal);
+        let mut legal = Vec::new();
+        for (k, &a) in lg.actions.iter().enumerate() {
+            if g.to_move().is_none() {
+                return Err(format!("game over before action {k}"));
+            }
+            legal.clear();
+            g.legal(&mut legal);
+            if !legal.contains(&a) {
+                return Err(format!("action {k} ({a}) is not legal"));
+            }
+            g.apply(a);
+        }
+        let unfinished = g.to_move().is_some();
+        Ok((g.stats(), unfinished))
+    };
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
+        Ok(Ok((stats, unfinished))) => {
+            if let Some(s) = stats {
+                j["game"] = s;
+            }
+            if unfinished {
+                j["unfinished"] = true.into();
+            }
+        }
+        Ok(Err(e)) => j["error"] = e.into(),
+        Err(p) => {
+            let msg = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()));
+            j["error"] = format!("panic: {}", msg.unwrap_or_default()).into();
+        }
+    }
+    j
+}
+
+fn stats<G: Game>(a: &Args) {
+    let spec = G::spec();
+    let games = read_game_log(Path::new(a.req("log")), spec.aux_names.len()).unwrap_or_else(|e| die(&e.to_string()));
+    let every = a.num("every", 1usize).max(1);
+    let max = a.num("max", usize::MAX);
+    let threads = a.num("threads", 1usize).max(1);
+    let picked: Vec<usize> = (0..games.len()).step_by(every).take(max).collect();
+    let out: Vec<Mutex<Option<String>>> = picked.iter().map(|_| Mutex::new(None)).collect();
+    let next = AtomicU64::new(0);
+    std::thread::scope(|sc| {
+        for _ in 0..threads.min(picked.len().max(1)) {
+            sc.spawn(|| loop {
+                let k = next.fetch_add(1, Ordering::Relaxed) as usize;
+                if k >= picked.len() {
+                    break;
+                }
+                let i = picked[k];
+                let line = serde_json::to_string(&game_stats::<G>(i, &games[i])).unwrap();
+                *out[k].lock().unwrap() = Some(line);
+            });
+        }
+    });
+    use std::io::Write;
+    let mut w = std::io::BufWriter::new(std::io::stdout().lock());
+    for o in out {
+        if let Some(line) = o.into_inner().unwrap() {
+            let _ = writeln!(w, "{line}");
+        }
     }
 }

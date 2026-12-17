@@ -250,6 +250,13 @@ pub trait Game: Clone + Send + Sync + 'static {
         Vec::new()
     }
 
+    /// Domain facts about a finished game (e.g. what each seat drafted, how
+    /// the game ended), for dashboards: `<bin> stats` prints one per logged
+    /// game. None (the default) when the game has none.
+    fn stats(&self) -> Option<serde_json::Value> {
+        None
+    }
+
     /// Named scripted policies this game offers (e.g. a greedy bot), for the
     /// arena and as evaluation anchors. Returns the index into `legal`.
     fn bot(_name: &str) -> Option<BotFn<Self>> {

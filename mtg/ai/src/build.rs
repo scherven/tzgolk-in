@@ -274,6 +274,37 @@ impl Game for BuildGame {
         }
     }
 
+    /// The pool size, the deck (name -> copies), its land count, colours
+    /// (of the nonland cards' mana costs), nonland mana-value curve
+    /// (mv 0..6, 7+), the score S(D) - S*(P) and S(D) itself.
+    fn stats(&self) -> Option<serde_json::Value> {
+        let c = ctx();
+        let v = &self.0;
+        let mut deck = serde_json::Map::new();
+        let (mut lands, mut mask, mut curve) = (0, 0u8, [0u32; 8]);
+        for name in &v.deck {
+            let n = deck.get(name).and_then(|x| x.as_u64()).unwrap_or(0);
+            deck.insert(name.clone(), (n + 1).into());
+            let f = c.vocab.feat(name);
+            if f[13] > 0 {
+                lands += 1;
+            } else {
+                mask |= c.model.colors(name);
+                curve[usize::from(f[0]).min(7)] += 1;
+            }
+        }
+        Some(serde_json::json!({
+            "pool": v.pool.len(),
+            "deck": deck,
+            "cards": v.deck.len(),
+            "lands": lands,
+            "colors": crate::ctx::color_letters(mask),
+            "curve": curve,
+            "score": self.scores()[0],
+            "strength": c.model.strength(v.deck.iter().map(String::as_str)),
+        }))
+    }
+
     fn bot(name: &str) -> Option<BotFn<Self>> {
         match name {
             "heuristic" => Some(heuristic_bot),
