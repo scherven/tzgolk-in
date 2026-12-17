@@ -131,8 +131,8 @@ function drawRuns() {
       const job = r.job ? `${r.job.what}: ${r.job.state} ${r.job.msg} (${r.job.time})` : "";
       const watchable = /^mtg-(draft|build|play)/.test(r.bin || "");
       return `<tr data-run="${esc(r.run)}" class="${r.run === selected ? "sel" : ""}">
-        <td class="l">${esc(r.run)}</td><td class="l">${esc(r.owner)}</td><td class="l">${state}</td><td>${r.iter}</td><td>${r.iters ?? ""}</td>
-        <td>${r.iters ? Math.round(100 * r.iter / r.iters) : ""}</td><td>${r.sec_per_iter ? r.sec_per_iter.toFixed(1) : ""}</td>
+        <td class="l">${esc(r.run)}</td><td class="l">${esc(r.owner)}</td><td class="l">${state}</td><td>${r.iter}</td><td>${r.stop_at ? `stops ${new Date(r.stop_at * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : (r.iters ?? "")}</td>
+        <td>${r.pct != null ? Math.round(r.pct) : (r.iters ? Math.round(100 * r.iter / r.iters) : "")}</td><td>${r.sec_per_iter ? r.sec_per_iter.toFixed(1) : ""}</td>
         <td>${r.running ? dur(r.eta_s) : ""}</td><td class="l">${esc(r.updated || "")}</td><td class="l">${esc(r.bin)}</td>
         <td>${r.players ?? ""}</td>
         <td class="l">${names.filter(n => n !== r.owner).map(n => `<label><input type="checkbox" data-helper="${esc(n)}" data-m="${esc(r.owner)}" data-run="${esc(r.run)}" ${(r.helpers || []).includes(n) ? "checked" : ""}>${esc(n)}</label>`).join(" ") || '<span class="dim">no other computer</span>'}</td>
@@ -182,12 +182,30 @@ async function loadLog() {
     const g = x.groups || {}; delete x.groups;
     return { ...x, iter_s: (x.collect_s || 0) + (x.update_s || 0), ...Object.fromEntries(Object.entries(g).map(([k, v]) => [`share_${k}`, v])) };
   }));
+  // Arena evals (every --eval-every iterations, finished in the background):
+  // merged into the row of the iteration they evaluate, as eval_win_<vs> and
+  // eval_margin_<vs>, so they chart like the rest; the title line gives the
+  // latest of each with its 95% interval.
+  const evals = await api(`/api/evals?machine=${encodeURIComponent(r.owner)}&run=${encodeURIComponent(selected)}`);
+  if (Array.isArray(evals) && logs.run === selected) {
+    const byIter = new Map(logs.rows.map(x => [x.iter, x]));
+    for (const e of evals) {
+      const row = byIter.get(e.iter); if (!row) continue;
+      const vs = e.vs.replace(/^bot_/, "");
+      for (const k of ["win", "margin"])
+        if (typeof e[k] === "number") row[`eval_${k}_${vs}`] = e[k];
+    }
+    logs.evals = evals;
+  }
   drawRun();
 }
 
 function drawRun() {
   const rows = logs.rows || [];
-  $("#runTitle").textContent = selected ? `${selected}: ${rows.length} iterations logged` : "";
+  const latest = {};
+  for (const e of logs.evals || []) latest[e.vs] = e;
+  const ev = Object.values(latest).map(e => `vs ${e.vs === "past" ? `iteration ${e.past_iter}` : e.vs.replace(/^bot_/, "")} at ${e.iter}: win ${num(e.win)} ± ${num(e.win_ci95)}, margin ${num(e.margin)} ± ${num(e.margin_ci95)} (${e.games} games)`);
+  $("#runTitle").textContent = selected ? `${selected}: ${rows.length} iterations logged` + (ev.length ? ` · latest eval ${ev.join(" · ")}` : " · no eval yet") : "";
   if (!rows.length) { $("#last").innerHTML = $("#charts").innerHTML = $("#table").innerHTML = ""; return; }
   const cols = [...new Set(rows.flatMap(r => Object.keys(r)))];
   const numeric = cols.filter(c => c !== "iter" && rows.some(r => typeof r[c] === "number"));

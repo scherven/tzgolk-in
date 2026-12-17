@@ -183,7 +183,20 @@ class Node:
                 return None
         st = j("status.json") or {}
         cfg = j("config.json") or {}
+        iters = st.get("iters", cfg.get("iters"))
+        stop_at = st.get("stop_at") or cfg.get("stop_at")
+        first = st.get("first_start") or cfg.get("first_start")
+        if stop_at and first and stop_at > first:
+            # A run that stops on the clock: progress is time, not iterations.
+            pct = 100 * min(1.0, max(0.0, (time.time() - first) / (stop_at - first)))
+            if not running(rd) and st.get("iter", 0) and time.time() >= stop_at:
+                pct = 100.0
+        elif iters:
+            pct = 100 * st.get("iter", 0) / iters
+        else:
+            pct = None
         return {"run": rd.name, "owner": self.owner(rd), "running": running(rd),
+                "pct": pct, "stop_at": stop_at,
                 "stopping": (rd / "STOP").exists(), "iter": st.get("iter", 0),
                 "iters": st.get("iters", cfg.get("iters")), "updated": st.get("updated"),
                 "sec_per_iter": st.get("sec_per_iter"), "eta_s": st.get("eta_s"),
@@ -643,7 +656,7 @@ def sync_code(node: Node, peer: str):
 # ---------------------------------------------------------------- http
 
 def call(url: str, action: str, args: dict, token: str, timeout: float = 30):
-    if action in ("status", "manifest", "log", "datamanifest"):
+    if action in ("status", "manifest", "log", "datamanifest", "evals"):
         req = urllib.request.Request(f"{url}/api/{action}?{urllib.parse.urlencode(args)}", headers={"X-Token": token})
     else:
         req = urllib.request.Request(f"{url}/api/{action}", data=json.dumps(args).encode(), method="POST",
@@ -693,6 +706,37 @@ def read_log(rd: Path, since: int) -> list:
                     rows.append(keep)
     except OSError:
         pass
+    return rows
+
+
+EVAL_NAME = re.compile(r"^i(\d+)-vs-(.+)\.json$")
+
+
+def read_evals(rd: Path) -> list:
+    """The run's arena results (RUN/eval/iNNNNN-vs-X.json, written by ppo.py
+    every --eval-every iterations): one row per file, oldest first. An eval
+    against an earlier iterate of the run (vs-iMMMMM) is reported as "past"."""
+    rows = []
+    d = rd / "eval"
+    if not d.is_dir():
+        return rows
+    for p in d.iterdir():
+        m = EVAL_NAME.match(p.name)
+        if not m:
+            continue
+        try:
+            r = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        vs = m.group(2)
+        row = {"iter": int(m.group(1)), "vs": "past" if re.fullmatch(r"i\d+", vs) else vs}
+        if row["vs"] == "past":
+            row["past_iter"] = int(vs[1:])
+        for k in ("win", "win_ci95", "margin", "margin_ci95", "games"):
+            if isinstance(r.get(k), (int, float)):
+                row[k] = r[k]
+        rows.append(row)
+    rows.sort(key=lambda r: (r["iter"], r["vs"]))
     return rows
 
 
@@ -747,6 +791,11 @@ def make_handler(node: Node):
                         return self.send(200, call(node.peer_url(m), "log", {"run": run, "since": arg("since", "0")},
                                                    node.cfg["token"]))
                     return self.send(200, read_log(node.run_dir(run), int(arg("since", "0"))))
+                if u.path == "/api/evals":
+                    m, run = arg("machine", node.name), arg("run")
+                    if m != node.name:
+                        return self.send(200, call(node.peer_url(m), "evals", {"run": run}, node.cfg["token"]))
+                    return self.send(200, read_evals(node.run_dir(run)))
                 m = arg("machine", node.name)
                 if u.path in ("/api/watches", "/api/events") and m != node.name:
                     # Another computer's files, through this server.
