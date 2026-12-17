@@ -79,13 +79,18 @@ class Block(nn.Module):
 
 class Net(nn.Module):
     def __init__(self, spec: dict, width: int = 256, blocks: int = 6, head: int = 128, residual: bool = False,
-                 lead: bool = False, styles: int = 0, ids: bool = True, ent_hidden: int = 256):
+                 lead: bool = False, styles: int = 0, ids: bool = True, ent_hidden: int = 256,
+                 critic_dense: int = 0):
         super().__init__()
         self.spec = spec
         self.width, self.n_blocks, self.head, self.residual, self.lead = width, blocks, head, residual, lead
         self.styles = styles
         self.ids, self.ent_hidden = ids, ent_hidden
         self.value_detach = False  # ppo --value-detach: value heads don't train the trunk
+        # ppo --critic-dense W: the critic is its own small net (width W, one
+        # block) on the dense observation and hidden features only; no card
+        # ids, no shared trunk (reports/Critic study 2026-12-17.md).
+        self.critic_dense = critic_dense
         self.ent = spec.get("entity")
         P, A = spec["max_players"], len(spec["aux_names"])
         self.P, self.n_aux = P, A
@@ -102,6 +107,16 @@ class Net(nn.Module):
         self.critic2 = nn.Linear(head, P)
         if lead:
             self.critic_lead = nn.Linear(head, P)
+        if critic_dense:
+            cw = critic_dense
+            self.dc_stem = nn.Linear(spec["d_obs"], cw)
+            self.dc_block = Block(cw)
+            self.dc_ln = nn.LayerNorm(cw)
+            self.dc_hid = nn.Linear(spec["d_hidden"], head)
+            self.dc1 = nn.Linear(cw + head, head)
+            self.dc2 = nn.Linear(head, P)
+            if lead:
+                self.dc_lead = nn.Linear(head, P)
         self.aux1 = nn.Linear(width, head)
         self.aux2 = nn.Linear(head, P * A)
         self.n_sparse = spec.get("n_sparse", 0)
@@ -250,7 +265,13 @@ class Net(nn.Module):
         zv = z.detach() if self.value_detach else z
         value = self.value2(F.relu(self.value1(zv)))
         critic = None
-        if hid_u8 is not None:
+        if hid_u8 is not None and self.critic_dense:
+            zc = F.relu(self.dc_ln(self.dc_block(self.dc_stem(obs_u8.float() * self.obs_scale))))
+            hid = F.relu(self.dc_hid(hid_u8.float() * self.hid_scale))
+            hc = F.relu(self.dc1(torch.cat([zc, hid], 1)))
+            critic = self.dc2(hc)
+            lead = self.dc_lead(hc) if self.lead else None
+        elif hid_u8 is not None:
             hid = self.hid_stem(hid_u8.float() * self.hid_scale)
             if self.n_sparse:
                 hid = hid + self._bag(self.hsparse, hsp, hid.shape[0])
@@ -272,7 +293,8 @@ class Net(nn.Module):
 
     def arch(self) -> dict:
         return {"width": self.width, "blocks": self.n_blocks, "head": self.head, "residual": self.residual,
-                "lead": self.lead, "styles": self.styles, "ids": self.ids, "ent_hidden": self.ent_hidden}
+                "lead": self.lead, "styles": self.styles, "ids": self.ids, "ent_hidden": self.ent_hidden,
+                "critic_dense": self.critic_dense}
 
 
 EXPORTED = ("stem.", "blocks.", "ln_f.", "policy.", "value1.", "value2.", "sparse.", "act_q.", "act1.", "act2.",

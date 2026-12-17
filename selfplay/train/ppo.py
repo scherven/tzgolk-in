@@ -90,6 +90,13 @@ iteration of games and 3 epochs the critic memorises each game's result):
   --value-detach: the value heads read the trunk without training it
      (stop-gradient), so memorising games can't reshape the policy's
      features; only the heads' own layers fit the value targets.
+  --critic-dense W: the critic is a separate small net (width W, one block)
+     that reads the dense observation and hidden features only: no card ids
+     (a bag of card ids tells games apart, so a critic that reads them
+     memorises) and no shared trunk. Offline on fdn-play-night1's games it
+     explained 0.35 of held-out outcome variance against <= 0.07 for the
+     shared-trunk critic (reports/Critic study 2026-12-17.md). Pair with
+     --value-detach so the public value head can't memorise into the trunk.
   --adv-fallback T: while critic_ev (measured before the update, on this
      iteration's games) is <= T, advantages are the normalised outcome
      (GAE with no critic, lambda 1), so a critic worse than none can't add
@@ -136,10 +143,10 @@ from model import EXPORTED, Net, entity_table, export, replace_file  # noqa: E40
 from shards import DevRagged, Ragged, concat_iterations, load_iteration  # noqa: E402
 from league import League, Lifecycle, eval_name, resolve_spec  # noqa: E402
 
-NEW_HEADS = ("critic_lead.", "style.", "ent1.", "ent_out.", "ent_ctx.", "ent_act.")  # heads --init may lack
+NEW_HEADS = ("critic_lead.", "dc_", "style.", "ent1.", "ent_out.", "ent_ctx.", "ent_act.")  # heads --init may lack
 # Training-only critic parameters: they never reach the policy, so --warmup
 # trains them (and only them) while the policy stays put.
-CRITIC_ONLY = ("critic1.", "critic2.", "critic_lead.", "hid_stem.", "hsparse.")
+CRITIC_ONLY = ("critic1.", "critic2.", "critic_lead.", "hid_stem.", "hsparse.", "dc_")
 LOGP_FLOOR = float(np.log(1e-3))  # plan runs: no further push-down below 0.1%
 
 STOP = {"n": 0}
@@ -485,6 +492,8 @@ def main():
                     help="share of games kept out of the value losses; logs critic_ev_fit / critic_ev_hold")
     ap.add_argument("--value-detach", dest="value_detach", action="store_true",
                     help="value heads don't train the shared trunk (see above)")
+    ap.add_argument("--critic-dense", dest="critic_dense", type=int, default=0,
+                    help="the critic is its own small net of this width on dense features only (see above)")
     ap.add_argument("--adv-fallback", dest="adv_fallback", type=float, default=None,
                     help="while critic_ev <= this, advantages ignore the critic (see above)")
     ap.add_argument("--stop-at", type=float, default=None,
@@ -589,7 +598,7 @@ def main():
             else int(cfg.get("styles", 0))
         model = Net(spec, width=cfg["width"], blocks=cfg["blocks"], head=cfg["head"], residual=cfg["residual"],
                     lead=cfg.get("target") == "lead", styles=n_sty, ids=cfg.get("ids", True),
-                    ent_hidden=cfg.get("ent_hidden", 256)).to(dev)
+                    ent_hidden=cfg.get("ent_hidden", 256), critic_dense=cfg.get("critic_dense", 0)).to(dev)
         if ent_rows is not None:
             model.set_entities(ent_rows)
         if cfg.get("init"):
