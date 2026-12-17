@@ -38,7 +38,10 @@ done
 if [ "${1:-}" = --no-regen ]; then
   exit 0
 fi
-./scripts/gen-card-data.sh
+# mtg/.cargo/config.toml sends every build under mtg/ (phase included) to
+# mtg/target.nosync; phase's script runs its tools from $CARGO_TARGET_DIR (or
+# phase's own target/), so name it, or stale tools write the card data.
+CARGO_TARGET_DIR="$MTG/target.nosync" ./scripts/gen-card-data.sh
 cd "$MTG"
 cargo build --release -p mtg-room -p mtg-ai
 # New mechanics / parser structure: append their rules tokens (append-only, so
