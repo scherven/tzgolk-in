@@ -1,0 +1,368 @@
+#!/usr/bin/env python3
+"""The bridge run's cycle driver (mtg/BRIDGE_RUN.md, Phase 1), as a trainctl
+job on the Mac.
+
+usage: python3.12 mtg/tools/bridge.py CONFIG.json --job RUN_DIR
+
+Each cycle k, every step resumable (state in DIR/state.json, DIR = the
+config's "dir"):
+
+1. pull   newest net of the PC's play run (peer_pull) -> DIR/nets/play-cK.
+2. play   that net vs the accepted play net and vs the bot (mtg-play arena on
+          the current bridge decks). Accepted if vs-accepted >= 0.5 - CI.
+          Plateau (|vs-accepted - 0.5| <= CI) 3 cycles running, or a
+          regression 2 cycles running: the PC's play run is stopped (frozen).
+3. labels scorer_gen.py DIR/gen/cK: the accepted drafters draft, S_k builds,
+          the accepted play net plays (about 8 games per deck).
+4. decks  the last two cycles' decks -> RUN_DIR/decks/current.jsonl (the PC's
+          play run reads its pulled copy at every collect).
+5. refit  scorer_fit.py on the last two cycles -> S_k+1. Kept only if its
+          log-loss gain on cycle k's held-out games is no worse than S_k's
+          (minus a small margin); then DIR/s-current.json (the draft run's
+          MTG_DECK_MODEL) is replaced.
+6. draft  the Mac's draft run trains draft_iters more iterations (started and
+          stopped through the trainctl API).
+7. gate   draft_eval.py: the new draft net vs the accepted one and vs the
+          heuristic drafter, games played by the accepted play net. Accepted
+          if vs-accepted >= 0.5 - CI and vs-heuristic >= the accepted net's
+          vs-heuristic - CI, and the predicted-vs-real gap <= 0.05. Gap > 0.1
+          or two rejections running: the draft run is frozen.
+
+Every decision and its numbers: DIR/cycles.jsonl and RUN_DIR/log.jsonl.
+After "end" no new cycle starts; the runs are stopped and a final row
+written. RUN_DIR/STOP: "now" stops at once (the step is redone on resume),
+anything else after the current step.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import random
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+
+REPO = Path(__file__).resolve().parents[2]
+EXE = ".exe" if os.name == "nt" else ""
+H = REPO / "mtg/data.nosync/human"
+sys.path.insert(0, str(REPO / "selfplay/train"))
+sys.path.insert(0, str(REPO / "selfplay/tools"))
+sys.path.insert(0, str(REPO / "mtg/tools"))
+from model import replace_file  # noqa: E402
+import peer_pull  # noqa: E402
+
+CFG = json.loads((Path.home() / ".trainctl.json").read_text())
+
+
+def R(p: str) -> str:
+    return str(p).replace("{repo}", str(REPO))
+
+
+# ---------------------------------------------------------------- plumbing
+
+class Stop(Exception):
+    pass
+
+
+class Bridge:
+    def __init__(self, cfg: dict, job: Path):
+        self.c = cfg
+        self.job = job
+        self.dir = Path(R(cfg["dir"]))
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.sf = self.dir / "state.json"
+        self.st = json.loads(self.sf.read_text()) if self.sf.exists() else {
+            "cycle": 0, "done": [], "S": R(cfg["s0"]), "play": R(cfg["play0"]), "draft": R(cfg["draft0"]),
+            "draft_vs_heur": None, "play_plateau": 0, "play_regress": 0, "draft_reject": 0,
+            "play_frozen": False, "draft_frozen": False, "t0": time.time()}
+        self.threads = str(cfg.get("threads", os.cpu_count()))
+        cur = self.dir / "s-current.json"
+        if not cur.exists():
+            shutil.copy(self.st["S"], cur)
+
+    # state
+    def save(self):
+        tmp = self.sf.with_suffix(".tmp"); tmp.write_text(json.dumps(self.st, indent=1)); replace_file(tmp, self.sf)
+
+    def stop_state(self):
+        f = self.job / "STOP"
+        return ("now" if "now" in f.read_text() else "after") if f.exists() else None
+
+    def status(self, note: str):
+        k = self.st["cycle"]
+        st = {"run": self.job.name, "iter": k, "iters": None, "elapsed_s": time.time() - self.st["t0"],
+              "updated": time.strftime("%F %T"), "note": f"cycle {k}: {note}"}
+        tmp = self.job / "status.json.tmp"; tmp.write_text(json.dumps(st)); replace_file(tmp, self.job / "status.json")
+        print(time.strftime("%H:%M"), st["note"], flush=True)
+
+    def record(self, row: dict):
+        row = {"cycle": self.st["cycle"], "t": time.strftime("%F %T"), **row}
+        for f in (self.dir / "cycles.jsonl", self.job / "decisions.jsonl"):
+            with open(f, "a") as o:
+                o.write(json.dumps(row) + "\n")
+
+    def run(self, cmd: list, env: dict | None = None, capture: bool = False, log: Path | None = None) -> str | None:
+        """A child process; killed at STOP "now" (then Stop is raised)."""
+        out = open(log, "a") if log else subprocess.DEVNULL
+        with subprocess.Popen([str(x) for x in cmd], env=env or os.environ.copy(), cwd=REPO,
+                              stdout=subprocess.PIPE if capture else out, stderr=subprocess.PIPE if capture else out,
+                              text=True) as p:
+            if capture:
+                o, e = p.communicate()
+            else:
+                while p.poll() is None:
+                    if self.stop_state() == "now":
+                        p.kill(); p.wait()
+                        raise Stop
+                    time.sleep(2)
+                o, e = None, None
+        if p.returncode:
+            raise RuntimeError(f"{cmd[1] if len(cmd) > 1 else cmd[0]} exited {p.returncode}: {(e or '')[-800:]}")
+        return o
+
+    def api(self, act: str, machine: str, run: str, **kw):
+        req = urllib.request.Request(f"http://localhost:{CFG.get('port', 8765)}/api/{act}",
+                                     data=json.dumps({"machine": machine, "run": run, **kw}).encode(), method="POST",
+                                     headers={"X-Token": CFG["token"], "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return json.loads(r.read())
+
+    def run_status(self, machine: str, run: str) -> dict:
+        req = urllib.request.Request(f"http://localhost:{CFG.get('port', 8765)}/api/cluster", headers={"X-Token": CFG["token"]})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            for m in json.loads(r.read()):
+                if m.get("name") == machine:
+                    for x in m.get("runs", []):
+                        if x["run"] == run and x["owner"] == machine:
+                            return x
+        return {}
+
+    # ------------------------------------------------------------ steps
+
+    def env(self, **kw) -> dict:
+        e = dict(os.environ, MTG_FORMAT="set:FDN", MTG_HUMAN_DECKS=str(H / "fdn-decks.jsonl"),
+                 MTG_HUMAN_POOLS=str(H / "fdn-pools.jsonl"), MTG_DECK_MODEL=str(self.dir / "s-current.json"))
+        e.update({k: str(v) for k, v in kw.items()})
+        return e
+
+    def decks_file(self) -> Path:
+        f = self.job / "decks/current.jsonl"
+        return f if f.exists() else Path(R(self.c["decks0"]))
+
+    def arena(self, a: str, b: str, deals: int, seed: int) -> dict:
+        env = self.env(MTG_HUMAN_DECKS=self.decks_file()); env.pop("MTG_HUMAN_POOLS")
+        out = self.run([REPO / f"mtg/target.nosync/release/mtg-play{EXE}", "arena", "--a", a, "--b", b, "--deals", deals,
+                        "--players", "2", "--threads", self.threads, "--seed", seed, "--quiet"], env, capture=True)
+        return json.loads(out)
+
+    def step_pull(self, k: int):
+        dest = self.dir / f"nets/play-c{k:02d}.safetensors"
+        if self.st["play_frozen"]:
+            return self.record({"step": "pull", "skipped": "play frozen"})
+        try:
+            peer_pull.pull(self.c["peer"], self.c["play_run"], "nets/*.safetensors", dest)
+            self.record({"step": "pull", "net": json.loads(dest.with_name(dest.name + ".src").read_text())["path"]})
+        except Exception as e:
+            self.record({"step": "pull", "error": str(e)[:300]})
+
+    def step_play(self, k: int):
+        cand = self.dir / f"nets/play-c{k:02d}.safetensors"
+        if self.st["play_frozen"] or not cand.exists():
+            return
+        deals = self.c["ladder_deals"]
+        vs_acc = self.arena(f"net:{cand}", f"net:{self.st['play']}", deals, 7000 + k)
+        vs_bot = self.arena(f"net:{cand}", "bot:heuristic", deals, 7100 + k)
+        w, ci = vs_acc["win"], vs_acc["win_ci95"]
+        accept = w >= 0.5 - ci
+        self.st["play_plateau"] = self.st["play_plateau"] + 1 if abs(w - 0.5) <= ci else 0
+        self.st["play_regress"] = 0 if accept else self.st["play_regress"] + 1
+        row = {"step": "play", "candidate": cand.name, "vs_accepted": w, "ci": ci, "vs_bot": vs_bot["win"],
+               "vs_bot_ci": vs_bot["win_ci95"], "accepted": accept, "plateau": self.st["play_plateau"]}
+        if accept:
+            keep = self.dir / f"nets/play-accepted-c{k:02d}.safetensors"
+            shutil.copy(cand, keep)
+            self.st["play"] = str(keep)
+        if self.st["play_plateau"] >= 3 or self.st["play_regress"] >= 2:
+            row["frozen"] = "plateau" if self.st["play_plateau"] >= 3 else "regressed twice"
+            self.st["play_frozen"] = True
+            try:
+                self.api("stop", self.c["peer"], self.c["play_run"])
+            except Exception as e:
+                row["stop_error"] = str(e)[:200]
+        self.record(row)
+
+    def drafters(self) -> str:
+        D, P = f"net:{self.st['draft']}", f"net:{R(self.c['draft0'])}"
+        return ",".join([f"{D}|{P}@1", f"{D}@1|{D}", f"bot:heuristic|{D}", f"{P}|{D}@1"])
+
+    def step_labels(self, k: int):
+        out = self.dir / f"gen/c{k:02d}"
+        sj = self.job / f"steps/labels-c{k:02d}"; sj.mkdir(parents=True, exist_ok=True)
+        self.run([sys.executable, REPO / "mtg/tools/scorer_gen.py", out, self.st["play"], "--drafters", self.drafters(),
+                  "--batches", self.c["label_batches"], "--seed-base", 100000 * (k + 1), "--threads", self.threads,
+                  "--job", sj], self.env(), log=sj / "out.log")
+        if self.stop_state():
+            raise Stop
+
+    def gen_dirs(self, k: int) -> list:
+        ds = [self.dir / f"gen/c{j:02d}" for j in range(max(0, k - 1), k + 1)]
+        return [str(d) for d in ds if d.exists()] + ([R(x) for x in self.c.get("gen_seed", [])] if k == 0 else [])
+
+    def step_decks(self, k: int):
+        rows = []
+        for j in range(max(0, k - 1), k + 1):  # bridge cycles only, never the seed data
+            for d in sorted((self.dir / f"gen/c{j:02d}").glob("b*/done")):
+                rows += (d.parent / "decks.jsonl").read_text().splitlines()
+        f = self.job / "decks/current.jsonl"; f.parent.mkdir(exist_ok=True)
+        tmp = f.with_suffix(".tmp"); tmp.write_text("\n".join(rows) + "\n"); replace_file(tmp, f)
+        self.record({"step": "decks", "decks": len(rows)})
+
+    def step_refit(self, k: int):
+        import scorer_fit as sf
+        new = self.dir / f"s-c{k + 1:02d}.json"
+        self.run([sys.executable, REPO / "mtg/tools/scorer_fit.py", *self.gen_dirs(k), "--out", new,
+                  "--report", new.with_suffix(".report.json"), "--C", self.c.get("fit_C", 0.1),
+                  "--holdout-every", self.c.get("holdout_every", 4)], capture=True)
+        # Both scorers on cycle k's held-out batches (never fitted by either).
+        cards = json.loads((H / "fdn-cards.json").read_text())
+        pools, G = sf.load([str(self.dir / f"gen/c{k:02d}")])  # rows (a, b, win_a, batch), draws dropped
+        he = self.c.get("holdout_every", 4)
+        G = G[G[:, 3] % he == he - 1]
+        X, names, groups = sf.features(pools, cards)
+        res = {}
+        for name, path in (("old", self.st["S"]), ("new", new)):
+            m = json.loads(Path(path).read_text())
+            s = sf.human_s(X, names, groups, m)
+            d = s[G[:, 0]] - s[G[:, 1]]; y = G[:, 2].astype(float)
+            b = float(m["model"].get("intercept", 0.0) or 0.0)
+            p = np.clip(1 / (1 + np.exp(-(d + b))), 1e-6, 1 - 1e-6)
+            ll = float(-(y * np.log(p) + (1 - y) * np.log(1 - p)).mean())
+            slope = float(np.polyfit(d, y - 0.5, 1)[0] * 4) if len(d) > 10 else None  # ~1 when calibrated near 0.5
+            res[name] = {"gain_vs_coin": round(np.log(2) - ll, 5), "slope": slope and round(slope, 3), "games": int(len(y))}
+        ok = res["new"]["gain_vs_coin"] >= res["old"]["gain_vs_coin"] - self.c.get("fit_margin", 0.002)
+        if ok:
+            self.st["S"] = str(new)
+            tmp = self.dir / "s-current.tmp"; shutil.copy(new, tmp); replace_file(tmp, self.dir / "s-current.json")
+        self.record({"step": "refit", "scorer": new.name, "heldout": res, "accepted": ok})
+
+    def step_draft(self, k: int):
+        if self.st["draft_frozen"]:
+            return self.record({"step": "draft", "skipped": "draft frozen"})
+        run = self.c["draft_run"]
+        st = self.run_status("mac", run)
+        goal = self.st.setdefault("draft_goal", {}).get(str(k))
+        if goal is None:
+            goal = (st.get("iter") or 0) + self.c["draft_iters"]
+            self.st["draft_goal"][str(k)] = goal; self.save()
+        if not st.get("running"):
+            self.api("start", "mac", run)
+        while True:
+            st = self.run_status("mac", run)
+            if (st.get("iter") or 0) >= goal:
+                break
+            if self.stop_state():
+                self.api("stop", "mac", run)
+                raise Stop
+            self.status(f"draft {st.get('iter')}/{goal}")
+            time.sleep(60)
+        self.api("stop", "mac", run)
+        while self.run_status("mac", run).get("running"):
+            time.sleep(10)
+        nets = sorted((Path(R(self.c["runs"])) / run / "nets").glob("i*.safetensors"))
+        cand = self.dir / f"nets/draft-c{k:02d}.safetensors"
+        shutil.copy(nets[-1], cand)
+        self.record({"step": "draft", "net": nets[-1].name})
+
+    def draft_eval(self, out: Path, arm: str, base: str) -> dict:
+        if not (out / "result.json").exists():
+            self.run([sys.executable, REPO / "mtg/tools/draft_eval.py", out, arm, self.st["play"], "--base", base,
+                      "--play-deals", self.c["gate_play_deals"], "--threads", self.threads], self.env(), log=out.parent / f"{out.name}.log")
+        return json.loads((out / "result.json").read_text())
+
+    def step_gate(self, k: int):
+        cand = self.dir / f"nets/draft-c{k:02d}.safetensors"
+        if self.st["draft_frozen"] or not cand.exists():
+            return
+        g = self.dir / f"gates/c{k:02d}"; g.mkdir(parents=True, exist_ok=True)
+        if self.st["draft_vs_heur"] is None:  # the accepted drafter's own number, once
+            self.st["draft_vs_heur"] = self.draft_eval(g / "accepted-vs-heur", f"net:{self.st['draft']}", "bot:heuristic")["arm_win"]
+            self.save()
+        va = self.draft_eval(g / "vs-accepted", f"net:{cand}", f"net:{self.st['draft']}")
+        vh = self.draft_eval(g / "vs-heur", f"net:{cand}", "bot:heuristic")
+        # Predicted: the deck model's margin of the arm's pools (score units ~ win prob vs the field).
+        gap = round((0.5 + vh["predicted_margin"]) - vh["arm_win"], 4)
+        ok = (va["arm_win"] >= 0.5 - va["ci95"] and vh["arm_win"] >= self.st["draft_vs_heur"] - vh["ci95"]
+              and gap <= self.c.get("gap_max", 0.05))
+        row = {"step": "gate", "vs_accepted": va["arm_win"], "vs_heur": vh["arm_win"], "ci": va["ci95"],
+               "accepted_vs_heur": self.st["draft_vs_heur"], "predicted_gap": gap, "accepted": ok}
+        if ok:
+            self.st["draft"] = str(cand); self.st["draft_vs_heur"] = vh["arm_win"]; self.st["draft_reject"] = 0
+        else:
+            self.st["draft_reject"] += 1
+        if gap > self.c.get("gap_freeze", 0.10) or self.st["draft_reject"] >= 2:
+            self.st["draft_frozen"] = True
+            row["frozen"] = "predicted-vs-real gap" if gap > self.c.get("gap_freeze", 0.10) else "rejected twice"
+        self.record(row)
+
+    # ------------------------------------------------------------ loop
+
+    STEPS = ["pull", "play", "labels", "decks", "refit", "draft", "gate"]
+
+    def loop(self):
+        end = dt.datetime.fromisoformat(self.c["end"]).timestamp()
+        while True:
+            k = self.st["cycle"]
+            if not self.st["done"] and time.time() > end:
+                break
+            if self.st["play_frozen"] and self.st["draft_frozen"]:
+                self.record({"step": "end", "why": "both layers frozen"})
+                break
+            for s in self.STEPS:
+                if s in self.st["done"]:
+                    continue
+                if self.stop_state():
+                    raise Stop
+                self.status(s)
+                t = time.time()
+                getattr(self, f"step_{s}")(k)
+                self.st["done"].append(s)
+                self.st.setdefault("secs", {})[f"c{k}-{s}"] = round(time.time() - t)
+                self.save()
+            with open(self.job / "log.jsonl", "a") as f:
+                f.write(json.dumps({"iter": k + 1, "collect_s": sum(v for x, v in self.st["secs"].items() if x.startswith(f"c{k}-")),
+                                    "update_s": 0}) + "\n")
+            self.st["cycle"] = k + 1; self.st["done"] = []; self.save()
+        for m, r in (("mac", self.c["draft_run"]), (self.c["peer"], self.c["play_run"])):
+            try:
+                self.api("stop", m, r)
+            except Exception:
+                pass
+        self.record({"step": "end", "play": self.st["play"], "draft": self.st["draft"], "S": self.st["S"]})
+        self.status("finished")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("config")
+    ap.add_argument("--job", required=True)
+    a = ap.parse_args()
+    job = Path(a.job)
+    (job / "ppo.pid").write_text(str(os.getpid()))
+    b = Bridge(json.loads(Path(a.config).read_text()), job)
+    try:
+        b.loop()
+    except Stop:
+        b.status("paused")
+    except KeyboardInterrupt:
+        b.status("paused")
+
+
+if __name__ == "__main__":
+    main()
