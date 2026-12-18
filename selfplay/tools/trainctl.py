@@ -718,6 +718,70 @@ class Node:
         threading.Thread(target=go, daemon=True).start()
         return f"playing a room with iteration {it}'s net"
 
+    def watch_human(self, run: str) -> str:
+        """Replay one random held-out 17Lands draft with the draft run's
+        newest net: the human's picks beside the net's probabilities
+        (mtg-17l replay). Same watch/ folder and viewer as watch()."""
+        rd = self.run_dir(run)
+        cfg = json.loads((rd / "config.json").read_text())
+        layer = Path(cfg["bin"]).name.removesuffix(".exe").removeprefix("mtg-")
+        if layer != "draft":
+            raise RuntimeError(f"{run}: human drafts need a draft run, not {layer}")
+        nets = sorted((rd / "nets").glob("i*.safetensors"))
+        if not nets:
+            raise RuntimeError(f"{run}: no net yet")
+        net = nets[-1]
+        it = int(net.stem[1:])
+        dirs = self.cfg.get("bin_dirs") or [str(REPO / "mtg" / "target.nosync" / d) for d in ("release", "iter")]
+        found = [Path(d) / ("mtg-17l" + EXE) for d in dirs if (Path(d) / ("mtg-17l" + EXE)).exists()]
+        if not found:
+            raise RuntimeError("no mtg-17l binary: cargo build --profile iter -p mtg-ai --bin mtg-17l")
+        tool = max(found, key=lambda p: p.stat().st_mtime)
+        env = dict(os.environ, **load_env(rd))
+        fmt = env.get("MTG_FORMAT") or "set:FDN"
+        set_ = fmt.removeprefix("set:")
+        data = REPO / "mtg" / "data.nosync"
+        csv = data / "17lands" / f"draft_data_public.{set_}.PremierDraft.csv.gz"
+        imp = data / "human" / f"{set_.lower()}-premier" / "import.json"
+        if not csv.exists() or not imp.exists():
+            raise RuntimeError(f"no held-out 17Lands drafts for {set_} on this computer")
+        info = json.loads(imp.read_text())
+        nth = secrets.randbelow(int(info["test"]["drafts"]))
+        sp = info["split"]
+        (rd / "watch").mkdir(exist_ok=True)
+        out = rd / "watch" / f"human-i{it:05d}-{nth}.jsonl"
+        part = out.with_suffix(".part")
+        cmd = [str(tool), "replay", "--net", str(net), "--cards", str(data / "17lands" / "cards.csv"), "--set", set_,
+               "--holdout-from", sp["holdout_from"], "--holdout-every", str(sp["holdout_every"]),
+               "--nth", str(nth), "--out", str(part)]
+
+        def go():
+            import gzip
+            self.job(run, "watch", "playing", f"held-out human draft #{nth}, iteration {it}'s net")
+            pr = subprocess.Popen(cmd, env=env, stdin=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(REPO / "mtg"))
+            err = b""
+            try:
+                with gzip.open(csv, "rb") as f:  # the tool stops reading once it has the draft
+                    while chunk := f.read(1 << 20):
+                        pr.stdin.write(chunk)
+            except (BrokenPipeError, OSError):
+                pass
+            finally:
+                try:
+                    pr.stdin.close()
+                except OSError:
+                    pass
+                err = pr.stderr.read()
+                pr.wait()
+            if pr.returncode == 0 and part.exists() and part.stat().st_size:
+                os.replace(part, out)
+                self.job(run, "watch", "done", err.decode(errors="replace").strip()[-200:] or out.name)
+            else:
+                part.unlink(missing_ok=True)
+                self.job(run, "watch", "failed", err.decode(errors="replace")[-300:])
+        threading.Thread(target=go, daemon=True).start()
+        return f"replaying held-out human draft #{nth} with iteration {it}'s net"
+
     def mirror_loop(self):
         while True:
             time.sleep(MIRROR_EVERY)
@@ -1091,6 +1155,8 @@ def make_handler(node: Node):
                     return self.send(200, {"ok": node.set_helpers(run, list(a.get("helpers") or []))})
                 if act == "watch":
                     return self.send(200, {"ok": node.watch(run)})
+                if act == "watch_human":
+                    return self.send(200, {"ok": node.watch_human(run)})
                 if act == "adopt":
                     return self.send(200, {"ok": node.adopt(run, a["from"])})
                 return self.send(404, {"error": f"no action {act}"})

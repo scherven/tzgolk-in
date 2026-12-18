@@ -9,6 +9,13 @@
 //! Writes DIR/train/sNNN, DIR/test/sNNN, DIR/spec.json, DIR/entities.f32 (the
 //! card table), DIR/import.json
 //! (counts, the split, unknown card names).
+//!
+//! `mtg-17l replay`: one held-out draft for the viewer, the human's picks
+//! beside a pick net's probabilities (see `mtg_ai::human::replay_draft`).
+//!
+//!   gzip -dc draft_data_public.FDN.PremierDraft.csv.gz |
+//!     MTG_FORMAT=set:FDN mtg-17l replay --net NET.safetensors --cards cards.csv \
+//!       --set FDN [--nth K | --id DRAFT_ID] --out FILE.jsonl
 
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -35,6 +42,10 @@ fn main() {
                 "creature": f[13] == 0 && f[10] > 0}));
         }
         println!("{}", serde_json::to_string(&out).unwrap());
+        return;
+    }
+    if args.first().map(String::as_str) == Some("replay") {
+        replay(&args);
         return;
     }
     if args.first().map(String::as_str) != Some("picks") {
@@ -83,4 +94,38 @@ fn main() {
     });
     std::fs::write(out.join("import.json"), serde_json::to_string_pretty(&report).unwrap()).unwrap();
     println!("{}", serde_json::to_string_pretty(&report).unwrap());
+}
+
+fn replay(args: &[String]) {
+    let get = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
+    let need = |k: &str| get(k).unwrap_or_else(|| {
+        eprintln!("mtg-17l replay: {k} is required");
+        std::process::exit(2)
+    });
+    let set = need("--set");
+    let out = PathBuf::from(need("--out"));
+    // The split the human import used (data.nosync/human/<set>-premier/import.json).
+    let split = Split {
+        holdout_from: get("--holdout-from").unwrap_or_else(|| "2024-12-06".into()),
+        every: get("--holdout-every").map_or(20, |v| v.parse().expect("--holdout-every")),
+    };
+    let nth: u64 = get("--nth").map_or(0, |v| v.parse().expect("--nth"));
+    let id = get("--id");
+    let _ = mtg_ai::ctx::ctx();
+    let rarity = rarities(&PathBuf::from(need("--cards")), &set).expect("cards.csv");
+    let net = selfplay::nn::Net::load_for::<mtg_ai::encoder::Detached<PickView>>(need("--net"), &PickView::spec())
+        .unwrap_or_else(|e| {
+            eprintln!("mtg-17l replay: {e}");
+            std::process::exit(1)
+        });
+    let format = std::env::var("MTG_FORMAT").unwrap_or_else(|_| format!("set:{set}"));
+    let stdin = std::io::stdin().lock();
+    let input = std::io::BufReader::with_capacity(1 << 22, stdin);
+    let ev = mtg_ai::human::replay_draft(input, &rarity, &split, id.as_deref(), nth, &net, &format).unwrap_or_else(|e| {
+        eprintln!("mtg-17l replay: {e}");
+        std::process::exit(1)
+    });
+    let h = &ev["human"];
+    eprintln!("draft {} ({}): net agrees with the human on {}/{} picks", h["draft_id"], h["draft_time"], h["agree"], h["scored"]);
+    std::fs::write(&out, format!("{}\n", serde_json::to_string(&ev).unwrap())).expect("write --out");
 }

@@ -253,7 +253,7 @@ async function act(b) {
   b.disabled = true;
   const r = await post(`/api/${act}`, { machine: m, run, to });
   $("#msg").innerHTML = r.error ? `<span class="err">${esc(r.error)}</span>` : `<span class="v-ok">${esc(r.ok)}</span>`;
-  if (act === "watch" && !r.error) { pendingWatch = { machine: m, run, since: Date.now() / 1000 - 5 }; setTab("watch"); }
+  if ((act === "watch" || act === "watch_human") && !r.error) { pendingWatch = { machine: m, run, since: Date.now() / 1000 - 5 }; setTab("watch"); }
   setTimeout(refresh, 800);
 }
 $("#runs").addEventListener("change", async (e) => {
@@ -729,6 +729,11 @@ function drawWatchList() {
     const busy = r.job?.what === "watch" && r.job.state === "playing";
     return `<button ${busy ? "disabled" : ""} data-act="watch" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">${busy ? "playing… " : ""}${esc(r.run)} (iter ${r.iter})</button>`;
   }).join(" ") || `<span class="dim">no mtg runs</span>`);
+  const drafts = runs.filter(r => /^mtg-draft/.test(r.bin || ""));
+  if (drafts.length) h += `<br><b style="display:inline-block;margin-top:6px">replay a held-out human draft (the human's picks beside the net's)</b><br>` + drafts.map(r => {
+    const busy = r.job?.what === "watch" && r.job.state === "playing";
+    return `<button ${busy ? "disabled" : ""} data-act="watch_human" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">${busy ? "working… " : ""}${esc(r.run)} vs human</button>`;
+  }).join(" ");
   h += `<table style="margin-top:8px"><tr><th class="l">run</th><th class="l">file</th><th class="l">on</th><th>MB</th><th class="l">made</th></tr>` +
     watches.map((w, i) => `<tr data-i="${i}" style="cursor:pointer" class="${current && current.file === w.file && current.run === w.run && current.machine === w.machine ? "sel" : ""}">
       <td class="l">${esc(w.run || "(room file)")}</td><td class="l">${esc(w.file)}</td><td class="l">${esc(w.machine)}</td>

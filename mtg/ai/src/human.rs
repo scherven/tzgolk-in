@@ -369,3 +369,165 @@ fn record(view: &PickView, act: u16, spec: &selfplay::game::Spec) -> Record {
         style: 0,
     }
 }
+
+/// One held-out draft replayed for the viewer: every pick as the human saw
+/// it, the card the human took, and the net's probabilities for the pack.
+///
+/// Reads the CSV from `input` and stops at the chosen draft: `id` if given,
+/// else the `nth` held-out draft (0-based) of the file. Only the chosen
+/// draft's rows are parsed in full, so a pick is cheap even late in the file.
+/// Returns one room event record (`room::record::EventRecord`'s fields that
+/// the viewer reads), with one seat: the human, and per pick `net_index` and
+/// `net_card` (the net's argmax) next to `index` and `card` (the human's).
+pub fn replay_draft(
+    input: impl BufRead,
+    rarity: &HashMap<String, String>,
+    split: &Split,
+    id: Option<&str>,
+    nth: u64,
+    net: &selfplay::nn::Net,
+    format: &str,
+) -> io::Result<serde_json::Value> {
+    let mut lines = input.lines();
+    let header = lines.next().transpose()?.ok_or_else(|| io::Error::other("empty input"))?;
+    let mut h = Vec::new();
+    csv_fields(&header, &mut h);
+    let col = |k: &str| h.iter().position(|x| x == k).ok_or_else(|| io::Error::other(format!("no column {k}")));
+    let (c_id, c_time, c_rank, c_pack, c_pick_n, c_pick) =
+        (col("draft_id")?, col("draft_time")?, col("rank")?, col("pack_number")?, col("pick_number")?, col("pick")?);
+    let (c_wins, c_losses) = (col("event_match_wins")?, col("event_match_losses")?);
+    let c_main = h.iter().position(|x| x == "pick_maindeck_rate");
+    if c_id.max(c_time) >= 4 || h[..c_id.max(c_time)].iter().any(|x| x.contains('"')) {
+        return Err(io::Error::other("draft_id/draft_time are not among the first columns"));
+    }
+    let pack_cols: Vec<(usize, String)> =
+        h.iter().enumerate().filter_map(|(i, k)| k.strip_prefix("pack_card_").map(|n| (i, n.to_string()))).collect();
+    let pool_cols: Vec<(usize, String)> =
+        h.iter().enumerate().filter_map(|(i, k)| k.strip_prefix("pool_").map(|n| (i, n.to_string()))).collect();
+    let counts = |f: &[String], cols: &[(usize, String)]| -> Vec<String> {
+        let mut v = Vec::new();
+        for (i, name) in cols {
+            let k: usize = f.get(*i).and_then(|x| x.parse().ok()).unwrap_or(0);
+            v.extend((0..k).map(|_| name.clone()));
+        }
+        v
+    };
+
+    // Find the draft: cheap prefix split per row, full parse only for it.
+    let (mut seen_held, mut last_id, mut chosen) = (0u64, String::new(), None::<String>);
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    for line in lines {
+        let line = line?;
+        let head: Vec<&str> = line.splitn(5, ',').collect();
+        if head.len() < 5 {
+            continue;
+        }
+        let (did, dtime) = (head[c_id], head[c_time]);
+        if did != last_id {
+            if chosen.is_some() {
+                break; // the chosen draft's rows are contiguous and done
+            }
+            last_id = did.to_string();
+            let want = match id {
+                Some(x) => x == did,
+                None if split.held_out(did, dtime) => {
+                    seen_held += 1;
+                    seen_held == nth + 1
+                }
+                None => false,
+            };
+            if want {
+                chosen = Some(did.to_string());
+            }
+        }
+        if chosen.is_some() {
+            let mut f = Vec::new();
+            csv_fields(&line, &mut f);
+            if f.len() >= h.len() {
+                rows.push(f);
+            }
+        }
+    }
+    let Some(draft_id) = chosen else {
+        return Err(io::Error::other(match id {
+            Some(x) => format!("no draft {x} in the input"),
+            None => format!("only {seen_held} held-out drafts in the input (asked for #{nth})"),
+        }));
+    };
+    let f0 = &rows[0];
+    let held = split.held_out(&draft_id, &f0[c_time]);
+    let (wins, losses) = (f0[c_wins].parse::<u32>().unwrap_or(0), f0[c_losses].parse::<u32>().unwrap_or(0));
+    let mut picks: Vec<(u8, u8, String, Vec<String>, Vec<String>, Option<f32>)> = rows
+        .iter()
+        .map(|f| {
+            (f[c_pack].parse().unwrap_or(0), f[c_pick_n].parse().unwrap_or(0), f[c_pick].clone(),
+             counts(f, &pack_cols), counts(f, &pool_cols), c_main.and_then(|i| f[i].parse().ok()))
+        })
+        .collect();
+    picks.sort_by_key(|p| (p.0, p.1));
+
+    let vocab = &ctx().vocab;
+    let mut sc = selfplay::nn::Scratch::default();
+    let (mut logits, mut value, mut probs) = (Vec::new(), Vec::new(), Vec::new());
+    let mut seen_passed: Vec<String> = Vec::new();
+    let (mut out, mut agree, mut scored) = (Vec::new(), 0u32, 0u32);
+    for (pack_number, pick_number, took, pack, pool, maindeck) in picks {
+        let packr: Vec<(String, String)> =
+            pack.iter().map(|n| (n.clone(), rarity.get(n).cloned().unwrap_or_default())).collect();
+        let view = PickView::new(packr, pool, seen_passed.clone(), pack_number, pick_number, 8);
+        let mut left = pack.clone();
+        if let Some(i) = left.iter().position(|c| *c == took) {
+            left.remove(i);
+        }
+        seen_passed.extend(left);
+        let human_index = pack.iter().position(|c| *c == took);
+        let g = Detached(view.clone());
+        let mut legal = Vec::new();
+        g.legal(&mut legal);
+        let (mut weights, mut net_index) = (Vec::new(), None);
+        if !legal.is_empty() {
+            net.evaluate(&[&g], &[&legal], &mut sc, &mut logits, &mut value);
+            selfplay::nn::softmax(&logits, 1.0, &mut probs);
+            weights = pack
+                .iter()
+                .map(|c| legal.iter().position(|&id| id == vocab.id(c) as u16).map_or(0.0, |j| (probs[j] * 10_000.0).round() / 10_000.0))
+                .collect();
+            let k = (0..probs.len()).max_by(|&a, &b| probs[a].total_cmp(&probs[b]).then(b.cmp(&a))).unwrap_or(0);
+            let j = view.ids.iter().position(|&id| id == legal[k]).unwrap_or(0);
+            net_index = Some(view.index_of[j]);
+        }
+        let net_card = net_index.map(|i| pack[i].clone());
+        // Scored like the held-out agreement: picks with two or more distinct choices.
+        if view.ids.len() >= 2 && human_index.is_some() {
+            if let Some(nc) = &net_card {
+                scored += 1;
+                agree += u32::from(vocab.id(nc) == vocab.id(&took));
+            }
+        }
+        out.push(serde_json::json!({
+            "pack": pack_number, "pick": pick_number, "pack_size": pack.len(),
+            "index": human_index, "card": took, "seen": pack,
+            "weights": weights, "net_index": net_index, "net_card": net_card,
+            "human_maindeck_rate": maindeck,
+        }));
+    }
+    let code = format.strip_prefix("set:").unwrap_or(format);
+    Ok(serde_json::json!({
+        "version": 0, "room": 0, "seed": fnv(&draft_id), "phase_commit": "", "ms": 0,
+        "format": {"kind": "set", "code": code}, "banned": [], "best_of": 1,
+        "agents": [format!("17Lands drafter ({}, went {wins}-{losses})", f0[c_rank].clone().if_empty("rank unknown"))],
+        "standings": [{"match_wins": wins, "match_losses": losses, "match_draws": 0, "game_wins": 0, "game_losses": 0}],
+        "packs": [], "picks": [out], "decks": [[]], "build_errors": [null], "matches": [],
+        "human": {"draft_id": draft_id, "draft_time": f0[c_time], "rank": f0[c_rank], "held_out": held,
+                  "agree": agree, "scored": scored},
+    }))
+}
+
+trait IfEmpty {
+    fn if_empty(self, d: &str) -> String;
+}
+impl IfEmpty for String {
+    fn if_empty(self, d: &str) -> String {
+        if self.is_empty() { d.to_string() } else { self }
+    }
+}

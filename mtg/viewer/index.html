@@ -44,7 +44,10 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 tr.click { cursor: pointer; }
 tr.click:hover { background: var(--accent-soft); }
 tr.sel { background: var(--accent-soft); }
-.card { cursor: default; border-bottom: 1px dotted var(--muted); }
+.card { cursor: default; border-bottom: 1px dotted var(--muted); white-space: nowrap; }
+.thumb { width: 30px; height: 22px; object-fit: cover; border-radius: 3px; vertical-align: middle; margin-right: 5px; background: var(--line); }
+.thumb:not([src]) { visibility: hidden; }
+body.noimg .thumb { display: none; }
 .row { display: grid; grid-template-columns: 22px minmax(140px, 1.3fr) 2fr 60px; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 6px; }
 .row.chosen { background: var(--chosen); outline: 1px solid var(--chosen-line); }
 .barwrap { height: 10px; background: transparent; position: relative; }
@@ -54,6 +57,9 @@ tr.sel { background: var(--accent-soft); }
 .picks { display: grid; gap: 3px; }
 .pickcell { width: 26px; height: 26px; border-radius: 5px; border: 1px solid var(--line); font-size: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer; background: var(--panel); }
 .pickcell.sel { outline: 2px solid var(--accent); }
+.pickcell.agree { border-color: var(--good); color: var(--good); }
+.pickcell.differ { border-color: var(--bad); color: var(--bad); }
+.tag.net { color: var(--accent); border-color: var(--accent); margin-left: 6px; }
 .tag { display: inline-block; padding: 0 6px; border-radius: 10px; font-size: 11px; border: 1px solid var(--line); color: var(--muted); }
 .tag.win { color: var(--good); border-color: var(--good); }
 .tag.loss { color: var(--bad); border-color: var(--bad); }
@@ -106,7 +112,49 @@ const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const BASICS = new Set(["Plains", "Island", "Swamp", "Mountain", "Forest"]);
 const fmt = (x, d = 3) => (x == null || Number.isNaN(x)) ? "—" : (+x).toFixed(d);
-const card = (name) => `<span class="card" data-card="${esc(name)}">${esc(name)}</span>`;
+const card = (name) => {
+  const im = IMG.get(name), src = im ? ` src="${esc(im.art)}"` : "";
+  return `<span class="card" data-card="${esc(name)}"><img class="thumb" data-thumb="${esc(name)}" alt=""${src}>${esc(name)}</span>`;
+};
+
+// Card images from Scryfall, looked up in batches (75 names per request,
+// only card names are sent) and kept for the page's life. Each name is
+// tried first in the room's set, then as Scryfall's default printing.
+const IMG = new Map(), IMG_ASKED = new Set();
+let imgBusy = false;
+function roomSet() { const f = ev()?.format; return f?.kind === "set" && f.code ? f.code.toLowerCase() : ""; }
+async function resolveImages() {
+  if (imgBusy || document.body.classList.contains("noimg")) return;
+  const want = [...new Set([...document.querySelectorAll("[data-thumb]")].map((e) => e.dataset.thumb))].filter((n) => !IMG_ASKED.has(n));
+  if (!want.length) return;
+  imgBusy = true;
+  want.forEach((n) => IMG_ASKED.add(n));
+  const set = roomSet();
+  const face = (n) => n.split(" // ")[0];
+  const put = (c) => {
+    const u = c.image_uris || c.card_faces?.[0]?.image_uris; if (!u) return;
+    const v = { art: u.art_crop, normal: u.normal };
+    for (const k of [c.name, face(c.name), c.card_faces?.[0]?.name]) if (k && !IMG.has(k)) IMG.set(k, v);
+  };
+  const ask = async (names, withSet) => {
+    for (let i = 0; i < names.length; i += 75) {
+      const ids = names.slice(i, i + 75).map((n) => withSet && set ? { name: face(n), set } : { name: face(n) });
+      try {
+        const r = await fetch("https://api.scryfall.com/cards/collection", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ identifiers: ids }) });
+        (await r.json()).data?.forEach(put);
+      } catch (e) { console.warn("scryfall", e); }
+      await new Promise((ok) => setTimeout(ok, 120));
+    }
+  };
+  const has = (n) => IMG.has(n) || IMG.has(face(n));
+  await ask(want, true);
+  const miss = want.filter((n) => !has(n));
+  if (miss.length && set) await ask(miss, false);
+  for (const n of want) if (!IMG.has(n) && IMG.has(face(n))) IMG.set(n, IMG.get(face(n)));
+  document.querySelectorAll("img[data-thumb]").forEach((el) => { const im = IMG.get(el.dataset.thumb); if (im && !el.getAttribute("src")) el.src = im.art; });
+  imgBusy = false;
+  resolveImages();  // names that appeared while this batch ran
+}
 
 function parseJsonl(text) {
   const out = [];
@@ -137,6 +185,7 @@ async function readFiles(files) {
   }
   if (ev.length) setEvents(ev);
 }
+$("#c-img").onchange = (e) => { document.body.classList.toggle("noimg", !e.target.checked); resolveImages(); };
 $("#f-events").onchange = (e) => readFiles(e.target.files);
 $("#f-targets").onchange = (e) => readFiles(e.target.files);
 $("#f-model").onchange = (e) => readFiles(e.target.files);
@@ -203,6 +252,8 @@ function renderHeader() {
 }
 function fmtFormat(f) {
   if (!f) return "?";
+  if (f.kind === "set" && f.code) return f.code;
+  if (f.kind === "cube" && f.name) return `cube ${f.name}`;
   if (f.set) return f.set.code ?? JSON.stringify(f.set);
   if (f.Set) return f.Set.code;
   const c = f.cube || f.Cube; if (c) return `cube ${c.name}`;
@@ -218,6 +269,7 @@ function renderAll() {
   const view = { draft: renderDraft, build: renderBuild, games: renderGames, event: renderEvent }[S.tab];
   $("#main").innerHTML = view();
   wire();
+  resolveImages();
 }
 
 // ── draft ─────────────────────────────────────────────────────────────────
@@ -226,20 +278,26 @@ function renderDraft() {
   if (!picks?.length) return `<div class="empty">No picks recorded.</div>`;
   const p = picks[Math.min(S.pick, picks.length - 1)];
   const t = tgt();
+  // A replayed 17Lands draft: the human's picks, with a net's view beside them.
+  const H = e.human, vs = (x) => x.net_card != null && x.index != null;
+  const agrees = (x) => x.net_card === x.card;
   const perPack = Math.max(...picks.map((x) => x.pick)) + 1;
   const grid = [];
   for (let pk = 0; pk <= Math.max(...picks.map((x) => x.pack)); pk++) {
     const cells = picks.map((x, i) => ({ x, i })).filter(({ x }) => x.pack === pk).map(({ x, i }) => {
       const r = t?.pick?.rewards?.[i];
       const shade = r == null ? "" : `background: ${r >= 0 ? "rgba(31,138,76," : "rgba(194,65,45,"}${Math.min(.6, Math.abs(r) * 8)})`;
-      return `<div class="pickcell ${i === S.pick ? "sel" : ""}" data-pick="${i}" title="P${pk + 1}p${x.pick + 1}: ${esc(x.card)}${r != null ? " · r=" + fmt(r) : ""}" style="${shade}">${x.pick + 1}</div>`;
+      const cmp = H && vs(x) ? (agrees(x) ? " agree" : " differ") : "";
+      const tt = H && vs(x) ? `human: ${x.card} · net: ${x.net_card}` : x.card;
+      return `<div class="pickcell${cmp} ${i === S.pick ? "sel" : ""}" data-pick="${i}" title="P${pk + 1}p${x.pick + 1}: ${esc(tt)}${r != null ? " · r=" + fmt(r) : ""}" style="${shade}">${x.pick + 1}</div>`;
     });
     grid.push(`<div class="muted small">Pack ${pk + 1} ${pk % 2 === 0 ? "→ left" : "← right"}</div><div class="picks" style="grid-template-columns: repeat(${perPack}, 26px)">${cells.join("")}</div>`);
   }
   // The pack: as seen, with the agent's weights.
   const seen = p.seen?.length ? p.seen : null;
   const rows = seen ? seen.map((name, i) => ({ html: card(name), w: p.weights?.[i], chosen: i === p.index,
-    extra: S.model && modelWeight(name) != null ? ` <span class="muted small">model ${fmt(modelWeight(name), 2)}</span>` : "" })) : [];
+    extra: (H && i === p.net_index ? `<span class="tag net">net's pick</span>` : "") + (H && i === p.index ? `<span class="tag win" style="margin-left:6px">human</span>` : "")
+      + (S.model && modelWeight(name) != null ? ` <span class="muted small">model ${fmt(modelWeight(name), 2)}</span>` : "") })) : [];
   // Wheel: what was taken from this pack since this seat last saw it.
   let wheel = "";
   const prev = picks.find((x) => x.pack === p.pack && x.pick === p.pick - n);
@@ -258,15 +316,20 @@ function renderDraft() {
     </div>` : `<span class="muted small">Load targets.jsonl to see pick rewards.</span>`;
   return `<div class="grid" style="grid-template-columns: minmax(300px, auto) 1fr 300px">
     <div class="panel"><h2>Picks</h2>${grid.join("")}
-      <p class="muted small">←/→ step picks. Cells shade by pick reward when targets are loaded.</p></div>
+      ${H ? `<p class="small"><b>Held-out 17Lands draft</b> ${esc(H.draft_time)} · ${esc(H.rank || "rank unknown")}<br>
+        Net agrees with the human on <b>${H.agree}/${H.scored}</b> picks (${(100 * H.agree / Math.max(1, H.scored)).toFixed(0)}%).
+        <span class="muted">Green cells: same pick. Red: different.</span></p>` : ""}
+      <p class="muted small">←/→ step picks.${H ? "" : " Cells shade by pick reward when targets are loaded."}</p></div>
     <div class="grid" style="align-content:start">
-      <div class="panel"><h2>Pack ${p.pack + 1}, pick ${p.pick + 1} · ${p.pack_size} cards · took ${card(p.card)}</h2>
+      <div class="panel"><h2>Pack ${p.pack + 1}, pick ${p.pick + 1} · ${p.pack_size} cards · ${H ? "human took" : "took"} ${card(p.card)}${
+        H && p.net_card != null ? (agrees(p) ? ` · <span style="color:var(--good)">net agrees</span>` : ` · net would take ${card(p.net_card)}`) : ""}${
+        H && p.human_maindeck_rate != null ? ` <span class="muted small">(${p.human_maindeck_rate >= 0.5 ? "made the human's deck" : "sideboarded"})</span>` : ""}</h2>
         ${seen ? weightRows(rows) : `<div class="empty">This record has no pack contents (older record version).</div>`}
-        <p class="muted small">Weights are the agent's own: a net's probabilities, or phase's card-quality score for phase bots.</p>
+        <p class="muted small">${H ? "Highlighted row: the human's pick. Bars: the net's probabilities for this pack, given the human's pool so far." : "Weights are the agent's own: a net's probabilities, or phase's card-quality score for phase bots."}</p>
       </div>${wheel}
     </div>
     <div class="grid" style="align-content:start">
-      <div class="panel"><h2>Pick reward</h2>${reward}</div>
+      ${H ? "" : `<div class="panel"><h2>Pick reward</h2>${reward}</div>`}
       <div class="panel"><h2>Pool before this pick (${pool.length})</h2>
         ${poolCounts.map(([c, k]) => `<div>${k > 1 ? k + "× " : ""}${card(c)}</div>`).join("") || "—"}</div>
     </div></div>`;
@@ -399,9 +462,25 @@ function boardView(t, g, me, cur) {
       ${side(me)}</div>
     <p class="muted small" title="${esc(t.waiting)}">waiting for: ${esc(t.waiting.slice(0, 110))}</p></div>`;
 }
+// Card names inside free text (an option like "CastSpell: Giant Spider, ...")
+// become card links, using the names this event's decks and packs hold.
+const NAME_RE = new WeakMap();
+function withCards(text) {
+  const e = ev();
+  if (!NAME_RE.has(e)) {
+    const names = new Set([...e.decks.flat(), ...e.picks.flat().flatMap((p) => [p.card, ...(p.seen || [])])].filter(Boolean));
+    const alt = [...names].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    NAME_RE.set(e, alt.length ? new RegExp(`\\b(${alt.join("|")})\\b`, "g") : null);
+  }
+  const re = NAME_RE.get(e);
+  if (!re) return esc(text);
+  let out = "", last = 0;
+  for (const m of String(text).matchAll(re)) { out += esc(text.slice(last, m.index)) + card(m[0]); last = m.index + m[0].length; }
+  return out + esc(text.slice(last));
+}
 function optionsView(d, g) {
   const opts = d.t?.options || [];
-  const rows = opts.map((o, i) => ({ html: esc(o), w: d.w?.[i], chosen: d.c === i }));
+  const rows = opts.map((o, i) => ({ html: withCards(o), w: d.w?.[i], chosen: d.c === i }));
   const outside = typeof d.c === "object" ? `<p class="small" style="color:var(--warn)">The agent chose an action outside the candidate list: ${esc(JSON.stringify(d.c).slice(0, 200))}</p>` : "";
   return `<div class="panel"><h2>Options (${d.n}) · ${g.seats[d.p] === S.seat ? "my" : "opponent's"} choice</h2>
     ${rows.length ? weightRows(rows) : `<div class="muted small">No option list recorded.</div>`}${outside}
@@ -467,6 +546,8 @@ document.addEventListener("mouseover", (e) => {
   const el = e.target.closest?.("[data-card]");
   if (!el || !$("#c-img").checked) return;
   const name = el.dataset.card.split(" // ")[0];
+  const known = IMG.get(el.dataset.card);
+  if (known) { tipImg.onerror = null; tipImg.src = known.normal; tip.style.display = "block"; return; }
   // The printing from the room's set (M10 cards look like M10); a card the
   // set never printed (bonus sheets, cubes) falls back to Scryfall's default.
   const f = ev()?.format, set = f?.kind === "set" && f.code ? f.code.toLowerCase() : "";
