@@ -39,6 +39,7 @@ sys.path.insert(0, str(REPO / "selfplay" / "train"))
 sys.path.insert(0, str(MTG / "train"))
 
 HUMAN_ROWS = 120_000  # held-out picks scored per snapshot (of ~961k)
+SPREAD = '"sample": "spread"'
 GAMES_SAMPLE = 48     # games replayed per analysed iteration
 WUBRG = "WUBRG"
 
@@ -149,10 +150,13 @@ def colors_key(s) -> str:
     return "".join(c for c in WUBRG if c in (s or ""))
 
 
-def replay_stats(binp: Path, log: Path, env: dict, players: int, sample: int) -> list[dict]:
-    """The binary's `stats` lines for a sample of the log's games."""
-    n_games = None
-    out = subprocess.run([str(binp), "stats", "--log", str(log), "--max", str(sample)],
+def replay_stats(binp: Path, log: Path, env: dict, players: int, sample: int, games: int | None) -> list[dict]:
+    """The binary's `stats` lines for a sample of the log's games, spread
+    over the whole log: a log is written in the order games finish, so its
+    first games are the short ones (taking them made games look ~1.5 turns
+    per player shorter than they are)."""
+    every = max(1, (games or 0) // sample)
+    out = subprocess.run([str(binp), "stats", "--log", str(log), "--every", str(every), "--max", str(sample)],
                          capture_output=True, text=True, env=env, timeout=900)
     if out.returncode != 0:
         raise RuntimeError(out.stderr.strip()[-400:] or f"exit {out.returncode}")
@@ -162,7 +166,6 @@ def replay_stats(binp: Path, log: Path, env: dict, players: int, sample: int) ->
             rows.append(json.loads(line))
         except ValueError:
             pass
-    del n_games
     return rows
 
 
@@ -305,14 +308,15 @@ def one_pass(rd: Path, human_every: int, games_every: int, budget_s: float) -> d
         for log in reversed(logs):
             it = int(log.name[1:6])
             dst = an / "games" / f"i{it:05d}.json"
-            if dst.exists() or (it % games_every and log != logs[-1]):
+            if (dst.exists() and SPREAD in dst.read_text()) or (it % games_every and log != logs[-1] and not dst.exists()):
                 continue
             if time.time() - t0 > budget_s:
                 break
             try:
-                res = aggregate(layer, replay_stats(binp, log, env, int(cfg.get("players", 2)), GAMES_SAMPLE))
+                res = aggregate(layer, replay_stats(binp, log, env, int(cfg.get("players", 2)), GAMES_SAMPLE, cfg.get("games")))
             except Exception as e:
                 res = {"error": str(e)[:300]}
+            res["sample"] = "spread"  # SPREAD: files without it are redone
             atomic_json(dst, {"iter": it, "layer": layer, **res})
             done["games"] += 1
     return done
