@@ -69,6 +69,7 @@ def main():
     ap.add_argument("--games-per-deck", type=int, default=8)
     ap.add_argument("--threads", type=int, default=os.cpu_count())
     ap.add_argument("--hours", type=float, default=1e9, help="running time budget (pauses don't count)")
+    ap.add_argument("--seed-base", type=int, default=1000, help="batch b uses seed SEED_BASE + b; a second computer making the same data needs another base")
     ap.add_argument("--batches", type=int, default=None, help="stop after this many finished batches")
     ap.add_argument("--job", default=None, help="trainctl job run directory (see above)")
     ap.add_argument("--draft-bin", default=str(REPO / f"mtg/target.nosync/release/mtg-draft{EXE}"))
@@ -148,7 +149,7 @@ def loop(a, out, pairs, env, cards, run_child, stop_state, done_batches, elapsed
         d.mkdir(exist_ok=True)
         t0 = time.time()
         A, B = pairs[b % len(pairs)]
-        seed = 1000 + b
+        seed = a.seed_base + b
         dlog = d / "draft.bin.zst"
         run_child([a.draft_bin, "arena", "--a", A, "--b", B, "--deals", str(a.deals), "--players", "8",
                    "--threads", str(a.threads), "--seed", str(seed), "--quiet", "--log", str(dlog)], env)

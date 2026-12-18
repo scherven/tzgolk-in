@@ -13,10 +13,13 @@ usage: python3.12 mtg/tools/draft_eval.py OUT_DIR ARM_SPEC JUDGE_NET
 3. Play arena, JUDGE vs itself, one game per deal (a_seat 0): the ARM decks'
    win rate in mixed pairings, with a 95% interval.
 
-The judge should be a play net that did not label the arm's scorer data.
+The judge should be a play net that did not label the arm's scorer data
+(a path, or any arena policy spec, e.g. bot:heuristic). With OUT_DIR
+holding another run's draft_arena.json and decks.jsonl, only the play step
+runs: the same decks under another judge.
 Resumable: each step's output is kept and skipped on a rerun.
 """
-import argparse, json, os, random, subprocess, sys
+import argparse, json, os, random, re, subprocess, sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -70,7 +73,8 @@ def main():
     res = out / "results.jsonl"
     if not (out / "play_arena.json").exists():
         penv = dict(env, MTG_HUMAN_DECKS=str(decks_file)); penv.pop("MTG_HUMAN_POOLS", None)
-        r = subprocess.run([a.play_bin, "arena", "--a", f"net:{a.judge}", "--b", f"net:{a.judge}", "--deals", str(a.play_deals),
+        judge = a.judge if re.match(r"(net|bot|search):|random$", a.judge) else f"net:{a.judge}"
+        r = subprocess.run([a.play_bin, "arena", "--a", judge, "--b", judge, "--deals", str(a.play_deals),
                             "--players", "2", "--threads", str(a.threads), "--seed", "9", "--quiet", "--results", str(res)],
                            capture_output=True, text=True, env=penv)
         if r.returncode:
