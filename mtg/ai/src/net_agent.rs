@@ -2,6 +2,9 @@
 //!
 //!   net:pick=PATH,build=PATH,play=PATH[,temp=T]
 //!
+//! On a command line (`room run --agents`, which splits seats on commas)
+//! separate the parts with `+` instead: `net:pick=A+play=B*1,heuristic*7`.
+//!
 //! Any phase without a net falls back to the heuristic agent. `temp` 0
 //! (default) plays the argmax; above 0 it samples at that temperature. Every
 //! decision reports the net's probabilities as its weights (the viewer's bars).
@@ -51,7 +54,7 @@ impl NetAgent {
             fallback: HeuristicAgent::new(Arc::clone(cards)),
             sc: Scratch::default(),
         };
-        for part in rest.split(',').filter(|p| !p.is_empty()) {
+        for part in rest.split([',', '+']).filter(|p| !p.is_empty()) {
             let (k, v) = part.split_once('=').ok_or(format!("net agent: bad part '{part}' (want key=value)"))?;
             let err = |e: std::io::Error| format!("net agent {k}: {e}");
             match k {
