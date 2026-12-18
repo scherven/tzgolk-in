@@ -112,3 +112,17 @@ The PC is behind on code (efc0e99). Syncing it is part of Phase 0.
 
 - Approval of this plan, including stopping the three scorer-data jobs now.
 - Whether the Mac may be a collect helper for the PC's play run (it was off-limits for the night run).
+
+## Phase 0 results (2026-12-18, approved and started)
+
+| # | Result |
+|---|---|
+| E1 | Passed: S0 (fitted on the Mac's 71 scorer batches, C 0.1) has held-out AUC 0.66 vs the 17Lands model's 0.55. The scorer-data jobs are stopped. |
+| E2 | Passed: S0 predicts the judge-check deck sets within about 0.02 of their real gae08 results (bot decks 0.504 vs 0.505); the 17Lands model had the direction wrong. |
+| E3 | Passed: search drafting against S0, judged by gae08, beats the pretrained drafter **0.649** (sims8) and **0.677** (sims32), ±0.013. Predicted margins +0.134 / +0.164 vs real +0.149 / +0.177. Against the 17Lands model the same search won 0.47–0.49. |
+| E4 | Folded into cycle 0: bridge-draft (PPO from the pretrained pick net, scored by S0) started 11:42; the cycle-0 gate is its test. |
+| E5, E6 | Skipped: E5 is covered by the cycle play checks, and a build net is not in this run (S-greedy builds throughout). |
+| E7 | Draft PPO 15–22 s/iteration (Mac); play PPO 72 s/iteration (PC); a label batch (3,200 decks, about 12,800 games) about 8.5 min. Cycle: 8 label batches + 400 draft iterations + gates, about 3 h. |
+| E8 | Passed: one dry cycle at small size (mtg/data.nosync/bridge-dry) ran every step; two JSON bugs fixed. |
+
+Running from 12:09: the Mac job `bridge` (mtg/tools/bridge.py, config mtg/data.nosync/bridge/config.json); the Mac draft run `bridge-draft`; the PC play run `bridge-play`, with `bridge-pull` refreshing its decks every 20 min. Decisions go to mtg/data.nosync/bridge/cycles.jsonl. Phase 2 (the final evaluation) is still to be written before Monday 06:00.
