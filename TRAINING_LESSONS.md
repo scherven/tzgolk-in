@@ -220,3 +220,38 @@ while the same search on the starting net won by +15.
   - a mandatory Gloucester bonus;
   - £0 tiles in shortfalls, now adopted as our ruling 13;
   - the order in which shortfalls are settled, which is harmless.
+
+## Proxies, stopping rules and one yardstick (MTG, 2026-12)
+
+What happened: search drafting spent days optimising a deck scorer fitted to
+17Lands human games, and its decks then lost real games (0.42–0.49 against
+the heuristic drafter's, under every judge). A 1,000-iteration play run
+(fdn-play-gena) stopped improving against its own past net around iteration
+300 and kept going. Runs were compared on their own "vs bot" evals, which
+used different setups, so they could not be ranked until a 15-minute ladder
+did it.
+
+- **Validate a proxy against real outcomes before optimising it.** The deck
+  scorer's per-deck correlation with real win rate was 0.05–0.14 and it was
+  about 3× overconfident (+0.5 score difference predicted 62%, real 55%).
+  That was an hour's check. Set the bar (correlation, calibration) before
+  any search or training uses the proxy as a target, and expect an
+  optimiser to find where it is wrong (here: Elves, nonbasic lands, fewer
+  creatures).
+- **Every long run has a stopping rule in its config.** For example: stop or
+  switch when the win rate against a past net stays within its CI of 0.5 for
+  three evals in a row. Decide it before the run, not while watching it.
+- **One shared yardstick.** Rank every finished run, and long runs every 100
+  iterations, on the same ladder (fixed anchors, paired deals, both seats).
+  Per-run evals with their own setups cannot be compared with each other.
+- **What a "good deck" is depends on who plays it.** The heuristic drafter's
+  creature piles won 65% when the bot played them and 51% when the best net
+  did. Label draft and build quality with the strongest play net, and treat
+  those labels as stale once that net improves. Draft, build and play
+  cannot be optimised as independent layers.
+- **Check an analysis on a known case before reading it.** "Our games are
+  shorter than 17Lands'" was a sampling bug: the first 48 games of a log are
+  the shortest ones, because logs are written as games finish.
+- **Prefer short experiments that end in a decision.** Write down, before
+  running, which result would change the next step. A 15-minute ladder and a
+  3-hour judge check answered more than multi-day runs did.
