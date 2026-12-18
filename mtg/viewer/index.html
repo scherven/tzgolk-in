@@ -240,7 +240,7 @@ const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) 
   set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 const S = { events: [], targets: new Map(), model: null, ev: 0, seat: 0, tab: "draft",
   pick: 0, match: 0, game: 0, step: 0, choicesOnly: true, mineOnly: false,
-  rail: store.get("viewer-rail") || "log", railOpen: store.get("viewer-rail-open") !== "0",
+  rail: "log", railOpen: true,  // the log shows on every load
   packSort: "pack", playing: null, zone: null };
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -828,8 +828,8 @@ $("#main").addEventListener("click", (e) => {
   else if (d.seat != null) { S.seat = +d.seat; resetSeat(); }
   else if (d.filter === "choices") { S.choicesOnly = !S.choicesOnly; S.step = 0; }
   else if (d.filter === "mine") { S.mineOnly = !S.mineOnly; S.step = 0; }
-  else if (d.rail) { S.rail = d.rail; S.railOpen = true; store.set("viewer-rail", d.rail); store.set("viewer-rail-open", "1"); }
-  else if (d.railtoggle != null) { S.railOpen = !S.railOpen; store.set("viewer-rail-open", S.railOpen ? "1" : "0"); }
+  else if (d.rail) { S.rail = d.rail; S.railOpen = true; }
+  else if (d.railtoggle != null) { S.railOpen = !S.railOpen; }
   else if (d.zone) S.zone = d.zone;
   else if (d.closezone != null) S.zone = null;
   renderAll();
