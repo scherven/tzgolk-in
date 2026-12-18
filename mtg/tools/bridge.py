@@ -207,6 +207,7 @@ class Bridge:
         sj = self.job / f"steps/labels-c{k:02d}"; sj.mkdir(parents=True, exist_ok=True)
         self.run([sys.executable, REPO / "mtg/tools/scorer_gen.py", out, self.st["play"], "--drafters", self.drafters(),
                   "--batches", self.c["label_batches"], "--seed-base", 100000 * (k + 1), "--threads", self.threads,
+                  "--deals", self.c.get("label_deals", 50), "--games-per-deck", self.c.get("games_per_deck", 8),
                   "--job", sj], self.env(), log=sj / "out.log")
         if self.stop_state():
             raise Stop
@@ -246,7 +247,7 @@ class Bridge:
             ll = float(-(y * np.log(p) + (1 - y) * np.log(1 - p)).mean())
             slope = float(np.polyfit(d, y - 0.5, 1)[0] * 4) if len(d) > 10 else None  # ~1 when calibrated near 0.5
             res[name] = {"gain_vs_coin": round(np.log(2) - ll, 5), "slope": slope and round(slope, 3), "games": int(len(y))}
-        ok = res["new"]["gain_vs_coin"] >= res["old"]["gain_vs_coin"] - self.c.get("fit_margin", 0.002)
+        ok = bool(float(res["new"]["gain_vs_coin"]) >= float(res["old"]["gain_vs_coin"]) - self.c.get("fit_margin", 0.002))
         if ok:
             self.st["S"] = str(new)
             tmp = self.dir / "s-current.tmp"; shutil.copy(new, tmp); replace_file(tmp, self.dir / "s-current.json")
@@ -256,6 +257,8 @@ class Bridge:
         if self.st["draft_frozen"]:
             return self.record({"step": "draft", "skipped": "draft frozen"})
         run = self.c["draft_run"]
+        if not self.c["draft_iters"]:  # dry run: take the run's newest net, leave the run alone
+            return self.take_draft_net(k, run)
         st = self.run_status("mac", run)
         goal = self.st.setdefault("draft_goal", {}).get(str(k))
         if goal is None:
@@ -275,6 +278,9 @@ class Bridge:
         self.api("stop", "mac", run)
         while self.run_status("mac", run).get("running"):
             time.sleep(10)
+        self.take_draft_net(k, run)
+
+    def take_draft_net(self, k: int, run: str):
         nets = sorted((Path(R(self.c["runs"])) / run / "nets").glob("i*.safetensors"))
         cand = self.dir / f"nets/draft-c{k:02d}.safetensors"
         shutil.copy(nets[-1], cand)
@@ -298,7 +304,7 @@ class Bridge:
         vh = self.draft_eval(g / "vs-heur", f"net:{cand}", "bot:heuristic")
         # Predicted: the deck model's margin of the arm's pools (score units ~ win prob vs the field).
         gap = round((0.5 + vh["predicted_margin"]) - vh["arm_win"], 4)
-        ok = (va["arm_win"] >= 0.5 - va["ci95"] and vh["arm_win"] >= self.st["draft_vs_heur"] - vh["ci95"]
+        ok = bool(va["arm_win"] >= 0.5 - va["ci95"] and vh["arm_win"] >= self.st["draft_vs_heur"] - vh["ci95"]
               and gap <= self.c.get("gap_max", 0.05))
         row = {"step": "gate", "vs_accepted": va["arm_win"], "vs_heur": vh["arm_win"], "ci": va["ci95"],
                "accepted_vs_heur": self.st["draft_vs_heur"], "predicted_gap": gap, "accepted": ok}
