@@ -52,6 +52,17 @@ pub struct ObjectSnap {
     pub counters: Vec<(String, u32)>,
     pub token: bool,
     pub face_down: bool,
+    /// Card types, e.g. "Artifact Creature" (empty in older traces).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub types: String,
+    /// The permanent this Aura / Equipment is attached to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attached_to: Option<u64>,
+    /// In combat: attacking, and the attackers this creature blocks.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub attacking: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocking: Vec<u64>,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -79,6 +90,18 @@ pub fn snapshot(state: &GameState, candidates: &[CandidateAction]) -> TraceStep 
     for object in state.objects.values() {
         match object.zone {
             Zone::Battlefield => battlefield.push(ObjectSnap {
+                types: object.card_types.core_types.iter().map(|t| format!("{t:?}")).collect::<Vec<_>>().join(" "),
+                attached_to: match object.attached_to {
+                    Some(engine::game::game_object::AttachTarget::Object(id)) => Some(id.0 as u64),
+                    _ => None,
+                },
+                attacking: state.combat.as_ref().is_some_and(|c| c.attackers.iter().any(|a| a.object_id == object.id)),
+                blocking: state
+                    .combat
+                    .as_ref()
+                    .and_then(|c| c.blocker_to_attacker.get(&object.id))
+                    .map(|v| v.iter().map(|a| a.0 as u64).collect())
+                    .unwrap_or_default(),
                 id: object.id.0 as u64,
                 name: object.name.clone(),
                 controller: object.controller.0,
