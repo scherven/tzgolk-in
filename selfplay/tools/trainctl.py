@@ -262,6 +262,8 @@ class Live:
                     pass
             elif hasattr(os, "getloadavg"):
                 d["cpu"] = round(100 * os.getloadavg()[0] / (os.cpu_count() or 1), 1)
+        if hasattr(os, "getloadavg"):
+            d["load"] = round(os.getloadavg()[0], 1)
         d.update(self.gpu())
         return d
 
@@ -283,13 +285,20 @@ class Live:
 
     def history(self) -> list:
         with self.lock:
-            return [[h.get("t"), h.get("cpu"), h.get("gpu"), h.get("mem_gb"), h.get("swap_gb")] for h in self.hist[::3]]
+            return [[h.get("t"), h.get("cpu"), h.get("gpu"), h.get("mem_gb"), h.get("swap_gb"), h.get("load")] for h in self.hist[::3]]
 
 
 LIVE = Live()
 
 
 # ---------------------------------------------------------------- runs
+
+def since(f: Path):
+    try:
+        return round(time.time() - f.stat().st_mtime)
+    except OSError:
+        return None
+
 
 class Node:
     def __init__(self, cfg: dict):
@@ -341,7 +350,41 @@ class Node:
                 "bin": Path(cfg.get("bin", "")).name, "players": cfg.get("players"),
                 "helpers": (j("helpers.json") or {}).get("helpers", []),
                 "format": load_env(rd).get("MTG_FORMAT"),
-                "job": self.jobs.get(rd.name)}
+                "job": self.jobs.get(rd.name), **self.speed(rd),
+                "since_update_s": since(rd / "status.json")}
+
+    _speed_cache: dict = {}
+
+    def speed(self, rd: Path) -> dict:
+        """Seconds per iteration from log.jsonl (collect_s + update_s): the last
+        60, and a baseline (the 25th percentile over the whole run), so the
+        dashboard can flag a run that has slowed down."""
+        f = rd / "log.jsonl"
+        try:
+            size = f.stat().st_size
+        except OSError:
+            return {}
+        hit = self._speed_cache.get(str(f))
+        if hit and hit[0] == size:
+            return hit[1]
+        secs = []
+        try:
+            with open(f, encoding="utf-8") as fh:
+                for line in fh:
+                    try:
+                        r = json.loads(line)
+                    except ValueError:
+                        continue
+                    if "collect_s" in r:
+                        secs.append(round(float(r["collect_s"]) + float(r.get("update_s") or 0), 1))
+        except OSError:
+            return {}
+        out = {}
+        if secs:
+            srt = sorted(secs)
+            out = {"speed": secs[-60:], "speed_base": srt[len(srt) // 4]}
+        self._speed_cache[str(f)] = (size, out)
+        return out
 
     def status(self) -> dict:
         runs = [self.run_info(rd) for rd in sorted(self.root.iterdir())

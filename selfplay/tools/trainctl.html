@@ -63,6 +63,11 @@
   .thist i { flex: 1; background: currentColor; opacity: .55; }
   .thist i.h { opacity: .18; }
   .thist .m i:first-child { opacity: 1; }
+  @keyframes blink { 50% { opacity: .25; } }
+  .blink { animation: blink 1.1s steps(2, start) infinite; }
+  td.hot { background: light-dark(#fde2e1, #5a1d1b); }
+  #alert { font-weight: 700; color: var(--bad); }
+  svg.spark { width: 90px; height: 18px; vertical-align: middle; }
   @media (max-width: 700px) { .watch { grid-template-columns: 1fr; height: auto; } .watch iframe { height: 80vh; } }
 </style>
 </head>
@@ -72,6 +77,7 @@
   <a data-tab="runs" class="on">runs</a><a data-tab="gameplay">gameplay</a><a data-tab="watch">watch</a>
   <span class="dim" id="updated">connecting…</span>
   <span id="msg"></span>
+  <span id="alert"></span>
 </div>
 <section id="tab-runs">
   <h2>Computers</h2>
@@ -140,10 +146,60 @@ async function refresh() {
   catch (e) { $("#updated").innerHTML = `<span class="err">✖ server unreachable</span>`; return; }
   if (cluster.error) { $("#updated").innerHTML = `<span class="v-warn">⚠ needs the token: open the address \`trainctl.py serve\` printed</span>`; return; }
   $("#updated").textContent = "updated " + new Date().toLocaleTimeString();
-  drawMachines(); drawRuns();
+  drawMachines(); drawRuns(); drawAlert();
   drawGRun();
   if (selected && tab !== "watch") await loadLog();
   if (tab === "watch") drawWatchList();
+}
+
+// Overload and slowdown, judged the same way for the table cells and the banner.
+// A computer: load average per core (Mac/Linux); where there is none (Windows),
+// running runs x threads per core. A run: median of its last 5 iterations
+// against its own baseline (25th percentile over the run), and time since its
+// last progress.
+function machineHealth(m) {
+  const own = (m.runs || []).filter(r => r.owner === m.name && r.running);
+  const perCore = m.load != null && m.cpus ? m.load / m.cpus : null;
+  const oversub = m.cpus ? own.length * (m.threads || m.cpus) / m.cpus : null;
+  let lvl = "ok", why = "";
+  if (perCore != null) {
+    lvl = perCore >= 1.6 ? "warn" : "ok";
+    why = `load ${m.load} on ${m.cpus} cores (${perCore.toFixed(1)}× per core)`;
+  } else if (oversub != null) {
+    lvl = oversub >= 2 ? "warn" : "ok";
+    why = `${own.length} runs × ${m.threads} threads on ${m.cpus} cores`;
+  }
+  // Load alone can come from other programs (a simulator, a build): it blinks
+  // red only when one of this computer's runs has really slowed down too.
+  const slow = own.map(r => [r, runHealth(r)]).filter(([, h]) => h.ratio != null && h.ratio >= 1.6);
+  if (lvl === "warn" && slow.length) lvl = "bad";
+  const tail = lvl === "bad" ? `; ${slow.map(([r, h]) => `${r.run} ${h.ratio.toFixed(1)}× slower`).join(", ")}: stop something`
+                             : `; runs keep their usual speed, so maybe other programs`;
+  return { lvl, why: lvl === "ok" ? "" : `${m.name} busy: ${why} (${own.map(r => r.run).join(", ") || "no runs"} running)${tail}`, perCore };
+}
+function median(a) { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; }
+function runHealth(r) {
+  const sp = r.speed || [], base = r.speed_base;
+  if (!r.running || sp.length < 8 || !base) return { lvl: "ok", ratio: null };
+  const recent = median(sp.slice(-5)), ratio = recent / base;
+  let lvl = ratio >= 2.2 ? "bad" : ratio >= 1.6 ? "warn" : "ok";
+  let why = lvl === "ok" ? "" : `${r.run} slowed ${ratio.toFixed(1)}× (${recent.toFixed(0)} s/iter, was ${base.toFixed(0)})`;
+  const stall = r.since_update_s;
+  if (stall != null && stall > 300 && stall > 3 * recent) {
+    const l2 = stall > 6 * recent ? "bad" : "warn";
+    if (l2 === "bad" || lvl === "ok") { lvl = l2; why = `${r.run}: no progress for ${dur(stall)} (an iteration usually takes ${dur(recent)})`; }
+  }
+  return { lvl, ratio, why };
+}
+function drawAlert() {
+  const msgs = [];
+  for (const m of cluster.filter(m => !m.error)) { const h = machineHealth(m); if (h.lvl !== "ok") msgs.push(h); }
+  for (const r of allRuns()) { const h = runHealth(r); if (h.lvl !== "ok") msgs.push(h); }
+  const bad = msgs.some(x => x.lvl === "bad");
+  $("#alert").className = bad ? "blink" : "";
+  $("#alert").style.color = bad ? "" : "var(--warn)";
+  $("#alert").textContent = msgs.length ? "⚠ " + msgs.map(x => x.why).join(" · ") : "";
+  document.title = (bad ? "⚠ " : "") + document.title.replace(/^⚠ /, "");
 }
 
 function drawMachines() {
@@ -166,7 +222,7 @@ function drawMachines() {
       return `<tr><td class="l">${esc(m.name)}</td><td class="l">${esc(m.host)}</td><td class="l">${esc(m.os)}</td><td>${m.cpus}</td>
         <td>${m.threads}</td><td>${pct(lv.cpu)}</td><td>${pct(lv.gpu)}</td>
         <td>${lv.mem_gb != null ? `${lv.mem_gb}/${lv.mem_total_gb}` : ""}</td><td>${lv.swap_gb ?? ""}</td>
-        <td class="l"><svg class="mini" data-live="${esc(m.name)}"></svg></td><td>${m.load ?? ""}</td><td class="l">${esc(m.device)}</td><td>${own.length}</td>
+        <td class="l"><svg class="mini" data-live="${esc(m.name)}"></svg></td>${(() => { const h = machineHealth(m); return `<td class="${h.lvl === "ok" ? "" : `v-${h.lvl}`} ${h.lvl === "bad" ? "hot blink" : ""}" title="${esc(h.why)}">${m.load ?? ""}${h.perCore != null ? ` <span class="dim">(${h.perCore.toFixed(1)}/core)</span>` : ""}</td>`; })()}<td class="l">${esc(m.device)}</td><td>${own.length}</td>
         <td>${own.filter(r => r.running).length}</td>
         ${layers.map(l => `<td>${est(m)[l]?.iters_per_hour ?? ""}</td>`).join("")}
         <td class="l">${now}</td>
@@ -204,7 +260,8 @@ function drawMachines() {
     $("#machHist").innerHTML = boxes.map(b => chartBox(b.title, b.legend, false)).join("");
     [...$("#machHist").querySelectorAll("svg")].forEach((svg, i) => plot(svg, boxes[i].ser.filter(x => x.pts.length), { y0: boxes[i].y0, y1: boxes[i].y1 }));
   }
-  $("#mwarn").innerHTML = w.length ? w.map(([, s]) => `<span class="v-warn">⚠ ${esc(s)}</span>`).join("") : `<span class="v-ok">✓ computers look fine</span>`;
+  for (const m of ok) { const h = machineHealth(m); if (h.lvl !== "ok") w.push([h.lvl, h.why]); }
+  $("#mwarn").innerHTML = w.length ? w.map(([l, s]) => `<span class="${l === "bad" ? "v-bad blink" : "v-warn"}">⚠ ${esc(s)}</span>`).join("") : `<span class="v-ok">✓ computers look fine</span>`;
 }
 
 function allRuns() {
@@ -225,7 +282,7 @@ function drawRuns() {
   const rows = allRuns();
   if (!selected && rows.length) selected = rows[0].run;
   $("#runs").innerHTML = `<tr><th class="l">run</th><th class="l">on</th><th class="l">state</th><th>iter</th><th>of</th><th>%</th>
-    <th>s/iter</th><th>left</th><th class="l">updated</th><th class="l">bin</th><th>players</th><th class="l">helpers (play part of each iteration)</th><th class="l">mirrors</th><th class="l">last job</th><th class="l"></th></tr>` +
+    <th>s/iter</th><th class="l">speed <span class="legend">s/iter, last 60 ╌ usual</span></th><th>left</th><th class="l">updated</th><th class="l">bin</th><th>players</th><th class="l">helpers (play part of each iteration)</th><th class="l">mirrors</th><th class="l">last job</th><th class="l"></th></tr>` +
     rows.map(r => {
       const state = r.running ? (r.stopping ? `<span class="v-warn">stopping</span>` : `<span class="v-ok">${r.bin ? "training" : "running"}</span>`) : r.job?.state === "failed" ? `<span class="v-bad">failed</span>` : "stopped";
       const job = r.job ? `${r.job.what}: ${r.job.state} ${r.job.msg} (${r.job.time})` : "";
@@ -233,6 +290,7 @@ function drawRuns() {
       return `<tr data-run="${esc(r.run)}" class="${r.run === selected ? "sel" : ""} ${r.running ? "live" : ""}">
         <td class="l">${esc(r.run)}</td><td class="l">${esc(r.owner)}</td><td class="l">${state}</td><td>${r.iter}</td><td>${r.stop_at ? `stops ${new Date(r.stop_at * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : (r.iters ?? "")}</td>
         <td>${(() => { const p = r.pct != null ? r.pct : (r.iters ? 100 * r.iter / r.iters : null); return p == null ? "" : `<span class="pbar"><i style="width:${Math.min(100, p)}%"></i></span>${Math.round(p)}`; })()}</td><td>${r.sec_per_iter ? r.sec_per_iter.toFixed(1) : ""}</td>
+        ${(() => { const h = runHealth(r); return `<td class="l ${h.lvl === "ok" ? "" : `v-${h.lvl}`} ${h.lvl === "bad" ? "hot blink" : ""}" title="${esc(h.why || "")}"><svg class="spark" data-spark="${esc(r.run)}"></svg>${h.ratio != null ? ` ${h.ratio.toFixed(1)}×` : ""}</td>`; })()}
         <td>${r.running ? dur(r.eta_s) : ""}</td><td class="l">${esc(r.updated || "")}</td><td class="l">${esc(r.bin)}</td>
         <td>${r.players ?? ""}</td>
         <td class="l">${names.filter(n => n !== r.owner).map(n => `<label><input type="checkbox" data-helper="${esc(n)}" data-m="${esc(r.owner)}" data-run="${esc(r.run)}" ${(r.helpers || []).includes(n) ? "checked" : ""}>${esc(n)}</label>`).join(" ") || '<span class="dim">no other computer</span>'}</td>
@@ -243,6 +301,15 @@ function drawRuns() {
                     : `<button data-act="start" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">start</button>`}
           ${names.filter(n => n !== r.owner).map(o => `<button data-act="switch" data-to="${esc(o)}" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">switch to ${esc(o)}</button>`).join(" ")}</td></tr>`;
     }).join("");
+  for (const r of rows) {
+    const svg = document.querySelector(`svg[data-spark="${CSS.escape(r.run)}"]`), sp = r.speed || [];
+    if (!svg || sp.length < 2) continue;
+    const W = 90, H = 18, base = r.speed_base || 0, top = Math.max(...sp, 2.5 * base) || 1;
+    const y = (v) => (H - 1 - Math.min(v, top) / top * (H - 2)).toFixed(1);
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.innerHTML = (base ? `<line x1="0" x2="${W}" y1="${y(base)}" y2="${y(base)}" stroke="currentColor" stroke-width=".7" stroke-dasharray="2 2" opacity=".6"/>` : "") +
+      `<path d="M${sp.map((v, i) => `${(i / (sp.length - 1) * W).toFixed(1)},${y(v)}`).join("L")}" fill="none" stroke="currentColor" stroke-width="1.2"/>`;
+  }
 }
 
 async function act(b) {
