@@ -42,7 +42,7 @@ BODY = ("keywords", "abilities", "triggers", "static_abilities", "replacements",
 SPECIAL = ["[PAD]", "[CLS]", "[MASK]", "[UNK]", "(", ")"]
 COLORS = ["White", "Blue", "Black", "Red", "Green"]
 CORE = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Land", "Planeswalker", "Battle", "Kindred"]
-MAXLEN = 320
+MAXLEN = 192  # p95 is ~150 tokens; longer cards are cut
 MAXSEG = 16
 
 
@@ -155,7 +155,7 @@ def encode(seqs, vocab):
 
 
 def batch(items, dev):
-    L = -(-max(len(i[0]) for i in items) // 32) * 32  # few shapes: MPS compiles a graph per shape
+    L = -(-max(len(i[0]) for i in items) // 64) * 64  # few shapes: MPS compiles and caches per shape
     ids = np.zeros((len(items), L), np.int64); val = np.zeros((len(items), L), np.float32)
     seg = np.zeros((len(items), L), np.int64)
     for j, (a, b, c) in enumerate(items):
@@ -234,11 +234,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
     ap.add_argument("--epochs", type=int, default=30)
-    ap.add_argument("--bs", type=int, default=128)
+    ap.add_argument("--bs", type=int, default=64)
     ap.add_argument("--lr", type=float, default=5e-4)
     ap.add_argument("--d", type=int, default=256)
     ap.add_argument("--layers", type=int, default=4)
     ap.add_argument("--device", default="mps" if torch.backends.mps.is_available() else "cpu")
+    ap.add_argument("--gpu-frac", type=float, default=0.2, help="MPS memory cap, fraction of the GPU's limit")
     ap.add_argument("--limit", type=int, help="first N cards only (smoke test)")
     a = ap.parse_args()
     try:
@@ -249,6 +250,9 @@ def main():
     np.seterr(all="ignore")  # spurious matmul warnings from macOS Accelerate
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     dev = torch.device(a.device)
+    if dev.type == "mps":
+        # hard cap on GPU memory (unified with system RAM): the first run grew to 16 GB and swapped the Mac
+        torch.mps.set_per_process_memory_fraction(a.gpu_frac)
 
     db = tv.db()
     keys = sorted(db)[:a.limit] if a.limit else sorted(db)
@@ -306,7 +310,8 @@ def main():
             ids, val, seg = batch([D_full[i] for i in idx], dev)
             mids, mval, tgt = mask_batch(ids, val, vocab, rng)
             h, pad = model(mids, mval, seg)
-            l_mlm = F.cross_entropy(model.mlm(h).flatten(0, 1), tgt.flatten(), ignore_index=-100)
+            sel = tgt != -100  # vocabulary logits only where something was hidden
+            l_mlm = F.cross_entropy(model.mlm(h[sel]), tgt[sel])
             bids, bval, bseg = batch([D_body[i] for i in idx], dev)
             hb, _ = model(bids, bval, bseg)
             c = hb[:, 0]
@@ -325,6 +330,8 @@ def main():
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step(); sched.step()
+            if dev.type == "mps":
+                torch.mps.empty_cache()  # the MPS cache grows ~1 GB per batch shape otherwise
             with torch.no_grad():
                 agg["mlm"] += float(l_mlm); agg["mv"] += float(l_mv); agg["col"] += float(l_col)
                 agg["typ"] += float(l_typ); agg["pt"] += float(l_pt)
@@ -342,6 +349,8 @@ def main():
         with open(out / "log.jsonl", "a") as fh:
             fh.write(json.dumps(row) + "\n")
         save(ep + 1)
+        if dev.type == "mps":
+            torch.mps.empty_cache()
 
     X = embed(model, D_full, dev)
     np.savez_compressed(out / "emb-trained.npz", keys=np.array(keys), X=X.astype(np.float16))
