@@ -126,3 +126,26 @@ The PC is behind on code (efc0e99). Syncing it is part of Phase 0.
 | E8 | Passed: one dry cycle at small size (mtg/data.nosync/bridge-dry) ran every step; two JSON bugs fixed. |
 
 Running from 12:09: the Mac job `bridge` (mtg/tools/bridge.py, config mtg/data.nosync/bridge/config.json); the Mac draft run `bridge-draft`; the PC play run `bridge-play`, with `bridge-pull` refreshing its decks every 20 min. Decisions go to mtg/data.nosync/bridge/cycles.jsonl. Phase 2 (the final evaluation) is still to be written before Monday 06:00.
+
+## Weekend run (from Friday 2026-12-18 evening): what changes
+
+Paused 13:40 Friday over SSD wear; resumes as below once approved.
+
+**Fixed since the pause**
+- SSD: training records on a RAM disk (Mac) / temporary files (PC), state.pt every 10 iterations (50db813). Mac measured 44 → 1 MB/s; PC measured before it resumes.
+- Overload: cycle 0 ran 5x slow because E3 and a free-running bridge-draft shared the Mac with the labels. The driver already runs labels, then draft, then gates, one at a time; nothing else may run on the Mac during the loop (the dashboard's slowdown alarm will show it).
+- Search no longer needs the leak: MTG_SEARCH_OPP=profile infers the other seats from wheels and signals (9a7fce4).
+
+**Cycle (Mac, one thing at a time)**: labels 8 batches (~70 min) → refit (~5 min) → draft PPO 400 iterations (~90 min) → gates (~45 min): about 3.5 h, so about 15 cycles by Monday 06:00. Play PPO runs on the PC throughout; each cycle pulls its newest net and gates it.
+
+**Pre-set decisions**
+| When | Check | Rule |
+|---|---|---|
+| Fri ~22:00 | Search arms, sims 8, S0, real games vs pretrained decks: blind / profile / leak | profile ≥ blind + CI and ≥ 0.55 → search-profile becomes a tracked drafter: measured in every gate (one extra arm, ~15 min) and in the final eval. Profile ≤ 0.52 → the 64.9% was the leak; search is dropped from this run. |
+| End of cycle 0 (~3 h) | bridge-draft (iteration ~650) vs the pretrained drafter and vs heuristic decks | The existing draft gate. Two rejections in a row → draft frozen, Plan B (play only, scorer work offline). |
+| Every cycle | Goodhart: predicted vs real margin of the new drafter's decks | > 0.05: no draft training against S that cycle; > 0.1: freeze the draft. |
+| Every cycle | Ladder, play plateau, scorer quality | As above (Phase 1 table). |
+
+**Not in this run**: distilling search into the pick net (training the net on search's picks). If search-profile clearly beats the trained drafter by Sunday, that is the next run's main line.
+
+**Final evaluation (Monday 06:00–08:00)** as in Phase 2, plus: the best drafter (net or search-profile, never leak) in a real pod with the final play net; every gate's numbers in one table; the report.
