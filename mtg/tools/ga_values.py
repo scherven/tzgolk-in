@@ -205,6 +205,7 @@ def main():
     ap.add_argument("--elite", type=int, default=5)
     ap.add_argument("--rooms", type=int, default=200)
     ap.add_argument("--threads", type=int, default=12)
+    ap.add_argument("--nice", type=int, default=15, help="run at this niceness (leave the Mac usable)")
     ap.add_argument("--sigma", type=float, default=0.25, help="mutation size (fraction of a gene's scale)")
     ap.add_argument("--bin", default=str(REPO / "mtg/data.nosync/heur-lab/bin/mtg2"))
     ap.add_argument("--ref", default=str(REPO / "mtg/data.nosync/heur-lab/ref-card-value.json"))
@@ -212,6 +213,7 @@ def main():
     ap.add_argument("--check", action="store_true", help="check rules2p(defaults) == rules2 and exit")
     a = ap.parse_args()
 
+    os.nice(a.nice)
     cards = set_cards(a.set)
     if a.check:
         bad = [n for n, f in cards.items() if abs(rules2p(f, DEFAULT) - tv.rules2(f)[0]) > 1e-9]
@@ -277,7 +279,7 @@ def main():
 
     def on_term(*_):
         if proc["p"]:
-            os.killpg(proc["p"].pid, signal.SIGTERM)
+            proc["p"].terminate()
         raise Stopped()
     signal.signal(signal.SIGTERM, on_term)
     signal.signal(signal.SIGINT, on_term)
@@ -301,11 +303,11 @@ def main():
                 status(f"gen {g}: candidate {i + 1}/{len(S['pop'])}")
                 cmd = [a.bin, "run", "--format", f"set:{a.set}", "--agents", f"heuristic:values={vf}*4,heuristic*4",
                        "--rooms", str(a.rooms), "--seed", str(seed), "--threads", str(a.threads), "--out", str(rf)]
-                proc["p"] = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                proc["p"] = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # same group: a job stop reaches it
                 while proc["p"].poll() is None:
                     time.sleep(2)
                     if stop_mode() == "now":
-                        os.killpg(proc["p"].pid, signal.SIGTERM)
+                        proc["p"].terminate()
                         proc["p"].wait()
                         raise Stopped()
                 rc = proc["p"].returncode; proc["p"] = None
