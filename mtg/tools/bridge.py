@@ -28,6 +28,13 @@ config's "dir"):
           vs-heuristic - CI, and the predicted-vs-real gap <= 0.05. Gap > 0.1
           or two rejections running: the draft run is frozen.
 
+Sequential mode (config "sequential": true; 2026-12-19, the run moved to
+the PC, so nothing overlaps). Every run is on this computer
+("draft_machine" and "peer" both name it). Each cycle starts with a step
+"train": the play run is started, trained "play_iters" more iterations, and
+stopped, and only then do pull (a local copy of its newest net), play,
+labels, decks, refit, draft and gate run, one at a time.
+
 Every decision and its numbers: DIR/cycles.jsonl and RUN_DIR/log.jsonl.
 After "end" no new cycle starts; the runs are stopped and a final row
 written. RUN_DIR/STOP: "now" stops at once (the step is redone on resume),
@@ -65,6 +72,18 @@ def R(p: str) -> str:
     return str(p).replace("{repo}", str(REPO))
 
 
+def here_path(p: str) -> str:
+    """A path written on the other computer, on this one: the part after the
+    repo's folder name, under this REPO. Unchanged if it already exists here."""
+    if not p or Path(p).exists():
+        return p
+    norm = str(p).replace("\\", "/")
+    marker = "/" + REPO.name + "/"
+    if marker in norm:
+        return str(REPO / norm.split(marker, 1)[1])
+    return p
+
+
 # ---------------------------------------------------------------- plumbing
 
 class Stop(Exception):
@@ -82,6 +101,11 @@ class Bridge:
             "cycle": 0, "done": [], "S": R(cfg["s0"]), "play": R(cfg["play0"]), "draft": R(cfg["draft0"]),
             "draft_vs_heur": None, "play_plateau": 0, "play_regress": 0, "draft_reject": 0,
             "play_frozen": False, "draft_frozen": False, "t0": time.time()}
+        # State copied from the other computer names its paths: map them here.
+        for key in ("S", "play", "draft"):
+            here = here_path(self.st[key])
+            if here != self.st[key]:
+                self.st[key] = here
         self.threads = str(cfg.get("threads", os.cpu_count()))
         cur = self.dir / "s-current.json"
         if not cur.exists():
@@ -162,10 +186,43 @@ class Bridge:
                         "--players", "2", "--threads", self.threads, "--seed", seed, "--quiet"], env, capture=True)
         return json.loads(out)
 
+    def wait_iters(self, machine: str, run: str, n: int, key: str, k: int, what: str):
+        """Train `run` on `machine` until n more iterations than when this
+        step first started (resumable), then stop it and wait until it has."""
+        st = self.run_status(machine, run)
+        goal = self.st.setdefault(key, {}).get(str(k))
+        if goal is None:
+            goal = (st.get("iter") or 0) + n
+            self.st[key][str(k)] = goal; self.save()
+        if not st.get("running"):
+            self.api("start", machine, run)
+        while True:
+            st = self.run_status(machine, run)
+            if (st.get("iter") or 0) >= goal:
+                break
+            if self.stop_state():
+                self.api("stop", machine, run)
+                raise Stop
+            self.status(f"{what} {st.get('iter')}/{goal}")
+            time.sleep(60)
+        self.api("stop", machine, run)
+        while self.run_status(machine, run).get("running"):
+            time.sleep(10)
+
+    def step_train(self, k: int):
+        if self.st["play_frozen"]:
+            return self.record({"step": "train", "skipped": "play frozen"})
+        self.wait_iters(self.c["peer"], self.c["play_run"], self.c["play_iters"], "play_goal", k, "play")
+        self.record({"step": "train", "play_iter": self.run_status(self.c["peer"], self.c["play_run"]).get("iter")})
+
     def step_pull(self, k: int):
         dest = self.dir / f"nets/play-c{k:02d}.safetensors"
         if self.st["play_frozen"]:
             return self.record({"step": "pull", "skipped": "play frozen"})
+        if self.c.get("sequential"):
+            nets = sorted((Path(R(self.c["runs"])) / self.c["play_run"] / "nets").glob("i*.safetensors"))
+            shutil.copy(nets[-1], dest)
+            return self.record({"step": "pull", "net": f"nets/{nets[-1].name}"})
         try:
             peer_pull.pull(self.c["peer"], self.c["play_run"], "nets/*.safetensors", dest)
             self.record({"step": "pull", "net": json.loads(dest.with_name(dest.name + ".src").read_text())["path"]})
@@ -259,25 +316,7 @@ class Bridge:
         run = self.c["draft_run"]
         if not self.c["draft_iters"]:  # dry run: take the run's newest net, leave the run alone
             return self.take_draft_net(k, run)
-        st = self.run_status("mac", run)
-        goal = self.st.setdefault("draft_goal", {}).get(str(k))
-        if goal is None:
-            goal = (st.get("iter") or 0) + self.c["draft_iters"]
-            self.st["draft_goal"][str(k)] = goal; self.save()
-        if not st.get("running"):
-            self.api("start", "mac", run)
-        while True:
-            st = self.run_status("mac", run)
-            if (st.get("iter") or 0) >= goal:
-                break
-            if self.stop_state():
-                self.api("stop", "mac", run)
-                raise Stop
-            self.status(f"draft {st.get('iter')}/{goal}")
-            time.sleep(60)
-        self.api("stop", "mac", run)
-        while self.run_status("mac", run).get("running"):
-            time.sleep(10)
+        self.wait_iters(self.c.get("draft_machine", "mac"), run, self.c["draft_iters"], "draft_goal", k, "draft")
         self.take_draft_net(k, run)
 
     def take_draft_net(self, k: int, run: str):
@@ -327,6 +366,10 @@ class Bridge:
 
     STEPS = ["pull", "play", "labels", "decks", "refit", "draft", "gate"]
 
+    @property
+    def steps(self) -> list:
+        return (["train"] if self.c.get("sequential") else []) + self.STEPS
+
     def loop(self):
         end = dt.datetime.fromisoformat(self.c["end"]).timestamp()
         while True:
@@ -336,7 +379,7 @@ class Bridge:
             if self.st["play_frozen"] and self.st["draft_frozen"]:
                 self.record({"step": "end", "why": "both layers frozen"})
                 break
-            for s in self.STEPS:
+            for s in self.steps:
                 if s in self.st["done"]:
                     continue
                 if self.stop_state():
@@ -351,7 +394,7 @@ class Bridge:
                 f.write(json.dumps({"iter": k + 1, "collect_s": sum(v for x, v in self.st["secs"].items() if x.startswith(f"c{k}-")),
                                     "update_s": 0}) + "\n")
             self.st["cycle"] = k + 1; self.st["done"] = []; self.save()
-        for m, r in (("mac", self.c["draft_run"]), (self.c["peer"], self.c["play_run"])):
+        for m, r in ((self.c.get("draft_machine", "mac"), self.c["draft_run"]), (self.c["peer"], self.c["play_run"])):
             try:
                 self.api("stop", m, r)
             except Exception:

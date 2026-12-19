@@ -80,7 +80,11 @@ DATA = ["mtg/phase.nosync/client/public/card-data.json", "mtg/phase.nosync/clien
         # and entities: run_analyze scores draft nets on it (never trained on).
         "mtg/data.nosync/human/*-premier/*.json", "mtg/data.nosync/human/*-premier/entities.f32",
         "mtg/data.nosync/human/*-premier/test/s000/*"]
-DATA_ALL = ["mtg/data.nosync/17lands/*", "mtg/data.nosync/human/*/*"]
+DATA_ALL = ["mtg/data.nosync/17lands/*", "mtg/data.nosync/human/*/*",
+            # The bridge run's state and data, for moving it to the other computer (sync-data --all).
+            "mtg/data.nosync/bridge/*", "mtg/data.nosync/bridge/*/*", "mtg/data.nosync/bridge/*/*/*",
+            "mtg/data.nosync/bridge/*/*/*/*", "mtg/data.nosync/runs/bridge/*", "mtg/data.nosync/runs/bridge/*/*",
+            "mtg/data.nosync/runs/bridge/*/*/*"]
 
 
 # ---------------------------------------------------------------- config
