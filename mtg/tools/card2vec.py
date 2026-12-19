@@ -239,7 +239,8 @@ def main():
     ap.add_argument("--d", type=int, default=256)
     ap.add_argument("--layers", type=int, default=4)
     ap.add_argument("--device", default="mps" if torch.backends.mps.is_available() else "cpu")
-    ap.add_argument("--gpu-frac", type=float, default=0.2, help="MPS memory cap, fraction of the GPU's limit")
+    ap.add_argument("--gpu-frac", type=float, default=0.4, help="MPS memory cap, fraction of the GPU's limit")
+    ap.add_argument("--debug-mem", action="store_true")
     ap.add_argument("--limit", type=int, help="first N cards only (smoke test)")
     a = ap.parse_args()
     try:
@@ -337,6 +338,9 @@ def main():
                 agg["typ"] += float(l_typ); agg["pt"] += float(l_pt)
                 agg["mv_acc"] += float((model.mv(c).argmax(-1) == mv).float().mean())
             n += 1
+            if a.debug_mem and dev.type == "mps" and n % 10 == 0:
+                print(n, ids.shape, int(sel.sum()), round(torch.mps.current_allocated_memory() / 2**20),
+                      round(torch.mps.driver_allocated_memory() / 2**20), flush=True)
             if stop["flag"]:
                 break
         if stop["flag"]:
