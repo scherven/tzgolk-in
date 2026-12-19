@@ -96,7 +96,7 @@ pub fn make_agent(spec: &str, cards: &Arc<CardPool>, seed: u64) -> Result<Box<dy
     let (kind, _arg) = spec.split_once(':').unwrap_or((spec, ""));
     match kind {
         "random" => Ok(Box::new(RandomAgent)),
-        "heuristic" => Ok(Box::new(crate::heuristic::HeuristicAgent::new(Arc::clone(cards)))),
+        "heuristic" => Ok(Box::new(crate::heuristic::HeuristicAgent::from_spec(spec, Arc::clone(cards))?)),
         "phase" => Ok(Box::new(crate::phase_agent::PhaseAgent::parse(spec, cards)?)),
         _ => Err(format!(
             "unknown agent '{spec}': use random, heuristic or phase[:DIFFICULTY][:play[=K]]"

@@ -32,11 +32,43 @@ const COLOURS: [(&str, &str); 5] = [("W", "Plains"), ("U", "Island"), ("B", "Swa
 pub struct HeuristicAgent {
     cards: Arc<CardPool>,
     features: HashMap<String, [u8; CARD_F]>,
+    spec: String,
+    /// `values=PATH`: card values from a file ({name: value}) replace
+    /// `card_value` (heuristic lab: text evaluators drafting and building).
+    values: Option<Arc<HashMap<String, f32>>>,
+    /// Build quotas: at least this many creatures / 2-mana creatures.
+    min_creatures: usize,
+    min_twos: usize,
+    /// `lands=curve`: 16 lands when the spells' mean mana value is at most
+    /// 2.8, else 17.
+    curve_lands: bool,
 }
 
 impl HeuristicAgent {
     pub fn new(cards: Arc<CardPool>) -> Self {
-        Self { cards, features: HashMap::new() }
+        Self { cards, features: HashMap::new(), spec: "heuristic".into(), values: None, min_creatures: 0, min_twos: 0, curve_lands: false }
+    }
+
+    /// `heuristic[:values=PATH][:creatures=N][:twos=N][:lands=curve]`.
+    pub fn from_spec(spec: &str, cards: Arc<CardPool>) -> Result<Self, String> {
+        let mut a = Self::new(cards);
+        a.spec = spec.to_string();
+        for part in spec.split(':').skip(1).filter(|p| !p.is_empty()) {
+            let (k, v) = part.split_once('=').unwrap_or((part, ""));
+            let n = || v.parse::<usize>().map_err(|_| format!("heuristic: bad {k}={v}"));
+            match k {
+                "values" => {
+                    let text = std::fs::read_to_string(v).map_err(|e| format!("heuristic values {v}: {e}"))?;
+                    let m: HashMap<String, f32> = serde_json::from_str(&text).map_err(|e| format!("heuristic values {v}: {e}"))?;
+                    a.values = Some(Arc::new(m));
+                }
+                "creatures" => a.min_creatures = n()?,
+                "twos" => a.min_twos = n()?,
+                "lands" if v == "curve" => a.curve_lands = true,
+                _ => return Err(format!("heuristic: unknown part '{part}' (values=PATH, creatures=N, twos=N, lands=curve)")),
+            }
+        }
+        Ok(a)
     }
 
     fn feat(&mut self, name: &str) -> [u8; CARD_F] {
@@ -55,7 +87,44 @@ impl HeuristicAgent {
     /// Stand-alone card value: body for creatures, a flat value for spells,
     /// plus rarity (rarer cards are stronger on average in limited).
     fn quality(&mut self, card: &DraftCardInstance) -> f32 {
+        if let Some(v) = self.values.as_ref().and_then(|m| m.get(&card.name).or_else(|| card.name.split(" // ").next().and_then(|f| m.get(f)))) {
+            return *v;
+        }
         card_value(&self.feat(&card.name), &card.rarity)
+    }
+
+    fn is_creature_card(&mut self, name: &str) -> bool {
+        self.feat(name)[10] > 0
+    }
+
+    fn mana_value(&mut self, name: &str) -> u8 {
+        self.feat(name)[0]
+    }
+
+    /// Enforce the build quotas on the chosen spells, swapping in the best
+    /// unused on-colour cards for the weakest chosen ones.
+    fn apply_quotas(&mut self, spells: &mut Vec<(f32, DraftCardInstance)>, spare: &mut Vec<(f32, DraftCardInstance)>) {
+        spare.sort_by(|x, y| y.0.total_cmp(&x.0));
+        for _ in 0..30 {
+            let creatures = spells.iter().filter(|(_, c)| self.is_creature_card(&c.name)).count();
+            let twos = spells.iter().filter(|(_, c)| self.is_creature_card(&c.name) && self.mana_value(&c.name) == 2).count();
+            let (want, out_ok): (Box<dyn Fn(&mut Self, &DraftCardInstance) -> bool>, Box<dyn Fn(&mut Self, &DraftCardInstance) -> bool>) =
+                if creatures < self.min_creatures {
+                    (Box::new(|a, c| a.is_creature_card(&c.name)), Box::new(|a, c| !a.is_creature_card(&c.name)))
+                } else if twos < self.min_twos {
+                    let min_c = self.min_creatures;
+                    (Box::new(|a, c| a.is_creature_card(&c.name) && a.mana_value(&c.name) == 2),
+                     Box::new(move |a, c| a.mana_value(&c.name) != 2 && (creatures > min_c || !a.is_creature_card(&c.name))))
+                } else {
+                    return;
+                };
+            let Some(i) = (0..spare.len()).find(|&i| want(self, &spare[i].1)) else { return };
+            let Some(j) = (0..spells.len()).filter(|&j| out_ok(self, &spells[j].1)).min_by(|&x, &y| spells[x].0.total_cmp(&spells[y].0)) else { return };
+            let incoming = spare.remove(i);
+            let outgoing = std::mem::replace(&mut spells[j], incoming);
+            spare.push(outgoing);
+            spare.sort_by(|x, y| y.0.total_cmp(&x.0));
+        }
     }
 }
 
@@ -111,7 +180,7 @@ fn on_colour(card: &DraftCardInstance, pair: [usize; 2]) -> bool {
 
 impl Agent for HeuristicAgent {
     fn label(&self) -> String {
-        "heuristic".into()
+        self.spec.clone()
     }
 
     fn pick(&mut self, obs: &PickObs, _rng: &mut ChaCha8Rng) -> Decided {
@@ -159,7 +228,19 @@ impl Agent for HeuristicAgent {
             .cloned()
             .collect();
         spells.sort_by(|x, y| y.0.total_cmp(&x.0));
+        let mut spare: Vec<(f32, DraftCardInstance)> = spells.iter().skip(spells_wanted).map(|(q, c)| (*q, (*c).clone())).collect();
         spells.truncate(spells_wanted);
+        let mut chosen: Vec<(f32, DraftCardInstance)> = spells.iter().map(|(q, c)| (*q, (*c).clone())).collect();
+        if self.curve_lands && !spare.is_empty() {
+            let mean = chosen.iter().map(|(_, c)| f32::from(self.mana_value(&c.name))).sum::<f32>() / chosen.len().max(1) as f32;
+            if mean <= 2.8 {
+                chosen.push(spare.remove(0));
+            }
+        }
+        if self.min_creatures > 0 || self.min_twos > 0 {
+            self.apply_quotas(&mut chosen, &mut spare);
+        }
+        let spells: Vec<(f32, &DraftCardInstance)> = chosen.iter().map(|(q, c)| (*q, c)).collect();
         let mut deck: Vec<String> = spells.iter().map(|(_, c)| c.name.clone()).collect();
         // Basics split by the colour weight of the chosen spells.
         let w = colour_weights(&spells);
@@ -172,8 +253,8 @@ impl Agent for HeuristicAgent {
             deck,
             pool_weights: scored.iter().map(|(q, _)| *q).collect(),
             note: Some(format!(
-                "heuristic: colour pair {}{} (best sum of its top {} cards), top on-colour cards by card value, basics split by colour weight",
-                COLOURS[pair[0]].0, COLOURS[pair[1]].0, spells_wanted
+                "{}: colour pair {}{} (best sum of its top {} cards), top on-colour cards by card value, basics split by colour weight",
+                self.spec, COLOURS[pair[0]].0, COLOURS[pair[1]].0, spells_wanted
             )),
         }
     }

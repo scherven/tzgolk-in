@@ -11,13 +11,21 @@
 //! - **Builds** with phase's deck suggester, compiled straight from phase's
 //!   source file (`draft-wasm/src/suggest.rs`) so it tracks phase main.
 //! - **Plays** with our heuristic unless `play` is given. Then it uses phase's
-//!   search AI (`phase_ai::search`) at the same difficulty. That reads the full
-//!   state: perfect information, as every phase preset ships. `play=K` sets
-//!   `determinization_samples = K`, so hidden cards are resampled K times,
-//!   which is fairer but not leak-free (phase samples from the real deck).
+//!   search AI (`phase_ai::search`) at the same difficulty. Bare `play` reads the
+//!   full state: perfect information, as every phase preset ships (it cheats).
+//!   `play=K` is the fair arm: before every decision the opponent's hidden
+//!   cards (hand and library) are resampled with phase's own
+//!   `determinize_opponents`, so no part of phase's AI (search, combat AI,
+//!   policies) ever sees the real hidden cards; inside search phase then
+//!   averages over K further resamples (`determinization_samples = K`).
+//!   Residual leak: the resampling draws from the opponent's real decklist
+//!   (minus public cards), which a Bo1 player would not know exactly.
+//!
+//! `hdraft`: our heuristic drafts and builds instead (to compare players on
+//! the same kind of decks).
 //!
 //! Spec examples: `phase` (Hard), `phase:veryhard`, `phase:medium:play`,
-//! `phase:hard:play=4`.
+//! `phase:hard:play=4`, `phase:hard:play=1:hdraft`.
 
 use std::sync::Arc;
 
@@ -28,7 +36,9 @@ use engine::types::player::PlayerId;
 use phase_ai::config::{create_config, AiConfig, AiDifficulty, Platform};
 use phase_ai::draft_eval;
 use phase_ai::session::AiSession;
-use rand_chacha::ChaCha8Rng;
+use rand::Rng;
+use rand::SeedableRng;
+use rand_chacha::{ChaCha20Rng, ChaCha8Rng};
 
 use draft_core::types::{DeckAddableCards, DraftCardInstance};
 
@@ -47,6 +57,11 @@ pub struct PhaseAgent {
     difficulty: AiDifficulty,
     /// Some: phase's search plays the games.
     play: Option<AiConfig>,
+    /// play=K: hide the opponent's real hidden cards before phase decides.
+    fair: bool,
+    /// Our heuristic drafts and builds.
+    hdraft: bool,
+    seat: PlayerId,
     session: Option<Arc<AiSession>>,
     fallback: HeuristicAgent,
 }
@@ -55,6 +70,7 @@ impl PhaseAgent {
     pub fn parse(spec: &str, cards: &Arc<CardPool>) -> Result<Self, String> {
         let mut difficulty = AiDifficulty::Hard;
         let mut play = None;
+        let mut hdraft = false;
         for part in spec.split(':').skip(1).filter(|p| !p.is_empty()) {
             let (k, v) = part.split_once('=').unwrap_or((part, ""));
             match k.to_ascii_lowercase().as_str() {
@@ -63,10 +79,12 @@ impl PhaseAgent {
                 "medium" => difficulty = AiDifficulty::Medium,
                 "hard" => difficulty = AiDifficulty::Hard,
                 "veryhard" => difficulty = AiDifficulty::VeryHard,
+                "hdraft" => hdraft = true,
                 "play" => play = Some(if v.is_empty() { 0 } else { v.parse::<u32>().map_err(|_| format!("phase agent: bad play={v}"))? }),
-                _ => return Err(format!("phase agent: unknown part '{part}' (difficulty, play[=K])")),
+                _ => return Err(format!("phase agent: unknown part '{part}' (difficulty, play[=K], hdraft)")),
             }
         }
+        let fair = play.is_some_and(|k| k > 0);
         let play = play.map(|k| {
             let mut c = create_config(difficulty, Platform::Native);
             c.search.determinization_samples = k;
@@ -77,6 +95,9 @@ impl PhaseAgent {
             cards: Arc::clone(cards),
             difficulty,
             play,
+            fair,
+            hdraft,
+            seat: PlayerId(0),
             session: None,
             fallback: HeuristicAgent::new(Arc::clone(cards)),
         })
@@ -106,7 +127,10 @@ impl Agent for PhaseAgent {
     }
 
     /// phase `bot_ai::pick_by_evaluation` → `eval_score` (no set profile).
-    fn pick(&mut self, obs: &PickObs, _rng: &mut ChaCha8Rng) -> Decided {
+    fn pick(&mut self, obs: &PickObs, rng: &mut ChaCha8Rng) -> Decided {
+        if self.hdraft {
+            return self.fallback.pick(obs, rng);
+        }
         let colors: Vec<&[String]> = obs.pool.iter().map(|c| c.colors.as_slice()).collect();
         let preferred = draft_eval::dominant_colors(&colors, 3);
         let strict = matches!(self.difficulty, AiDifficulty::VeryHard | AiDifficulty::CEDH);
@@ -133,7 +157,10 @@ impl Agent for PhaseAgent {
         Decided { index, weights }
     }
 
-    fn build(&mut self, obs: &BuildObs, _rng: &mut ChaCha8Rng) -> Built {
+    fn build(&mut self, obs: &BuildObs, rng: &mut ChaCha8Rng) -> Built {
+        if self.hdraft {
+            return self.fallback.build(obs, rng);
+        }
         let s = phase_suggest::suggest_deck(
             obs.pool,
             self.difficulty,
@@ -163,7 +190,8 @@ impl Agent for PhaseAgent {
         self.play.is_some()
     }
 
-    fn game_start(&mut self, full: &GameState, _seat: PlayerId) {
+    fn game_start(&mut self, full: &GameState, seat: PlayerId) {
+        self.seat = seat;
         self.session = self.play.is_some().then(|| AiSession::arc_from_game(full));
     }
 
@@ -175,7 +203,14 @@ impl Agent for PhaseAgent {
     ) -> Option<(GameAction, Vec<f32>)> {
         let config = self.play.as_ref()?;
         let session = self.session.get_or_insert_with(|| AiSession::arc_from_game(full)).clone();
-        let action = phase_ai::search::choose_action_with_issued_contract(full, config, rng, &session, contract)?;
+        let action = if self.fair {
+            let mut r = ChaCha20Rng::seed_from_u64(rng.random());
+            let seen = phase_ai::determinize::determinize_opponents(full, self.seat, &mut r);
+            phase_ai::search::choose_action_with_issued_contract(&seen, config, rng, &session, contract)?
+        } else {
+            phase_ai::search::choose_action_with_issued_contract(full, config, rng, &session, contract)?
+        };
         Some((action, vec![f32::NAN; contract.candidates.len()]))
     }
 }
+
