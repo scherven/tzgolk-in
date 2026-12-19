@@ -24,6 +24,13 @@
 //! `hdraft`: our heuristic drafts and builds instead (to compare players on
 //! the same kind of decks).
 //!
+//! `cfg=PATH` (with `play`): tuned numbers on top of the difficulty preset,
+//! for our Limited version of phase's `ai_tune` (`mtg/tools/tune_phase.py`).
+//! JSON keys, each optional: `weight_mult` {EvalWeights field: factor, applied
+//! to the early, mid and late sets alike}, `profile` {risk_tolerance,
+//! interaction_patience, stabilize_bias}, `keyword_bonuses` and
+//! `policy_penalties` {field: value}.
+//!
 //! Spec examples: `phase` (Hard), `phase:veryhard`, `phase:medium:play`,
 //! `phase:hard:play=4`, `phase:hard:play=1:hdraft`.
 
@@ -71,6 +78,7 @@ impl PhaseAgent {
         let mut difficulty = AiDifficulty::Hard;
         let mut play = None;
         let mut hdraft = false;
+        let mut cfg = None;
         for part in spec.split(':').skip(1).filter(|p| !p.is_empty()) {
             let (k, v) = part.split_once('=').unwrap_or((part, ""));
             match k.to_ascii_lowercase().as_str() {
@@ -80,16 +88,24 @@ impl PhaseAgent {
                 "hard" => difficulty = AiDifficulty::Hard,
                 "veryhard" => difficulty = AiDifficulty::VeryHard,
                 "hdraft" => hdraft = true,
+                "cfg" => cfg = Some(v.to_string()),
                 "play" => play = Some(if v.is_empty() { 0 } else { v.parse::<u32>().map_err(|_| format!("phase agent: bad play={v}"))? }),
-                _ => return Err(format!("phase agent: unknown part '{part}' (difficulty, play[=K], hdraft)")),
+                _ => return Err(format!("phase agent: unknown part '{part}' (difficulty, play[=K], hdraft, cfg=PATH)")),
             }
         }
         let fair = play.is_some_and(|k| k > 0);
-        let play = play.map(|k| {
-            let mut c = create_config(difficulty, Platform::Native);
-            c.search.determinization_samples = k;
-            c
-        });
+        let play = match play {
+            None if cfg.is_some() => return Err("phase agent: cfg= needs play".into()),
+            None => None,
+            Some(k) => {
+                let mut c = create_config(difficulty, Platform::Native);
+                c.search.determinization_samples = k;
+                if let Some(path) = &cfg {
+                    apply_cfg(&mut c, path)?;
+                }
+                Some(c)
+            }
+        };
         Ok(Self {
             spec: spec.to_string(),
             cards: Arc::clone(cards),
@@ -108,6 +124,48 @@ impl PhaseAgent {
         self.cards.db.get_face_by_name(&card.name).map(draft_eval::evaluate_draft_card_default).unwrap_or(0.0)
             + draft_eval::rarity_prior(&card.rarity)
     }
+}
+
+/// `cfg=PATH`: overlay tuned numbers on a preset (see the module docs).
+fn apply_cfg(c: &mut AiConfig, path: &str) -> Result<(), String> {
+    use serde_json::Value;
+    let err = |e: String| format!("phase agent cfg {path}: {e}");
+    let text = std::fs::read_to_string(path).map_err(|e| err(e.to_string()))?;
+    let v: Value = serde_json::from_str(&text).map_err(|e| err(e.to_string()))?;
+    fn patch<T: serde::Serialize + serde::de::DeserializeOwned>(t: &T, p: &Value, mult: bool) -> Result<T, String> {
+        let mut base = serde_json::to_value(t).map_err(|e| e.to_string())?;
+        let (Some(obj), Some(p)) = (base.as_object_mut(), p.as_object()) else { return Err("expected objects".into()) };
+        for (k, x) in p {
+            let x = x.as_f64().ok_or_else(|| format!("{k}: not a number"))?;
+            let old = obj.get(k).and_then(Value::as_f64).ok_or_else(|| format!("unknown field {k}"))?;
+            let new = if mult { old * x } else { x };
+            obj.insert(k.clone(), serde_json::Number::from_f64(new).map(Value::Number).ok_or_else(|| format!("{k}: not finite"))?);
+        }
+        serde_json::from_value(base).map_err(|e| e.to_string())
+    }
+    if let Some(m) = v.get("weight_mult") {
+        c.weights.early = patch(&c.weights.early, m, true).map_err(err)?;
+        c.weights.mid = patch(&c.weights.mid, m, true).map_err(err)?;
+        c.weights.late = patch(&c.weights.late, m, true).map_err(err)?;
+    }
+    if let Some(m) = v.get("keyword_bonuses") {
+        c.keyword_bonuses = patch(&c.keyword_bonuses, m, false).map_err(err)?;
+    }
+    if let Some(m) = v.get("policy_penalties") {
+        c.policy_penalties = patch(&c.policy_penalties, m, false).map_err(err)?;
+    }
+    if let Some(p) = v.get("profile").and_then(Value::as_object) {
+        for (k, x) in p {
+            let x = x.as_f64().ok_or_else(|| err(format!("profile.{k}: not a number")))?;
+            match k.as_str() {
+                "risk_tolerance" => c.profile.risk_tolerance = x,
+                "interaction_patience" => c.profile.interaction_patience = x,
+                "stabilize_bias" => c.profile.stabilize_bias = x,
+                _ => return Err(err(format!("unknown profile field {k}"))),
+            }
+        }
+    }
+    Ok(())
 }
 
 /// phase `bot_ai::curve_bonus`.
