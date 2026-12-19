@@ -313,6 +313,8 @@ def ridge(X, y, lam):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--selfplay", action="append", default=[], help="NAME=FILE from selfplay_gih.py (FDN)")
+    ap.add_argument("--selfplay-set", action="append", default=[],
+                    help="SET:NAME=FILE self-play stats on any set: per-set rows, and a leave-one-set-out text model per NAME")
     ap.add_argument("--scores", action="append", default=[], help="NAME=FILE {card: value}, FDN")
     ap.add_argument("--min-games", type=int, default=300, help="self-play GIH games for a card to be a target")
     ap.add_argument("--out")
@@ -326,18 +328,26 @@ def main():
 
     def add(name, s, scores, note=""):
         cards = [n for n in ref[s] if n in scores and scores[n] is not None]
+        if len(cards) < 5:
+            return
         x = [scores[n] for n in cards]; y = [ref[s][n]["gih_wr"] for n in cards]
         r = spearman(x, y)
         lo, hi = boot_ci(x, y) if r is not None else (None, None)
+        ca = [n for n in cards if ref[s][n].get("ata")]
+        ra = spearman([scores[n] for n in ca], [-ref[s][n]["ata"] for n in ca]) if len(ca) > 20 else None
         row = {"evaluator": name, "set": s, "cards": len(cards), "spearman_vs_17L_gih": r and round(r, 3),
-               "ci95": lo is not None and [round(lo, 3), round(hi, 3)], "note": note}
+               "ci95": lo is not None and [round(lo, 3), round(hi, 3)], "spearman_vs_human_pick_order": ra and round(ra, 3),
+               "note": note}
         report["rows"].append(row)
         if a.export and s == "FDN":
             ex = Path(a.export); ex.mkdir(parents=True, exist_ok=True)
             slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
             (ex / f"{slug}.json").write_text(json.dumps({n: float(v) for n, v in scores.items() if v is not None}))
-        print(f"{name:34} {s}  n={len(cards):3}  rho={r if r is None else round(r, 3):>6}  95% [{lo and round(lo, 3)}, {hi and round(hi, 3)}]  {note}")
+        print(f"{name:34} {s}  n={len(cards):3}  rho={r if r is None else round(r, 3):>6}  95% [{lo and round(lo, 3)}, {hi and round(hi, 3)}]"
+              f"  vs-human-picks={ra if ra is None else round(ra, 3)}  {note}")
 
+    for s in SETS:  # reference: the humans' own pick order (17Lands ATA) vs GIH
+        add("REFERENCE human pick order (ATA)", s, {n: -v["ata"] for n, v in ref[s].items() if v.get("ata")})
     # rules2 and its parts
     r2 = {s: {n: rules2(f) for n, f in faces[s].items() if f} for s in SETS}
     for s in SETS:
@@ -404,6 +414,38 @@ def main():
                     names = [n for n in ref[s] if faces[s].get(n)]
                     P = m(np.array([featurise(s, n) for n in names]))
                     add(f"text->selfplay {name} {key} l{int(lam)}", s, dict(zip(names, map(float, P))), "fitted on FDN self-play only")
+    # Leave-one-set-out: per player NAME, a text model fitted on the other
+    # sets' self-play (targets z-scored within each set) predicts a set it
+    # never saw played.
+    by_name = defaultdict(dict)
+    for spec in a.selfplay_set:
+        sn, path = spec.split("=", 1)
+        s, name = sn.split(":", 1)
+        sp = json.loads(Path(path).read_text())
+        by_name[name][s] = sp
+        for key in ("gih_wr", "iwd"):
+            add(f"selfplay {name} {key}", s,
+                {n: v[key] for n, v in sp["cards"].items() if v["gih_games"] >= a.min_games and v[key] is not None},
+                f"{sp['games']} games")
+    for name, per in by_name.items():
+        for key in ("gih_wr", "iwd"):
+            data = {}
+            for s, sp in per.items():
+                cs = [n for n in ref[s] if n in sp["cards"] and sp["cards"][n]["gih_games"] >= a.min_games
+                      and sp["cards"][n][key] is not None and faces[s].get(n)]
+                if len(cs) < 40:
+                    continue
+                y = np.array([sp["cards"][n][key] for n in cs]); y = (y - y.mean()) / (y.std() + 1e-9)
+                data[s] = (np.array([featurise(s, n) for n in cs]), y)
+            for test in SETS:
+                train = [s for s in data if s != test]
+                if not train:
+                    continue
+                X = np.vstack([data[s][0] for s in train]); y = np.concatenate([data[s][1] for s in train])
+                m = ridge(X, y, 300.0)
+                names = [n for n in ref[test] if faces[test].get(n)]
+                P = m(np.array([featurise(test, n) for n in names]))
+                add(f"text->selfplay {name} {key} LOSO", test, dict(zip(names, map(float, P))), "trained on " + "+".join(train) + " self-play")
     if a.out:
         Path(a.out).write_text(json.dumps(report, indent=1))
 

@@ -38,6 +38,17 @@ def main():
         total += len(ch)
     res = {n: {"gih_games": int(g), "gih_wr": round(float(w / g), 4) if g else None, "deck_rate": round(float(d / total), 4)}
            for n, g, w, d in zip(names, games, wins, decked)}
+    dsrc = D / f"17lands/draft_data_public.{a.set}.{a.event}.csv.gz"
+    if dsrc.exists():  # ATA: mean pick position (1-based within the pack) when taken
+        tot, cnt = {}, {}
+        for ch in pd.read_csv(dsrc, usecols=["pick", "pick_number"], chunksize=1_000_000):
+            g = ch.groupby("pick")["pick_number"].agg(["sum", "count"])
+            for n, row in g.iterrows():
+                tot[n] = tot.get(n, 0) + row["sum"]; cnt[n] = cnt.get(n, 0) + row["count"]
+        for n, r in res.items():
+            if cnt.get(n):
+                r["ata"] = round(float(tot[n] / cnt[n]) + 1, 3)
+                r["picks"] = int(cnt[n])
     out.write_text(json.dumps({"set": a.set, "source": f"17Lands public game data ({a.event}), CC BY 4.0", "games": total, "cards": res}))
     print(f"{a.set}: {total} games, {len(names)} cards -> {out}")
 
