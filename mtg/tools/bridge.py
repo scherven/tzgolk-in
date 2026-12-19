@@ -286,10 +286,10 @@ class Bridge:
         shutil.copy(nets[-1], cand)
         self.record({"step": "draft", "net": nets[-1].name})
 
-    def draft_eval(self, out: Path, arm: str, base: str) -> dict:
+    def draft_eval(self, out: Path, arm: str, base: str, **env) -> dict:
         if not (out / "result.json").exists():
             self.run([sys.executable, REPO / "mtg/tools/draft_eval.py", out, arm, self.st["play"], "--base", base,
-                      "--play-deals", self.c["gate_play_deals"], "--threads", self.threads], self.env(), log=out.parent / f"{out.name}.log")
+                      "--play-deals", self.c["gate_play_deals"], "--threads", self.threads], self.env(**env), log=out.parent / f"{out.name}.log")
         return json.loads((out / "result.json").read_text())
 
     def step_gate(self, k: int):
@@ -315,6 +315,12 @@ class Bridge:
         if gap > self.c.get("gap_freeze", 0.10) or self.st["draft_reject"] >= 2:
             self.st["draft_frozen"] = True
             row["frozen"] = "predicted-vs-real gap" if gap > self.c.get("gap_freeze", 0.10) else "rejected twice"
+        # Measurement only (weekend plan): search over the accepted drafter,
+        # no pool leak (MTG_SEARCH_OPP=profile), scored by the current S.
+        if self.c.get("search_arm", True):
+            ss = self.draft_eval(g / "search-vs-heur", f"search:{self.st['draft']}@{self.c.get('search_opts', 'sims=8,k=4,end=1,same=1,norm=0.02')}",
+                                 "bot:heuristic", MTG_SEARCH_OPP="profile")
+            row.update({"search_vs_heur": ss["arm_win"], "search_predicted_gap": round(0.5 + ss["predicted_margin"] - ss["arm_win"], 4)})
         self.record(row)
 
     # ------------------------------------------------------------ loop
