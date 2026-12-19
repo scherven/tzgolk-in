@@ -4,7 +4,9 @@
 //! - `random`: uniform picks, a random two-colour build, uniform game actions.
 //! - `heuristic`: our own rules-of-thumb drafter, builder and player
 //!   (`heuristic.rs`). Fair: it sees only what a human in the seat sees.
-//!   The baseline and evaluation anchor; phase's own AI is not used anywhere.
+//!   The baseline and evaluation anchor.
+//! - `phase[:DIFFICULTY][:play[=K]]`: phase's own draft bot, deck suggester
+//!   and (with `play`) search AI (`phase_agent.rs`). A baseline in every test.
 //! - learned agents plug in by implementing [`Agent`] (net inference lives in
 //!   the selfplay layer and only ever receives `PickObs`/`BuildObs`/`PlayObs`).
 
@@ -95,8 +97,9 @@ pub fn make_agent(spec: &str, cards: &Arc<CardPool>, seed: u64) -> Result<Box<dy
     match kind {
         "random" => Ok(Box::new(RandomAgent)),
         "heuristic" => Ok(Box::new(crate::heuristic::HeuristicAgent::new(Arc::clone(cards)))),
+        "phase" => Ok(Box::new(crate::phase_agent::PhaseAgent::parse(spec, cards)?)),
         _ => Err(format!(
-            "unknown agent '{spec}': use random or heuristic"
+            "unknown agent '{spec}': use random, heuristic or phase[:DIFFICULTY][:play[=K]]"
         )),
     }
 }

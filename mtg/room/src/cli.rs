@@ -230,7 +230,8 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
 
     std::thread::scope(|scope| {
         for _ in 0..threads.min(todo.len().max(1)) {
-            scope.spawn(|| loop {
+            // phase's search AI recurses deeply: the default 2 MB thread stack overflowed.
+            std::thread::Builder::new().stack_size(256 << 20).spawn_scoped(scope, || loop {
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 let Some(&room) = todo.get(i) else { break };
                 let spec = RoomSpec {
@@ -267,7 +268,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
                         eprintln!("room {room} failed: {error}");
                     }
                 }
-            });
+            }).expect("spawn a room thread");
         }
     });
     eprintln!(
