@@ -17,7 +17,7 @@ Written Fri 2026-12-18. Nothing here starts until the bridge run has finished
   - 86 play policies;
   - `deck_profile`, `draft_eval` and `draft_profile`.
 - **Decision:** start from phase's AI, not from scratch, and improve it where the measurements below show the biggest gaps.
-- **Not yet built:** the room has no phase-AI agent (only `random`, `heuristic` and `net:`). Adding one is the first build.
+- **Built 18 Dec:** the room's `phase` agent (`room/src/phase_agent.rs`); see the review below.
 
 ## Walkthrough, Fri 18 Dec (one room, seed 20261218)
 
@@ -49,6 +49,142 @@ Written Fri 2026-12-18. Nothing here starts until the bridge run has finished
 Tools used: `room run --trace` with the `mtg` binary. The two printing scripts were throwaway, in the session's scratchpad.
 - **Binary note:** the `iter` binary from 18 Dec splits `net:` specs only on commas, so `pick=…+play=…` in one seat needs a rebuild.
 
+## Phase's drafter reviewed, Fri 18 Dec (10 all-phase rooms plus mixed pods)
+
+- **What phase's drafter is.**
+  - Picks: phase's `draft-wasm` bot. The score is phase's card evaluator, plus a rarity prior, plus a colour bonus (+4 for on-colour cards once it has 3+ picks), plus a curve bonus (+2 for mana value 2–3 early on).
+  - Set profiles exist only for the Mirrodin and Kamigawa blocks, so FDN gets the generic formula.
+  - Builds: phase's `suggest_deck`.
+- **Where to run it.** Our room now seats it as `phase[:difficulty][:play[=K]]` (`room/src/phase_agent.rs`):
+  - the pick rule is ported (about 40 lines, since phase's version is private);
+  - the deck suggester is compiled straight from phase's source file;
+  - `play` adds phase's search AI. That AI sees all hidden cards; every phase preset ships that way.
+- **Speed.** About 12 s per room when phase plays all 8 seats. Before the thread-stack fix in `room/src/cli.rs`, a mixed pod crashed with a stack overflow; until the next build, run with `RUST_MIN_STACK=268435456`.
+
+### Results (seed 4242, FDN)
+
+| Pod | Phase match win rate | Note |
+|---|---|---|
+| 4 phase vs 4 heuristic, everyone plays with our heuristic (40 rooms, 478 matches) | **47.3%** (±4.5) | Draft and build only |
+| 4 phase (also playing, with perfect information) vs 4 heuristic (10 rooms, 120 matches) | **58.3%** (±9) | Draft, build and play |
+
+So phase's drafting and building are no better than our toy heuristic. Its edge comes from play, and that play sees the opponent's hidden cards.
+
+### Strengths
+
+- **Better curves:**
+  - 2-drops: 6.5–6.9 per deck, against 4.8–5.0 for our heuristic and 6.6 for humans.
+  - Cards costing 6 or more: 1.3 per deck, against 2.0 for our heuristic.
+- **More creatures than our earlier pick-net deck,** and it plays dual lands: about 1.5 nonbasic lands per deck.
+- **Higher mean 17Lands GIH WR of the deck:** 0.547 against 0.540. This did not turn into wins, a reminder that GIH WR is a biased yardstick.
+
+### Weaknesses
+
+- **Broken splashes, the biggest single flaw.**
+  - 127 of 160 decks play one or more off-colour cards, mostly gold cards such as Empyrean Eagle, Alesha or Muldrotha.
+  - Each splash colour gets just **one basic**, sometimes for three splash colours at once. Karsten's guideline is about 3 sources per splash colour.
+  - Phase's splash decks won 47.8%, and its two-colour decks won 45.5% (33 decks, noisy). The splash rule needs a fix, but it is not the whole story.
+- **Undervalues cheap removal and cheap spells.**
+  - Its average pick number for Stab (17Lands GIH WR 57.9%) is 12.1, for Burst Lightning (57.9%) 8.9, for Abrade 8.8, and for Fleeting Flight 12.3.
+  - The cause: its curve bonus gives mana value 1 nothing, while 2–3 get +2.
+- **Overvalues splashy or expensive cards:**
+  - Seismic Rupture (50.1%) at average pick 1.1;
+  - An Offer You Can't Refuse (48.1%) at 2.7;
+  - Reclamation Sage (49.6%) at 2.3;
+  - Juggernaut (48.6%) at 4.7.
+- **Agreement with 17Lands is no better than our heuristic.**
+  - Picks 1–5 of pack 1: it took the pack's highest-GIH card 17–18% of the time, the same as our heuristic.
+  - Later picks: it took the highest-GIH card in its final colours 33–39% of the time, against 32–40% for our heuristic.
+- **Weak cards stay in the main deck.** About 8 on-colour sideboard cards per deck beat its worst main-deck spell by 2+ points of GIH WR. Our heuristic leaves about 7.5.
+
+### Consequences for the plan
+
+- **Phase's drafter and builder are baselines only, not foundations.** Phase's play AI is the part worth starting from, and it needs a fair version: Exp 0 measures it with `play=K` determinization.
+- **Exp 1 builder fixes, ranked:**
+  1. Karsten source counts as a hard rule (no splash under 3 sources);
+  2. removal valued with diminishing returns;
+  3. creature and 2-drop quotas;
+  4. land count from the curve.
+
+## What strong humans think about (summary of `research/HUMAN_DRAFTING.md`)
+
+### Drafting
+
+- **BREAD is a beginners' tool.** Experts think in terms of:
+  - the quadrants: how good a card is when developing, at parity, ahead and behind;
+  - cards that affect the board;
+  - the best cohesive deck, not the best single cards.
+- **Pick structure:**
+  - raw power for about 8 picks;
+  - picks 5–8 of pack 1 are where skill shows most;
+  - firm up colours early in pack 2;
+  - curve and fixing late.
+- **Signals:**
+  - repeated late good cards, not one;
+  - the wheel is hard evidence of what others took;
+  - the colour open in pack 1 should be open in pack 3.
+- **In our self-play, the other seats' ratings are known,** so how open a colour is can be computed exactly, and hate-picks matter because the opponents are the pod.
+
+### Building
+
+- **Creatures:** 15–17.
+- **Creature curve by mana value:**
+
+  | 1 | 2 | 3 | 4 | 5 | 6+ |
+  |---|---|---|---|---|---|
+  | 0–2 | 4–6 | 3–5 | 2–4 | 1–3 | 0–2 |
+
+  Plus about 2 tricks.
+- **Lands:** 16 by default, 17 for decks that need 5–6 mana. On 17Lands, 16 lands won about 1 point more than 17. That is disputed: it may reflect who plays 16, or Arena's hand smoothing.
+- **Karsten source counts:**
+  - 9 for a 1- or 2-drop with one coloured pip;
+  - 14 for a 2-drop with two pips;
+  - never fewer than 8 for a main colour.
+- **Splash:** about 3 sources for at most 2 cards, single-pip only, and not in aggro.
+- **FDN:**
+  - 3-colour decks won 45–51%, against 52–56% for two colours;
+  - mono-White won 59.8%.
+
+### Playing
+
+- **Mulligans:** on Arena, a first mulligan costs about 12 points of win rate (7 cards win 59.4% on the play, 6 cards about 46%).
+- **Play first:** worth about 3 points.
+- **Reid Duke's combat rules:**
+  - attack boldly early;
+  - block an equal attacker;
+  - don't plan around a trick into open mana.
+- **Reid Duke's four removal questions:**
+  1. Could they save it?
+  2. Is there extra value to wait for?
+  3. Is this a good use of mana now?
+  4. Does holding up mana tax them?
+- **Read their hand** from the format's tricks, their open mana and the plays they skipped.
+- **Clocks and position:**
+  - compare clocks every turn to decide who is the beatdown;
+  - stabilise, then turn the corner;
+  - when behind, seek variance and play to your outs;
+  - when ahead, simplify and deny their outs.
+
+### Where bots fall short
+
+- **Imitation drafters** match humans only about 40% of the time mid-pack.
+- **Forge's AI** judges combat one creature at a time.
+- **Bots trained on win-rate data inherit its biases:**
+  - GIH WR favours cards from long games;
+  - aggressive filler looks better than it is because good decks play it;
+  - gold cards look strong because they only appear in their own archetype.
+
+**The research's top heuristics, in priority order:**
+1. two colours (no 3-colour without fixing);
+2. Karsten counts as hard rules;
+3. lands from the curve, with 16 as the default;
+4. curve and creature quotas during the draft as well as at the build;
+5. the removal-timing questions;
+6. modelling tricks from the format's card list;
+7. clock-based role choice.
+
+The research file maps each of these to an A/B test.
+
 ## Experiments (in order)
 
 **Standing rule (user, 18 Dec): phase's AI is a baseline in every test.** Every
@@ -67,7 +203,7 @@ At FDN win rates, ±1.3 points needs about 6k unpaired games per arm. Pairing ro
 
 ### Exp 0: where we stand (cheap)
 
-- Add a `phase:<difficulty>` agent to the room. This needs one build.
+- The room's `phase` agent exists (18 Dec). Its play arm needs a fair version: `play=K` (determinization) as well as the shipped perfect-information search.
 - Run, on the same decks:
   - our play net vs phase;
   - our heuristic vs phase;
