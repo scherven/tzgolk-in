@@ -87,6 +87,12 @@ impl HeuristicAgent {
     /// Stand-alone card value: body for creatures, a flat value for spells,
     /// plus rarity (rarer cards are stronger on average in limited).
     fn quality(&mut self, card: &DraftCardInstance) -> f32 {
+        // A values file never prices non-creature lands: a high land value
+        // made the deck builder play 19 lands (heuristic lab, 2026-12-19).
+        let f = self.feat(&card.name);
+        if f[13] > 0 && f[10] == 0 {
+            return card_value(&f, &card.rarity);
+        }
         if let Some(v) = self.values.as_ref().and_then(|m| m.get(&card.name).or_else(|| card.name.split(" // ").next().and_then(|f| m.get(f)))) {
             return *v;
         }
