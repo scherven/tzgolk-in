@@ -385,6 +385,44 @@ def main():
         v[-1] = rules2(f)[0]
         return v
 
+    PARTS = ["body", "keywords", "removal", "tempo", "trick", "sweeper", "cards", "tokens", "counters", "anthem",
+             "counter", "mana", "life", "filter", "discard", "fix", "other", "cheap", "cost"]
+
+    def small(s, n):
+        """rules2's parts + a few numeric facts: about 25 interpretable inputs."""
+        f = faces[s][n]
+        tot, parts = rules2(f)
+        nm = numeric(f)
+        return np.array([parts.get(k, 0.0) for k in PARTS] + [nm["mv"], nm["pips"], nm["creature"], nm["colors"],
+                                                                nm["instant"] + nm["sorcery"], tot])
+
+    def tuned_rows(s_train, targets, lam=10.0):
+        X = np.array([small(s_train, n) for n in targets]); y = np.array([targets[n] for n in targets])
+        return ridge(X, y, lam)
+
+    for spec in a.selfplay:
+        name, path = spec.split("=", 1)
+        sp0 = json.loads(Path(path).read_text())
+        for key in ("iwd", "gih_wr"):
+            tg = {n: sp0["cards"][n][key] for n in ref["FDN"] if n in sp0["cards"] and sp0["cards"][n]["gih_games"] >= a.min_games
+                  and sp0["cards"][n][key] is not None and faces["FDN"].get(n)}
+            if len(tg) < 40:
+                continue
+            names = list(tg); idx = list(range(len(names))); random.Random(0).shuffle(idx); pred = {}
+            for k in range(10):
+                test = set(idx[k::10])
+                m = tuned_rows("FDN", {names[i]: tg[names[i]] for i in idx if i not in test})
+                for i in test:
+                    pred[names[i]] = float(m(small("FDN", names[i])[None])[0])
+            add(f"rules2 tuned by selfplay {name} {key}", "FDN", pred, "10-fold CV by card")
+            m = tuned_rows("FDN", tg)
+            for s in SETS[1:]:
+                nn = [n for n in ref[s] if faces[s].get(n)]
+                add(f"rules2 tuned by selfplay {name} {key}", s, {n: float(m(small(s, n)[None])[0]) for n in nn}, "fitted on FDN self-play only")
+            if a.export:  # every FDN card, for drafting
+                allf = [n for n in json.loads((D / "human/FDN-gih.json").read_text())["cards"] if n not in BASICS and face(n)]
+                faces["FDN"].update({n: face(n) for n in allf})
+                Path(a.export, f"tuned-{name}-{key}-all.json").write_text(json.dumps({n: float(m(small("FDN", n)[None])[0]) for n in allf}))
     for spec in a.selfplay:
         name, path = spec.split("=", 1)
         sp = json.loads(Path(path).read_text())
@@ -429,7 +467,7 @@ def main():
                 f"{sp['games']} games")
     for name, per in by_name.items():
         for key in ("gih_wr", "iwd"):
-            data = {}
+            data = {}; data_small = {}
             for s, sp in per.items():
                 cs = [n for n in ref[s] if n in sp["cards"] and sp["cards"][n]["gih_games"] >= a.min_games
                       and sp["cards"][n][key] is not None and faces[s].get(n)]
@@ -437,6 +475,7 @@ def main():
                     continue
                 y = np.array([sp["cards"][n][key] for n in cs]); y = (y - y.mean()) / (y.std() + 1e-9)
                 data[s] = (np.array([featurise(s, n) for n in cs]), y)
+                data_small[s] = np.array([small(s, n) for n in cs])
             for test in SETS:
                 train = [s for s in data if s != test]
                 if not train:
@@ -446,6 +485,10 @@ def main():
                 names = [n for n in ref[test] if faces[test].get(n)]
                 P = m(np.array([featurise(test, n) for n in names]))
                 add(f"text->selfplay {name} {key} LOSO", test, dict(zip(names, map(float, P))), "trained on " + "+".join(train) + " self-play")
+                Xs = np.vstack([data_small[s] for s in train])
+                ms = ridge(Xs, y, 10.0)
+                Ps = ms(np.array([small(test, n) for n in names]))
+                add(f"rules2 tuned by selfplay {name} {key} LOSO", test, dict(zip(names, map(float, Ps))), "trained on " + "+".join(train) + " self-play")
     if a.out:
         Path(a.out).write_text(json.dumps(report, indent=1))
 
