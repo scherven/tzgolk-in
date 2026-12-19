@@ -51,6 +51,14 @@ Tools used: `room run --trace` with the `mtg` binary. The two printing scripts w
 
 ## Experiments (in order)
 
+**Standing rule (user, 18 Dec): phase's AI is a baseline in every test.** Every
+experiment below, and every later play, draft or build comparison, includes a
+phase-AI arm alongside our own. For play tests it is the `phase:<difficulty>`
+agent. For build tests it is phase's deck-profile builder. For draft tests it is
+phase's `draft_eval`/`draft_profile` drafter. If phase has no component for a
+step, the phase arm uses phase's AI for the steps it does have, and the report
+says so. This makes the room's `phase` agent the first build (Exp 0).
+
 Measurement rules for every experiment:
 - fixed pools and deals;
 - paired games with seats swapped and the same shuffles;
@@ -95,6 +103,7 @@ At FDN win rates, ±1.3 points needs about 6k unpaired games per arm. Pairing ro
 
 ### Exp 3: drafting components (games)
 
+- Baselines: our heuristic drafter, the pick net and phase's drafter.
 - Fix the builder at the winner of Exp 1, then add one drafter feature at a time:
   - lane reading (we have `infer_others`);
   - curve and role needs;
@@ -111,7 +120,7 @@ At FDN win rates, ±1.3 points needs about 6k unpaired games per arm. Pairing ro
   - `reach` / outs;
   - selected policies;
   - search depth.
-- Each arm is a paired match against the full version.
+- Each arm is a paired match against the full version. Our play net is measured against the same phase versions.
 - **New pieces phase lacks:**
   - **Playing around the format.** Estimate the chance the opponent holds a trick or removal. Inputs: their open mana, the set's card pool, what they've shown and what they've passed. Use it in attacks and blocks.
   - **Playing to your outs.** Count outs in your own library, then choose to keep them live, stall, or race. This is partly a search-horizon problem.
