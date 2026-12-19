@@ -371,6 +371,67 @@ def init_weights(path: str) -> tuple[dict, dict]:
     return st["model"], st["arch"]
 
 
+RAMDISK = Path("/Volumes/SelfplayScratch")
+RAMDISK_GB = float(os.environ.get("SELFPLAY_RAMDISK_GB", "2"))
+
+
+def scratch_root() -> Path | None:
+    """Where an iteration's records go (hundreds of MB, read once, deleted
+    seconds later), so they don't wear the SSD: $SELFPLAY_SCRATCH if set
+    ("disk": the run directory); on macOS a RAM disk, made on first use. On
+    Windows the game binary marks them temporary instead (records.rs), so
+    they stay in the run directory there."""
+    env = os.environ.get("SELFPLAY_SCRATCH")
+    if env:
+        return None if env == "disk" else Path(env)
+    if sys.platform != "darwin":
+        return None
+    if RAMDISK.is_dir():
+        return RAMDISK
+    import fcntl
+    lock = Path.home() / ".selfplay-ramdisk.lock"
+    with open(lock, "w") as lf:
+        fcntl.flock(lf, fcntl.LOCK_EX)
+        if not RAMDISK.is_dir():
+            try:
+                dev = subprocess.run(["hdiutil", "attach", "-nomount", f"ram://{int(RAMDISK_GB * 2**30 / 512)}"],
+                                     capture_output=True, text=True, check=True).stdout.strip()
+                subprocess.run(["diskutil", "erasevolume", "HFS+", RAMDISK.name, dev],
+                               capture_output=True, text=True, check=True)
+            except (OSError, subprocess.CalledProcessError) as e:
+                print(f"no RAM disk ({e}); iteration records go to the SSD", file=sys.stderr)
+                return None
+    return RAMDISK if RAMDISK.is_dir() else None
+
+
+def dir_bytes(d: Path) -> int:
+    return sum(f.stat().st_size for f in d.rglob("*") if f.is_file())
+
+
+def rollback(run: Path, it: int):
+    """state.pt is saved every few iterations, so a resume can go back past
+    iterations whose outputs exist: drop those (they belong to a timeline the
+    weights no longer match). Net iNNNNN is made at the start of iteration N
+    from the weights saved with iter N, so it stays."""
+    gone = 0
+    for sub, keep in (("nets", lambda j: j <= it), ("games", lambda j: j < it), ("notes", lambda j: j < it),
+                      ("eval", lambda j: j <= it)):
+        for f in (run / sub).glob("i*"):
+            try:
+                j = int(f.name[1:6])
+            except ValueError:
+                continue
+            if not keep(j):
+                f.unlink(); gone += 1
+    lf = run / "log.jsonl"
+    if lf.exists():
+        rows = lf.read_text().splitlines()
+        kept = [r for r in rows if not r.strip() or json.loads(r).get("iter", 0) <= it]
+        if len(kept) != len(rows):
+            atomic_write(lf, "".join(r + "\n" for r in kept)); gone += len(rows) - len(kept)
+    return gone
+
+
 def keep_logs(d: Path, dst: Path):
     """Concatenate an iteration's game logs (zstd frames) into dst, atomically.
     The game's diagnostic notes (DIR/notes.jsonl, e.g. refused actions), if
@@ -591,7 +652,8 @@ def main():
         torch.set_rng_state(st["torch_rng"])
         life_state = st.get("life")
         style_lam = st.get("style_lambda")
-        say(f"resumed at iteration {it}", log)
+        dropped = rollback(run, it)
+        say(f"resumed at iteration {it}" + (f" (dropped {dropped} outputs of later, unsaved iterations)" if dropped else ""), log)
     else:
         torch.manual_seed(cfg["seed"])
         n_sty = 1 + len(json.loads(Path(cfg["style_set"]).read_text())["styles"]) if cfg.get("style_set") \
@@ -642,7 +704,13 @@ def main():
         return cfg["lr"] + f * (cfg["lr_final"] - cfg["lr"])
 
     # Finish what a crash between "state saved" and "cleanup done" left behind.
-    for old_d in (run / "iters").glob("i*"):
+    searching_run = bool(cfg.get("search"))
+    scratch = None if searching_run else scratch_root()
+    scratch_iters = scratch / run.resolve().as_posix().strip("/").replace("/", "_") if scratch else None
+    save_every = int(cfg.get("save_every", 10))
+    last_bytes = 0
+    saved = {"it": it, "fn": None}
+    for old_d in [*(run / "iters").glob("i*"), *(scratch_iters.glob("i*") if scratch_iters else [])]:
         j = int(old_d.name[1:])
         keep = cfg.get("search") and j >= it - cfg["window"] and (old_d / "done").exists()
         if j < it and not keep:
@@ -668,6 +736,14 @@ def main():
         pool = sorted(p for p in (run / "nets").glob("i*.safetensors")
                       if int(p.stem[1:]) % cfg["past_every"] == 0 and int(p.stem[1:]) < it)
         d = run / "iters" / f"i{it:05d}"
+        if scratch_iters and not d.exists():
+            # Room for this iteration's records on the RAM disk? Else the SSD, this once.
+            try:
+                free = shutil.disk_usage(scratch).free
+            except OSError:
+                free = 0
+            if free > max(1.5 * last_bytes, 600e6):
+                d = scratch_iters / f"i{it:05d}"
         if d.exists() and not (d / "done").exists():
             shutil.rmtree(d)
         pick_f = d / "league_pick.json"
@@ -1039,7 +1115,12 @@ def main():
                                "rng": rng.bit_generator.state, "torch_rng": torch.get_rng_state(),
                                **({"life": life.state()} if life else {}),
                                **({"style_lambda": style_lam.tolist()} if sty else {})}, st_path)
-        save_state()
+            saved["it"] = it
+        saved["fn"] = save_state
+        # Every save_every iterations (and at the end): the state is tens of MB.
+        if it % save_every == 0 or STOP["n"] or it >= total or (stop_at and time.time() >= stop_at) \
+                or (run / "STOP").exists():
+            save_state()
 
         if searching:
             # Keep this iteration's shards for the window; drop the one leaving it.
@@ -1047,6 +1128,8 @@ def main():
             if gone.exists():
                 shutil.rmtree(gone)
         else:
+            if d.parent != run / "iters":
+                last_bytes = dir_bytes(d)
             shutil.rmtree(d)
         prof.mark("save")
         # Statistics below describe this iteration's games only (the window's
@@ -1139,6 +1222,8 @@ def main():
                 old.unlink()
             except PermissionError:
                 pass
+    if saved["fn"] is not None and saved["it"] != it:
+        saved["fn"]()  # a stop between saves: keep what was trained
     say(f"stopped at iteration {it}", log)
 
 

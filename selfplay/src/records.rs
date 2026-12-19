@@ -45,6 +45,21 @@ use std::fs::File;
 use std::io::{self, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
+/// Shard files are read once by the trainer and deleted seconds later. On
+/// Windows they are marked temporary, so the cache manager keeps them in
+/// memory instead of writing them to the SSD (hundreds of MB per iteration);
+/// on macOS the trainer puts them on a RAM disk instead.
+fn create_scratch(path: &Path) -> io::Result<File> {
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create(true).truncate(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        o.attributes(0x100); // FILE_ATTRIBUTE_TEMPORARY
+    }
+    o.open(path)
+}
+
 pub struct ShardWriter {
     dir: PathBuf,
     p: usize,
@@ -84,7 +99,7 @@ impl ShardWriter {
         let real: Vec<bool> = names.iter().map(|f| !f.is_empty()).collect();
         for f in names {
             let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
-            let file = if f.is_empty() { File::create(null)? } else { File::create(dir.join(f))? };
+            let file = if f.is_empty() { File::create(null)? } else { create_scratch(&dir.join(f))? };
             files.push(BufWriter::with_capacity(1 << 20, file));
         }
         Ok(ShardWriter { dir: dir.to_path_buf(), p: spec.max_players, files, real, records: 0, games: 0 })
