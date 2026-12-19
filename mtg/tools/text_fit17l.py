@@ -26,7 +26,7 @@ import text_value as tv  # noqa: E402
 
 PARTS = ["body", "keywords", "removal", "tempo", "trick", "sweeper", "cards", "tokens", "counters", "anthem",
          "counter", "mana", "life", "filter", "discard", "fix", "other", "cheap", "cost"]
-LAMS = [1, 3, 10, 30, 100, 300, 1000, 3000]
+LAMS = [1, 3, 10, 30, 100, 300, 1000, 3000, 10000, 30000]
 
 
 def card_class(f):
@@ -46,7 +46,15 @@ def main():
     ap.add_argument("--sets", default="FDN,DSK,KTK,KHM", help="comma list, or 'all' (every human/SET-gih.json)")
     ap.add_argument("--min-cards", type=int, default=100, help="skip sets with fewer cards that have text")
     ap.add_argument("--rarity", help="JSON {card: rarity}: add printed rarity (one-hot) to the features")
+    ap.add_argument("--emb", action="append", default=[], help="NAME=FILE.npz (card2vec keys, X): adds kinds "
+                    "NAME (vector alone) and small+NAME")
+    ap.add_argument("--kinds", help="comma list of kinds to run (default: small, big, and both per --emb)")
     a = ap.parse_args()
+    EMB = {}
+    for e in a.emb:
+        nm, fn = e.split("=", 1)
+        z = np.load(fn)
+        EMB[nm] = dict(zip([str(k) for k in z["keys"]], z["X"].astype(np.float32)))
     RAR = json.loads(Path(a.rarity).read_text()) if a.rarity else None
     SETS = (sorted(p.name[:-len("-gih.json")] for p in (tv.D / "human").glob("*-gih.json"))
             if a.sets == "all" else a.sets.split(","))
@@ -79,8 +87,16 @@ def main():
 
     report = {"rows": [], "weights": {}, "misses": {}}
 
+    def evec(nm, name):
+        E = EMB[nm]
+        v = E.get(name.lower())
+        if v is None:
+            v = E.get(name.split(" // ")[0].lower())
+        return v if v is not None else np.zeros(len(next(iter(E.values()))), np.float32)
+
     def fit_eval(test, kind):
         train = [s for s in SETS if s != test]
+        en = kind.split("+", 1)[1] if kind.startswith("small+") else kind if kind in EMB else None
         vocab = Counter()
         for s in train:
             for c in data[s]["toks"]:
@@ -90,7 +106,11 @@ def main():
 
         def X(s):
             out = []
-            for f, tk in zip(data[s]["faces"], data[s]["toks"]):
+            for nm_, f, tk in zip(data[s]["names"], data[s]["faces"], data[s]["toks"]):
+                if en is not None:
+                    v = (small(f) if kind.startswith("small+") else []) + list(evec(en, nm_))
+                    out.append(v)
+                    continue
                 v = small(f)
                 if V:
                     b = np.zeros(len(V))
@@ -127,6 +147,11 @@ def main():
         r2 = tv.spearman([tv.rules2(f)[0] for f in data[test]["faces"]], y)
         row = {"model": kind, "test": test, "trained_on": "+".join(train), "lambda": lam, "inner_rho": round(best[1], 3),
                "rho": round(r, 3), "ci95": [round(lo, 3), round(hi, 3)], "rules2_rho": round(r2, 3), "n": len(y), "by_class": {}}
+        # cards not printed in any training set (no reprint carries its answer over)
+        seen = {n for s in train for n in data[s]["names"]}
+        new = [i for i, n in enumerate(data[test]["names"]) if n not in seen]
+        if len(new) >= 12:
+            row["new"] = {"n": len(new), "rho": round(tv.spearman(pred[new], y[new]), 3)}
         cls = [card_class(f) for f in data[test]["faces"]]
         for c in ("creature", "instant/sorcery", "other permanent", "land"):
             idx = [i for i, x in enumerate(cls) if x == c]
@@ -144,9 +169,12 @@ def main():
             "underrated (17L likes, model doesn't)": [(names[i], round(float(ry[i]), 2), round(float(rp[i]), 2)) for i in o[:12]],
             "overrated (model likes, 17L doesn't)": [(names[i], round(float(ry[i]), 2), round(float(rp[i]), 2)) for i in o[::-1][:12]]}
         bc = "  ".join(f"{k} {v['rho']} (n={v['n']})" for k, v in row["by_class"].items())
-        print(f"{kind:5} test {test}  rho={r:.3f} [{lo:.2f},{hi:.2f}]  rules2={r2:.3f}  lambda={lam}  | {bc}", flush=True)
+        nw = f"new {row['new']['rho']} (n={row['new']['n']})" if "new" in row else ""
+        print(f"{kind:5} test {test}  rho={r:.3f} [{lo:.2f},{hi:.2f}]  rules2={r2:.3f}  lambda={lam}  {nw} | {bc}",
+              flush=True)
 
-    for kind in ("small", "big"):
+    kinds = a.kinds.split(",") if a.kinds else ["small", "big"] + [k for n in EMB for k in (n, "small+" + n)]
+    for kind in kinds:
         for test in SETS:
             fit_eval(test, kind)
     if a.out:
