@@ -43,16 +43,25 @@ def card_class(f):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out")
+    ap.add_argument("--sets", default="FDN,DSK,KTK,KHM", help="comma list, or 'all' (every human/SET-gih.json)")
+    ap.add_argument("--min-cards", type=int, default=100, help="skip sets with fewer cards that have text")
     ap.add_argument("--rarity", help="JSON {card: rarity}: add printed rarity (one-hot) to the features")
     a = ap.parse_args()
     RAR = json.loads(Path(a.rarity).read_text()) if a.rarity else None
+    SETS = (sorted(p.name[:-len("-gih.json")] for p in (tv.D / "human").glob("*-gih.json"))
+            if a.sets == "all" else a.sets.split(","))
 
     data = {}
-    for s in tv.SETS:
+    for s in list(SETS):
         ref = json.loads((tv.D / f"human/{s}-gih.json").read_text())["cards"]
         rows = [(n, tv.face(n), v["gih_wr"]) for n, v in ref.items()
                 if n not in tv.BASICS and v["gih_wr"] is not None and v["gih_games"] >= 500]
+        miss = sum(1 for r in rows if not r[1])
         rows = [r for r in rows if r[1]]
+        if len(rows) < a.min_cards:
+            print(f"skip {s}: {len(rows)} cards with text ({miss} missing)", flush=True)
+            SETS.remove(s)
+            continue
         y = np.array([r[2] for r in rows]); y = (y - y.mean()) / y.std()
         data[s] = {"names": [r[0] for r in rows], "faces": [r[1] for r in rows], "y": y,
                    "toks": [tv.tokens(r[1]) for r in rows]}
@@ -71,7 +80,7 @@ def main():
     report = {"rows": [], "weights": {}, "misses": {}}
 
     def fit_eval(test, kind):
-        train = [s for s in tv.SETS if s != test]
+        train = [s for s in SETS if s != test]
         vocab = Counter()
         for s in train:
             for c in data[s]["toks"]:
@@ -91,7 +100,7 @@ def main():
                     v = v + list(b)
                 out.append(v)
             return np.array(out, float)
-        Xs = {s: X(s) for s in tv.SETS}
+        Xs = {s: X(s) for s in SETS}
 
         def ridge(Xt, yt, lam):  # constant-safe ridge
             mu, sd = Xt.mean(0), Xt.std(0)
@@ -104,10 +113,11 @@ def main():
         best = None
         for lam in LAMS:
             rs = []
-            for inner in train:
-                tr = [s for s in train if s != inner]
+            folds = [train[i::5] for i in range(min(5, len(train)))]  # inner CV by groups of sets
+            for fold in folds:
+                tr = [s for s in train if s not in fold]
                 m, _ = ridge(np.vstack([Xs[s] for s in tr]), np.concatenate([data[s]["y"] for s in tr]), lam)
-                rs.append(tv.spearman(m(Xs[inner]), data[inner]["y"]))
+                rs += [tv.spearman(m(Xs[i]), data[i]["y"]) for i in fold]
             if best is None or np.mean(rs) > best[1]:
                 best = (lam, float(np.mean(rs)))
         lam = best[0]
@@ -137,7 +147,7 @@ def main():
         print(f"{kind:5} test {test}  rho={r:.3f} [{lo:.2f},{hi:.2f}]  rules2={r2:.3f}  lambda={lam}  | {bc}", flush=True)
 
     for kind in ("small", "big"):
-        for test in tv.SETS:
+        for test in SETS:
             fit_eval(test, kind)
     if a.out:
         Path(a.out).write_text(json.dumps(report, indent=1))
