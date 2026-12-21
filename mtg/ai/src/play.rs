@@ -594,6 +594,14 @@ struct Combat {
     blockers: u32,
     block_choices: u32,
     no_blocks: u32,
+    /// Instant-speed casts (instants and flash creatures) by when: on the
+    /// caster's own turn with an empty stack, on the opponent's turn, or in
+    /// response to something on the stack (stats only).
+    instant_own: u32,
+    instant_opp: u32,
+    instant_response: u32,
+    flash_own: u32,
+    flash_opp: u32,
 }
 
 impl PlayGame {
@@ -748,6 +756,7 @@ impl PlayGame {
         let before = self.full.clone();
         let forced = p.decision.ids.iter().filter(|&&x| x != u16::MAX).count() == 1;
         let actor = p.actor.0.min(1) as usize;
+        let actor_id = p.actor;
         let choices = p.contract.candidates.len();
         self.steps += 1;
         let t = std::time::Instant::now();
@@ -763,6 +772,26 @@ impl PlayGame {
                     // (until then the engine's active player is just seat 0).
                     GameAction::ChooseStartingPlayer { player } => self.first = player.0,
                     GameAction::DeclareAttackers { attacks, .. } => self.combat[actor].attackers += attacks.len() as u32,
+                    GameAction::CastSpell { object_id, .. } => {
+                        if let Some(o) = before.objects.get(object_id) {
+                            let types = &o.card_types.core_types;
+                            let flash = types.contains(&CoreType::Creature) && o.keywords.iter().any(|k| matches!(k, engine::types::keywords::Keyword::Flash));
+                            let instant = types.contains(&CoreType::Instant);
+                            let own = before.active_player == actor_id;
+                            let c = &mut self.combat[actor];
+                            if flash {
+                                if own { c.flash_own += 1 } else { c.flash_opp += 1 }
+                            } else if instant {
+                                if !before.stack.is_empty() {
+                                    c.instant_response += 1
+                                } else if own {
+                                    c.instant_own += 1
+                                } else {
+                                    c.instant_opp += 1
+                                }
+                            }
+                        }
+                    }
                     GameAction::DeclareBlockers { assignments } => {
                         let c = &mut self.combat[actor];
                         c.blockers += assignments.len() as u32;
@@ -982,6 +1011,11 @@ impl Game for PlayGame {
             "blockers": self.combat.map(|c| c.blockers),
             "block_choices": self.combat.map(|c| c.block_choices),
             "no_blocks": self.combat.map(|c| c.no_blocks),
+            "instant_own": self.combat.map(|c| c.instant_own),
+            "instant_opp": self.combat.map(|c| c.instant_opp),
+            "instant_response": self.combat.map(|c| c.instant_response),
+            "flash_own": self.combat.map(|c| c.flash_own),
+            "flash_opp": self.combat.map(|c| c.flash_opp),
         }))
     }
 
