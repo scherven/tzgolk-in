@@ -55,6 +55,11 @@ pub enum Choice {
     Action(Box<GameAction>),
 }
 
+fn weights_or_nan<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<f32>, D::Error> {
+    let w: Vec<Option<f32>> = Deserialize::deserialize(d)?;
+    Ok(w.into_iter().map(|x| x.unwrap_or(f32::NAN)).collect())
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Decision {
     /// 0 or 1: which player of this game decided.
@@ -65,8 +70,9 @@ pub struct Decision {
     /// Candidates the engine refused before this one was applied.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub r: u16,
-    /// The agent's weight per candidate (traced games only).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// The agent's weight per candidate (traced games only). JSON has no NaN:
+    /// a candidate the agent gave no weight is written `null` and read back as NaN.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "weights_or_nan")]
     pub w: Vec<f32>,
     /// Board and readable options at this decision (traced games only).
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -127,6 +127,11 @@ impl PhaseAgent {
         })
     }
 
+    /// The search config, when phase plays (for diagnostics).
+    pub fn play_config(&self) -> Option<&AiConfig> {
+        self.play.as_ref()
+    }
+
     /// phase `bot_ai::card_quality`.
     fn quality(&self, card: &DraftCardInstance) -> f64 {
         self.cards.db.get_face_by_name(&card.name).map(draft_eval::evaluate_draft_card_default).unwrap_or(0.0)

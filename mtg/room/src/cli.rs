@@ -58,7 +58,8 @@ const USAGE: &str = "usage:
               files or RUN/notes directories: what the engine offered, then refused)
   room probe  FILE.jsonl --seed GAME_SEED [--room R] [--at K] [--phase DIR]
               (replay a game to decision K — default: the first with a refusal,
-              else the last — and try every candidate there on a copy)
+              else the last — and try every candidate there on a copy;
+              --why DIFFICULTY adds phase's ranked scores and decision trace)
   room format --format F [--phase DIR] [--draft-pools FILE] [--allow-unsupported]
 formats: set:M10 | cube:NAME:LIST_PATH[:CARDS_PER_PACK]
 agents:  random | heuristic; NAME*K repeats
@@ -501,6 +502,9 @@ struct ProbeAgent {
     /// Decisions left (both seats) before the probed one.
     left: usize,
     shared: std::rc::Rc<std::cell::Cell<usize>>,
+    /// `--why DIFFICULTY`: also ask phase's search (full state) for its
+    /// ranked candidates at the probed decision, with its decision trace.
+    why: Option<phase_ai::config::AiConfig>,
 }
 
 impl Agent for ProbeAgent {
@@ -574,6 +578,46 @@ impl Agent for ProbeAgent {
             println!("  [{i:3}] {}  →  {verdict}", crate::trace::describe(full, &c.action));
         }
         println!("{refused} of {} refused", contract.candidates.len());
+        if let Some(config) = &self.why {
+            let session = phase_ai::session::AiSession::arc_from_game(full);
+            let mut rng = <ChaCha8Rng as rand::SeedableRng>::seed_from_u64(1);
+            let sel = phase_ai::search::choose_action_with_session_diagnostic(full, config, &mut rng, &session, contract);
+            // Static eval after each candidate (stack passed until empty).
+            let w = config.weights.for_turn(full.turn_number);
+            let me = contract.semantic_owner;
+            for c in &contract.candidates {
+                let mut copy = full.clone();
+                if engine::game::engine::apply_as_current(&mut copy, c.action.clone()).is_err() {
+                    continue;
+                }
+                let mut guard = 0;
+                while !copy.stack.is_empty() && guard < 20 && matches!(copy.waiting_for, engine::types::game_state::WaitingFor::Priority { .. }) {
+                    guard += 1;
+                    if engine::game::engine::apply_as_current(&mut copy, engine::types::actions::GameAction::PassPriority).is_err() {
+                        break;
+                    }
+                }
+                match phase_ai::eval::evaluate_state_breakdown(&copy, me, w) {
+                    Ok(b) => println!("  eval after {}: {:?} (then waiting {})", crate::trace::describe(full, &c.action), b, short_debug_kind(&copy.waiting_for)),
+                    Err(x) => println!("  eval after {}: terminal {x}", crate::trace::describe(full, &c.action)),
+                }
+            }
+            if let Some(r) = sel.receipt {
+                println!("phase: {:?} — {}", r.status, r.selection_explanation);
+                for c in &r.candidates {
+                    let d: Vec<String> = c.details.iter().map(|f| format!("{}={}", f.label, f.value)).collect();
+                    println!(
+                        "  rank {:?} score {:?} p {:?}{} {}  {}",
+                        c.rank,
+                        c.score,
+                        c.probability.map(|p| (p * 1000.0).round() / 1000.0),
+                        if c.is_selected { " SELECTED" } else { "" },
+                        crate::trace::describe(full, &c.action),
+                        d.join(" ")
+                    );
+                }
+            }
+        }
         None
     }
 }
@@ -596,6 +640,20 @@ fn cmd_probe(args: &[String]) -> Result<(), String> {
     let default_at = game.decisions.iter().position(|d| d.r > 0).unwrap_or(game.decisions.len().saturating_sub(1));
     let at: usize = opts.num("at", default_at)?;
     println!("room {} seed {}: {} decisions recorded, ended {:?}; probing decision {at}", event.room, game.seed, game.decisions.len(), game.end);
+    let why = match opts.get("why") {
+        None => None,
+        Some(d) => {
+            let agent = crate::phase_agent::PhaseAgent::parse(&format!("phase:{d}:play"), &std::sync::Arc::new(CardPool::load(&opts.data_paths())?))?;
+            agent.play_config().cloned()
+        }
+    };
+    if why.is_some() {
+        // phase's decision trace (top policy contributions for its choice).
+        let _ = tracing_subscriber::fmt()
+            .with_env_filter(tracing_subscriber::EnvFilter::new("phase_ai::decision_trace=debug"))
+            .with_writer(std::io::stdout)
+            .try_init();
+    }
     let cards = CardPool::load(&opts.data_paths())?;
     let shared = std::rc::Rc::new(std::cell::Cell::new(0usize));
     let mut agents: Vec<ProbeAgent> = (0..2)
@@ -603,6 +661,7 @@ fn cmd_probe(args: &[String]) -> Result<(), String> {
             queue: game.decisions.iter().filter(|d| d.p == p).map(|d| d.c.clone()).collect(),
             left: at,
             shared: std::rc::Rc::clone(&shared),
+            why: why.clone(),
         })
         .collect();
     let memory = MatchMemory::default();
