@@ -42,14 +42,16 @@ pub struct HeuristicAgent {
     /// `lands=curve`: 16 lands when the spells' mean mana value is at most
     /// 2.8, else 17.
     curve_lands: bool,
+    /// `timing`: hold flash creatures, skip do-nothing casts (`timing.rs`).
+    timing: Option<crate::timing::Timing>,
 }
 
 impl HeuristicAgent {
     pub fn new(cards: Arc<CardPool>) -> Self {
-        Self { cards, features: HashMap::new(), spec: "heuristic".into(), values: None, min_creatures: 0, min_twos: 0, curve_lands: false }
+        Self { cards, features: HashMap::new(), spec: "heuristic".into(), values: None, min_creatures: 0, min_twos: 0, curve_lands: false, timing: None }
     }
 
-    /// `heuristic[:values=PATH][:creatures=N][:twos=N][:lands=curve]`.
+    /// `heuristic[:values=PATH][:creatures=N][:twos=N][:lands=curve][:timing]`.
     pub fn from_spec(spec: &str, cards: Arc<CardPool>) -> Result<Self, String> {
         let mut a = Self::new(cards);
         a.spec = spec.to_string();
@@ -65,7 +67,8 @@ impl HeuristicAgent {
                 "creatures" => a.min_creatures = n()?,
                 "twos" => a.min_twos = n()?,
                 "lands" if v == "curve" => a.curve_lands = true,
-                _ => return Err(format!("heuristic: unknown part '{part}' (values=PATH, creatures=N, twos=N, lands=curve)")),
+                "timing" => a.timing = Some(crate::timing::Timing::new(Arc::clone(&a.cards))),
+                _ => return Err(format!("heuristic: unknown part '{part}' (values=PATH, creatures=N, twos=N, lands=curve, timing)")),
             }
         }
         Ok(a)
@@ -269,7 +272,16 @@ impl Agent for HeuristicAgent {
         let view = obs.view();
         let me = obs.seat;
         let board = Board::new(view, me);
-        let weights: Vec<f32> = obs.candidates.iter().map(|c| board.score(&c.action)).collect();
+        let mut weights: Vec<f32> = obs.candidates.iter().map(|c| board.score(&c.action)).collect();
+        if let Some(t) = self.timing.as_mut() {
+            let v = t.judge(view, me, obs.candidates);
+            if let Some(i) = v.forced {
+                return Decided { index: i, weights };
+            }
+            for i in v.struck {
+                weights[i] = -1.0e6;
+            }
+        }
         Decided { index: argmax(&weights), weights }
     }
 }

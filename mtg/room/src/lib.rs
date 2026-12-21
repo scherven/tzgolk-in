@@ -20,6 +20,7 @@ pub mod refusal;
 pub mod rules_tokens;
 pub mod room;
 pub mod swiss;
+pub mod timing;
 pub mod trace;
 pub mod vocab;
 

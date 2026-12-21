@@ -21,6 +21,9 @@
 //!   Residual leak: the resampling draws from the opponent's real decklist
 //!   (minus public cards), which a Bo1 player would not know exactly.
 //!
+//! `timing`: our spell-timing rule (`timing.rs`) narrows the candidates
+//! phase searches.
+//!
 //! `hdraft`: our heuristic drafts and builds instead (to compare players on
 //! the same kind of decks).
 //!
@@ -71,6 +74,8 @@ pub struct PhaseAgent {
     seat: PlayerId,
     session: Option<Arc<AiSession>>,
     fallback: HeuristicAgent,
+    /// `timing`: our spell-timing rule on top of phase's search (`timing.rs`).
+    timing: Option<crate::timing::Timing>,
 }
 
 impl PhaseAgent {
@@ -79,6 +84,7 @@ impl PhaseAgent {
         let mut play = None;
         let mut hdraft = false;
         let mut cfg = None;
+        let mut timing = false;
         for part in spec.split(':').skip(1).filter(|p| !p.is_empty()) {
             let (k, v) = part.split_once('=').unwrap_or((part, ""));
             match k.to_ascii_lowercase().as_str() {
@@ -88,9 +94,10 @@ impl PhaseAgent {
                 "hard" => difficulty = AiDifficulty::Hard,
                 "veryhard" => difficulty = AiDifficulty::VeryHard,
                 "hdraft" => hdraft = true,
+                "timing" => timing = true,
                 "cfg" => cfg = Some(v.to_string()),
                 "play" => play = Some(if v.is_empty() { 0 } else { v.parse::<u32>().map_err(|_| format!("phase agent: bad play={v}"))? }),
-                _ => return Err(format!("phase agent: unknown part '{part}' (difficulty, play[=K], hdraft, cfg=PATH)")),
+                _ => return Err(format!("phase agent: unknown part '{part}' (difficulty, play[=K], hdraft, cfg=PATH, timing)")),
             }
         }
         let fair = play.is_some_and(|k| k > 0);
@@ -116,6 +123,7 @@ impl PhaseAgent {
             seat: PlayerId(0),
             session: None,
             fallback: HeuristicAgent::new(Arc::clone(cards)),
+            timing: timing.then(|| crate::timing::Timing::new(Arc::clone(cards))),
         })
     }
 
@@ -261,6 +269,22 @@ impl Agent for PhaseAgent {
     ) -> Option<(GameAction, Vec<f32>)> {
         let config = self.play.as_ref()?;
         let session = self.session.get_or_insert_with(|| AiSession::arc_from_game(full)).clone();
+        let nan = vec![f32::NAN; contract.candidates.len()];
+        // Timing rule: judged on the real state (only the seat's own hand and
+        // public facts are read), then phase searches the remaining candidates.
+        let mut narrowed;
+        let mut contract = contract;
+        if let Some(t) = self.timing.as_mut() {
+            let v = t.judge(full, self.seat, &contract.candidates);
+            if let Some(i) = v.forced {
+                return Some((contract.candidates[i].action.clone(), nan));
+            }
+            if !v.struck.is_empty() {
+                narrowed = contract.clone();
+                narrowed.candidates = contract.candidates.iter().enumerate().filter(|(i, _)| !v.struck.contains(i)).map(|(_, c)| c.clone()).collect();
+                contract = &narrowed;
+            }
+        }
         let action = if self.fair {
             let mut r = ChaCha20Rng::seed_from_u64(rng.random());
             let seen = phase_ai::determinize::determinize_opponents(full, self.seat, &mut r);
@@ -268,7 +292,7 @@ impl Agent for PhaseAgent {
         } else {
             phase_ai::search::choose_action_with_issued_contract(full, config, rng, &session, contract)?
         };
-        Some((action, vec![f32::NAN; contract.candidates.len()]))
+        Some((action, nan))
     }
 }
 
