@@ -675,8 +675,10 @@ class Node:
         diff = [k for k in mine if mine[k].get("head") != theirs.get(k, {}).get("head")]
         if diff:
             raise RuntimeError(f"{to} is on other commits ({', '.join(diff)}): run `trainctl.py sync-code {self.name}` on {to}, and rebuild")
-        if json.loads((rd / "config.json").read_text()).get("kind") == "job":
-            raise RuntimeError(f"{run} is a job: stop it here and start it on {to} by hand")
+        # A job not yet started (or stopped) moves like a run: copied, then
+        # started there. A running one is not interrupted from here.
+        if json.loads((rd / "config.json").read_text()).get("kind") == "job" and running(rd):
+            raise RuntimeError(f"{run} is a running job: stop it here first, then switch it")
         was_running = running(rd)
         self.job(run, f"switch to {to}", "stopping")
         try:
