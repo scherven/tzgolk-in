@@ -42,7 +42,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from model import Net, entity_table, export
+from model import Net, entity_table, export, replace_file
 from shards import Ragged, concat_iterations, load_iteration
 
 child: subprocess.Popen | None = None
@@ -229,7 +229,7 @@ def main():
     spec = json.loads(run_bin([pinned, "spec"]))
     global ENT_ROWS
     ENT_ROWS = entity_table(pinned, run / "entities.f32", spec)
-    meta_f = run / "config.json"
+    meta_f = run / "expert.json"  # not config.json: that is trainctl's job config
     if not meta_f.exists():
         meta_f.write_text(json.dumps({**{k: str(v) if isinstance(v, Path) else v for k, v in vars(a).items()}, "first_start": time.time()}, indent=1))
     deadline = json.loads(meta_f.read_text())["first_start"] + a.hours * 3600
@@ -246,7 +246,7 @@ def main():
 
     def status(note: str):
         st = {"run": run.name, "iter": r, "iters": a.rounds, "updated": time.strftime("%F %T"), "note": note}
-        (run / "status.json.tmp").write_text(json.dumps(st)); os.replace(run / "status.json.tmp", run / "status.json")
+        (run / "status.json.tmp").write_text(json.dumps(st)); replace_file(run / "status.json.tmp", run / "status.json")
 
     def watch():
         while True:
