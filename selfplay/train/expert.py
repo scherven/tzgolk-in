@@ -5,10 +5,12 @@ little toward the search's moves".
 Each round, from the current net:
 1. Collect --games self-play games. Moves are sampled from the net; every
    turn decision is also searched (--search, see selfplay/src/search.rs).
-2. Train --epochs on those games only, with a fresh Adam:
+2. Train --epochs on the last --window rounds' games, with a fresh Adam:
      policy  confident searched rows (best move >= --conf of the improved
              policy): cross-entropy to the search's best move;
-             all other rows: KL to the round's starting policy
+             all other rows: KL to the anchor policy (--anchor round: the
+             round's starting net; init: the --init net, so no drift adds up
+             on rows the search says nothing about)
      values  public value head and critic to the final scores (the search
              uses the value head at its leaves, so it must follow the policy)
 3. Arena: 1 seat of the new net vs 3 x each --foil.
@@ -202,6 +204,8 @@ def main():
     ap.add_argument("--epochs", type=int, default=3)
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--minibatch", type=int, default=4096)
+    ap.add_argument("--window", type=int, default=1, help="train on this many rounds of games (this one and older)")
+    ap.add_argument("--anchor", choices=("round", "init"), default="round", help="KL anchor for rows without a confident target")
     ap.add_argument("--vcoef", type=float, default=0.5)
     ap.add_argument("--deals", type=int, default=2000)
     ap.add_argument("--threads", type=int, default=12)
@@ -237,6 +241,7 @@ def main():
     st = torch.load(state_f if state_f.exists() else a.init, weights_only=False, map_location="cpu")
     r = st["round"] if state_f.exists() else 0
     model = build(spec, st, a.device)
+    anchor = build(spec, torch.load(a.init, weights_only=False, map_location="cpu"), a.device) if a.anchor == "init" else None
     say = lambda s: print(f"{time.strftime('%F %T')}  {s}", flush=True)
     # trainctl job protocol: RUN/ppo.pid, RUN/status.json, RUN/STOP ("now": kill
     # the running collect at once; anything else: stop at the next chunk).
@@ -292,11 +297,17 @@ def main():
                 parts.append(load_iteration(d, spec))
             t1 = time.time()
             status(f"round {r + 1}: train")
-            data = Data(parts, spec, a.conf, a.device)
+            data = Data(parts, spec, a.conf, a.device)  # this round's games: held-out statistics
             row = {"round": r + 1, "decisions": data.n, **data.stats(model), "score": float(data.b["score_rel"][:, 0].mean())}
+            prev = [load_iteration(d, spec) for d in sorted((run / "data").glob("r*"))
+                   if (d / "done").exists() and r - a.window < int(d.name[1:4]) < r]
+            if prev:
+                del data
+                data = Data(parts + prev, spec, a.conf, a.device)
+            row["train_rows"] = data.n
             new = build(spec, {"arch": st["arch"], "model": model.state_dict()}, a.device)
             torch.manual_seed(r)
-            row |= train_round(new, model, data, a.epochs, a.lr, a.minibatch, a.vcoef, np.random.default_rng(r))
+            row |= train_round(new, anchor or model, data, a.epochs, a.lr, a.minibatch, a.vcoef, np.random.default_rng(r))
             if not all(torch.isfinite(p).all() for p in new.parameters()):
                 raise RuntimeError("non-finite weights; not saved")
             model, r = new, r + 1
@@ -306,7 +317,7 @@ def main():
             with open(run / "log.jsonl", "a") as f:
                 f.write(json.dumps(row) + "\n")
             for old in (run / "data").glob("r*"):
-                if int(old.name[1:4]) < r:
+                if int(old.name[1:4]) <= r - a.window:
                     shutil.rmtree(old)
             left = deadline - time.time()
             frac = min(1.0, 1 - left / (a.hours * 3600))
