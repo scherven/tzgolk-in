@@ -1,6 +1,6 @@
 //! `net:...`: a room agent driven by trained nets (selfplay safetensors).
 //!
-//!   net:pick=PATH,build=PATH,play=PATH[,temp=T]
+//!   net:pick=PATH,build=PATH,play=PATH[,temp=T][,timing][,noeffect]
 //!
 //! On a command line (`room run --agents`, which splits seats on commas)
 //! separate the parts with `+` instead: `net:pick=A+play=B*1,heuristic*7`.
@@ -8,6 +8,10 @@
 //! Any phase without a net falls back to the heuristic agent. `temp` 0
 //! (default) plays the argmax; above 0 it samples at that temperature. Every
 //! decision reports the net's probabilities as its weights (the viewer's bars).
+//!
+//! `timing` / `noeffect` put the room's timing rules (`mtg_room::timing`)
+//! over the play net: a forced cast is played, and a struck candidate is
+//! never chosen (the net's best remaining candidate is).
 //!
 //! Inputs are built by the same encoders as the selfplay layers, from the
 //! observation structs only, so a net here sees what it saw in training.
@@ -35,6 +39,7 @@ pub struct NetAgent {
     temp: f32,
     fallback: HeuristicAgent,
     sc: Scratch,
+    timing: Option<mtg_room::timing::Timing>,
 }
 
 /// Registered with the room (`register_agent_factory`) by the `mtg` binary.
@@ -53,8 +58,18 @@ impl NetAgent {
             temp: 0.0,
             fallback: HeuristicAgent::new(Arc::clone(cards)),
             sc: Scratch::default(),
+            timing: None,
         };
         for part in rest.split([',', '+']).filter(|p| !p.is_empty()) {
+            if part == "timing" || part == "noeffect" {
+                let t = agent.timing.get_or_insert_with(|| {
+                    let mut t = mtg_room::timing::Timing::new(Arc::clone(cards));
+                    t.text_rules = false;
+                    t
+                });
+                if part == "timing" { t.text_rules = true } else { t.no_effect = true }
+                continue;
+            }
             let (k, v) = part.split_once('=').ok_or(format!("net agent: bad part '{part}' (want key=value)"))?;
             let err = |e: std::io::Error| format!("net agent {k}: {e}");
             match k {
@@ -62,7 +77,7 @@ impl NetAgent {
                 "build" => agent.build = Some(Net::load_for::<Detached<BuildView>>(v, &BuildView::spec()).map_err(err)?),
                 "play" => agent.play = Some(Net::load_for::<Detached<PlayDecision>>(v, &PlayDecision::spec()).map_err(err)?),
                 "temp" => agent.temp = v.parse().map_err(|_| format!("net agent: bad temp '{v}'"))?,
-                _ => return Err(format!("net agent: unknown key '{k}' (pick, build, play, temp)")),
+                _ => return Err(format!("net agent: unknown key '{k}' (pick, build, play, temp, timing, noeffect)")),
             }
         }
         Ok(agent)
@@ -158,9 +173,23 @@ impl Agent for NetAgent {
         if ids.iter().filter(|&&x| x != u16::MAX).count() <= 1 {
             return Decided::bare(ids.iter().position(|&x| x != u16::MAX).unwrap_or(0));
         }
+        let verdict = self.timing.as_mut().map(|t| t.judge(obs.view(), obs.seat, obs.candidates));
         let (legal, probs, k) = choose(net, &mut self.sc, decision, self.temp, rng);
-        let weights = ids.iter().map(|id| legal.iter().position(|l| l == id).map_or(0.0, |j| probs[j])).collect();
-        let index = ids.iter().position(|&id| id == legal[k]).unwrap_or(0);
+        let weights: Vec<f32> = ids.iter().map(|id| legal.iter().position(|l| l == id).map_or(0.0, |j| probs[j])).collect();
+        let mut index = ids.iter().position(|&id| id == legal[k]).unwrap_or(0);
+        if let Some(v) = verdict {
+            if let Some(i) = v.forced {
+                return Decided { index: i, weights };
+            }
+            if v.struck.contains(&index) {
+                if let Some(i) = (0..ids.len())
+                    .filter(|i| ids[*i] != u16::MAX && !v.struck.contains(i))
+                    .max_by(|&a, &b| weights[a].total_cmp(&weights[b]))
+                {
+                    index = i;
+                }
+            }
+        }
         Decided { index, weights }
     }
 }
