@@ -35,7 +35,10 @@ use crate::cards::CardPool;
 /// zone, controller, P/T, damage, counters, attachments, keywords and tapped
 /// state (mana sources excluded: tapping them is the payment), every player's
 /// life, poison, hand and library, and the game's effect bookkeeping.
-fn fingerprint(state: &GameState, skip: engine::types::identifiers::ObjectId) -> Vec<i64> {
+type Fingerprint = Vec<i64>;
+type ObjectId = engine::types::identifiers::ObjectId;
+
+fn fingerprint(state: &GameState, skip: ObjectId) -> Fingerprint {
     use engine::game::mana_abilities::is_mana_source_ability;
     let mut ids: Vec<_> = state.objects.keys().copied().filter(|id| *id != skip).collect();
     ids.sort();
@@ -85,19 +88,56 @@ pub fn cast_does_nothing(state: &GameState, action: &GameAction) -> Option<bool>
     let before = fingerprint(state, *object_id);
     let mut copy = state.clone();
     apply_as_current(&mut copy, action.clone()).ok()?;
+    let mut budget = 48usize;
+    resolve_all(copy, *object_id, &before, &mut budget, 0)
+}
+
+/// Every way the cast can play out (each choice the engine asks for along the
+/// way: targets, modes, payments, the opponent's choices), within a budget of
+/// explored states. Some(true): every branch resolved and changed nothing;
+/// Some(false): some branch did something; None: undecided.
+fn resolve_all(mut copy: GameState, object_id: ObjectId, before: &Fingerprint, budget: &mut usize, depth: u32) -> Option<bool> {
+    use engine::game::engine::apply_as_current;
     for _ in 0..32 {
-        let on_stack = copy.stack.iter().any(|e| e.source_id == *object_id || e.id == *object_id);
-        if !on_stack {
+        let on_stack = copy.stack.iter().any(|e| e.source_id == object_id || e.id == object_id);
+        if !on_stack && matches!(copy.waiting_for, WaitingFor::Priority { .. } | WaitingFor::GameOver { .. }) {
             // CR 608.3: a resolving permanent spell becomes a permanent; that
             // is its effect, whatever else changes.
-            if copy.objects.get(object_id).is_some_and(|o| o.zone == engine::types::zones::Zone::Battlefield) {
+            if copy.objects.get(&object_id).is_some_and(|o| o.zone == engine::types::zones::Zone::Battlefield) {
                 return Some(false);
             }
-            return Some(fingerprint(&copy, *object_id) == before);
+            return Some(fingerprint(&copy, object_id) == *before);
         }
         match copy.waiting_for {
             WaitingFor::Priority { .. } => apply_as_current(&mut copy, GameAction::PassPriority).ok()?,
-            _ => return None,
+            WaitingFor::GameOver { .. } => return Some(false),
+            _ => {
+                // A choice: every option must come to nothing.
+                if depth > 6 {
+                    return None;
+                }
+                let options = engine::ai_support::legal_actions(&copy);
+                if options.is_empty() {
+                    return None;
+                }
+                let mut all_nothing = true;
+                for a in options {
+                    if *budget == 0 {
+                        return None;
+                    }
+                    *budget -= 1;
+                    let mut branch = copy.clone();
+                    if apply_as_current(&mut branch, a).is_err() {
+                        continue;
+                    }
+                    match resolve_all(branch, object_id, before, budget, depth + 1) {
+                        Some(true) => {}
+                        Some(false) => return Some(false),
+                        None => all_nothing = false,
+                    }
+                }
+                return if all_nothing { Some(true) } else { None };
+            }
         };
     }
     None
