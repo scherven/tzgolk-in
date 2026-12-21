@@ -84,7 +84,7 @@ Neither agent has learned to hold a flash creature for the opponent's turn.
 | sims 16, to the end, same worlds, c_scale 0.3 | net c00 | 0.580 ±0.055 | 0.545 ±0.048 |
 | **sims 32, to the end, same worlds, c_scale 0.3** | net c00 | **0.625 ±0.052** | 0.545 ±0.048 |
 | same, new deals (seed 23) | net c00 | **0.710 ±0.054** | 0.608 ±0.058 |
-| same | heuristic | running (search-play6) | 0.791 ±0.034 |
+| same | heuristic | **0.850 ±0.045** | 0.791 ±0.034 |
 
 Why search doesn't help:
 - **"turns" counts the mover's decisions, not game turns.** An MTG player gets dozens of priority stops per game turn, so "10 turns" looks less than one game turn ahead.
