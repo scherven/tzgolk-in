@@ -7,7 +7,7 @@
 //! Dense (`D_OBS` bytes): turn, phase, the pending decision kind; per side
 //! life, zone sizes, lands and mana by colour, creature totals; up to 12
 //! creatures per side (P/T, tapped, damage, summoning sickness, keywords);
-//! the stack.
+//! the stack; with MTG_COMBAT_OBS=1, attackers and blockers per side.
 //! Sparse ids: vocabulary × zone slot (my hand, battlefields tapped and
 //! untapped, graveyards, exiles, stack, my library by deduction from my own
 //! decklist, opponent cards seen earlier in the match).
@@ -42,6 +42,12 @@ use selfplay::game::{BotFn, Game, Spec};
 
 use crate::ctx::ctx;
 use crate::encoder::{bytes, Encoder};
+
+/// MTG_COMBAT_OBS=1: fill the combat bytes of the dense observation.
+fn combat_obs() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("MTG_COMBAT_OBS").is_ok_and(|v| v == "1"))
+}
 
 pub const N_POS: usize = 64;
 pub const N_SEM: usize = 8;
@@ -392,6 +398,27 @@ impl Encoder for PlayDecision {
         obs[433] = u8::from(v.stack.last().is_some_and(|e| e.controller == self.me));
         obs[434] = bytes(self.candidates.len());
         obs[435] = self.view.players.iter().find(|p| p.id == self.me).map_or(0, |p| bytes(p.library.len()));
+        // Combat (bytes 436–441): who is attacking with how much, and blocks.
+        // CR 508.1: creatures are attacking once declared; CR 509.1: blocking.
+        // Opt-in (MTG_COMBAT_OBS=1): nets trained before these bytes existed
+        // saw zeros here and have untrained weights on them.
+        if let Some(c) = v.combat.as_ref().filter(|_| combat_obs()) {
+            let mut att = [(0usize, 0i32); 2];
+            for a in &c.attackers {
+                if let Some(o) = self.obj(a.object_id) {
+                    let side = usize::from(o.controller != self.me);
+                    att[side].0 += 1;
+                    att[side].1 += o.power.unwrap_or(0).max(0);
+                }
+            }
+            obs[436] = bytes(att[0].0);
+            obs[437] = bytes(att[0].1 as usize);
+            obs[438] = bytes(att[1].0);
+            obs[439] = bytes(att[1].1 as usize);
+            let blocks = |mine: bool| c.blocker_to_attacker.keys().filter(|b| self.obj(**b).is_some_and(|o| (o.controller == self.me) == mine)).count();
+            obs[440] = bytes(blocks(true));
+            obs[441] = bytes(blocks(false));
+        }
     }
 
     fn encode_sparse(&self, out: &mut Vec<u32>) {
@@ -891,10 +918,29 @@ impl Game for PlayGame {
 
     fn aux(&self, _seat: u8, _out: &mut [f32]) {}
 
-    /// Search is not supported: a determinized copy would need hidden cards
-    /// resampled from what the observer knows, which this layer does not do.
-    fn determinize(&self, _observer: u8, _rng: &mut SmallRng) -> Self {
-        self.clone()
+    /// A copy consistent with what `observer` knows: every opponent's hidden
+    /// cards (hand, library) resampled by phase's `determinize_opponents`
+    /// (CR 400.2: hand and library are hidden zones), and the observer's own
+    /// library shuffled, since its order is hidden from its owner too
+    /// (CR 401.2). The pending decision is rebuilt on the copy.
+    fn determinize(&self, observer: u8, rng: &mut SmallRng) -> Self {
+        use rand08::Rng as _;
+        use rand::seq::SliceRandom;
+        let mut g = self.clone();
+        let me = PlayerId(observer);
+        let mut r = rand_chacha::ChaCha20Rng::seed_from_u64(rng.gen::<u64>());
+        g.full = phase_ai::determinize::determinize_opponents(&self.full, me, &mut r);
+        if let Some(p) = g.full.players.iter_mut().find(|p| p.id == me) {
+            let mut lib: Vec<_> = p.library.iter().copied().collect();
+            lib.shuffle(&mut r);
+            p.library = lib.into_iter().collect();
+        }
+        g.host_rng = ChaCha8Rng::seed_from_u64(rng.gen::<u64>());
+        if g.pending.is_some() {
+            g.pending = None;
+            g.to_move_inner();
+        }
+        g
     }
 
     fn action_name(&self, action: u16) -> String {

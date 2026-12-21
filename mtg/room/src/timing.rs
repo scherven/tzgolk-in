@@ -31,6 +31,78 @@ use engine::types::player::PlayerId;
 
 use crate::cards::CardPool;
 
+/// What a cast may change that counts as an effect: every non-cast object's
+/// zone, controller, P/T, damage, counters, attachments, keywords and tapped
+/// state (mana sources excluded: tapping them is the payment), every player's
+/// life, poison, hand and library, and the game's effect bookkeeping.
+fn fingerprint(state: &GameState, skip: engine::types::identifiers::ObjectId) -> Vec<i64> {
+    use engine::game::mana_abilities::is_mana_source_ability;
+    let mut ids: Vec<_> = state.objects.keys().copied().filter(|id| *id != skip).collect();
+    ids.sort();
+    let mut f = vec![
+        i64::from(state.turn_number),
+        state.phase as i64,
+        state.next_continuous_effect_id as i64,
+        state.delayed_triggers.len() as i64,
+        state.transient_continuous_effects.len() as i64,
+        state.stack.len() as i64,
+        i64::from(matches!(state.waiting_for, WaitingFor::GameOver { .. })),
+    ];
+    for p in &state.players {
+        f.extend([i64::from(p.life), i64::from(p.poison_counters), p.library.len() as i64]);
+        f.push(p.hand.iter().filter(|id| **id != skip).count() as i64);
+    }
+    for id in ids {
+        let o = &state.objects[&id];
+        let mana_source = o.card_types.core_types.contains(&CoreType::Land) || o.abilities.iter().any(is_mana_source_ability);
+        let mut counters: Vec<u32> = o.counters.values().copied().collect();
+        counters.sort();
+        f.extend([
+            id.0 as i64,
+            o.zone as i64,
+            i64::from(o.controller.0),
+            i64::from(o.power.unwrap_or(-99)),
+            i64::from(o.toughness.unwrap_or(-99)),
+            i64::from(o.damage_marked),
+            i64::from(!mana_source && o.tapped),
+            o.keywords.len() as i64,
+            o.attachments.len() as i64,
+            i64::from(o.attached_to.is_some()),
+        ]);
+        f.extend(counters.into_iter().map(i64::from));
+    }
+    f
+}
+
+/// Simulates casting `action` on a copy until the spell leaves the stack,
+/// every player passing priority (CR 117.4: the top object resolves when all
+/// pass in succession). Some(true) when nothing changed but paying for it;
+/// None when the cast needs a choice the copy can't make (targets, modes,
+/// payment), so the caller leaves it alone.
+pub fn cast_does_nothing(state: &GameState, action: &GameAction) -> Option<bool> {
+    use engine::game::engine::apply_as_current;
+    let GameAction::CastSpell { object_id, .. } = action else { return None };
+    let before = fingerprint(state, *object_id);
+    let mut copy = state.clone();
+    apply_as_current(&mut copy, action.clone()).ok()?;
+    for _ in 0..32 {
+        let on_stack = copy.stack.iter().any(|e| e.source_id == *object_id || e.id == *object_id);
+        if !on_stack {
+            // CR 608.3: a resolving permanent spell becomes a permanent; that
+            // is its effect, whatever else changes.
+            if copy.objects.get(object_id).is_some_and(|o| o.zone == engine::types::zones::Zone::Battlefield) {
+                return Some(false);
+            }
+            return Some(fingerprint(&copy, *object_id) == before);
+        }
+        match copy.waiting_for {
+            WaitingFor::Priority { .. } => apply_as_current(&mut copy, GameAction::PassPriority).ok()?,
+            _ => return None,
+        };
+    }
+    None
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
     Plain,
@@ -42,6 +114,10 @@ enum Kind {
 pub struct Timing {
     cards: Arc<CardPool>,
     kinds: HashMap<String, (Kind, u32)>,
+    /// Which rules are on: the text rules (`timing`) and/or the simulated
+    /// no-effect check (`noeffect`).
+    pub text_rules: bool,
+    pub no_effect: bool,
 }
 
 /// What the rule does at one decision.
@@ -55,7 +131,7 @@ pub struct Verdict {
 
 impl Timing {
     pub fn new(cards: Arc<CardPool>) -> Self {
-        Self { cards, kinds: HashMap::new() }
+        Self { cards, kinds: HashMap::new(), text_rules: true, no_effect: false }
     }
 
     fn kind(&mut self, name: &str) -> (Kind, u32) {
@@ -98,6 +174,13 @@ impl Timing {
         for (i, c) in candidates.iter().enumerate() {
             let GameAction::CastSpell { object_id, .. } = &c.action else { continue };
             let Some(o) = state.objects.get(object_id) else { continue };
+            if self.no_effect && cast_does_nothing(state, &c.action) == Some(true) {
+                v.struck.push(i);
+                continue;
+            }
+            if !self.text_rules {
+                continue;
+            }
             let (kind, mv) = self.kind(&o.name);
             let strike = match kind {
                 Kind::Plain => false,

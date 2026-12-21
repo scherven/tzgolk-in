@@ -24,6 +24,13 @@
 //! `temp=T` (with `play`): phase's softmax temperature over its candidate
 //! scores instead of the preset's (Hard 0.5); `temp=0` takes the top score.
 //!
+//! `depth=`, `nodes=`, `branch=`, `rollout=`, `samples=`, `budget=MS` (with
+//! `play`): phase's search sizes (Hard: 3, 48, 5, 2, 1, 1500 ms; budget=0
+//! removes the wall-clock cap, which otherwise cuts searches short under load).
+//!
+//! `noeffect`: strike casts that, simulated on a copy to resolution, change
+//! nothing but the mana paid (`timing::cast_does_nothing`).
+//!
 //! `timing`: our spell-timing rule (`timing.rs`) narrows the candidates
 //! phase searches.
 //!
@@ -88,7 +95,9 @@ impl PhaseAgent {
         let mut hdraft = false;
         let mut cfg = None;
         let mut timing = false;
+        let mut noeffect = false;
         let mut temp: Option<f64> = None;
+        let mut search: Vec<(String, u32)> = Vec::new();
         for part in spec.split(':').skip(1).filter(|p| !p.is_empty()) {
             let (k, v) = part.split_once('=').unwrap_or((part, ""));
             match k.to_ascii_lowercase().as_str() {
@@ -99,15 +108,19 @@ impl PhaseAgent {
                 "veryhard" => difficulty = AiDifficulty::VeryHard,
                 "hdraft" => hdraft = true,
                 "timing" => timing = true,
+                "noeffect" => noeffect = true,
+                "depth" | "nodes" | "branch" | "rollout" | "samples" | "budget" => {
+                    search.push((k.to_ascii_lowercase(), v.parse::<u32>().map_err(|_| format!("phase agent: bad {part}"))?))
+                }
                 "temp" => temp = Some(v.parse::<f64>().map_err(|_| format!("phase agent: bad temp={v}"))?),
                 "cfg" => cfg = Some(v.to_string()),
                 "play" => play = Some(if v.is_empty() { 0 } else { v.parse::<u32>().map_err(|_| format!("phase agent: bad play={v}"))? }),
-                _ => return Err(format!("phase agent: unknown part '{part}' (difficulty, play[=K], hdraft, cfg=PATH, timing, temp=T)")),
+                _ => return Err(format!("phase agent: unknown part '{part}' (difficulty, play[=K], hdraft, cfg=PATH, timing, noeffect, temp=T, depth/nodes/branch/rollout/samples/budget=N)")),
             }
         }
         let fair = play.is_some_and(|k| k > 0);
-        if temp.is_some() && play.is_none() {
-            return Err("phase agent: temp= needs play".into());
+        if (temp.is_some() || !search.is_empty()) && play.is_none() {
+            return Err("phase agent: temp= and search sizes need play".into());
         }
         let play = match play {
             None if cfg.is_some() => return Err("phase agent: cfg= needs play".into()),
@@ -123,6 +136,18 @@ impl PhaseAgent {
                     // back to its argmax when the softmax weights are not finite).
                     c.temperature = t;
                 }
+                for (k, n) in &search {
+                    let n = *n;
+                    match k.as_str() {
+                        "depth" => c.search.max_depth = n,
+                        "nodes" => c.search.max_nodes = n,
+                        "branch" => c.search.max_branching = n,
+                        "rollout" => c.search.rollout_depth = n,
+                        "samples" => c.search.rollout_samples = n,
+                        // ms per decision; 0 = no wall-clock cap (node caps only).
+                        _ => c.search.time_budget_ms = (n > 0).then_some(n),
+                    }
+                }
                 Some(c)
             }
         };
@@ -136,7 +161,12 @@ impl PhaseAgent {
             seat: PlayerId(0),
             session: None,
             fallback: HeuristicAgent::new(Arc::clone(cards)),
-            timing: timing.then(|| crate::timing::Timing::new(Arc::clone(cards))),
+            timing: (timing || noeffect).then(|| {
+                let mut t = crate::timing::Timing::new(Arc::clone(cards));
+                t.text_rules = timing;
+                t.no_effect = noeffect;
+                t
+            }),
         })
     }
 
@@ -291,6 +321,7 @@ impl Agent for PhaseAgent {
         // Timing rule: judged on the real state (only the seat's own hand and
         // public facts are read), then phase searches the remaining candidates.
         let mut narrowed;
+        let original = contract;
         let mut contract = contract;
         if let Some(t) = self.timing.as_mut() {
             let v = t.judge(full, self.seat, &contract.candidates);
@@ -303,12 +334,27 @@ impl Agent for PhaseAgent {
                 contract = &narrowed;
             }
         }
+        let struck_any = !std::ptr::eq(contract, original);
         let action = if self.fair {
             let mut r = ChaCha20Rng::seed_from_u64(rng.random());
             let seen = phase_ai::determinize::determinize_opponents(full, self.seat, &mut r);
-            phase_ai::search::choose_action_with_issued_contract(&seen, config, rng, &session, contract)?
+            phase_ai::search::choose_action_with_issued_contract(&seen, config, rng, &session, contract)
         } else {
-            phase_ai::search::choose_action_with_issued_contract(full, config, rng, &session, contract)?
+            phase_ai::search::choose_action_with_issued_contract(full, config, rng, &session, contract)
+        };
+        // With candidates struck, phase may decline to choose (its own picks
+        // are bound to the engine's full domain): pass if it can, else take
+        // the first candidate left.
+        let action = match action {
+            Some(a) => a,
+            None if struck_any => contract
+                .candidates
+                .iter()
+                .find(|c| matches!(c.action, GameAction::PassPriority))
+                .or(contract.candidates.first())?
+                .action
+                .clone(),
+            None => return None,
         };
         Some((action, nan))
     }

@@ -51,7 +51,7 @@ impl HeuristicAgent {
         Self { cards, features: HashMap::new(), spec: "heuristic".into(), values: None, min_creatures: 0, min_twos: 0, curve_lands: false, timing: None }
     }
 
-    /// `heuristic[:values=PATH][:creatures=N][:twos=N][:lands=curve][:timing]`.
+    /// `heuristic[:values=PATH][:creatures=N][:twos=N][:lands=curve][:timing][:noeffect]`.
     pub fn from_spec(spec: &str, cards: Arc<CardPool>) -> Result<Self, String> {
         let mut a = Self::new(cards);
         a.spec = spec.to_string();
@@ -67,8 +67,15 @@ impl HeuristicAgent {
                 "creatures" => a.min_creatures = n()?,
                 "twos" => a.min_twos = n()?,
                 "lands" if v == "curve" => a.curve_lands = true,
-                "timing" => a.timing = Some(crate::timing::Timing::new(Arc::clone(&a.cards))),
-                _ => return Err(format!("heuristic: unknown part '{part}' (values=PATH, creatures=N, twos=N, lands=curve, timing)")),
+                "timing" | "noeffect" => {
+                    let t = a.timing.get_or_insert_with(|| {
+                        let mut t = crate::timing::Timing::new(Arc::clone(&a.cards));
+                        t.text_rules = false;
+                        t
+                    });
+                    if k == "timing" { t.text_rules = true } else { t.no_effect = true }
+                }
+                _ => return Err(format!("heuristic: unknown part '{part}' (values=PATH, creatures=N, twos=N, lands=curve, timing, noeffect)")),
             }
         }
         Ok(a)
