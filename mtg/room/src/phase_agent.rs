@@ -21,6 +21,9 @@
 //!   Residual leak: the resampling draws from the opponent's real decklist
 //!   (minus public cards), which a Bo1 player would not know exactly.
 //!
+//! `temp=T` (with `play`): phase's softmax temperature over its candidate
+//! scores instead of the preset's (Hard 0.5); `temp=0` takes the top score.
+//!
 //! `timing`: our spell-timing rule (`timing.rs`) narrows the candidates
 //! phase searches.
 //!
@@ -85,6 +88,7 @@ impl PhaseAgent {
         let mut hdraft = false;
         let mut cfg = None;
         let mut timing = false;
+        let mut temp: Option<f64> = None;
         for part in spec.split(':').skip(1).filter(|p| !p.is_empty()) {
             let (k, v) = part.split_once('=').unwrap_or((part, ""));
             match k.to_ascii_lowercase().as_str() {
@@ -95,12 +99,16 @@ impl PhaseAgent {
                 "veryhard" => difficulty = AiDifficulty::VeryHard,
                 "hdraft" => hdraft = true,
                 "timing" => timing = true,
+                "temp" => temp = Some(v.parse::<f64>().map_err(|_| format!("phase agent: bad temp={v}"))?),
                 "cfg" => cfg = Some(v.to_string()),
                 "play" => play = Some(if v.is_empty() { 0 } else { v.parse::<u32>().map_err(|_| format!("phase agent: bad play={v}"))? }),
-                _ => return Err(format!("phase agent: unknown part '{part}' (difficulty, play[=K], hdraft, cfg=PATH, timing)")),
+                _ => return Err(format!("phase agent: unknown part '{part}' (difficulty, play[=K], hdraft, cfg=PATH, timing, temp=T)")),
             }
         }
         let fair = play.is_some_and(|k| k > 0);
+        if temp.is_some() && play.is_none() {
+            return Err("phase agent: temp= needs play".into());
+        }
         let play = match play {
             None if cfg.is_some() => return Err("phase agent: cfg= needs play".into()),
             None => None,
@@ -109,6 +117,11 @@ impl PhaseAgent {
                 c.search.determinization_samples = k;
                 if let Some(path) = &cfg {
                     apply_cfg(&mut c, path)?;
+                }
+                if let Some(t) = temp {
+                    // 0 = always the top-scored candidate (phase's selector falls
+                    // back to its argmax when the softmax weights are not finite).
+                    c.temperature = t;
                 }
                 Some(c)
             }
