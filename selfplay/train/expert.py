@@ -30,11 +30,11 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import resource
 import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -42,10 +42,11 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from model import Net, export
+from model import Net, entity_table, export
 from shards import Ragged, concat_iterations, load_iteration
 
 child: subprocess.Popen | None = None
+stop_file: Path | None = None  # RUN/STOP (trainctl)
 
 
 class Stop(Exception):
@@ -68,6 +69,8 @@ def run_bin(cmd: list[str]) -> str:
         child.kill()
         child.wait()
         raise
+    if child.returncode != 0 and stop_file is not None and stop_file.exists():
+        raise Stop  # killed by a STOP "now"
     if child.returncode == -signal.SIGTERM:
         # `service.py stop` signals the child too, and it may die before our own signal arrives.
         raise Stop
@@ -88,6 +91,8 @@ class Data:
         self.spec, self.dev, self.n = spec, dev, len(b["act"])
         self.legal = Ragged(b["legal"].astype(np.int64), b["nlegal"])
         self.af = Ragged(b["afeat"], b["nlegal"]) if "afeat" in b else None
+        self.sp = Ragged(b["sp"], b["nsp"]) if "sp" in b else None  # sparse entity ids (ids nets)
+        self.hsp = Ragged(b["hsp"], b["nhsp"]) if "hsp" in b else None
         off, has = self.legal.off[:-1], b["hastgt"].astype(bool)
         self.best = np.zeros(self.n, np.int64)
         for i in np.nonzero(has)[0]:
@@ -103,7 +108,12 @@ class Data:
         ids[row, col] = ids_f
         mask = np.zeros((len(rows), L), bool)
         mask[row, col] = True
-        z, v, c, _ = model(t(b["obs"][rows]), t(b["hid"][rows]), t(b["base"][rows]))
+        def sparse(r):
+            if r is None:
+                return None
+            vals, rr, _, _ = r.take(rows)
+            return t(vals), t(rr)
+        z, v, c, _ = model(t(b["obs"][rows]), t(b["hid"][rows]), t(b["base"][rows]), sparse(self.sp), sparse(self.hsp))
         act = None if self.af is None else (t(self.af.take(rows)[0]), t(row), t(col))
         mask = t(mask)
         return F.log_softmax(model.policy_logits(z, t(ids), mask, act), 1), mask, v, c
@@ -111,9 +121,15 @@ class Data:
     @torch.no_grad()
     def stats(self, model: Net) -> dict:
         model.eval()
-        hit, ce, ent, pred = [], [], [], []
+        hit, ce, ent, pred, par = [], [], [], [], [0.0]
         for rows in np.array_split(np.arange(self.n), self.n // 8192 + 1):
             lp, mask, v, _ = self.fwd(model, rows)
+            # Parity: on rows the search left to the net, our log-prob of the
+            # move must be what the collecting net recorded (same inputs).
+            free = ~self.b["hastgt"][rows].astype(bool)
+            if "logp" in self.b and free.any():
+                mine = lp.gather(1, torch.from_numpy(self.b["act"][rows].astype(np.int64)).to(self.dev)[:, None])[:, 0].cpu().numpy()
+                par.append(float(np.abs(mine - self.b["logp"][rows])[free].max()))
             u = self.use[rows]
             hit.append((lp.argmax(1).cpu().numpy() == self.best[rows])[u])
             ce.append(-lp.gather(1, torch.from_numpy(self.best[rows]).to(self.dev)[:, None])[:, 0].cpu().numpy()[u])
@@ -123,7 +139,7 @@ class Data:
         err = real - margin(np.concatenate(pred), self.present)
         return {"departs": 1 - float(np.concatenate(hit).mean()), "ce": float(np.concatenate(ce).mean()),
                 "ent": float(np.concatenate(ent).mean()), "value_ev": float(1 - err.var() / real.var()),
-                "confident": float(self.use.sum() / max(1, self.b["hastgt"].sum()))}
+                "confident": float(self.use.sum() / max(1, self.b["hastgt"].sum())), "parity_max_abs": max(par)}
 
 
 def train_round(model: Net, start: Net, d: Data, epochs: int, lr: float, minibatch: int, vcoef: float,
@@ -160,11 +176,16 @@ def train_round(model: Net, start: Net, d: Data, epochs: int, lr: float, minibat
     return dict(zip(("train_ce", "kl", "vl", "cl"), (tot / k).tolist()))
 
 
+ENT_ROWS = None  # the game's entity table (games that have one, e.g. MTG cards)
+
+
 def build(spec: dict, st: dict, dev: str) -> Net:
     a = st["arch"]
-    m = Net(spec, width=a["width"], blocks=a["blocks"], head=a["head"], residual=a["residual"]).to(dev)
+    m = Net(spec, **a)  # the whole arch (ids, dense critic, ...)
     m.load_state_dict(st["model"])
-    return m.eval()
+    if ENT_ROWS is not None:  # same order as ppo.py
+        m.set_entities(ENT_ROWS)
+    return m.to(dev).eval()
 
 
 def main():
@@ -186,23 +207,28 @@ def main():
     ap.add_argument("--threads", type=int, default=12)
     ap.add_argument("--rounds", type=int, default=1000)
     ap.add_argument("--hours", type=float, default=8)
-    ap.add_argument("--device", default="mps" if torch.backends.mps.is_available() else "cpu")
+    ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
     a = ap.parse_args()
     signal.signal(signal.SIGTERM, on_signal)
     # launchd's default limit (256 open files) is too low for collect's shards.
-    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
-    want = 8192 if hard == resource.RLIM_INFINITY else min(8192, hard)
-    if soft < want:
-        resource.setrlimit(resource.RLIMIT_NOFILE, (want, hard))
+    if os.name != "nt":
+        import resource
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        want = 8192 if hard == resource.RLIM_INFINITY else min(8192, hard)
+        if soft < want:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (want, hard))
     run = a.run
     for s in ("nets", "eval", "data"):
         (run / s).mkdir(parents=True, exist_ok=True)
-    pinned = run / "bin"
+    pinned = run / ("bin.exe" if os.name == "nt" else "bin")
     if not pinned.exists():
-        shutil.copy2(a.bin, run / "bin.tmp")
+        src = a.bin if Path(a.bin).exists() or os.name != "nt" else a.bin + ".exe"
+        shutil.copy2(src, run / "bin.tmp")
         os.replace(run / "bin.tmp", pinned)
     pinned = str(pinned)
     spec = json.loads(run_bin([pinned, "spec"]))
+    global ENT_ROWS
+    ENT_ROWS = entity_table(pinned, run / "entities.f32", spec)
     meta_f = run / "config.json"
     if not meta_f.exists():
         meta_f.write_text(json.dumps({**{k: str(v) if isinstance(v, Path) else v for k, v in vars(a).items()}, "first_start": time.time()}, indent=1))
@@ -212,6 +238,22 @@ def main():
     r = st["round"] if state_f.exists() else 0
     model = build(spec, st, a.device)
     say = lambda s: print(f"{time.strftime('%F %T')}  {s}", flush=True)
+    # trainctl job protocol: RUN/ppo.pid, RUN/status.json, RUN/STOP ("now": kill
+    # the running collect at once; anything else: stop at the next chunk).
+    (run / "ppo.pid").write_text(str(os.getpid()))
+    global stop_file
+    stop_f = stop_file = run / "STOP"
+
+    def status(note: str):
+        st = {"run": run.name, "iter": r, "iters": a.rounds, "updated": time.strftime("%F %T"), "note": note}
+        (run / "status.json.tmp").write_text(json.dumps(st)); os.replace(run / "status.json.tmp", run / "status.json")
+
+    def watch():
+        while True:
+            time.sleep(2)
+            if stop_f.exists() and "now" in stop_f.read_text() and child is not None and child.poll() is None:
+                child.kill()
+    threading.Thread(target=watch, daemon=True).start()
     say(f"{run.name}: round {r}, until {time.strftime('%F %T', time.localtime(deadline))}")
 
     def save(net: Path, f):
@@ -239,6 +281,9 @@ def main():
         while r < a.rounds and time.time() < deadline:
             t0, net, parts = time.time(), run / "nets" / f"r{r:03d}.safetensors", []
             for c in range(a.games // a.chunk):
+                if stop_f.exists():
+                    raise Stop
+                status(f"round {r + 1}: collect {c + 1}/{a.games // a.chunk}")
                 d = run / "data" / f"r{r:03d}-{c:02d}"
                 if not (d / "done").exists():
                     shutil.rmtree(d, ignore_errors=True)
@@ -246,6 +291,7 @@ def main():
                              "--threads", str(a.threads), "--seed", str(1_000_000 + r * 1000 + c), "--search", a.search + ",play=net"])
                 parts.append(load_iteration(d, spec))
             t1 = time.time()
+            status(f"round {r + 1}: train")
             data = Data(parts, spec, a.conf, a.device)
             row = {"round": r + 1, "decisions": data.n, **data.stats(model), "score": float(data.b["score_rel"][:, 0].mean())}
             new = build(spec, {"arch": st["arch"], "model": model.state_dict()}, a.device)
@@ -268,8 +314,10 @@ def main():
                 f"ent {row['ent']:.3f}  kl {row['kl']:.4f}  score {row['score']:.1f}  {time.time() - t0:.0f} s")
             evaluate(r)
         say("finished")
+        status("finished")
     except (Stop, KeyboardInterrupt):
         say(f"stopped in round {r + 1}; rerun to continue")
+        status("paused")
         sys.exit(0)
 
 
