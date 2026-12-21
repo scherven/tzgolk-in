@@ -149,3 +149,7 @@ Paused 13:40 Friday over SSD wear; resumes as below once approved.
 **Not in this run**: distilling search into the pick net (training the net on search's picks). If search-profile clearly beats the trained drafter by Sunday, that is the next run's main line.
 
 **Final evaluation (Monday 06:00–08:00)** as in Phase 2, plus: the best drafter (net or search-profile, never leak) in a real pod with the final play net; every gate's numbers in one table; the report.
+
+## Result (2026-12-21)
+
+The run ended Sunday 12-20 11:21 with both layers frozen; the final evaluation and analysis are in `BRIDGE_FINAL_REPORT.md`.
