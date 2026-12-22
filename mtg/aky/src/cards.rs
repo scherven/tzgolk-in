@@ -7,11 +7,11 @@
 
 use std::sync::{Arc, OnceLock};
 
-use antikythera_core::card::{AbilityDef, AbilityId, CardDef, CardPool, CardRef, Effect, GrantedWay, Keyword, KeywordSet, Layout, NameId, TriggerSpec};
+use antikythera_core::card::{AbilityDef, AbilityId, CardDef, CardPool, CardRef, Effect, GrantedWay, Keyword, Layout, NameId, TriggerSpec};
 use antikythera_core::card::{WATCH_ATTACK, WATCH_DAMAGE};
 use antikythera_core::state::Characteristics;
 
-use crate::names::{name, Name};
+use crate::names::{name, Name, HIDDEN};
 
 /// What is asked of one ability (floor.md 8.9).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -58,6 +58,9 @@ pub struct CardInfo {
     /// It has flashback or another way to be used from graveyard or exile
     /// that isn't an ability (the list of floor.md 4.7 and 8.9).
     pub usable_there: bool,
+    /// A rule of the card that is a keyword here and a static or triggered ability on
+    /// phase ("can't be blocked", prowess): it makes `Obj::rule`.
+    pub rule: bool,
     /// Bits as `Obj::basics` from the printed name and types.
     pub basics: u8,
     /// `CardDef::mana_cost`'s mana value: X counts 0, a back face has its own.
@@ -72,6 +75,8 @@ pub struct Cards {
     pub abilities: Vec<AbilityInfo>,
     /// Names by `NameId` (after copying and renaming effects), from id 1.
     pub names: Vec<Name>,
+    /// The name of what a seat may not see.
+    pub hidden: Name,
 }
 
 /// The tables of the built-in cards. Needs `mtg_ai::ctx` (the vocabulary).
@@ -90,7 +95,7 @@ impl Cards {
         let text = |n: u16| pool.name_text(NameId(std::num::NonZeroU16::new(n).expect("from 1")));
         let last = (1..u16::MAX).rev().find(|&n| !text(n).is_empty()).unwrap_or(0);
         let names = (1..=last).map(|n| name(text(n))).collect();
-        Cards { pool, cards, abilities, names }
+        Cards { pool, cards, abilities, names, hidden: name(HIDDEN) }
     }
 
     pub fn card(&self, c: CardRef) -> &CardInfo {
@@ -132,7 +137,7 @@ impl CardInfo {
             _ => full,
         };
         let basics = d.printed.as_ref().map_or(0, |c| basic_types(c)) | full.basic;
-        CardInfo { name: front, full, usable_there: usable_there(d), basics, mana_value: d.mana_cost.mana_value() }
+        CardInfo { name: front, full, usable_there: usable_there(d), rule: false, basics, mana_value: d.mana_cost.mana_value() }
     }
 }
 
@@ -188,10 +193,6 @@ fn in_a_fight(t: &TriggerSpec) -> bool {
         t => t.watch_mask() & (WATCH_ATTACK | WATCH_DAMAGE) != 0,
     }
 }
-
-/// Keywords that are rules phase writes as a static ability of the permanent, so they make
-/// `Obj::rule` ("can't be blocked").
-pub const STATIC_KEYS: KeywordSet = KeywordSet::NONE;
 
 /// phase's `ability_index` of an ability: its place among the `Activated`
 /// abilities (mana abilities counted, those granted last) that the object has
