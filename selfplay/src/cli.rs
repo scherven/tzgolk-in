@@ -28,6 +28,7 @@
 //!             [--seed 7] [--out FILE.json] [--log GAMES.bin.zst] [--quiet]
 //!             [--a-until PHASE --a-then SPEC]   (A's seat is played by the
 //!             --a-then agent from game phase PHASE on: `Game::phase`)
+//! <bin> bank --net NET --out FILE.jsonl --games N ... (see `bank`)
 //! <bin> replay-check --log GAMES.bin.zst [--players 2]
 //! <bin> stats --log GAMES.bin.zst [--max N] [--every K] [--threads 1]
 //! ```
@@ -141,9 +142,10 @@ pub fn main<G: Game>() {
             let r = arena::<G>(&a);
             println!("{}", serde_json::to_string(&r).unwrap());
         }
+        "bank" => crate::bank::main::<G>(&a),
         "replay-check" => replay_check::<G>(&a),
         "stats" => stats::<G>(&a),
-        _ => die("usage: <bin> spec | entities OUT | collect | arena | replay-check | stats (see selfplay/src/cli.rs)"),
+        _ => die("usage: <bin> spec | entities OUT | collect | arena | bank | replay-check | stats (see selfplay/src/cli.rs)"),
     }
 }
 

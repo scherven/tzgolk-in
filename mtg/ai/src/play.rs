@@ -89,7 +89,7 @@ pub struct PlayDecision {
     pub heuristic: Vec<f32>,
 }
 
-fn kw_head(k: &impl std::fmt::Debug) -> String {
+pub(crate) fn kw_head(k: &impl std::fmt::Debug) -> String {
     let d = format!("{k:?}");
     d.split(['(', ' ', '{']).next().unwrap_or("").to_string()
 }
@@ -295,7 +295,7 @@ impl PlayDecision {
         }
     }
 
-    fn primary(&self, action: &GameAction) -> Option<ObjectId> {
+    pub(crate) fn primary(&self, action: &GameAction) -> Option<ObjectId> {
         match action {
             GameAction::PlayLand { object_id, .. } | GameAction::CastSpell { object_id, .. } => Some(*object_id),
             GameAction::ActivateAbility { source_id, .. } => Some(*source_id),
@@ -680,6 +680,24 @@ impl PlayGame {
 
     fn pending(&self) -> &Pending {
         self.pending.as_ref().expect("no decision pending")
+    }
+
+    /// The decision to make now (after `to_move` returned a seat).
+    pub(crate) fn decision(&self) -> &PlayDecision {
+        &self.pending().decision
+    }
+
+    /// Vocabulary ids of the next `n` cards of each library, top first: `me`'s
+    /// then the opponent's, padded with 0. Hidden from both players.
+    pub(crate) fn next_cards(&self, me: PlayerId, n: usize) -> Vec<u16> {
+        let mut out = vec![0; 2 * n];
+        for p in &self.full.players {
+            let at = if p.id == me { 0 } else { n };
+            for (k, id) in p.library.iter().take(n).enumerate() {
+                out[at + k] = self.full.objects.get(id).map_or(0, |o| ctx().vocab.id(&o.name) as u16);
+            }
+        }
+        out
     }
 
     fn to_move_inner(&mut self) -> Option<u8> {

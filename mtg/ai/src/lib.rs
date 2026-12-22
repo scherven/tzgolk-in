@@ -5,6 +5,7 @@
 //! - [`draft`]: the pod draft (`mtg-draft` binary), pick encoder.
 //! - [`build`]: deck building one decision at a time (`mtg-build`).
 //! - [`play`]: one game of Magic (`mtg-play`), the game encoder.
+//! - [`extras`]: coming draws and visible objects for logged games (`mtg-play extras`).
 //! - [`net_agent`]: `net:pick=..,build=..,play=..` agents for `room run`
 //!   (the `mtg` binary is `room` plus these agents).
 //! - [`ctx`]: the format and banks every layer reads (environment variables).
@@ -15,6 +16,7 @@ pub mod ctx;
 pub mod deck_model;
 pub mod draft;
 pub mod encoder;
+pub mod extras;
 pub mod human;
 pub mod net_agent;
 pub mod play;
