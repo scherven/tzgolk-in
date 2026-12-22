@@ -26,6 +26,11 @@ Does play PPO improve past the bridge plateau when combat is declared one creatu
   several blockers, targets and fights described by outcome), built by `code/sync.sh` + `code/relink.py` against phase 996879e820.
   From iteration 300 the learning rate falls from 3e-4 to 3e-5 over 400 iterations; the run ends by itself at 750 (settings from
   the PPO noise study, provisional).
+- Paused at iteration 34 (21:34, for memory). From then on it runs as a step of the job `night`, through `mtg/tools/run_step.py`,
+  which keeps its own program (`trainctl.py start` would take the newest build, which has engine 0.149). `MTG_PHASE` names a copy of the
+  card data of Dec 16 (`lab/phase-data-1216`), because the other session made new card data at 23:02. Both give the same game description.
+- The verdict games are written down in `code/verdict.py`: average of the nets from iteration 550 on; 2,000 deals each against c08 and
+  `avg-1060-1960`; 400 against `bot:phase` and 1,000 against `bot:heuristic`, where c08 gets the same deals.
 
 ## Decision rule
 Set 2026-12-21 21:20, before the first eval (iteration 25). The candidate is the average of the last 200+ saved nets
@@ -37,13 +42,16 @@ Set 2026-12-21 21:20, before the first eval (iteration 25). The candidate is the
 - Also play it against phase:hard (rooms) and the heuristic bot before calling it stronger.
 
 ## Results
-17 iterations by 20:47 (~100 s each on a loaded Mac): critic EV ~0.37–0.44 held out, entropy ~0.36–0.40, KL ~0.02, parity ≤ 2.3e-4. No eval yet (first at iteration 25, vs c08, 400 deals).
+- Iteration 25, average of the run so far: **0.534 ±0.023 against c08** (400 deals; the converted start net had 0.487 ±0.020), and
+  0.509 ±0.020 against its own iteration 10.
+- Training looks steady over iterations 1 to 34: entropy 0.37 to 0.39, KL 0.019 to 0.024, held-out critic 0.29 to 0.49 (noisy, 100 games).
+- About 25 s an iteration when it has the Mac to itself, 60 to 100 s next to other work.
 
 ## Verdict
 Too early to say.
 
 ## Next
-Read the iteration-25 and later evals vs c08. Set a stopping rule (e.g. vs c08 within its CI of 0.5 for three evals) if none exists.
+It runs to iteration 750 tonight, then `code/verdict.py` plays the deciding games. The automatic evals only show the trend.
 
 ## Sources
 - `mtg/data.nosync/runs/play-steps/` (config, log.jsonl, ppo.out).
