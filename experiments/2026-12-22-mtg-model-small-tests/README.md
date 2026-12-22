@@ -3,7 +3,7 @@ id: 2026-12-22-mtg-model-small-tests
 title: Does the floor help the model learn, and which update suits it (four arms, two seeds)
 area: mtg
 kind: test
-status: planned
+status: running
 started: 2026-12-22
 ended: 
 machine: pc
@@ -51,7 +51,8 @@ Set before the start.
 - The one to watch is `Bfloor`: if it matches A, the floor helps the net play but not learn.
 
 ## Results
-Not started.
+Started on the PC on 2026-12-22, about 13:35 (job `model-tests`), reported by the PC's session. Before it, a miniature of the whole job (`mtdry`, 16 games an
+update) ran all 38 steps there without an error in about 10 minutes. Its plan, too small to use as a speed: 308 s per 1,000 games for A, 186 for B, 145 for D.
 
 Seen in a two-update smoke test (60 games): parity 5e-7; the kept quarter holds 32 to 35% of attack and block decisions, 22% of priority decisions and
 2% of mulligan decisions. Arm C may therefore learn mulligans slowly.
