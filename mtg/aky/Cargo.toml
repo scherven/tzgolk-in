@@ -1,0 +1,27 @@
+[package]
+name = "mtg-aky"
+version = "0.1.0"
+edition = "2021"
+description = "Our play layer on the Antikythera rules engine: the same inputs, actions and floor as mtg-ai has on phase."
+
+[dependencies]
+antikythera-core = { workspace = true }
+antikythera-dsl = { workspace = true }
+mtg-ai = { path = "../ai" }
+mtg-room = { path = "../room" }
+# phase: card ids of the shared combat maths, and the reader the tests compare with (`from_phase`).
+engine = { workspace = true }
+phase-ai = { workspace = true }
+selfplay = { path = "../../selfplay" }
+rand = { workspace = true }
+rand_chacha = { workspace = true }
+# selfplay's API uses rand 0.8 (as in mtg-ai).
+rand08 = { package = "rand", version = "0.8", default-features = false, features = ["std", "std_rng", "small_rng"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+smallvec = "1"
+mimalloc = "0.1"
+
+[[bin]]
+name = "aky-play"
+path = "src/bin/aky-play.rs"
