@@ -1205,7 +1205,7 @@ def code_versions(fresh=False) -> dict:
         # Antikythera has 33,000 files to look at, and every dashboard asks for this every few seconds.
         t, h, dirty, edits = _edits.get(str(p), (0, "", False, []))
         if fresh or h != head or time.time() - t > 60:
-            dirty = bool(git(p, "status", "--porcelain", "--untracked-files=no", check=False))
+            dirty = any(not beside(l) for l in git(p, "status", "--porcelain", "--untracked-files=no", check=False).splitlines())
             edits = edited(p, CODE[k]) + ([f"a {what} is under way"] if (what := unfinished(p)) else [])
             _edits[str(p)] = (time.time(), head, dirty, edits)
         out[k] = {"head": head, "branch": branch, "dirty": dirty or bool(edits), "edits": edits[:200], "folder": p.name}

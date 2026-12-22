@@ -139,15 +139,16 @@ Builds: `cargo build --release` for everything since 2026-12-22 (no LTO: about 6
 - **Moving a run** (`selfplay/tools/trainctl.py`, standard library only):
   - Each computer runs `trainctl.py serve`, which also serves a dashboard: runs, charts coloured by the computer that trained each stretch, and Stop, Start and Switch buttons.
   - `trainctl.py switch RUN OTHER` (or the Switch button) stops the run after its current iteration (`--now` interrupts it) and copies the changed files over the network.
-  - The other computer then resumes the run with its own build, thread count and device.
+  - The other computer then resumes the run with its own build, thread count and device. The build must be from the code in its checkouts. If its sources differ from those of the run's last program, that is written into `ppo.log` and `config.json`.
+  - A stopped run keeps its build when it starts again. `trainctl.py start RUN --rebuilt` takes the newest one.
   - Non-owners mirror runs every 5 minutes, so a switch copies little.
-  - Both computers must be on the same commits; `trainctl.py sync-code PEER` fetches them over the network as git bundles, with nothing pushed anywhere.
+  - Both computers must be on the same commits, with no uncommitted edits in engine code or the Python tools; `trainctl.py sync-code PEER` fetches them over the network as git bundles, with nothing pushed anywhere.
 - **Dashboard:**
   - Plain tables of computers and runs, plus a chart for every number a run logs; a dashed line marks where a run changed computers.
   - The watch tab plays a room with a run's newest net (`mtg run --trace`, about 3 s) and opens it in `viewer/`. It also lists earlier rooms and the room files in the runs folder.
 - **Shared training** (`trainctl.py helpers RUN pc`, or the helpers checkboxes on the dashboard): other computers play part of each iteration's games while the owner does the update (`selfplay/train/shared_collect.py`).
   - Each iteration the owner splits the games by each computer's measured speed, sends a helper the collect options (paths inside the run only) and merges the shards and game logs it returns.
-  - The helper uses its own build, and must report the same spec.
+  - The helper uses its own build. It must be from the same sources as the run's program (`mtg-play built` prints them) and report the same spec.
   - The log records `games_on_<computer>` per iteration.
   - A helper that fails or is late has its games played by the owner instead; one that failed is skipped for 5 minutes.
   - Not used by search runs, or when an option names a file outside the run.
@@ -155,5 +156,5 @@ Builds: `cargo build --release` for everything since 2026-12-22 (no LTO: about 6
 - **Setup on a new computer:** step by step for the Windows PC, written for Claude there, in `WINDOWS_SETUP.md`. In short:
   1. Clone tzgolk-in and phase, then run `trainctl.py init --name NAME --token TOKEN` using the token from the first computer's `~/.trainctl.json`.
   2. Run `trainctl.py pair` on both computers, then `sync-code`.
-  3. Run `cargo build --release -p mtg-room -p mtg-ai`.
+  3. Run the build command that `sync-code` prints.
   4. Copy or regenerate the card data, then run `bench.py`.

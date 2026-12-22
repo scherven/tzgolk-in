@@ -63,7 +63,7 @@ git clone https://github.com/scherven/tzgolk-in C:\src\tzgolk-in
 git clone https://github.com/phase-rs/phase C:\src\tzgolk-in\mtg\phase.nosync
 ```
 
-Don't clone Antikythera: step 4 brings it, with our commits and the right settings. If a copy from GitHub is already at `mtg\antikythera.nosync`, `sync-code` uses it, unless Git changed its line endings; then it says what to do.
+Don't clone Antikythera: step 4 brings it, with our commits and the right settings. If a copy from GitHub is already in the folder that `mtg\Cargo.toml` names, `sync-code` uses it, unless Git changed its line endings; then it says what to do.
 
 GitHub's tzgolk-in is behind the Mac, which has unpushed commits, and `tzgolk/base` exists only on the Mac. Both arrive in step 4.
 
@@ -87,14 +87,15 @@ py -3.12 selfplay\tools\trainctl.py serve        # leave running (its own termin
 ### 4. Same commits as the Mac, and the data
 
 ```powershell
-py -3.12 selfplay\tools\trainctl.py sync-code mac   # fast-forwards tzgolk-in main, phase and Antikythera (both tzgolk/base) from the Mac
+py -3.12 selfplay\tools\trainctl.py sync-code mac   # fast-forwards tzgolk-in main, phase and Antikythera from the Mac
 py -3.12 selfplay\tools\trainctl.py sync-data mac   # card data and human data, ~0.4 GB; rerun to resume
 ```
 
 - **`sync-code`** prints a line per repository and ends with code 1 if one is "NOT UPDATED".
-  - It sets `mtg\antikythera.nosync` up when there is none: 33,000 small files, 13 MB to copy. It can be interrupted and run again.
-  - It turns `core.longpaths` on and `core.autocrlf` off there. The longest path is 222 characters below the checkout, 262 from `C:\src\tzgolk-in`; Windows stops at 260 otherwise. The card files are compiled in byte for byte.
-  - **A PC last updated before 2026-12-22, 16:00 runs it twice:** its old `trainctl.py` knows nothing of Antikythera and only brings the new one. After that, new tools take over by themselves.
+  - It sets up the Antikythera folder that `mtg\Cargo.toml` names (now `mtg\antikythera-layer.nosync`) when there is none: 33,000 small files, 13 MB to copy. It can be interrupted and run again.
+  - It turns `core.longpaths` on and `core.autocrlf` off there. The longest path is 222 characters below the checkout, 268 from `C:\src\tzgolk-in`; Windows stops at 260 otherwise. The card files are compiled in byte for byte.
+  - **A PC last updated before 2026-12-22, 18:00 runs it twice:** its old `trainctl.py` knows nothing of Antikythera and only brings the new one. After that, new tools take over by themselves. The Mac's server must have been restarted before (`mtg/ENGINE_SWITCH.md`, "Getting it to the PC").
+  - "local changes" also means new files among the code, and edits on top of the right commit: both would be compiled in. "NOT IN IT" names edits on the Mac that aren't committed and so didn't come.
 - **`sync-data`** copies the following:
   - phase's generated `client/public/card-data.json` and `coverage-data.json`;
   - `mtg/data.nosync/draft-pools.json` and `mtg/data.nosync/cubes/`;
@@ -116,7 +117,7 @@ cargo build --release --workspace
 - **For iteration:** use `cargo check`, and `--bin X` for one binary. Release builds have no LTO since 2026-12-22, so they serve for training and iteration alike.
 - **Binaries** end in `.exe`. trainctl and bench.py handle that.
 - **"failed to load manifest" with `antikythera` in it:** the checkout is missing. No program can be built without it, `mtg-play` neither. Run `sync-code` again and read its lines.
-- **From the Mac, any time later:** `py -3.12 selfplay\tools\pc_update.py setup --peer mac` once. Then `trainctl.py start pc-update --machine pc` on the Mac updates all three repositories here and builds.
+- **From the Mac, any time later:** `py -3.12 selfplay\tools\pc_update.py setup --peer mac` once. Then `trainctl.py start pc-update --machine pc` on the Mac updates all three repositories here and builds. "built" in its note means that the programs were asked and are from this code.
 - **If phase itself fails to compile on Windows:** report the exact error before patching phase. The fallback is WSL2 (Ubuntu), where everything should work as on Linux, but ask the user before switching.
 
 ### 6. Verify
@@ -157,7 +158,7 @@ on both. When the Mac says its code is final:
 2. `py -3.12 selfplay\tools\trainctl.py sync-data mac` (card data changes whenever phase's card fixes do).
 3. Rebuild: step 5 (`cargo build --release --workspace`).
 4. Restart this PC's server (Ctrl-C in its terminal, then `trainctl.py serve` again) if `status` says "its server runs older code", or shows `antikythera@none` though the checkout is there. Training goes on meanwhile.
-5. Check: `trainctl.py status` on the Mac shows both computers on the same `main@`, `phase@` and `antikythera@` heads, none marked `*` (dirty). A switch is refused otherwise.
+5. Check: `trainctl.py status` on the Mac shows both computers on the same `main@`, `phase@` and `antikythera@` heads, none marked `*` (dirty), and no line "isn't as committed". A switch is refused otherwise.
 6. `bench.py --real --threads <all threads>` (it picks cuda by itself; `--layers play-aky` for Antikythera) and report iterations/hour per layer next to the Mac's.
 
 ## Report back

@@ -47,6 +47,13 @@ Started 2026-12-22, about 15:00.
 - Not tested: anything on Windows, and a real `aky-play`, which didn't exist yet. A two-iteration trial used phase's `mtg-play` under that name.
 - Found on the way: sampled games that hit phase's clock were shown as "unknown" on the dashboard; now as `time_cap`.
 
+**Tools, after an outside check** (18:00, commits c642ea5 and 22f0b65). The check found 16 faults: the tools told the engines apart by program name only, so an old build or another engine commit could play unnoticed. All are fixed, each with a test.
+- Programs now say what they were built from (`aky-play built`), and `start`, `switch`, helpers and the PC update compare that with the checkouts. The tools follow the engine folder that `mtg/Cargo.toml` names.
+- `trainctl_test.py`: 45 tests pass; `engine_tools_test.py`: 23. Putting 24 of the old faults back one at a time, each was caught (`code/tools/mutate.py`).
+- `mtg-play` plays as before: the arenas of `arenas.sh` (one thread) are equal byte for byte, the spec but for the new `sources`.
+- Tried for real on the Mac: the layer checkout came over to a second folder and server in 4 s with the same content; the trainer ran 4 iterations of 30 games with `mtg-play` and wrote down a change of program.
+- Not tested: anything on Windows, an iteration with `aky-play` (its games aren't written yet), and phase's new notes for games that end stuck, rejected or at the decision cap (none came up). No server was restarted; what to restart is in `mtg/ENGINE_SWITCH.md`.
+
 **Layer, skeleton** (`mtg/aky`, 16:10; module map, contracts and six work packages in `mtg/aky/README.md`). It compiles; the bodies are still to be written.
 - `mtg-play` is unchanged by it: with the shared maths of `mtg-ai` opened up, 120 games with fixed seeds (heuristic against random, floor against floor_random; one thread) give logs and results equal byte for byte, and the same spec and entities. Script: `code/architect/arenas.sh`.
 - Speed of the bare engine in our workspace, 4,000 random FDN games on one thread, median of three: 0.70 ms a game in its own workspace (`code/architect/standalone`), 0.79 with our release profile, 0.73 with one codegen unit for the engine alone (chosen). Same games in all three.

@@ -38,7 +38,7 @@ curl -L -o data/draft-pools.json https://data.phase-rs.dev/draft-pools.json
 
 The toolchain is pinned to phase's nightly (`rust-toolchain.toml`).
 
-**Antikythera** (`antikythera.nosync`) is a second rules engine. Without our player on top it plays random games about 100 times as fast as phase on the Mac. Without its checkout cargo builds nothing in this folder, phase's programs included. A computer paired with another one gets it, with our commits, from `python3.12 ../selfplay/tools/trainctl.py sync-code OTHER`. From the internet (upstream only, without our branch):
+**Antikythera** (`antikythera.nosync`; our programs are built from the folder that `Cargo.toml` names, now the working copy `antikythera-layer.nosync`) is a second rules engine. Without our player on top it plays random games about 100 times as fast as phase on the Mac. Without its checkout cargo builds nothing in this folder, phase's programs included. A computer paired with another one gets it, with our commits, from `python3.12 ../selfplay/tools/trainctl.py sync-code OTHER`. From the internet (upstream only, without our branch):
 
 ```bash
 git clone -c core.autocrlf=false -c core.longpaths=true --depth 1 https://github.com/Epistemic-Technology/Antikythera.git antikythera.nosync
@@ -53,7 +53,7 @@ Its cards are compiled into the program from the files in the checkout, so the l
 | `aky-play` | Antikythera | training the play net, matches among our own nets and the floor |
 | `mtg-play` | phase | matches against phase's AI (`bot:phase`) and the old net, second opinion on the rules |
 
-Both have the same commands, inputs and actions, so a net plays in either. Runs, logs and win rates don't mix: a run keeps its program, a game log replays only on the program that wrote it, and results name theirs. Rooms, puzzles, drafts, builds and the viewer are phase's. `python3.12 tools/engine_tools_test.py` tests that the tools keep them apart.
+Both have the same commands, inputs and actions, so a net plays in either. Runs, logs and win rates don't mix: a run keeps its program and its build, a game log replays only on the program that wrote it, and results name theirs. Rooms, puzzles, drafts, builds and the viewer are phase's. `python3.12 tools/engine_tools_test.py` tests that the tools keep them apart.
 
 **Card fixes:** our phase fixes live on `tzgolk/*` branches in `phase.nosync`. They are merged into the checkout the room builds against; `git -C phase.nosync log` shows which commit is in use. Every event record carries that commit.
 

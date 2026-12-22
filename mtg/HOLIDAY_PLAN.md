@@ -83,14 +83,16 @@ Files live in `mtg/data.nosync/holiday/`: `LOG.md` (newest entry first), `report
 | Against | Program |
 |---|---|
 | earlier runs and versions of the model, the `floor` agent | `aky-play` |
-| phase's AI (`bot:phase`), the old net | `mtg-play` |
+| phase's AI (`bot:phase`), the old net | `mtg-play`, with the look-ahead the net was trained with (below) |
 | the best run so far, once more, fewer deals | `mtg-play`: a gain that isn't there in phase may be a rules error in one engine |
 
 ```
-export MTG_FORMAT=set:FDN MTG_FLOOR_QUICK=2 MTG_DECK_MODEL=$PWD/mtg/data.nosync/human/fdn-deck-model.json MTG_HUMAN_DECKS=$PWD/mtg/data.nosync/human/fdn-decks.jsonl
+export MTG_FORMAT=set:FDN MTG_FLOOR_QUICK=0 MTG_DECK_MODEL=$PWD/mtg/data.nosync/human/fdn-deck-model.json MTG_HUMAN_DECKS=$PWD/mtg/data.nosync/human/fdn-decks.jsonl
 mtg/target.nosync/release/PROGRAM arena --a net:NET.safetensors^4 --b OPPONENT --deals 2000 --seed SEED --threads 6 --quiet \
   --results mtg/data.nosync/holiday/matches/hol-NN-vs-X-PROGRAM.jsonl --resume
 ```
+
+`MTG_FLOOR_QUICK=0` is for nets trained on `aky-play`, which always looks ahead in full: with 2, `mtg-play` would show them rougher hints than they learned from. For a net trained on `mtg-play` with 2, set 2.
 
 The two programs deal differently, so the same seed is the same deals only within one program. Never compare or average win rates across them, and say in the record which one played. Compare with the rule written in its record. Look at the warning signs and the puzzles, not only at the win rate. For a run still going: read its evals; leave it alone unless a warning sign has lasted for two checks.
 
@@ -104,11 +106,11 @@ A difference smaller than its 95% range is not a difference. Say "no clear chang
 Candidates, unless a result points elsewhere: a second seed of the best run (is the gain real?); more games per update with one pass; learning from the decisions that mattered most; the critic seeing the hidden cards; a critic that judges each action (VRPO) if runs stall; then search as a player on top of the best net. Two failures of the same idea end it.
 
 **4. Get code to the PC, if any changed.** Between runs only.
-- Commit on the Mac. Three repositories travel: this one, `mtg/phase.nosync` and `mtg/antikythera.nosync` (both on `tzgolk/base`). Only commits do: an edit that isn't committed stays on the Mac.
+- Commit on the Mac. Three repositories travel: this one, `mtg/phase.nosync` and the Antikythera folder that `mtg/Cargo.toml` names. Only commits do: an edit that isn't committed stays on the Mac, and the update's note then says "NOT IN IT". The first time, follow "Getting it to the PC" in `mtg/ENGINE_SWITCH.md`: servers have to be restarted, in that order.
 - `python3.12 selfplay/tools/trainctl.py start pc-update --machine pc`, then wait until its status note says "up to date at ... and built" (iteration 2 of 2). If it says anything else, read its `ppo.out` and don't start a run on old code. "NOT UPDATED" names the repository it left alone and why; it then built nothing, and the programs from before still work.
-- `python3.12 selfplay/tools/trainctl.py status` must show the same three commits on both computers. A switch is refused otherwise. "its server runs older code: restart it" means that `trainctl.py` changed: restart the Mac's server yourself when nothing is being switched (training goes on without it). The PC's needs someone there: write it in `NEEDS.md`.
+- `python3.12 selfplay/tools/trainctl.py status` must show the same three commits on both computers, and no line "isn't as committed". A switch is refused otherwise. The commits alone don't say what is in a program: `start` and `switch` ask the program itself, and refuse one that wasn't built from this code. "its server runs older code: restart it" means that `trainctl.py` changed: restart the Mac's server yourself when nothing is being switched (training goes on without it). The PC's needs someone there: write it in `NEEDS.md`.
 
-*A fix in Antikythera* is taken in between runs only, when it is committed on `tzgolk/base` with a scenario test of its own, all scenario tests pass, and the comparison with phase (`experiments/2026-12-22-mtg-engine-switch`) finds nothing new. Card files are compiled into `aky-play`, so both computers must build again. A run keeps the program it started with; `trainctl.py start` on a stopped run takes the newest build instead and says so.
+*A fix in Antikythera* is taken in between runs only, when it is committed on the branch we build from, with a scenario test of its own, all scenario tests pass, and the comparison with phase (`experiments/2026-12-22-mtg-engine-switch`) finds nothing new. Card files are compiled into `aky-play`, so both computers must build again. A run keeps the build it started with, also when it is stopped and started. `trainctl.py start RUN --rebuilt` takes the newest one; the change is then in its `ppo.log` and `config.json`.
 
 *Card fixes into the engine:* **on hold with the sweep (Part 4): merge nothing.** Nothing on `tzgolk/cards-a` or `cards-b` was ever tested. When the hold is over: `tzgolk/fix-sweep` holds only fixes that passed the full test run. Before the first merge, check that `tester-log.jsonl` in the sweep folder has an `accepted` entry: what was on the branch before the tester took over is untested. The slow loop tests are not part of that full run, so ask for them first: `python3.12 mtg/tools/card_tester.py loops`. Wait until `card_tester.py status` shows a "last run" later than your request and says "passing" ("last run never, passing" means they have not run). If they fail, or haven't run after 3 hours, leave the merge to a later check-in. Then pause the tester (`trainctl.py stop cards`) and start it again afterwards, even if the merge failed. On a new branch from `tzgolk/base`: merge the commit that `status` calls "good up to" (later cards haven't had the loop tests), run the engine tests through the night queue, compare card support before and after (no card may lose it), rebuild on the Mac, and check that `mtg/tools/engine_check.py` explains every changed game. Only then move `tzgolk/base`. A run keeps the engine it started with, and results across an engine change are compared only by playing both nets on the same engine.
 
