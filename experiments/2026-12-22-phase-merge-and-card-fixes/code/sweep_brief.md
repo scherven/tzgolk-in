@@ -53,10 +53,20 @@ Sets with draft pools (`mtg/data.nosync/draft-pools.json`, keys are lowercase se
 - **One experiment record for the sweep:**
   - `python3 experiments/exp.py new phase-set-sweep --area mtg --kind run`, unless the coordinator already made one; fill in Question, Setup and Decision rule first.
   - Keep a per-set table: flagged, real, fixed, left with reason, false alarms.
-  - Commit the record (only its folder and experiments/INDEX.md) after each set; messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+  - Commit the record (only its folder and experiments/INDEX.md) after each set; messages end with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
 - **Phase commits:** one or more per set on the sweep branch, with messages naming the set and cards.
 - **Stop and report** after about 4 sets or when your context gets long, whichever comes first. The coordinator starts a fresh agent for the next sets. The report should hold:
   - branch, commits, and the per-set table;
   - what remains;
   - any shared code paths you changed that could affect other sets;
-  - tests run, and pre-existing failures. Known: two phase-ai tests, `all_futile_affordable_x_counter_domain_is_rejected_before_fallback` and `concrete_x_activation_uses_selected_index_and_its_pay_cost_carrier`.
+  - tests run, and pre-existing failures. Known: two phase-ai tests, `all_futile_affordable_x_counter_domain_is_rejected_before_fallback` and `concrete_x_activation_uses_selected_index_and_its_pay_cost_carrier`. Also integration_3's `game_state_stack_budget`: it overflows the stack and aborts the whole test process, on base too, so pass `--skip game_state_stack_budget`.
+
+## Compile slot via the night queue (until its step 313 has a .done file, expected 06:30–07:00)
+- While trainctl job `night` is running its timed builds, you may not run cargo directly. Instead put ONE batch into its queue:
+  - Write `/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/night/queue/cpu/NNN-cardfix-K.json` atomically: write under another name in the same folder, then `mv`.
+  - Content: `{"name": "cardfix-K", "cmd": ["bash", "-c", "cd ABSOLUTE_WORKTREE_PATH && export CARGO_BUILD_JOBS=4 && nice -n 15 <your build/regen/test commands, ending in cargo test -j 4 ... -- --test-threads 4>"], "env": {}, "timeout": 3600}`.
+  - Name files `306-cardfix-N.json`, N from 11 up (1–10 are used). Never use `299-`: the queue's owner asked for this on 2026-12-22, and wants few, large batches.
+  - End each batch with the real exit status, not `echo DONE`: keep the first failing `rc` and `exit $rc`. Leave out of `rc` only the known failures below, and print them.
+- **Output:** `NNN-cardfix-K.log` beside it, exit code in `NNN-cardfix-K.done`. Wait for `.done` (check every few minutes), read the log, fix, and queue the next batch.
+- **Size:** one batch per slot. Make each batch count: chain gen-card-data plus all your targeted tests in one cmd, and use `; ` between test commands rather than `&&` so one failure doesn't hide the rest.
+- **When to compile directly:** only when job `night` is not running, or steps up to 313 all have `.done` files. Until then every compile or test goes through a `306-…` queue file. Memory is tight during the other session's release builds, so start nothing big beside them. run cargo directly, one compile at a time Mac-wide, checking `pgrep -x cargo; pgrep -x rustc` first.

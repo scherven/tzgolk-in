@@ -50,9 +50,31 @@ Can our phase engine take upstream's 132 new commits without losing our fixes, a
 |---|---|
 | ORI | 23 (unchanged) |
 | FDN | 0 |
-| DSK | 4, down from 8: upstream fixed Weight Room, Slimy Aquarium, Promising Stairs and Rickety Gazebo |
+| DSK | 4 by my count, which was wrong: the same data flags 8 (see Fixes) |
 
-**Fixes:** running.
+**Fixes** (branch `tzgolk/fix-ori`, 26 commits, HEAD 14c2535128; finished 04:45, not merged). The commit subjects say "untested" because they were written before each test batch; batches 9 and 10 tested them.
+
+Coverage, counting every card in the set and not just the draft pool:
+
+| Set | Supported before | Supported after | Still unsupported |
+|---|---|---|---|
+| ORI | 251/278 | 269/278 | Alhammarret, Chandra Roaring Flame, Dark Dabbling, Gaea's Revenge, Gideon Battle-Forged, Infinite Obliteration, Necromantic Summons, Nissa's Pilgrimage, Talent of the Telepath |
+| FDN | 510/517 | 512/517 | Darksteel Colossus, Dryad Militant, Gate Colossus, Ordeal of Nylea, Steel Hellkite (none in the draft pool) |
+| DSK | 291/299 | 294/299 | Coordinated Clobbering, Paranormal Analyst, Promising Stairs, The Tale of Tamiyo; The Jolly Balloon Man is a false flag |
+
+- Across all 36,354 cards: 25 became supported, none lost support (coordinator's comparison of the two coverage files). 39 cards' parses changed.
+- **Fixed in ORI:** Swift Reckoning, Chandra's Fury, Chandra Fire of Kaladesh, Prism Ring, Gilt-Leaf Winnower, Goblin Glory Chaser, Honored Hierarch, Enshrouding Mist, Suppression Bonds, Vine Snare, Touch of Moonglove, Nissa Sage Animist, Kothophed, Erebos's Titan, Jace Telepath Unbound.
+- **False flags cleared:** Joraga Invocation, Sentinel of the Eternal Watch, Send to Sleep.
+- **Fixed in FDN:** Secluded Courtyard, Divine Resilience's cast refusal. Midnight Snack's refusal could not be reproduced.
+- **Fixed in DSK:** Weight Room, Slimy Aquarium, Rickety Gazebo.
+- **Tests:** full workspace 65,362 passed, 2 failed (the known phase-ai pair). One test was skipped, `game_state_stack_budget`: it overflows the stack on base too.
+- **A regression found and fixed on the way:** the retained-type fix made phase's AI repeat a pointless land activation (`production_scorer_rejects_a_redundant_repeat_under_an_umbra`); fixed in 14c2535128. `cargo ai-gate` was not run.
+- **Not done:**
+  - First life gain each turn (Cat Collector, Vanguard Seraph): needs an ordinal on life-gain events, about 160 construction sites. The once-per-turn approximation stays.
+  - The 10 FDN cards with occasional CastNotCompletable refusals: not investigated.
+  - The other unsupported cards each need something the engine lacks, such as a scope on regenerate, a source filter on can't-be-targeted, or spell mastery's "instead" on a later line.
+
+Still open before merging: the no-ban ORI play check and the FDN recheck. They need a release room build, which waits for the night queue.
 
 ## Verdict
 
