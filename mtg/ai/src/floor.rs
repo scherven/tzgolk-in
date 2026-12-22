@@ -1,0 +1,707 @@
+//! The floor: the plays a competent player never gets wrong, and the moves a
+//! competent player never makes. Everything else is a real decision, left to
+//! whoever plays the seat (a net, search, or a simple default).
+//!
+//! At each decision [`judge`] looks at what the seat sees and returns a
+//! [`Verdict`]: candidates it strikes, or one it plays outright, each with a
+//! reason ([`Why`]). What it neither strikes nor plays is open. A seat played
+//! with the floor (`combat::FLOOR` in selfplay, `floor` in the room) is asked
+//! only when two or more options are open, and only those decisions become
+//! training data.
+//!
+//! The rules:
+//! - **Start**: play first (CR 103.1); keep a 7-card hand with 2 to 5 lands,
+//!   any 5 cards or fewer, else mulligan (CR 103.5).
+//! - **Wins now**: a spell or ability that wins the game on resolution (on
+//!   the seat's view, every choice along the way explored) is played; a
+//!   target that wins is chosen.
+//! - **Idle steps**: in upkeep and draw steps, and in the seat's own end step
+//!   and cleanup, with an empty stack, pass (CR 503, 504, 513: nothing to do
+//!   there that can't be done better later).
+//! - **Land**: in the seat's own main phase with an empty stack and a land
+//!   drop left, play a land first (CR 305.2). If the lands in hand differ, which
+//!   one is still the seat's decision.
+//! - **Does nothing**: a spell or ability that, every way it can resolve,
+//!   changes nothing but its cost (`timing.rs` fingerprint) is struck.
+//! - **Harmful**: one whose best outcome leaves the seat worse off than
+//!   passing (by [`value`]: creatures' power and toughness left, other
+//!   permanents, life) is struck; so is a target that leaves the seat worse
+//!   off than doing nothing while another target doesn't.
+//! - **Cancel**: cancelling a cast at its targets is struck while a target
+//!   that isn't harmful is left.
+//! - **Unused mana**: in the seat's own second main phase with an empty stack,
+//!   passing is struck while a sorcery-speed spell is castable and the seat has
+//!   nothing it could do at instant speed instead.
+//! - **Lethal attack**: if every creature that can attack the player doing so
+//!   is lethal however the defender blocks (`combat::Declaration` facts), each
+//!   attacks the player.
+//! - **Swing back**: an attack that lets the opponent's counter-attack kill
+//!   the seat, when staying home would not, is struck.
+//! - **Survive**: a block step option after which no blocks can keep the seat
+//!   alive is struck while one exists that can.
+//!
+//! Hidden information is not modelled: the rules read the board the seat sees.
+
+use std::sync::Arc;
+
+use engine::ai_support::{legal_actions, CandidateAction};
+use engine::game::combat::AttackTarget;
+use engine::game::engine::apply_as_current;
+use engine::game::object_reads::Reader;
+use engine::types::actions::{GameAction, MulliganChoice};
+use engine::types::card_type::CoreType;
+use engine::types::game_state::{GameState, WaitingFor};
+use engine::types::identifiers::ObjectId;
+use engine::types::keywords::Keyword;
+use engine::types::phase::Phase;
+use engine::types::player::PlayerId;
+use engine::types::zones::Zone;
+use mtg_room::agent::{Agent, Built, Decided};
+use mtg_room::cards::CardPool;
+use mtg_room::heuristic::HeuristicAgent;
+use mtg_room::obs::{BuildObs, PickObs, PlayObs};
+use mtg_room::timing::{fingerprint, Fingerprint};
+use rand::Rng;
+use rand_chacha::ChaCha8Rng;
+
+use crate::combat::{Declaration, To};
+
+/// Why the floor struck or played a candidate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Why {
+    First,
+    Mulligan,
+    Keep,
+    Wins,
+    Idle,
+    Land,
+    LandFirst,
+    Nothing,
+    Harmful,
+    Cancel,
+    Unused,
+    Lethal,
+    SwingBack,
+    Survive,
+}
+
+impl Why {
+    pub const ALL: [Why; 14] = [
+        Why::First, Why::Mulligan, Why::Keep, Why::Wins, Why::Idle, Why::Land, Why::LandFirst, Why::Nothing, Why::Harmful,
+        Why::Cancel, Why::Unused, Why::Lethal, Why::SwingBack, Why::Survive,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Why::First => "play_first",
+            Why::Mulligan => "mulligan",
+            Why::Keep => "keep",
+            Why::Wins => "wins_now",
+            Why::Idle => "idle_step",
+            Why::Land => "land",
+            Why::LandFirst => "land_first",
+            Why::Nothing => "does_nothing",
+            Why::Harmful => "harmful",
+            Why::Cancel => "cancel",
+            Why::Unused => "unused_mana",
+            Why::Lethal => "lethal_attack",
+            Why::SwingBack => "swing_back",
+            Why::Survive => "survive",
+        }
+    }
+}
+
+/// What the floor does at one decision.
+#[derive(Clone, Debug, Default)]
+pub struct Verdict {
+    /// Candidates the seat may not choose.
+    pub struck: Vec<(usize, Why)>,
+    /// The candidate the floor plays.
+    pub forced: Option<(usize, Why)>,
+}
+
+impl Verdict {
+    fn strike(&mut self, i: usize, why: Why) {
+        if !self.struck.iter().any(|s| s.0 == i) {
+            self.struck.push((i, why));
+        }
+    }
+
+    fn force(&mut self, i: usize, why: Why) {
+        self.forced = Some((i, why));
+    }
+
+    pub fn is_struck(&self, i: usize) -> bool {
+        self.struck.iter().any(|s| s.0 == i)
+    }
+
+    /// The candidates left to choose from (one if the floor plays it).
+    pub fn allowed(&self, n: usize) -> Vec<usize> {
+        match self.forced {
+            Some((i, _)) => vec![i],
+            None => (0..n).filter(|i| !self.is_struck(*i)).collect(),
+        }
+    }
+
+    /// Why candidate `i` is not open, if it isn't.
+    pub fn why(&self, i: usize) -> Option<(bool, Why)> {
+        if let Some((f, w)) = self.forced {
+            return Some((f == i, w));
+        }
+        self.struck.iter().find(|s| s.0 == i).map(|s| (false, s.1))
+    }
+}
+
+fn other(p: PlayerId) -> PlayerId {
+    PlayerId(1 - p.0.min(1))
+}
+
+fn has(o: &engine::game::game_object::GameObject, t: CoreType) -> bool {
+    o.card_types.core_types.contains(&t)
+}
+
+/// How well `me` stands on this board, in rough points: each creature's power
+/// plus toughness left, 2 per other nonland permanent, 1 per land, half a
+/// point per life point of difference. Mine count for, theirs against. A won
+/// game is +1e6, a lost one -1e6. Hands and libraries don't count, so drawing
+/// cards is worth nothing here (only `Why::Nothing` sees it).
+pub fn value(s: &GameState, me: PlayerId) -> f32 {
+    if let WaitingFor::GameOver { winner } = &s.waiting_for {
+        return match winner {
+            Some(w) if *w == me => 1e6,
+            Some(_) => -1e6,
+            None => 0.0,
+        };
+    }
+    let mut v = 0.0;
+    for o in s.objects.values() {
+        if o.zone != Zone::Battlefield {
+            continue;
+        }
+        let sign = if o.controller == me { 1.0 } else { -1.0 };
+        let w = if has(o, CoreType::Creature) {
+            let p = o.power(Reader::Outside).unwrap_or(0).max(0);
+            let t = (o.toughness(Reader::Outside).unwrap_or(0) - o.damage_marked(Reader::Outside) as i32).max(0);
+            (p + t) as f32
+        } else if has(o, CoreType::Land) {
+            1.0
+        } else {
+            2.0
+        };
+        v += sign * w;
+    }
+    for p in &s.players {
+        v += if p.id == me { 0.5 } else { -0.5 } * p.life as f32;
+    }
+    v
+}
+
+/// The ways one action can play out, explored on a copy.
+#[derive(Clone, Copy, Debug)]
+pub struct Outcome {
+    /// Some branch wins the game for the seat.
+    pub wins: bool,
+    /// Every branch resolved and changed nothing but the cost.
+    pub nothing: bool,
+    /// The best `value` over branches that resolved.
+    pub best: f32,
+}
+
+struct Explorer {
+    me: PlayerId,
+    skip: ObjectId,
+    /// A cast: the card becoming a permanent is its effect (CR 608.3).
+    cast: bool,
+    before: Option<Fingerprint>,
+    budget: usize,
+    wins: bool,
+    changed: bool,
+    unknown: bool,
+    best: f32,
+}
+
+impl Explorer {
+    /// Play `s` on until the stack is empty, everyone passing; at each choice
+    /// along the way, every option (within the budget).
+    fn run(&mut self, mut s: GameState, depth: u32) {
+        for _ in 0..48 {
+            match &s.waiting_for {
+                WaitingFor::GameOver { winner } => {
+                    self.changed = true;
+                    if *winner == Some(self.me) {
+                        self.wins = true;
+                    }
+                    self.best = self.best.max(value(&s, self.me));
+                    return;
+                }
+                WaitingFor::Priority { .. } if s.stack.is_empty() => {
+                    let entered = self.cast && s.objects.get(&self.skip).is_some_and(|o| o.zone == Zone::Battlefield);
+                    if entered || self.before.as_ref().is_some_and(|b| *b != fingerprint(&s, self.skip)) {
+                        self.changed = true;
+                    }
+                    self.best = self.best.max(value(&s, self.me));
+                    return;
+                }
+                WaitingFor::Priority { .. } => {
+                    if apply_as_current(&mut s, GameAction::PassPriority).is_err() {
+                        self.unknown = true;
+                        return;
+                    }
+                }
+                _ => {
+                    if depth > 6 {
+                        self.unknown = true;
+                        return;
+                    }
+                    let options = legal_actions(&s);
+                    if options.is_empty() {
+                        self.unknown = true;
+                        return;
+                    }
+                    for a in options {
+                        if self.budget == 0 {
+                            self.unknown = true;
+                            return;
+                        }
+                        self.budget -= 1;
+                        let mut branch = s.clone();
+                        if apply_as_current(&mut branch, a).is_err() {
+                            continue;
+                        }
+                        self.run(branch, depth + 1);
+                        if self.wins {
+                            return;
+                        }
+                    }
+                    return;
+                }
+            }
+        }
+        self.unknown = true;
+    }
+}
+
+/// Take `action` on a copy of `view` and play on until the stack is empty.
+/// `skip`: the object whose own change doesn't count (the card cast, or the
+/// source of an ability). None when nothing could be resolved.
+pub fn explore(view: &GameState, me: PlayerId, action: &GameAction, skip: ObjectId, cast: bool, budget: usize) -> Option<Outcome> {
+    let before = view.stack.is_empty().then(|| fingerprint(view, skip));
+    let mut copy = view.clone();
+    apply_as_current(&mut copy, action.clone()).ok()?;
+    let mut e = Explorer { me, skip, cast, before, budget, wins: false, changed: false, unknown: false, best: f32::MIN };
+    e.run(copy, 0);
+    if e.best == f32::MIN {
+        return None;
+    }
+    Some(Outcome { wins: e.wins, nothing: !e.changed && !e.unknown && !e.wins && view.stack.is_empty(), best: e.best })
+}
+
+/// The object an action plays (a cast's card, an ability's source).
+fn subject(action: &GameAction) -> Option<(ObjectId, bool)> {
+    match action {
+        GameAction::CastSpell { object_id, .. } => Some((*object_id, true)),
+        GameAction::ActivateAbility { source_id, .. } => Some((*source_id, false)),
+        _ => None,
+    }
+}
+
+const BUDGET: usize = 48;
+
+fn instant_speed(view: &GameState, action: &GameAction) -> bool {
+    match action {
+        GameAction::CastSpell { object_id, .. } => view
+            .objects
+            .get(object_id)
+            .is_some_and(|o| has(o, CoreType::Instant) || o.has_keyword(&Keyword::Flash)),
+        GameAction::ActivateAbility { .. } => true,
+        _ => false,
+    }
+}
+
+/// The floor's verdict at a decision of `me`. `view` is what `me` sees;
+/// `step` the combat declaration being made one creature at a time, whose
+/// options `candidates` are.
+pub fn judge(view: &GameState, me: PlayerId, candidates: &[CandidateAction], step: Option<&Declaration>) -> Verdict {
+    let mut v = Verdict::default();
+    if candidates.len() < 2 {
+        return v;
+    }
+    if let Some(d) = step {
+        combat_step(d, &mut v);
+    } else {
+        match &view.waiting_for {
+            WaitingFor::ChooseStartingPlayer { .. } => {
+                if let Some(i) = candidates.iter().position(|c| matches!(c.action, GameAction::ChooseStartingPlayer { player } if player == me)) {
+                    v.force(i, Why::First);
+                }
+            }
+            WaitingFor::MulliganDecision { .. } => mulligan(view, me, candidates, &mut v),
+            WaitingFor::Priority { .. } => priority(view, me, candidates, &mut v),
+            WaitingFor::TargetSelection { .. } | WaitingFor::TriggerTargetSelection { .. } => targets(view, me, candidates, &mut v),
+            _ => {}
+        }
+    }
+    if v.forced.is_none() && v.struck.len() >= candidates.len() {
+        v.struck.clear();
+    }
+    v
+}
+
+fn mulligan(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &mut Verdict) {
+    let keep = candidates.iter().position(|c| matches!(c.action, GameAction::MulliganDecision { choice: MulliganChoice::Keep }));
+    let again = candidates.iter().position(|c| matches!(c.action, GameAction::MulliganDecision { choice: MulliganChoice::Mulligan }));
+    let (Some(keep), Some(again)) = (keep, again) else { return };
+    let Some(p) = view.players.iter().find(|p| p.id == me) else { return };
+    let size = p.hand.len();
+    let lands = p.hand.iter().filter_map(|id| view.objects.get(id)).filter(|o| has(o, CoreType::Land)).count();
+    if size <= 5 || (2..=size.saturating_sub(2)).contains(&lands) {
+        v.force(keep, Why::Keep);
+    } else {
+        v.force(again, Why::Mulligan);
+    }
+}
+
+fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &mut Verdict) {
+    let n = candidates.len();
+    let my_turn = view.active_player == me;
+    let empty = view.stack.is_empty();
+    let pass = candidates.iter().position(|c| matches!(c.action, GameAction::PassPriority));
+    let main = matches!(view.phase, Phase::PreCombatMain | Phase::PostCombatMain);
+    let idle = empty && (matches!(view.phase, Phase::Upkeep | Phase::Draw) || (my_turn && matches!(view.phase, Phase::End | Phase::Cleanup)));
+    let lands: Vec<usize> = (0..n).filter(|&i| matches!(candidates[i].action, GameAction::PlayLand { .. })).collect();
+    let land_now = my_turn && empty && main && !lands.is_empty();
+
+    // What each spell and ability would do.
+    let mut outs: Vec<Option<Outcome>> = vec![None; n];
+    for (i, c) in candidates.iter().enumerate() {
+        if let Some((id, cast)) = subject(&c.action) {
+            outs[i] = explore(view, me, &c.action, id, cast, BUDGET);
+        }
+    }
+    if let Some(i) = outs.iter().position(|o| o.is_some_and(|o| o.wins)) {
+        v.force(i, Why::Wins);
+        return;
+    }
+    if idle {
+        if let Some(p) = pass {
+            v.force(p, Why::Idle);
+            return;
+        }
+    }
+    if land_now {
+        let name = |i: usize| match &candidates[i].action {
+            GameAction::PlayLand { object_id, .. } => view.objects.get(object_id).map(|o| o.name.clone()),
+            _ => None,
+        };
+        let first = name(lands[0]);
+        if lands.iter().all(|&i| name(i) == first) {
+            v.force(lands[0], Why::Land);
+        } else {
+            for i in (0..n).filter(|i| !lands.contains(i)) {
+                v.strike(i, Why::LandFirst);
+            }
+        }
+        return;
+    }
+    // Passing is the baseline a spell or ability must not fall below.
+    let base = if empty {
+        Some(value(view, me))
+    } else {
+        pass.and_then(|p| {
+            let mut copy = view.clone();
+            apply_as_current(&mut copy, candidates[p].action.clone()).ok()?;
+            let mut e = Explorer { me, skip: ObjectId(u64::MAX), cast: false, before: None, budget: BUDGET, wins: false, changed: false, unknown: false, best: f32::MIN };
+            e.run(copy, 0);
+            (e.best > f32::MIN).then_some(e.best)
+        })
+    };
+    for (i, o) in outs.iter().enumerate() {
+        let Some(o) = o else { continue };
+        if o.nothing {
+            v.strike(i, Why::Nothing);
+        } else if base.is_some_and(|b| o.best < b - 0.5) {
+            v.strike(i, Why::Harmful);
+        }
+    }
+    if let Some(p) = pass {
+        if my_turn && empty && view.phase == Phase::PostCombatMain {
+            let open = |i: &usize| !v.is_struck(*i);
+            let sorcery = (0..n).filter(open).any(|i| matches!(candidates[i].action, GameAction::CastSpell { .. }) && !instant_speed(view, &candidates[i].action));
+            let hold = (0..n).filter(open).any(|i| instant_speed(view, &candidates[i].action));
+            if sorcery && !hold {
+                v.strike(p, Why::Unused);
+            }
+        }
+    }
+}
+
+fn targets(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &mut Verdict) {
+    let n = candidates.len();
+    let cancel = candidates.iter().position(|c| matches!(c.action, GameAction::CancelCast));
+    let now = value(view, me);
+    let mut outs: Vec<Option<Outcome>> = vec![None; n];
+    for (i, c) in candidates.iter().enumerate() {
+        if Some(i) != cancel {
+            outs[i] = explore(view, me, &c.action, ObjectId(u64::MAX), false, BUDGET);
+        }
+    }
+    if let Some(i) = outs.iter().position(|o| o.is_some_and(|o| o.wins)) {
+        v.force(i, Why::Wins);
+        return;
+    }
+    let ok = |o: &Option<Outcome>| o.is_some_and(|o| o.best >= now - 0.5);
+    if !outs.iter().any(ok) {
+        return;
+    }
+    for (i, o) in outs.iter().enumerate() {
+        if o.is_some() && !ok(o) {
+            v.strike(i, Why::Harmful);
+        }
+    }
+    if let Some(c) = cancel {
+        v.strike(c, Why::Cancel);
+    }
+}
+
+/// From the declaration so far: every creature still to ask about that can
+/// attack the player does; is that lethal however the defender blocks?
+pub fn lethal_from(d: &Declaration) -> bool {
+    let at_player = |opts: &[To]| opts.iter().position(|t| matches!(t, To::Attack(AttackTarget::Player(_))));
+    let mut c = d.clone();
+    loop {
+        let opts = c.options();
+        let j = at_player(&opts).unwrap_or(0);
+        let f = c.facts(opts[j]);
+        if !c.choose(j) {
+            return f[19] == 1;
+        }
+    }
+}
+
+fn combat_step(d: &Declaration, v: &mut Verdict) {
+    let opts = d.options();
+    if d.is_block() {
+        // Fact 19: even the best blocks still to come leave me dead.
+        let dead: Vec<bool> = opts.iter().map(|to| d.facts(*to)[19] == 1).collect();
+        if dead.iter().any(|x| !x) {
+            for (k, _) in dead.iter().enumerate().filter(|(_, x)| **x) {
+                v.strike(k, Why::Survive);
+            }
+        }
+        return;
+    }
+    if let Some(k) = opts.iter().position(|t| matches!(t, To::Attack(AttackTarget::Player(_)))) {
+        if lethal_from(d) {
+            v.force(k, Why::Lethal);
+            return;
+        }
+    }
+    // Fact 22: the counter-attack kills me (creatures not asked yet stay home).
+    if d.facts(To::Stay)[22] == 0 {
+        for (k, to) in opts.iter().enumerate().skip(1) {
+            if d.facts(*to)[22] == 1 {
+                v.strike(k, Why::SwingBack);
+            }
+        }
+    }
+}
+
+/// Pick among what the verdict leaves: the floor's own play, else the best
+/// by `scores` (the heuristic's), or uniformly at random.
+pub fn pick(v: &Verdict, n: usize, scores: &[f32], random: Option<&mut ChaCha8Rng>) -> usize {
+    let allowed = v.allowed(n);
+    if allowed.len() == 1 {
+        return allowed[0];
+    }
+    if let Some(rng) = random {
+        return allowed[rng.random_range(0..allowed.len())];
+    }
+    *allowed
+        .iter()
+        .max_by(|&&a, &&b| scores.get(a).copied().unwrap_or(0.0).total_cmp(&scores.get(b).copied().unwrap_or(0.0)).then(b.cmp(&a)))
+        .unwrap_or(&0)
+}
+
+// ── the auditor (traced room games) ──────────────────────────────────────────
+
+/// The floor's opinion of a choice already made, for traced games (see
+/// `mtg_room::game::set_auditor`): "missed:REASON" when the floor would have
+/// played something else, "broke:REASON" when the choice is one it strikes,
+/// "floor:REASON" when the choice is the one it plays, None otherwise.
+/// Attacks and blocks are judged whole, from the declaration chosen.
+pub fn audit(view: &GameState, me: PlayerId, candidates: &[CandidateAction], chosen: &GameAction) -> Option<String> {
+    match chosen {
+        GameAction::DeclareAttackers { attacks, .. } => return audit_attack(view, me, attacks),
+        GameAction::DeclareBlockers { assignments } => return audit_block(view, me, assignments),
+        _ => {}
+    }
+    let v = judge(view, me, candidates, None);
+    let i = candidates.iter().position(|c| c.action == *chosen)?;
+    match v.why(i) {
+        Some((true, w)) => Some(format!("floor:{}", w.name())),
+        Some((false, w)) if v.forced.is_some() => Some(format!("missed:{}", w.name())),
+        Some((false, w)) => Some(format!("broke:{}", w.name())),
+        None => None,
+    }
+}
+
+/// Walk a declaration to the attacks (or blocks) chosen and return the facts
+/// of the last step, or None if the declaration doesn't fit the steps.
+fn walk(view: &GameState, me: PlayerId, want: impl Fn(ObjectId) -> To) -> Option<(Declaration, [u8; crate::combat::FACTS])> {
+    let mut d = Declaration::start(view, me)?;
+    let start = d.clone();
+    loop {
+        let id = d.asked()?;
+        let opts = d.options();
+        let k = opts.iter().position(|t| *t == want(id)).unwrap_or(0);
+        let f = d.facts(opts[k]);
+        if !d.choose(k) {
+            return Some((start, f));
+        }
+    }
+}
+
+fn audit_attack(view: &GameState, me: PlayerId, attacks: &[(ObjectId, AttackTarget)]) -> Option<String> {
+    let (start, f) = walk(view, me, |id| attacks.iter().find(|a| a.0 == id).map_or(To::Stay, |a| To::Attack(a.1)))?;
+    let lethal = lethal_from(&start);
+    if lethal && f[19] == 1 {
+        return Some("floor:lethal_attack".into());
+    }
+    if lethal {
+        return Some("missed:lethal_attack".into());
+    }
+    let (_, home) = walk(view, me, |_| To::Stay)?;
+    (f[22] == 1 && home[22] == 0).then(|| "broke:swing_back".into())
+}
+
+fn audit_block(view: &GameState, me: PlayerId, blocks: &[(ObjectId, ObjectId)]) -> Option<String> {
+    let (_, f) = walk(view, me, |id| blocks.iter().find(|b| b.0 == id).map_or(To::Stay, |b| To::Block(b.1)))?;
+    if f[19] == 0 {
+        return None;
+    }
+    // Could some blocks have kept me alive? Block greedily by the floor's rule.
+    let mut d = Declaration::start(view, me)?;
+    loop {
+        let opts = d.options();
+        let k = (0..opts.len()).find(|&k| d.facts(opts[k])[19] == 0);
+        let Some(k) = k else { return None };
+        let f = d.facts(opts[k]);
+        if !d.choose(k) {
+            return (f[19] == 0).then(|| "broke:survive".into());
+        }
+    }
+}
+
+// ── room agents ──────────────────────────────────────────────────────────────
+
+/// `floor`: the floor, and the heuristic's scores among what it leaves open
+/// (`floor:random`: uniformly at random instead). Drafts and builds as the
+/// heuristic.
+pub struct FloorAgent {
+    spec: String,
+    random: bool,
+    fallback: HeuristicAgent,
+}
+
+/// `allin`: attacks the player with everything it can, never blocks, plays
+/// lands, passes otherwise (the attacker in block puzzles).
+pub struct AllInAgent {
+    fallback: HeuristicAgent,
+}
+
+/// Room agents of this module: `floor[:random]`, `allin`.
+pub fn factory(spec: &str, cards: &Arc<CardPool>, _seed: u64) -> Option<Result<Box<dyn Agent>, String>> {
+    let (kind, arg) = spec.split_once(':').unwrap_or((spec, ""));
+    match kind {
+        "floor" => Some(match arg {
+            "" | "random" => Ok(Box::new(FloorAgent { spec: spec.into(), random: arg == "random", fallback: HeuristicAgent::new(Arc::clone(cards)) }) as Box<dyn Agent>),
+            _ => Err(format!("floor: unknown option '{arg}' (floor or floor:random)")),
+        }),
+        "allin" => Some(Ok(Box::new(AllInAgent { fallback: HeuristicAgent::new(Arc::clone(cards)) }))),
+        _ => None,
+    }
+}
+
+impl Agent for FloorAgent {
+    fn label(&self) -> String {
+        self.spec.clone()
+    }
+
+    fn pick(&mut self, obs: &PickObs, rng: &mut ChaCha8Rng) -> Decided {
+        self.fallback.pick(obs, rng)
+    }
+
+    fn build(&mut self, obs: &BuildObs, rng: &mut ChaCha8Rng) -> Built {
+        self.fallback.build(obs, rng)
+    }
+
+    fn act(&mut self, obs: &PlayObs, rng: &mut ChaCha8Rng) -> Decided {
+        let view = obs.view();
+        let me = obs.seat;
+        let n = obs.candidates.len();
+        if n > 1 {
+            if let Some(mut d) = Declaration::start(view, me) {
+                loop {
+                    let cands = d.candidates();
+                    let v = judge(view, me, &cands, Some(&d));
+                    let mut h = mtg_room::heuristic::score_actions(view, me, &cands);
+                    let stay = h[0];
+                    h.iter_mut().for_each(|x| *x -= stay);
+                    let k = pick(&v, cands.len(), &h, self.random.then_some(&mut *rng));
+                    if !d.choose(k) {
+                        let action = d.finish(view);
+                        let index = obs.candidates.iter().position(|c| c.action == action).unwrap_or(0);
+                        return Decided { index, weights: Vec::new(), free: Some(action) };
+                    }
+                }
+            }
+        }
+        let v = judge(view, me, obs.candidates, None);
+        let h = mtg_room::heuristic::score_actions(view, me, obs.candidates);
+        let k = pick(&v, n, &h, self.random.then_some(&mut *rng));
+        // The viewer's weights: 1 for the floor's own play, 0 for what it
+        // struck, the heuristic's score otherwise.
+        let w = (0..n)
+            .map(|i| match v.why(i) {
+                Some((true, _)) => 1.0,
+                Some((false, _)) => 0.0,
+                None => h[i],
+            })
+            .collect();
+        Decided::weighted(k, w)
+    }
+}
+
+impl Agent for AllInAgent {
+    fn label(&self) -> String {
+        "allin".into()
+    }
+
+    fn pick(&mut self, obs: &PickObs, rng: &mut ChaCha8Rng) -> Decided {
+        self.fallback.pick(obs, rng)
+    }
+
+    fn build(&mut self, obs: &BuildObs, rng: &mut ChaCha8Rng) -> Built {
+        self.fallback.build(obs, rng)
+    }
+
+    fn act(&mut self, obs: &PlayObs, _rng: &mut ChaCha8Rng) -> Decided {
+        let view = obs.view();
+        if let WaitingFor::DeclareAttackers { valid_attacker_ids, .. } = &view.waiting_for {
+            let attacks: Vec<(ObjectId, AttackTarget)> = valid_attacker_ids.iter().map(|id| (*id, AttackTarget::Player(other(obs.seat)))).collect();
+            let action = GameAction::DeclareAttackers { attacks, bands: Vec::new() };
+            let index = obs.candidates.iter().position(|c| c.action == action).unwrap_or(0);
+            return Decided { index, weights: Vec::new(), free: Some(action) };
+        }
+        let pref = |a: &GameAction| match a {
+            GameAction::DeclareBlockers { assignments } if assignments.is_empty() => 3,
+            GameAction::PlayLand { .. } => 2,
+            GameAction::MulliganDecision { choice: MulliganChoice::Keep } => 2,
+            GameAction::ChooseStartingPlayer { .. } => 1,
+            GameAction::PassPriority => 1,
+            _ => 0,
+        };
+        let i = (0..obs.candidates.len()).max_by_key(|&i| (pref(&obs.candidates[i].action), std::cmp::Reverse(i))).unwrap_or(0);
+        Decided::bare(i)
+    }
+}

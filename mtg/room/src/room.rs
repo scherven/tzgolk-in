@@ -207,6 +207,8 @@ fn play_match(
                 memories: [&memories[order[0]], &memories[order[1]]],
                 seed,
                 trace: spec.trace,
+                start: None,
+                until_turn: None,
             },
             [a.as_mut(), b.as_mut()],
         );

@@ -181,11 +181,20 @@ impl GameLogWriter {
     pub fn add(&mut self, r: &GameResult) -> io::Result<()> {
         let z = &mut self.z;
         z.write_all(&r.setup.deal.to_le_bytes())?;
-        z.write_all(&[r.setup.n_players])?;
-        // Policy index in the low six bits, the seat's mode (`Game::set_mode`) above.
+        // Per seat the policy index and the seat's mode (`Game::set_mode`):
+        // policy in the low six bits and mode above while every mode is below
+        // 4; otherwise the player count gets its top bit and each seat byte
+        // holds policy in the low four bits and mode in the high four.
+        let wide = r.setup.modes.iter().any(|&m| m >= 4);
+        z.write_all(&[r.setup.n_players | if wide { 0x80 } else { 0 }])?;
         for (&p, &m) in r.setup.seat_policy.iter().zip(&r.setup.modes) {
-            assert!(p < 64 && m < 4, "policy {p}, mode {m}");
-            z.write_all(&[p | m << 6])?;
+            if wide {
+                assert!(p < 16 && m < 16, "policy {p}, mode {m}");
+                z.write_all(&[p | m << 4])?;
+            } else {
+                assert!(p < 64 && m < 4, "policy {p}, mode {m}");
+                z.write_all(&[p | m << 6])?;
+            }
         }
         z.write_all(&r.setup.tag.to_le_bytes())?;
         z.write_all(&(r.actions.len() as u32).to_le_bytes())?;
@@ -252,9 +261,14 @@ pub fn read_game_log(path: &Path, n_aux: usize) -> io::Result<Vec<LoggedGame>> {
     };
     while i < buf.len() {
         let deal = u64::from_le_bytes(take(&mut i, 8)?.try_into().unwrap());
-        let n = take(&mut i, 1)?[0];
+        let n_byte = take(&mut i, 1)?[0];
+        let (n, wide) = (n_byte & 0x7F, n_byte & 0x80 != 0);
         let seats = take(&mut i, n as usize)?;
-        let (seat_policy, modes) = (seats.iter().map(|b| b & 63).collect(), seats.iter().map(|b| b >> 6).collect());
+        let (seat_policy, modes) = if wide {
+            (seats.iter().map(|b| b & 15).collect(), seats.iter().map(|b| b >> 4).collect())
+        } else {
+            (seats.iter().map(|b| b & 63).collect(), seats.iter().map(|b| b >> 6).collect())
+        };
         let tag = u64::from_le_bytes(take(&mut i, 8)?.try_into().unwrap());
         let na = u32::from_le_bytes(take(&mut i, 4)?.try_into().unwrap()) as usize;
         let actions = take(&mut i, na * 2)?.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();

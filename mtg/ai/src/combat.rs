@@ -39,8 +39,17 @@ pub const LISTED: u8 = 0;
 pub const STEPS: u8 = 1;
 /// ... let phase's AI declare combat for the seat (for comparisons) ...
 pub const PLANNED: u8 = 2;
-/// ... or let phase's AI play the seat (`bot:phase`).
+/// ... or let phase's AI play the seat (`bot:phase`) ...
 pub const PHASE: u8 = 3;
+/// ... or declare in steps, with the floor (`crate::floor`) playing the
+/// obvious moves and striking the bad ones: the seat is asked only where two
+/// or more options are left.
+pub const FLOOR: u8 = 4;
+
+/// Whether a seat in `mode` declares combat one creature at a time.
+pub fn in_steps(mode: u8) -> bool {
+    mode == STEPS || mode == FLOOR
+}
 
 /// Bytes per option (`Declaration::facts`).
 pub const FACTS: usize = 32;

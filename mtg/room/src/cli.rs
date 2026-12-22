@@ -40,6 +40,8 @@ pub fn main() {
         Some("refusals") => cmd_refusals(&args[1..]),
         Some("probe") => cmd_probe(&args[1..]),
         Some("format") => cmd_format(&args[1..]),
+        Some("puzzles") => cmd_puzzles(&args[1..]),
+        Some("games") => cmd_games(&args[1..]),
         _ => Err(USAGE.to_string()),
     };
     if let Err(error) = result {
@@ -61,6 +63,11 @@ const USAGE: &str = "usage:
               else the last — and try every candidate there on a copy;
               --why DIFFICULTY adds phase's ranked scores and decision trace)
   room format --format F [--phase DIR] [--draft-pools FILE] [--allow-unsupported]
+  room puzzles --format F --file PUZZLES.json --agents A[,A...] [--runs 3]
+              [--seed S] [--threads T] --out-dir DIR   (traced; see puzzle.rs)
+  room games  --format F --a SPEC --b SPEC --decks-a FILE [--decks-b FILE]
+              [--games N] [--seed S] [--threads T] [--trace] --out FILE.jsonl
+              (fixed decks from JSON lines, seats alternate; one event per game)
 formats: set:M10 | cube:NAME:LIST_PATH[:CARDS_PER_PACK]
 agents:  random | heuristic; NAME*K repeats
 `run --trace` records weights and a board snapshot at every decision (for the viewer)";
@@ -370,6 +377,7 @@ fn cmd_audit(args: &[String]) -> Result<(), String> {
                 EndReason::GameOver => ("game_over", None),
                 EndReason::DecisionCap => ("decision_cap", None),
                 EndReason::ObjectCap => ("object_cap", None),
+                EndReason::TurnLimit => ("turn_limit", None),
                 EndReason::Stuck(d) => ("stuck", Some(d)),
                 EndReason::Rejected(d) => ("rejected", Some(d)),
                 EndReason::Panic(d) => ("panic", Some(d)),
@@ -674,6 +682,8 @@ fn cmd_probe(args: &[String]) -> Result<(), String> {
             memories: [&memory, &memory],
             seed: game.seed,
             trace: false,
+            start: None,
+            until_turn: None,
         },
         [&mut a[0], &mut b[0]],
     );
@@ -765,6 +775,8 @@ fn cmd_replay(args: &[String]) -> Result<(), String> {
                     memories: [&memory, &memory],
                     seed: game.seed,
                     trace: false,
+                    start: None,
+                    until_turn: None,
                 },
                 [&mut a[0], &mut b[0]],
             );
@@ -815,5 +827,206 @@ fn cmd_format(args: &[String]) -> Result<(), String> {
     for card in &packs[0][0] {
         println!("  {:9} {}", card.rarity, card.name);
     }
+    Ok(())
+}
+
+
+// ── puzzles and fixed-deck games ────────────────────────────────────────────
+
+fn event_of(spec: &FormatSpec, commit: &str, room: u64, seed: u64, agents: Vec<String>, decks: Vec<Vec<String>>, seats: [u8; 2], games: Vec<crate::game::GameRecord>, ms: u64) -> crate::record::EventRecord {
+    let winner = games.first().and_then(|g| g.winner);
+    crate::record::EventRecord {
+        version: crate::record::RECORD_VERSION,
+        room,
+        seed,
+        phase_commit: commit.to_string(),
+        format: spec.clone(),
+        banned: Vec::new(),
+        agents,
+        best_of: 1,
+        packs: vec![Vec::new(), Vec::new()],
+        picks: vec![Vec::new(), Vec::new()],
+        decks,
+        build_errors: vec![None, None],
+        builds: Vec::new(),
+        matches: vec![crate::record::MatchRecord { round: 0, seats, games, winner }],
+        standings: Vec::new(),
+        ms,
+    }
+}
+
+fn file_safe(s: &str) -> String {
+    s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect()
+}
+
+fn cmd_puzzles(args: &[String]) -> Result<(), String> {
+    use crate::puzzle::{build, grade, load_puzzles};
+    let opts = parse_opts(args, &[]);
+    let puzzles = load_puzzles(opts.get("file").ok_or("--file is required")?)?;
+    let agents: Vec<String> = opts.get("agents").ok_or("--agents is required")?.split(',').map(String::from).collect();
+    let runs: u64 = opts.num("runs", 3)?;
+    let seed: u64 = opts.num("seed", 1)?;
+    let threads: usize = opts.num("threads", 8)?;
+    let dir = PathBuf::from(opts.get("out-dir").ok_or("--out-dir is required")?);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let spec = FormatSpec::parse(opts.get("format").ok_or("--format is required")?)?;
+    let (cards, _format) = load(&opts)?;
+    let commit = phase_commit(&opts.phase_root());
+    let jobs: Vec<(usize, usize)> = (0..agents.len()).flat_map(|a| (0..puzzles.len()).map(move |p| (a, p))).collect();
+    let next = AtomicUsize::new(0);
+    let results: Mutex<Vec<(usize, usize, crate::record::EventRecord, u64, Vec<(String, u64)>)>> = Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..threads.min(jobs.len()).max(1) {
+            std::thread::Builder::new().stack_size(256 << 20).spawn_scoped(scope, || loop {
+                let k = next.fetch_add(1, Ordering::Relaxed);
+                let Some(&(a, p)) = jobs.get(k) else { break };
+                let pz = &puzzles[p];
+                let started = Instant::now();
+                let (mut games, mut passed, mut goals) = (Vec::new(), 0u64, Vec::<(String, u64)>::new());
+                let mut decks = vec![Vec::new(), Vec::new()];
+                for r in 0..runs {
+                    let s = seed.wrapping_mul(1_000_003).wrapping_add(r * 7919 + p as u64);
+                    let (state, d) = match build(&cards, pz, s) {
+                        Ok(x) => x,
+                        Err(e) => {
+                            eprintln!("{e}");
+                            break;
+                        }
+                    };
+                    let opp = pz.opp_agent.clone().unwrap_or_else(|| "heuristic".into());
+                    let (Ok(mut x), Ok(mut y)) = (crate::agent::make_agent(&agents[a], &cards, s), crate::agent::make_agent(&opp, &cards, s)) else {
+                        eprintln!("bad agent");
+                        break;
+                    };
+                    let memory = MatchMemory::default();
+                    let g = play_game(
+                        GameSetup {
+                            cards: &cards,
+                            decks: [&d[0], &d[1]],
+                            seats: [0, 1],
+                            memories: [&memory, &memory],
+                            seed: s,
+                            trace: true,
+                            start: Some(state),
+                            until_turn: Some(pz.turn + pz.until),
+                        },
+                        [x.as_mut(), y.as_mut()],
+                    );
+                    let marks = grade(pz, &g, &cards);
+                    if goals.is_empty() {
+                        goals = marks.iter().map(|(g, _)| (g.clone(), 0)).collect();
+                    }
+                    for (i, (_, ok)) in marks.iter().enumerate() {
+                        goals[i].1 += u64::from(*ok);
+                    }
+                    passed += u64::from(marks.iter().all(|m| m.1));
+                    decks = d.to_vec();
+                    games.push(g);
+                }
+                let label = format!("{} | {}: {}/{} | {}", agents[a], pz.name, passed, runs, pz.about);
+                let opp = pz.opp_agent.clone().unwrap_or_else(|| "heuristic".into());
+                let ev = event_of(&spec, &commit, p as u64, seed, vec![label, opp], decks, [0, 1], games, started.elapsed().as_millis() as u64);
+                eprintln!("{} {}: {passed}/{runs}", agents[a], pz.name);
+                results.lock().expect("lock").push((a, p, ev, passed, goals));
+            }).expect("spawn");
+        }
+    });
+    let mut results = results.into_inner().expect("lock");
+    results.sort_by_key(|r| (r.0, r.1));
+    let mut summary = serde_json::Map::new();
+    for (a, agent) in agents.iter().enumerate() {
+        let path = dir.join(format!("puzzles-{}.jsonl", file_safe(agent)));
+        let mut w = std::io::BufWriter::new(std::fs::File::create(&path).map_err(|e| e.to_string())?);
+        let mut rows = Vec::new();
+        for r in results.iter().filter(|r| r.0 == a) {
+            writeln!(w, "{}", serde_json::to_string(&r.2).expect("serialize")).map_err(|e| e.to_string())?;
+            rows.push(serde_json::json!({"puzzle": puzzles[r.1].name, "passed": r.3, "runs": runs, "goals": r.4}));
+        }
+        let solved = results.iter().filter(|r| r.0 == a && r.3 == runs).count();
+        eprintln!("{agent}: {solved}/{} puzzles solved every run -> {}", puzzles.len(), path.display());
+        summary.insert(agent.clone(), serde_json::json!({"solved": solved, "puzzles": rows}));
+    }
+    let text = serde_json::to_string_pretty(&summary).expect("serialize");
+    std::fs::write(dir.join("puzzles-summary.json"), &text).map_err(|e| e.to_string())?;
+    println!("{text}");
+    Ok(())
+}
+
+fn cmd_games(args: &[String]) -> Result<(), String> {
+    use rand::Rng;
+    let opts = parse_opts(args, &["trace"]);
+    let a_spec = opts.get("a").ok_or("--a is required")?.to_string();
+    let b_spec = opts.get("b").ok_or("--b is required")?.to_string();
+    let decks_a = crate::puzzle::load_decks(opts.get("decks-a").ok_or("--decks-a is required")?)?;
+    let decks_b = match opts.get("decks-b") {
+        Some(p) => crate::puzzle::load_decks(p)?,
+        None => decks_a.clone(),
+    };
+    let n: u64 = opts.num("games", 100)?;
+    let seed: u64 = opts.num("seed", 1)?;
+    let threads: usize = opts.num("threads", 14)?;
+    let trace = opts.has("trace");
+    let out = PathBuf::from(opts.get("out").ok_or("--out is required")?);
+    let spec = FormatSpec::parse(opts.get("format").ok_or("--format is required")?)?;
+    let (cards, _format) = load(&opts)?;
+    let commit = phase_commit(&opts.phase_root());
+    if let Some(parent) = out.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let writer = Mutex::new(std::io::BufWriter::new(std::fs::File::create(&out).map_err(|e| e.to_string())?));
+    let next = AtomicU64::new(0);
+    let tally = Mutex::new([0u64; 4]); // a wins, b wins, draws, games
+    let ends: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
+    let started = Instant::now();
+    std::thread::scope(|scope| {
+        for _ in 0..threads.max(1) {
+            std::thread::Builder::new().stack_size(256 << 20).spawn_scoped(scope, || loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                if i >= n {
+                    break;
+                }
+                let s = derive_seed(seed, 7, i, 0);
+                let mut rng = <rand_chacha::ChaCha8Rng as rand::SeedableRng>::seed_from_u64(s);
+                let da = &decks_a[rng.random_range(0..decks_a.len())];
+                let db = &decks_b[rng.random_range(0..decks_b.len())];
+                // Room seat 0 is agent a with deck a; they swap PlayerIds every other game.
+                let flip = i % 2 == 1;
+                let (Ok(mut x), Ok(mut y)) = (crate::agent::make_agent(&a_spec, &cards, s), crate::agent::make_agent(&b_spec, &cards, s ^ 1)) else {
+                    eprintln!("bad agent");
+                    break;
+                };
+                let memory = MatchMemory::default();
+                let t = Instant::now();
+                let (seats, decks, agents): ([u8; 2], [&[String]; 2], [&mut dyn Agent; 2]) =
+                    if flip { ([1, 0], [db, da], [y.as_mut(), x.as_mut()]) } else { ([0, 1], [da, db], [x.as_mut(), y.as_mut()]) };
+                let g = play_game(GameSetup { cards: &cards, decks, seats, memories: [&memory, &memory], seed: s, trace, start: None, until_turn: None }, agents);
+                {
+                    let mut c = tally.lock().expect("lock");
+                    match g.winner {
+                        Some(0) => c[0] += 1,
+                        Some(_) => c[1] += 1,
+                        None => c[2] += 1,
+                    }
+                    c[3] += 1;
+                    let kind = serde_json::to_value(&g.end).ok().and_then(|v| v.get("kind").and_then(|k| k.as_str()).map(String::from)).unwrap_or_default();
+                    *ends.lock().expect("lock").entry(kind).or_default() += 1;
+                    if c[3] % 50 == 0 {
+                        eprintln!("{} games, a {} b {} draws {}, {:.0}s", c[3], c[0], c[1], c[2], started.elapsed().as_secs_f64());
+                    }
+                }
+                let ev = event_of(&spec, &commit, i, s, vec![a_spec.clone(), b_spec.clone()], vec![da.clone(), db.clone()], [0, 1], vec![g], t.elapsed().as_millis() as u64);
+                let line = serde_json::to_string(&ev).expect("serialize");
+                let mut w = writer.lock().expect("lock");
+                let _ = writeln!(w, "{line}");
+            }).expect("spawn");
+        }
+    });
+    writer.into_inner().expect("lock").flush().map_err(|e| e.to_string())?;
+    let c = tally.into_inner().expect("lock");
+    let wr = (c[0] as f64 + 0.5 * c[2] as f64) / c[3].max(1) as f64;
+    let summary = serde_json::json!({"a": a_spec, "b": b_spec, "games": c[3], "a_wins": c[0], "b_wins": c[1], "draws": c[2],
+        "a_score": wr, "se": (wr * (1.0 - wr) / c[3].max(1) as f64).sqrt(), "ends": ends.into_inner().expect("lock"),
+        "secs": started.elapsed().as_secs_f64(), "out": out.display().to_string()});
+    println!("{summary}");
     Ok(())
 }
