@@ -1,0 +1,32 @@
+== s32.log.zst  vs  s32b.log.zst
+deal 4097834335154196423 a_seat 0: len 102 vs 102, identical; scores (1.0, -1.0) vs (1.0, -1.0)
+deal 4097834335154196423 a_seat 1: len 87 vs 87, identical; scores (-1.0, 1.0) vs (-1.0, 1.0)
+deal 5133847178930968717 a_seat 0: len 89 vs 89, identical; scores (1.0, -1.0) vs (1.0, -1.0)
+deal 5133847178930968717 a_seat 1: len 96 vs 96, identical; scores (-1.0, 1.0) vs (-1.0, 1.0)
+deal 16071619895315353734 a_seat 0: len 54 vs 54, identical; scores (1.0, -1.0) vs (1.0, -1.0)
+deal 16071619895315353734 a_seat 1: len 57 vs 57, identical; scores (1.0, -1.0) vs (1.0, -1.0)
+identical games: 6/6
+== s32.log.zst  vs  s64.log.zst
+deal 4097834335154196423 a_seat 0: len 102 vs 92, diverge at action 11; scores (1.0, -1.0) vs (1.0, -1.0)
+deal 4097834335154196423 a_seat 1: len 87 vs 99, diverge at action 4; scores (-1.0, 1.0) vs (-1.0, 1.0)
+deal 5133847178930968717 a_seat 0: len 89 vs 82, diverge at action 3; scores (1.0, -1.0) vs (1.0, -1.0)
+deal 5133847178930968717 a_seat 1: len 96 vs 70, diverge at action 4; scores (-1.0, 1.0) vs (1.0, -1.0)
+deal 16071619895315353734 a_seat 0: len 54 vs 54, diverge at action 4; scores (1.0, -1.0) vs (1.0, -1.0)
+deal 16071619895315353734 a_seat 1: len 57 vs 57, diverge at action 5; scores (1.0, -1.0) vs (1.0, -1.0)
+identical games: 0/6
+== s32.log.zst  vs  s128.log.zst
+deal 4097834335154196423 a_seat 0: len 102 vs 66, diverge at action 11; scores (1.0, -1.0) vs (-1.0, 1.0)
+deal 4097834335154196423 a_seat 1: len 87 vs 91, diverge at action 4; scores (-1.0, 1.0) vs (-1.0, 1.0)
+deal 5133847178930968717 a_seat 0: len 89 vs 55, diverge at action 3; scores (1.0, -1.0) vs (1.0, -1.0)
+deal 5133847178930968717 a_seat 1: len 96 vs 83, diverge at action 4; scores (-1.0, 1.0) vs (-1.0, 1.0)
+deal 16071619895315353734 a_seat 0: len 54 vs 54, identical; scores (1.0, -1.0) vs (1.0, -1.0)
+deal 16071619895315353734 a_seat 1: len 57 vs 64, diverge at action 5; scores (1.0, -1.0) vs (1.0, -1.0)
+identical games: 1/6
+== s64.log.zst  vs  s128.log.zst
+deal 4097834335154196423 a_seat 0: len 92 vs 66, diverge at action 45; scores (1.0, -1.0) vs (-1.0, 1.0)
+deal 4097834335154196423 a_seat 1: len 99 vs 91, diverge at action 7; scores (-1.0, 1.0) vs (-1.0, 1.0)
+deal 5133847178930968717 a_seat 0: len 82 vs 55, diverge at action 29; scores (1.0, -1.0) vs (1.0, -1.0)
+deal 5133847178930968717 a_seat 1: len 70 vs 83, diverge at action 8; scores (1.0, -1.0) vs (-1.0, 1.0)
+deal 16071619895315353734 a_seat 0: len 54 vs 54, diverge at action 4; scores (1.0, -1.0) vs (1.0, -1.0)
+deal 16071619895315353734 a_seat 1: len 57 vs 64, diverge at action 5; scores (1.0, -1.0) vs (1.0, -1.0)
+identical games: 0/6

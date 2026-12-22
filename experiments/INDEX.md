@@ -4,7 +4,7 @@
 
 | Started | Record | Area | Kind | Status | Recorded | Verdict |
 |---|---|---|---|---|---|---|
-| 2026-12-22 | [Why sims-64 search matched sims-32 exactly in the phase0 ladder](2026-12-22-sims-32-64-identical/README.md) | mtg | probe | running | live |  |
+| 2026-12-22 | [Why sims-64 search matched sims-32 exactly in the phase0 ladder](2026-12-22-sims-32-64-identical/README.md) | mtg | probe | done | live | No bug: the 32 = 64 tie is a coincidence.** sims changes play from the first few decisions (0/6 identical games, 32 vs 64), and repeat runs are bit-identical. T… |
 | 2026-12-22 | [Phase upstream merge, card-data regen, ORI/FDN/DSK card fixes](2026-12-22-phase-merge-and-card-fixes/README.md) | mtg | run | running | live |  |
 | 2026-12-22 | [Shorter compiles - what our MTG builds need, what they waste](2026-12-22-infra-compile-time/README.md) | infra | test | running | live |  |
 | 2026-12-21 | [Two drafters from the same start: reward from free play-training games against reward from label games](2026-12-21-mtg-draft-free-labels/README.md) | mtg | run | stopped | live |  |
