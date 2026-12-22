@@ -61,7 +61,8 @@ from model import Net  # noqa: E402
 from ppo import gae, margin_rel  # noqa: E402
 from shards import DevRagged, Ragged, load_iteration  # noqa: E402
 
-RUN = REPO / "mtg/data.nosync/runs/bridge-play"
+# The run whose state.pt (critic), spec and entity table are used; NOISE_RUN names another.
+RUN = Path(os.environ.get("NOISE_RUN") or REPO / "mtg/data.nosync/runs/bridge-play")
 POLICY = ("stem.", "blocks.", "ln_f.", "policy.", "sparse.", "ent1.", "ent_out.", "ent_ctx.", "ent_act.",
           "act_q.", "act1.", "act2.")
 STOP = {"n": 0}
@@ -80,6 +81,8 @@ def device():
     if torch.backends.mps.is_available():
         torch.mps.set_per_process_memory_fraction(0.25)
         return torch.device("mps")
+    if torch.cuda.is_available():
+        return torch.device("cuda")
     return torch.device("cpu")
 
 
@@ -239,6 +242,9 @@ def advantages(ch: Chunk, v, variants, seed):
     for name in dict.fromkeys(v.split("@")[0] for v in variants):
         if name.startswith("gae"):
             out[name], _ = gae(b["game"], b["mover"], ch.real, v, float(name[3:]))
+        elif name.startswith("tgae"):  # tgaeL: decay L per game turn; tgaeL_D: and D per decision inside a turn
+            lt, _, ld = name[4:].partition("_")
+            out[name] = turn_gae(b["game"], b["mover"], b["obs"][:, 0], ch.real, v, float(lt), float(ld or 1.0))
         elif name == "out":  # the outcome alone, no critic
             out[name] = ch.real.astype(np.float32)
         elif name == "null":  # control: no true gradient, the same noise
@@ -248,6 +254,28 @@ def advantages(ch: Chunk, v, variants, seed):
         elif name.startswith("search"):
             out[name] = np.zeros(ch.n, np.float32)
     return out
+
+
+def turn_gae(game, mover, turn, real, v, lam_turn, lam_dec=1.0):
+    """GAE (gamma 1) whose lambda is lam_dec between two decisions of a seat in
+    the same game turn and lam_turn x lam_dec when the next one is in a later
+    turn. turn_gae(.., L, L') with lam_turn 1 is ppo.py's gae at L'."""
+    order = np.lexsort((np.arange(len(game)), mover, game))
+    adv = np.zeros(len(game), dtype=np.float32)
+    g, m = game[order], mover[order]
+    brk = np.flatnonzero((g[1:] != g[:-1]) | (m[1:] != m[:-1])) + 1
+    for seq in np.split(order, brk):
+        last = 0.0
+        for j in range(len(seq) - 1, -1, -1):
+            i = seq[j]
+            if j == len(seq) - 1:
+                nxt, lam = real[i], 0.0
+            else:
+                k = seq[j + 1]
+                nxt, lam = v[k], lam_dec * (lam_turn if turn[k] != turn[i] else 1.0)
+            last = (nxt - v[i]) + lam * last
+            adv[i] = last
+    return adv
 
 
 def base_of(variant):
