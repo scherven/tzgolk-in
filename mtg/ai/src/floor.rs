@@ -66,7 +66,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use engine::ai_support::{legal_actions, CandidateAction};
+use engine::ai_support::{candidate_actions, legal_actions, CandidateAction};
 use engine::game::combat::AttackTarget;
 use engine::game::engine::apply_as_current_for_simulation;
 use engine::game::object_reads::Reader;
@@ -687,6 +687,8 @@ struct Explorer<'a> {
     /// A cast: the card becoming a permanent is its effect (CR 608.3).
     cast: bool,
     budget: usize,
+    /// Responses to look at along one line.
+    responses: u32,
     effect: Effect,
     gains: bool,
     unknown: bool,
@@ -729,10 +731,10 @@ impl Explorer<'_> {
                 WaitingFor::Priority { .. } => {
                     // Something on the stack: whoever has priority may
                     // respond (an instant, an ability) as well as pass.
-                    if responses < max_responses() && self.budget > 0 {
-                        let answers = respond_options(&s);
-                        if !answers.is_empty() {
-                            return self.choose(s, depth, responses, clean, answers);
+                    if responses < self.responses && self.budget > 0 {
+                        let quick = respond_options(&s);
+                        if !quick.is_empty() {
+                            return self.choose(s, depth, responses, clean, quick);
                         }
                     }
                     if sim_apply(&mut s, GameAction::PassPriority).is_err() {
@@ -745,7 +747,7 @@ impl Explorer<'_> {
                         self.unknown = true;
                         return None;
                     }
-                    let mut options = legal(&s);
+                    let mut options = answers(&s);
                     // Backing out is no way for the spell to turn out.
                     if options.iter().any(|a| !matches!(a, GameAction::CancelCast)) {
                         options.retain(|a| !matches!(a, GameAction::CancelCast));
@@ -776,25 +778,34 @@ impl Explorer<'_> {
         let total = options.len();
         let mut got: Option<End> = None;
         let mut seen = 0;
-        for a in options {
+        let mut options = options.into_iter();
+        while let Some(a) = options.next() {
             let passing = matches!(a, GameAction::PassPriority);
             // Passing on a stack costs no budget: it is the line explored anyway.
             if !passing || !at_priority {
                 if self.budget == 0 {
                     // Out of budget among responses: the line read so far
                     // stands, but no win is certified (`seen < total`).
-                    if !at_priority {
+                    if at_priority {
+                        break;
+                    }
+                    // An answer the engine refuses isn't one left out.
+                    if std::iter::once(a).chain(options).any(|a| sim_apply(&mut copy(&s), a).is_ok()) {
                         self.unknown = true;
+                    } else {
+                        seen = total;
                     }
                     break;
                 }
-                self.budget -= 1;
             }
             let mut branch = copy(&s);
             NODES.with(|n| n.set(n.get() + 1));
             if sim_apply(&mut branch, a).is_err() {
                 seen += 1;
                 continue;
+            }
+            if !passing || !at_priority {
+                self.budget -= 1;
             }
             let respond = at_priority && !passing;
             let more = responses + u32::from(respond);
@@ -832,9 +843,13 @@ impl Explorer<'_> {
 /// `skip`: the object whose own change doesn't count (the card cast, or the
 /// source of an ability). None when nothing could be resolved.
 pub fn explore(view: &GameState, me: PlayerId, action: &GameAction, skip: ObjectId, cast: bool, budget: usize) -> Option<Outcome> {
+    explore_with(view, me, action, skip, cast, budget, max_responses())
+}
+
+fn explore_with(view: &GameState, me: PlayerId, action: &GameAction, skip: ObjectId, cast: bool, budget: usize, responses: u32) -> Option<Outcome> {
     // A panic in the copy (an engine invariant tripped by a resampled card,
     // say) means "unknown", never the end of the real game.
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| explore_inner(view, me, action, skip, cast, budget))) {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| explore_inner(view, me, action, skip, cast, budget, responses))) {
         Ok(out) => out,
         Err(_) => {
             if std::env::var_os("MTG_FLOOR_DEBUG").is_some() {
@@ -851,12 +866,12 @@ pub fn explore(view: &GameState, me: PlayerId, action: &GameAction, skip: Object
     }
 }
 
-fn explore_inner(view: &GameState, me: PlayerId, action: &GameAction, skip: ObjectId, cast: bool, budget: usize) -> Option<Outcome> {
+fn explore_inner(view: &GameState, me: PlayerId, action: &GameAction, skip: ObjectId, cast: bool, budget: usize, responses: u32) -> Option<Outcome> {
     let start = Start::of(view, me, skip);
     let mut copy = copy(view);
     NODES.with(|n| n.set(n.get() + 1));
     sim_apply(&mut copy, action.clone()).ok()?;
-    let mut e = Explorer { me, start: &start, cast, budget, effect: Effect::None, gains: false, unknown: false, end: None };
+    let mut e = Explorer { me, start: &start, cast, budget, responses, effect: Effect::None, gains: false, unknown: false, end: None };
     e.run(copy, 0);
     let end = e.end?;
     Some(Outcome {
@@ -897,7 +912,23 @@ const BUDGET: usize = 48;
 /// MTG_FLOOR_RESPONSES.
 fn max_responses() -> u32 {
     static N: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    if plain() {
+        // MTG_FLOOR_COMPARE=N: compare with looking N responses ahead.
+        return std::env::var("MTG_FLOOR_COMPARE").ok().and_then(|v| v.parse().ok()).unwrap_or(2);
+    }
     *N.get_or_init(|| std::env::var("MTG_FLOOR_RESPONSES").ok().and_then(|v| v.parse().ok()).unwrap_or(2))
+}
+
+/// Responses in the first look at an option. With MTG_FLOOR_QUICK=1 there are
+/// none, and only an option that looks like a win, a waste or a loss is looked
+/// at again with them ([`max_responses`]), or every one while the opponent is
+/// at 10 life or less (a second spell on top of the first may win). What goes
+/// missing is now and then the hint that an option which looks fine could be
+/// answered badly. For self-play, where it takes half the time.
+fn first_look(view: &GameState, me: PlayerId) -> u32 {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let quick = *ON.get_or_init(|| std::env::var("MTG_FLOOR_QUICK").is_ok_and(|v| v == "1")) && !plain();
+    if quick && of_player(view, other(me), |p| p.life).is_some_and(|l| l > 10) { 0 } else { max_responses() }
 }
 
 /// What the player with priority could do with something on the stack
@@ -948,6 +979,15 @@ pub fn judge(view: &GameState, me: PlayerId, candidates: &[CandidateAction], ste
     let t = std::time::Instant::now();
     let n0 = NODES.with(|n| n.get());
     let mut v = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| judge_inner(view, me, candidates, step))).unwrap_or_default();
+    if compare_on() {
+        let took = t.elapsed().as_secs_f64();
+        let n1 = NODES.with(|n| n.get());
+        PLAIN.with(|p| p.set(true));
+        let t = std::time::Instant::now();
+        let w = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| judge_inner(view, me, candidates, step))).unwrap_or_default();
+        PLAIN.with(|p| p.set(false));
+        compared(view, &v, &w, [took, t.elapsed().as_secs_f64()], [n1 - n0, NODES.with(|n| n.get()) - n1]);
+    }
     if prof_on() {
         let mut kind = if step.is_some() { "combat-step".to_string() } else { format!("{:?}", view.waiting_for).split([' ', '{', '(']).next().unwrap_or("").to_string() };
         if kind == "Priority" {
@@ -966,8 +1006,45 @@ pub fn judge(view: &GameState, me: PlayerId, candidates: &[CandidateAction], ste
 }
 
 thread_local! {
+    /// Look ahead without the shortcuts (for MTG_FLOOR_COMPARE).
+    static PLAIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn plain() -> bool {
+    PLAIN.with(|p| p.get())
+}
+
+fn compare_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("MTG_FLOOR_COMPARE").is_some())
+}
+
+/// MTG_FLOOR_COMPARE=N: every decision is judged twice, the second time without
+/// the look-ahead's shortcuts and with at most N responses (2: as always);
+/// prints each difference, and every 2,000 decisions
+/// the seconds and engine actions of both.
+fn compared(view: &GameState, v: &Verdict, w: &Verdict, secs: [f64; 2], nodes: [u64; 2]) {
+    static T: std::sync::Mutex<(u64, u64, [f64; 2], [u64; 2])> = std::sync::Mutex::new((0, 0, [0.0; 2], [0; 2]));
+    let (a, b) = (format!("{v:?}"), format!("{w:?}"));
+    let mut t = T.lock().unwrap();
+    t.0 += 1;
+    if a != b {
+        t.1 += 1;
+        let at: String = format!("{:?}", view.waiting_for).chars().take_while(|c| c.is_alphanumeric()).collect();
+        eprintln!("FLOORDIFF turn {} {:?} {at}: with {a} | without {b}", view.turn_number, view.phase);
+    }
+    for k in 0..2 {
+        t.2[k] += secs[k];
+        t.3[k] += nodes[k];
+    }
+    if t.0 % 2000 == 0 {
+        eprintln!("FLOORCOMPARE {} decisions, {} differ, {:.1}s against {:.1}s, {} actions against {}", t.0, t.1, t.2[0], t.2[1], t.3[0], t.3[1]);
+    }
+}
+
+thread_local! {
     /// Seconds by piece of the look-ahead on this thread (for `prof`).
-    static PIECES: std::cell::RefCell<[f64; 4]> = const { std::cell::RefCell::new([0.0; 4]) };
+    static PIECES: std::cell::RefCell<[f64; 3]> = const { std::cell::RefCell::new([0.0; 3]) };
 }
 
 fn timed<T>(k: usize, f: impl FnOnce() -> T) -> T {
@@ -986,6 +1063,15 @@ fn sim_apply(s: &mut GameState, a: GameAction) -> Result<engine::types::game_sta
 
 fn legal(s: &GameState) -> Vec<GameAction> {
     timed(1, || legal_actions(s))
+}
+
+/// `legal(s)`, or for a target a superset: there the engine finds out what is
+/// legal by playing each target on a copy, which the look-ahead does anyway.
+fn answers(s: &GameState) -> Vec<GameAction> {
+    if !plain() && matches!(s.waiting_for, WaitingFor::TargetSelection { .. }) && s.payment_transaction.is_none() && !s.layers_dirty.is_dirty() {
+        return timed(1, || candidate_actions(s).into_iter().map(|c| c.action).collect());
+    }
+    legal(s)
 }
 
 fn copy(s: &GameState) -> GameState {
@@ -1142,7 +1228,28 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
             break;
         }
         if let Some((id, cast)) = subject(&c.action) {
-            outs[i] = explore(view, me, &c.action, id, cast, BUDGET);
+            outs[i] = explore_with(view, me, &c.action, id, cast, BUDGET, first_look(view, me));
+        }
+    }
+    // Passing is the baseline a spell or ability must not fall below.
+    let base = if empty {
+        Some(value(view, me))
+    } else {
+        pass.and_then(|p| {
+            let mut copy = copy(view);
+            sim_apply(&mut copy, candidates[p].action.clone()).ok()?;
+            let start = Start::of(view, me, ObjectId(u64::MAX));
+            let mut e = Explorer { me, start: &start, cast: false, budget: BUDGET, responses: max_responses(), effect: Effect::None, gains: false, unknown: false, end: None };
+            e.run(copy, 0);
+            e.end.map(|e| e.score)
+        })
+    };
+    if first_look(view, me) < max_responses() {
+        for (i, c) in candidates.iter().enumerate() {
+            let again = outs[i].is_some_and(|o| o.wins || o.nothing || base.is_some_and(|b| o.harmful(view, b)));
+            if let (true, Some((id, cast))) = (again, subject(&c.action)) {
+                outs[i] = explore(view, me, &c.action, id, cast, BUDGET);
+            }
         }
     }
     if let Some(i) = (0..n).find(|&i| outs[i].is_some_and(|o| o.wins) && wins_anyway(view, me, &candidates[i].action)) {
@@ -1183,19 +1290,6 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
             }
         }
     }
-    // Passing is the baseline a spell or ability must not fall below.
-    let base = if empty {
-        Some(value(view, me))
-    } else {
-        pass.and_then(|p| {
-            let mut copy = copy(view);
-            sim_apply(&mut copy, candidates[p].action.clone()).ok()?;
-            let start = Start::of(view, me, ObjectId(u64::MAX));
-            let mut e = Explorer { me, start: &start, cast: false, budget: BUDGET, effect: Effect::None, gains: false, unknown: false, end: None };
-            e.run(copy, 0);
-            e.end.map(|e| e.score)
-        })
-    };
     for (i, o) in outs.iter().enumerate() {
         let Some(o) = o else { continue };
         if o.nothing && o.effect == Effect::None {
@@ -1266,7 +1360,14 @@ fn targets(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &m
     let mut outs: Vec<Option<Outcome>> = vec![None; n];
     for (i, c) in candidates.iter().enumerate() {
         if Some(i) != cancel {
-            outs[i] = explore(view, me, &c.action, ObjectId(u64::MAX), false, BUDGET);
+            outs[i] = explore_with(view, me, &c.action, ObjectId(u64::MAX), false, BUDGET, first_look(view, me));
+        }
+    }
+    if first_look(view, me) < max_responses() {
+        for (i, c) in candidates.iter().enumerate() {
+            if outs[i].is_some_and(|o| o.wins || o.nothing || o.harmful(view, now) || (o.best - now).abs() < 0.01) {
+                outs[i] = explore(view, me, &c.action, ObjectId(u64::MAX), false, BUDGET);
+            }
         }
     }
     if std::env::var_os("MTG_FLOOR_DEBUG").is_some() {
