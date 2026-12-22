@@ -5,7 +5,7 @@ The same inputs, actions, floor and command line as `mtg/ai` has on phase, so th
 - Why, and every deliberate difference: `mtg/ENGINE_SWITCH.md`. It is decided and wins over everything else.
 - What each byte means and where the engines differ: the reading notes in `mtg/data.nosync/engines/notes/` (not in git): `inputs.md`, `engine-decisions.md`, `engine-state.md`, `combat.md`, `floor.md`, `tooling.md`, `patches.md`. Sections marked CORRECTED win over older text.
 
-**State (2026-12-22): a skeleton.** Types, signatures and contracts are real; bodies are `todo!("Wn")`, where Wn is the work package that fills them.
+**State (2026-12-22, evening): a skeleton, checked once by a critic and mended.** Types, signatures and contracts are real; bodies are `todo!("Wn")`, where Wn is the work package that fills them. Written and tested already: the plain types, `eng.rs` (but for `deal`, which waits for the engine's patch 3), `differences.rs`, the positions. Written but never run, because the parts below them are missing: the loop of `game.rs`, `check::leaks` and `check::replay`, and most of `support.rs`.
 
 ## Map
 
@@ -21,14 +21,15 @@ game = all of it as selfplay::Game;  puzzle, check and bin/aky-play use game
 | `view.rs` | `View`: what a seat may know and may do, plain data | done |
 | `act.rs` | `Act`: an option as data; its group, primary card, semantic id, cards named | done |
 | `waiting.rs`, `names.rs` | phase's question names with their bytes; card names with vocabulary id and features | done |
-| `eng.rs` | the one door to our patches of the engine; ends in `missing(..)` until they are in the checkout | W3 |
+| `eng.rs` | the one door to our patches of the engine; only `deal` still ends in `missing(..)` | done, `deal` W3 |
+| `differences.rs` | the deliberate differences in options, by name; brings a view from phase to what ours must be (tests only) | done |
 | `cards.rs` | tables per card and ability, made at the start | W1 |
 | `from_aky.rs` | engine to `View` | W1 |
-| `support.rs` | positions for tests in both engines, golden lines, `diff` of views | W1 |
+| `support.rs` | positions for tests in both engines, the pairing of card numbers, moves in words; all inputs of a decision to compare (`Inputs`); golden lines | our side done; phase's W1, `Golden::of` W2 |
 | `from_phase.rs` | phase to `View`, for tests only | W2 |
 | `encode.rs`, `answers.rs`, `heuristic.rs`, `steps.rs` | `View` to bytes, ids, rows; combat one creature at a time | W2 |
 | `layer.rs` | which engine questions reach the seat, options and moves, silent and forced ones | W3 |
-| `game.rs`, `check.rs`, `bin/aky-play.rs` | the game, large checks, the program | W4 |
+| `game.rs`, `check.rs`, `bin/aky-play.rs` | the game, large checks, the program | loop, worlds, `leaks`, `replay` written; the rest W4 |
 | `floor/lookahead.rs` | playing an option out in dealt worlds | W5 |
 | `floor/mod.rs`, `floor/rules.rs`, `floor/doom.rs`, `puzzle.rs`, `words.rs` | the floor's rules, sure losses, puzzles, options in words | W6 |
 | `speed.rs` | random games on the bare engine, to time builds | done |
@@ -37,36 +38,54 @@ game = all of it as selfplay::Game;  puzzle, check and bin/aky-play use game
 
 1. **`View` is the border.** Encoder, heuristic, combat steps, answers and `floor/rules.rs` see no type of Antikythera. A view says what *phase* would show (top of `view.rs`), and both readers must give equal views for equal positions. A field that turns out to be missing goes into `view.rs`, described in phase's terms, and into both readers, in one commit.
 2. **Seats are absolute** (0 and 1); `view.me` is the seat asked. **`Id` is a card's serial**: only order and equality mean anything. Creatures are ordered by `View::creatures`, options by `Act`'s own order.
-3. **Options are legal and complete.** In `Opt { act, mv }`, `act` says what the option is and `mv` takes it. Moves hold at the same question of every world dealt from the game.
+3. **Options are legal and complete.** In `Opt { act, mv }`, `act` says what the option is and `mv` takes it. Moves hold at the same question of every world dealt from the game. A card that can be cast in several ways is one option; the way is asked next (`Move::Way`), as on phase.
 4. **Read from `eng::shown`, step the engine.** At a question asked while something resolves, the engine's own state is the one from before it.
-5. **No silent fallback.** What can't happen is counted and reported: `layer::Counts` (`unknown`, `repaired`), `floor::Trouble`, `eng::Unforeseen`, `Decision::unnamed`. `AkyGame::closing_notes` writes them. A clean game writes nothing. A game that is stopped instead of ended (a cap, a panic, stuck) writes exactly one note whose `kind` is its `end`: `mtg/tools/model_tests.py` counts these as cut off, so a new kind of end belongs in its `CUT` too, unless it ends in `_cap`.
+5. **No silent fallback.** What can't happen is counted and reported: `layer::Counts::unknown`, `floor::Trouble`, `eng::Unforeseen`, `Decision::unnamed`. `AkyGame::closing_notes` writes them; a clean game writes nothing. What may happen but changes a choice is a statistic, in every game's `stats`: `repaired` (a declaration put right, a creature that must attack), `cut` (options left out, creature types), `engine_steps`. A game that is stopped instead of ended writes exactly one note whose `kind` is its `end`: `decision_cap`, `step_cap`, `object_cap`, `rejected`, `panic`. `mtg/tools/model_tests.py` counts these as cut off, so a new kind of end belongs in its `CUT` too, unless it ends in `_cap`. A world that can't be dealt (8 seeds tried) is a stopped game `no_world` for whoever searches in it, and is counted in the game it came from (`undealt`).
 6. **Only counts limit anything**, never seconds. Everything random comes from the game's seed through `speed::mix`.
-7. **Nothing hidden leaks.** The true hidden cards are touched in two places: the engine's own steps, and `View::opp_hand` for the critic. The floor looks ahead only in worlds from `Layer::deal`.
-8. **Speed.** Per decision: no strings, no hash maps, no `describe`, no lock on `names`; one pass over the battlefield per reading.
+7. **Nothing hidden leaks.** The true hidden cards are touched in two places: the engine's own steps, and `View::opp_hand` for the critic. The floor looks ahead only in worlds from `Layer::deal`. An option may not tell by its number or its place what the seat doesn't know (a search names the copy with the lowest number). Checking this means reading everything anew from the dealt world (`AkyGame::reread`), never comparing the copied decision, and showing that hidden cards did change (`check::Leaks::proves_something`).
+8. **Speed.** Per decision: no strings, no hash maps, no `describe`, no lock on `names`; one pass over the battlefield per reading. The targets are below.
 9. **Shared maths stays shared.** Need more of it? Make it `pub` or generic in `mtg-ai` and show that `mtg-play` still plays the same games (last section). Shared now:
    - `mtg_ai::combat`: `Prompt`, `Declaration`, `Fighter`, `fight`, `least_through`, `encode_fights`, `split_facts`, `target_facts`, `other_kills`
    - `mtg_ai::floor`: `Why`, `Verdict`, `Effect`, `Outcome`, `keeps`, `combat_step`, `lethal_from`, `pick`
    - `mtg_ai::answers`: `mark`, `places`, `add`; `mtg_ai::play`: sizes, places, `spec`
 
+10. **A deliberate difference has a name.** Every one is a row of ENGINE_SWITCH.md's table; one that changes options is also in `differences.rs`, a question phase asks in another order is in the position (`there`), one it doesn't have too (`only_here`). A test that lets anything else pass is broken. Found a new one? Add the row, then the name, then the position.
+
+## Speed targets
+
+Set before anything was measured, from a random game's 633 engine questions, of which about 120 reach a seat, and 0.73 ms for the bare engine. One thread, `aky-play check speed --games 4000`, random players, median of three runs:
+
+| Part | Package | Target |
+|---|---|---|
+| settle and list options | W3 | 3 us per question asked |
+| read the view | W1 | 3 us |
+| ids, observation, sparse ids, rows | W2 | 4 us |
+| a whole random game without a floor, inputs written | W4 | 2.5 ms |
+| the floor, with look-ahead | W5, W6 | no target: report microseconds per decision and the share of the look-ahead |
+
+Missing a target is no reason to leave something out: report the number and where the time goes.
+
 ## Work packages
 
 Each can start now: the others' parts are stubs with fixed signatures. If you must change a signature others use, tell them first. A package is finished when its tests pass (those marked `#[ignore = "Wn"]` lose the mark, or keep it only because they need data) and someone else has checked it.
 
-**W1 Reader**: `cards.rs`, `from_aky.rs`, `support.rs`, `tests/positions.json`
+**W1 Reader**: `cards.rs`, `from_aky.rs`, `Position::phase_start`, `phase_play` in `support.rs`, `tests/positions.json`
 - Read: inputs 2, 3, 4.1; engine-state 2, 3; combat 5; patches 1, 2, 4.
-- Accepted: `tests/reader.rs`: every position equal field by field in both engines, nothing hidden in a view. `positions.json` covers every question kind of engine-decisions 10.1. Ability numbers equal phase's for every FDN card (test `ability_numbers`, to write).
+- Accepted: `tests/reader.rs`: every position equal field by field in both engines but for the differences it names, nothing hidden in a view. `positions.json` reaches every question kind (`tests/positions.rs` proves it on the bare engine, now); what phase calls each question (`asks`) and in which order it asks (`there`) was written from the notes and has yet to be shown on phase: where a position is wrong there, correct the position, not the comparison. Ability numbers equal phase's for every FDN card (test `ability_numbers`, to write).
 
 **W2 Encoder**: `from_phase.rs`, `encode.rs`, `answers.rs`, `heuristic.rs`, `steps.rs`
 - Read: inputs 4 to 8; combat 2 to 4, 6.4. Needs no Antikythera.
-- Accepted: `tests/encoder.rs` with its golden file; `aky-play check encoder --games 2000`: no byte, id or row differs from phase's in modes STEPS and FLOOR. Decisions a view can't hold are counted by kind and each kind explained.
+- Accepted: `tests/encoder.rs` with its golden file; `aky-play check encoder --games 2000`, once more with `MTG_COMBAT_OBS=1`: no byte, id or row differs from phase's in modes STEPS and FLOOR, with `Decision::like_phase` on. Off, as in games, rows differ only where a number equals the id of a card the option names; the check counts them. Decisions a view can't hold are counted by kind, and only kinds in `check::EXPECTED` may come.
 
 **W3 Layer**: `layer.rs`, `eng.rs`
 - Read: engine-decisions 3 to 11; combat 4.5, 6; patches.
-- Accepted: `tests/layer.rs` with the cases listed at its end; 1,000 random games with `Counts::unknown` empty and every move accepted; questions per game and kind as in engine-decisions 12, or explained.
+- Read also: the rules team's `notes/rules/engine-api-changes.md`; not all of it is in our branch yet.
+- Accepted: `tests/layer.rs` with the cases listed at its end; 1,000 random games with `Counts::unknown` empty and every move accepted; questions per game and kind as in engine-decisions 12, or explained. Verify with a full table (position "the cheap way for a full table") as what the engine asks for Blasphemous Edict's cheap way: the notes don't say.
 
 **W4 Game and program**: `game.rs`, `check.rs`, `bin/aky-play.rs`
 - Read: play.md; engine-state 5 to 7; tooling 1.
-- Accepted: `tests/game.rs`; `check leaks`, `check replay`, `check sound --games 100000`; a short `ppo.py` run with `aky-play`; `stats` readable by `run_analyze.py` and `game_length_check.py`; an old net (mode 4) loads and plays.
+- The loop, the worlds, the notes, `leaks` and `replay` are written and unproved: they are yours from the first run on. `decks`, `with_decks`, `from_layer`, `action_name`, the program and the other checks are to write.
+- Accepted: `tests/game.rs`; `check leaks` (it must also prove that hidden cards changed), `check replay` (selfplay's `replay-check` compares scores only), `check sound --games 100000`; `check speed`; a short `ppo.py` run with `aky-play`; `stats` readable by `run_analyze.py` and `game_length_check.py`; an old net (mode 4) loads and plays.
 
 **W5 Look-ahead**: `floor/lookahead.rs`
 - Read: floor 0, 2, 3, 8.2 to 8.6, 8.8, 8.10, 8.11.
@@ -74,15 +93,16 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
 
 **W6 Rules, sure losses, puzzles**: `floor/mod.rs`, `floor/rules.rs`, `floor/doom.rs`, `puzzle.rs`, `words.rs`
 - Read: floor 1, 4 to 7, 8.1, 8.7, 8.9; combat 7.
-- Accepted: `tests/puzzles.rs` with ENGINE_SWITCH.md's numbers, exceptions explained; `check floors`: facts and advice equal phase's, or explained.
+- Accepted: `tests/puzzles.rs`: each puzzle that phase solves in three of three runs (`tests/puzzles-phase.json`) is solved here in three of three, but for the exceptions named there; `check floors`: facts and advice equal phase's, or explained.
 
 How they come together: W1 and W3 give views of positions; with W2 their inputs; then W4 plays `random` and `heuristic` (mode STEPS, no floor); W5 and W6 add mode FLOOR.
 
 ## Differences a user of phase will notice
 
 - A cast can't be taken back. Puzzle F15 (`keep:Fleeting Flight`) asks for just that, so it can't pass.
-- Two floor puzzles use cards the engine doesn't have yet: F20 (Cruel Tutor) and F23 (Empty City Ruse). Until it does, 28 of the 31 floor puzzles is the most possible. `tests/cards.rs` keeps the list.
+- Two floor puzzles use cards the engine doesn't have yet: F20 (Cruel Tutor) and F23 (Empty City Ruse). Until it does, 28 of the 31 floor puzzles is the most possible; with them 30. The rules team has added both (branch `tzgolk/base`); when they reach our branch, `tests/cards.rs` fails and says what to take out.
 - Decks with a card the engine lacks are left out, and the program says which cards (`game::decks`). To compare with `mtg-play` deal by deal, first make a deck file without them: `aky-play decks IN OUT`.
+- The order of a cast's questions is the engine's: kicker and extra costs before targets. The net was trained with phase's order; its inputs at these questions are the same but for the order.
 - Seats in modes 0, 2 and 3 (phase's list, phase's planner, phase's AI) are refused with an explanation. `bot:heuristic` and `random` are asked one creature at a time here, but choose whole attacks and blocks from phase's list in `mtg-play`: don't compare those two between the programs without allowing for that.
 - `MTG_FLOOR_QUICK` is ignored (the program says so). `MTG_GUESS_DECKS` and `MTG_CARDS_DIR` stop the program.
 
@@ -115,7 +135,7 @@ cargo build --release -p mtg-ai -j 5      # mtg-play and the others, as before
 ## Tests
 
 ```
-cargo test --release -p mtg-aky -j 5      # what needs no data
+cargo test --release -p mtg-aky -j 5      # what needs no data, the positions on the bare engine too
 
 export MTG_FORMAT=set:FDN MTG_HUMAN_DECKS=$PWD/data.nosync/human/fdn-decks.jsonl
 export MTG_DECK_MODEL=$PWD/data.nosync/human/fdn-deck-model.json
@@ -124,3 +144,21 @@ target.nosync/release/aky-play check encoder --games 2000      # the large runs:
 ```
 
 After a change in `mtg-ai`, `mtg-room` or `selfplay`, show that `mtg-play` plays the same games: run `experiments/2026-12-22-mtg-engine-switch/code/architect/arenas.sh PROGRAM DIR 1` with the program from before and after. Spec (but for its `sources`), entities, results and logs must be equal byte for byte. The `stats` files may differ in the order of the floor's reasons.
+
+## Asked of the engine
+
+`mtg/data.nosync/engines/notes/engine-requests.md`. The one that matters: `Engine::deal` must build a world from what the seat knows and the seed alone (unknown cards put in an order of their own before the shuffle), or the choice of world tells something of the true cards. `tests/layer.rs` has the test.
+
+## Changed since the first skeleton
+
+For whoever read it before 2026-12-22, 17:00:
+
+- `act.rs`: new `Crew`, `Station`, `Saddle`, `FaceDown`, `AdventureFace`, `ModalFace`, `AlternativeCast`, `CastVariant`; one `Cast` per card.
+- `view.rs`: `order` holds each seat's creatures (`creature_order`, called once by each reader); `View::faults` checks a view by itself; masks are lists of bits in JSON.
+- `layer.rs`: the layer keeps its options (`options()` gives a slice) and the numbers of its cards (`Layer::id`, `object`, `Numbers`); `declare`, `complete`, `declare_nothing`; `Counts` has `attackers`, `blockers`, `repaired`, `cut`.
+- `encode.rs`: `Decision::unnamed`, `like_phase`, `judged`; sparse ids in a fixed order. `answers::answer` takes `like_phase`.
+- `cards.rs`: `AbilityInfo` tells mana abilities apart in three ways.
+- `from_aky::view(layer, deck)`; `from_phase::act` returns a `Result`.
+- `floor::Scene` has no list of options: the layer has it.
+- `game.rs`: `reread`, `guarded`, `determinize` that may find no world. `check.rs`: `leaks`, `replay`, `Leaks`, `EXPECTED`.
+- `support.rs`: `Position` and `Do` can say much more; `Inputs`, `Golden` with advice, strikes, kind and the critic's sparse ids.

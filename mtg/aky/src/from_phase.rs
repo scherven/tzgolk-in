@@ -26,8 +26,9 @@ use crate::view::View;
 /// - A cast or activation whose payment mode isn't `Auto` ("AutoExceptSacrificialMana",
 ///   about 0.3% of the casts: a Treasure could pay) marks another text in its row.
 ///   Antikythera pays by itself, so no `Act` says it: `Err` "payment_mode: ...".
-/// - `Err`: something the view can't hold (a whole attack as an option, a
-///   mana payment, a `WaitingFor` or action without a counterpart), in words.
+/// - `Err`: something the view can't hold, in words: a whole attack or block as an
+///   option ("whole_declaration: ..."), a mana payment ("mana_payment: ..."), a
+///   `WaitingFor` or action without a counterpart ("unknown: ...").
 ///   The text before the first ":" is the kind; the encoder check counts by it and
 ///   fails on a kind that isn't in `check::EXPECTED`.
 pub fn view(d: &PlayDecision) -> Result<View, String> {
@@ -36,8 +37,9 @@ pub fn view(d: &PlayDecision) -> Result<View, String> {
 }
 
 /// The view of a position itself, for the reader tests: at the open question of
-/// `state`, whose options are phase's (`ai_support::candidate_actions`, sorted). It
-/// filters `state` for the seat asked.
+/// `state`, whose options are phase's (`ai_support::candidate_actions`, sorted; at
+/// `AssignCombatDamage` with `combat::more_splits`, as a seat asked in steps gets
+/// them). It filters `state` for the seat asked.
 pub fn position(state: &GameState, me: PlayerId, deck: &[String]) -> Result<View, String> {
     let _ = (state, me, deck);
     todo!("W2")

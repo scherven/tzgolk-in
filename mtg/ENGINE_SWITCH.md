@@ -21,6 +21,7 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | Copies of a card in a library search | every copy | one of them, the one with the lowest number | the library is shuffled afterwards; naming the first from the top would say where it lies |
 | Triggers to order | the whole order at once | the next one, until one is left | the same choices; for two triggers the same two options |
 | Targets, kicker, extra costs, X | targets first | the engine's order | same choices |
+| Counters to remove as a cost (Quilled Greatwurm from the graveyard) | phase's own question, not compared yet | one counter at a time, six in all | the engine's way |
 | X | up to what can be paid | the same, at most 30 | the engine's list ends there |
 | Dividing a spell's damage (Chandra) | not asked, a known fault | asked | the rules |
 | A creature type to name (Banner of Kinship, Secluded Courtyard) | all of them, over 400, of which 63 have a place | those in my deck, then those on the battlefield, mine first, 63 at most; what is left out is counted | the rest can't matter, and which 63 of 400 had a place was the alphabet |

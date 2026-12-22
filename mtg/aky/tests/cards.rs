@@ -18,7 +18,7 @@ fn the_engine_has_every_card_of_the_positions() {
 }
 
 /// Puzzles that can't be played for want of a card. Take a line out when the
-/// engine gets the card (rules team), and raise the numbers in `puzzles.rs`.
+/// engine gets the card (rules team), and the puzzle out of `NOT_HERE` in `puzzles.rs`.
 const CANT_PLAY: [&str; 2] = ["floor F20-tutor-to-top: {\"Cruel Tutor\"}", "floor F23-skip-combat: {\"Empty City Ruse\"}"];
 
 #[test]
