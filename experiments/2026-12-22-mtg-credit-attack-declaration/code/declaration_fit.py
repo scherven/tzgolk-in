@@ -5,6 +5,10 @@ decision after the run (or the result) minus V at the run's first step, V from t
 Fits (MLP 2x256, squared error; train chunks 0-12, early stop on 13, test 14-19), share of the change explained on test:
   state     the observation and hidden-hand numbers at the first step (control: should explain about nothing)
   decl      state + the chosen options' feature rows pooled over the run (sum, mean, the last step's row, number of steps)
+  seen      state + every legal option's feature row at the first and the last step, pooled (mean and max): what the position
+            holds that the observation doesn't show (in steps mode the fight's numbers are on the options), whatever was chosen.
+            Added after the first run, where `decl` beat `state` by a lot for blocks: some of that was the incoming attack, which
+            the observation doesn't show, and not the choice. The choice's own part is `decl` (now on top of `seen`) minus `seen`.
   steps     no fit: the sum of the per-step action-critic residuals (Q - V of CRITQ_DIR) over the run
 Runs with a single step are reported apart from runs of two or more."""
 import json, sys
@@ -19,7 +23,7 @@ data, critq, out_json = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]);
 spec = json.loads((data / "spec.json").read_text()); KIND = spec["kind_names"].index(kind_name)
 dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 osc, hsc, asc = (np.array(spec[k], np.float32) for k in ("obs_scale", "hidden_scale", "action_scale"))
-X0, XD, Y, S, CH, NS = [], [], [], [], [], []
+X0, XD, XS, Y, S, CH, NS = [], [], [], [], [], [], []
 for d in sorted(data.glob("c[0-9][0-9][0-9]")):
     b = load_iteration(d, spec); n = len(b["act"]); v = np.load(critq / f"{d.name}.npy"); q = np.load(critq / f"q-{d.name}.npy")
     real = margin_rel(b["score_rel"], b["n"]); turn = b["obs"][:, 0]
@@ -40,17 +44,21 @@ for d in sorted(data.glob("c[0-9][0-9][0-9]")):
     rows = order[idx]
     summ = np.zeros((R, chosen.shape[1]), np.float32); np.add.at(summ, rid, chosen[rows])
     s_res = np.bincount(rid, weights=(q - v)[rows], minlength=R)
+    af = b["afeat"].astype(np.float32) * asc; offs = np.r_[0, np.cumsum(b["nlegal"])][:-1]
+    pool = lambda recs: np.concatenate([np.add.reduceat(af, offs, 0)[recs] / b["nlegal"][recs][:, None], np.maximum.reduceat(af, offs, 0)[recs]], 1)
+    XS.append(np.concatenate([pool(order[first]), pool(order[last_pos])], 1).astype(np.float32))
     feat = np.concatenate([summ, summ / steps[:, None], chosen[order[last_pos]], steps[:, None] / 4.0], 1)
     X0.append(np.concatenate([b["obs"][order[first]] * osc, b["hid"][order[first]] * hsc], 1).astype(np.float32)); XD.append(feat.astype(np.float32))
     Y.append(y.astype(np.float32)); S.append(s_res.astype(np.float32)); CH.append(np.full(R, int(d.name[1:]))); NS.append(steps)
     print(d.name, R, "declarations", flush=True)
-X0, XD, Y, S, CH, NS = map(np.concatenate, (X0, XD, Y, S, CH, NS))
+X0, XD, XS, Y, S, CH, NS = map(np.concatenate, (X0, XD, XS, Y, S, CH, NS))
 tr, va, te = (np.flatnonzero(m) for m in (CH <= 12, CH == 13, CH >= 14))
 y_t = torch.from_numpy(Y).to(dev)
 
 
 def fit(X, seed):
-    torch.manual_seed(seed); x = torch.from_numpy(X).to(dev)
+    torch.manual_seed(seed); mu, sd_ = X[tr].mean(0), X[tr].std(0) + 1e-3
+    x = torch.from_numpy(np.clip((X - mu) / sd_, -8, 8).astype(np.float32)).to(dev)   # the first run's sums were unbounded and a few test rows blew up
     net = nn.Sequential(nn.Linear(X.shape[1], 256), nn.ReLU(), nn.Dropout(0.1), nn.Linear(256, 256), nn.ReLU(), nn.Linear(256, 1)).to(dev)
     opt = torch.optim.AdamW(net.parameters(), 1e-3, weight_decay=1e-2); best, sd, bad = 9e9, None, 0
     trd, vad, ted = (torch.from_numpy(i).to(dev) for i in (tr, va, te))
@@ -72,7 +80,8 @@ def fit(X, seed):
         return net(x[ted])[:, 0].cpu().numpy()
 
 
-pred = {"state": np.mean([fit(X0, s) for s in range(3)], 0), "decl": np.mean([fit(np.concatenate([X0, XD], 1), s) for s in range(3)], 0), "steps": S[te]}
+pred = {"state": np.mean([fit(X0, s) for s in range(3)], 0), "seen": np.mean([fit(np.concatenate([X0, XS], 1), s) for s in range(3)], 0),
+        "decl": np.mean([fit(np.concatenate([X0, XS, XD], 1), s) for s in range(3)], 0), "steps": S[te]}
 yt, ns = Y[te], NS[te]; rng = np.random.default_rng(0); res = {"kind": kind_name, "declarations": {"train": len(tr), "test": len(te)}, "steps_per_declaration": float(NS.mean())}
 for name, m in (("all", np.ones(len(te), bool)), ("one step", ns == 1), ("two or more", ns >= 2), ("four or more", ns >= 4)):
     row = {"n": int(m.sum()), "sd_change": float(yt[m].std())}
