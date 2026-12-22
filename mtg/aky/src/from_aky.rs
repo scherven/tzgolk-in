@@ -11,7 +11,7 @@
 
 use std::sync::Arc;
 
-use antikythera_core::card::{CardType, CounterKind, Keyword, KeywordSet, Subtype, TypeSet};
+use antikythera_core::card::{AbilityDef, CardType, CounterKind, Keyword, KeywordSet, Subtype, TypeSet};
 use antikythera_core::ids::{ObjId, PlayerId};
 use antikythera_core::state::{AltCast, Characteristics, Flow, GameObject, GameState, ObjKind, Target, Zone as Z};
 use smallvec::SmallVec;
@@ -179,7 +179,7 @@ impl Announced {
         let Some(o) = state.objects.get(id) else { return Announced::default() };
         match o.ability {
             // A trigger choosing its targets is on the stack in both engines.
-            Some(a) => Announced { spell: None, ability: cards().ability(a.ability).listed.then_some(id) },
+            Some(a) => Announced { spell: None, ability: matches!(cards().pool.ability(a.ability), AbilityDef::Activated(_)).then_some(id) },
             None => {
                 // A copy choosing new targets comes from nowhere.
                 let from = o.cast.cast_from().filter(|_| !o.cast.copy()).map(|z| match z {
@@ -384,7 +384,7 @@ impl<'a> Look<'a> {
             power: c.power.into(),
             toughness: c.toughness.into(),
             damage: o.damage,
-            loyalty: if types.has(Types::PLANESWALKER) { o.counters(CounterKind::Loyalty) } else { 0 },
+            loyalty: if there && types.has(Types::PLANESWALKER) { o.counters(CounterKind::Loyalty) } else { 0 },
             counters: o.counters(CounterKind::Any),
             attachments: self.hosts.iter().filter(|h| **h == id).count() as u32,
             mana_value: if state.no_mana_cost_copy(o) { 0 } else { table.card(o.def).mana_value },

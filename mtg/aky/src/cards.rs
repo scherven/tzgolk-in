@@ -7,8 +7,9 @@
 
 use std::sync::{Arc, OnceLock};
 
-use antikythera_core::card::{AbilityDef, AbilityId, CardDef, CardPool, CardRef, Effect, GrantedWay, Keyword, Layout, NameId, TriggerSpec};
+use antikythera_core::card::{AbilityDef, AbilityId, CardDef, CardPool, CardRef, Effect, GrantedWay, Keyword, Layout, NameId, TriggerSpec, TriggeredAbility};
 use antikythera_core::card::{WATCH_ATTACK, WATCH_DAMAGE};
+use antikythera_core::mana::Mana;
 use antikythera_core::state::Characteristics;
 
 use crate::names::{name, Name, HIDDEN};
@@ -16,9 +17,13 @@ use crate::names::{name, Name, HIDDEN};
 /// What is asked of one ability (floor.md 8.9).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AbilityInfo {
-    /// It counts in phase's list of a card's abilities (`ability_index`): activated
-    /// ones, loyalty and mana abilities too.
+    /// It has a place in phase's list of a card's abilities (`ability_index`): all
+    /// that is activated, loyalty and mana abilities too; what a spell does; "if this
+    /// is in your opening hand".
     pub listed: bool,
+    /// Of those: a tap for one of several colours, which are as many abilities here
+    /// and one on phase. It shares the place of the one before it, if that is one, too.
+    pub color: bool,
     /// `Activated`, loyalty abilities too, and no `mana_source`: it makes
     /// `Obj::activates` (floor.md 4.7).
     pub activates: bool,
@@ -58,8 +63,8 @@ pub struct CardInfo {
     /// It has flashback or another way to be used from graveyard or exile
     /// that isn't an ability (the list of floor.md 4.7 and 8.9).
     pub usable_there: bool,
-    /// A rule of the card that is a keyword here and a static or triggered ability on
-    /// phase ("can't be blocked", prowess): it makes `Obj::rule`.
+    /// The card says what it costs itself ("costs {1} less for each ..."), which is a
+    /// static ability on phase and none here: it makes `Obj::rule`.
     pub rule: bool,
     /// Bits as `Obj::basics` from the printed name and types.
     pub basics: u8,
@@ -137,7 +142,7 @@ impl CardInfo {
             _ => full,
         };
         let basics = d.printed.as_ref().map_or(0, |c| basic_types(c)) | full.basic;
-        CardInfo { name: front, full, usable_there: usable_there(d), rule: false, basics, mana_value: d.mana_cost.mana_value() }
+        CardInfo { name: front, full, usable_there: usable_there(d), rule: d.self_cost.is_some() || d.target_cost.is_some() || d.cond_cost.is_some(), basics, mana_value: d.mana_cost.mana_value() }
     }
 }
 
@@ -170,9 +175,13 @@ impl AbilityInfo {
                 let costly_mana = mana && a.cost != antikythera_core::card::Cost { tap: a.cost.tap, mana: a.cost.mana.clone(), ..Default::default() };
                 AbilityInfo { listed: true, activates: !mana_source, mana, mana_source, costly_mana, elsewhere: a.from_hand || a.from_graveyard || a.from_exile, ..none }
             }
-            AbilityDef::TapForMana(_) | AbilityDef::RestrictedMana { .. } => AbilityInfo { listed: true, mana: true, mana_source: true, ..none },
+            AbilityDef::TapForMana(m) => AbilityInfo { listed: true, color: *m != Mana::Colorless, mana: true, mana_source: true, ..none },
+            AbilityDef::RestrictedMana { .. } => AbilityInfo { listed: true, mana: true, mana_source: true, ..none },
             AbilityDef::SacForMana(_) => AbilityInfo { listed: true, mana: true, mana_source: true, costly_mana: true, ..none },
-            AbilityDef::Enchant(_) | AbilityDef::Spell { .. } | AbilityDef::Modal(_) => none,
+            AbilityDef::Spell { .. } | AbilityDef::Modal(_) => AbilityInfo { listed: true, ..none },
+            AbilityDef::OpeningHand | AbilityDef::OpeningHandWith(_) | AbilityDef::OpeningHandReveal(_) => AbilityInfo { listed: true, rule: true, ..none },
+            AbilityDef::Enchant(_) => none,
+            AbilityDef::Triggered(t) if is_ward(t) => none,
             AbilityDef::Triggered(t) => AbilityInfo { rule: true, rule_not_on_land: true, fight_trigger: in_a_fight(&t.trigger), ..none },
             AbilityDef::Replacement(_) | AbilityDef::ManaTrigger { .. } | AbilityDef::AsEntersChoose(_) | AbilityDef::EntersAsCopy(..) => {
                 AbilityInfo { rule: true, rule_not_on_land: true, ..none }
@@ -181,6 +190,12 @@ impl AbilityInfo {
             _ => AbilityInfo { rule: true, ..none },
         }
     }
+}
+
+/// Ward (CR 702.21a), a keyword on phase, so no rule of the card for `by_numbers`.
+fn is_ward(t: &TriggeredAbility) -> bool {
+    matches!(t.trigger, TriggerSpec::TargetedByOpponent)
+        && matches!(t.effects[..], [Effect::CounterUnlessPays { .. } | Effect::UnlessPays { .. } | Effect::UnlessPaysCost { .. } | Effect::UnlessSacrifices { .. }])
 }
 
 /// phase's test, whether the name of the trigger's mode has "Attack" or "Damage" in it
@@ -194,12 +209,18 @@ fn in_a_fight(t: &TriggerSpec) -> bool {
     }
 }
 
-/// phase's `ability_index` of an ability: its place among the `Activated`
-/// abilities (mana abilities counted, those granted last) that the object has
-/// now. phase's list holds a card's spell abilities as well: for cards activated
-/// from the hand or graveyard W1 checks the number against phase card by card
-/// (test `ability_numbers`) and lists here what differs.
+/// phase's `ability_index` of an ability: its place in phase's list of the object's
+/// abilities as they are now (`AbilityInfo::listed`), those granted last. Equal to
+/// phase's for every ability of the format's cards that is an option
+/// (`tests/tables.rs`, `ability_numbers`). Not counted: the mana ability a land has
+/// for its basic type (first on phase, no ability here), which would matter for
+/// a basic land that an effect gave an ability to activate; no card of FDN does.
 pub fn ability_index(abilities: &[AbilityId], ability: AbilityId) -> u32 {
     let table = cards();
-    abilities.iter().take_while(|a| **a != ability).filter(|a| table.ability(**a).listed).count() as u32
+    let (mut n, mut color) = (0, false);
+    for a in abilities.iter().take_while(|a| **a != ability).map(|a| table.ability(*a)).filter(|a| a.listed) {
+        n += u32::from(!(color && a.color));
+        color = a.color;
+    }
+    n
 }
