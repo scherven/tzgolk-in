@@ -21,23 +21,26 @@
 //!   there that can't be done better later).
 //! - **Land**: in the seat's own main phase with an empty stack and a land
 //!   drop left, play a land first (CR 305.2). If the lands in hand differ, which
-//!   one is still the seat's decision.
+//!   one is still the seat's decision; so is a land's other use in hand
+//!   (cycling), and playing the land on the back of a spell is never forced.
 //! - **Does nothing**: a spell or ability that, every way it can resolve,
 //!   changes nothing but its cost is struck (`timing.rs` fingerprint, and what
 //!   that leaves out: see [`Start::effect`]).
 //! - **Harmful**: one whose best outcome leaves the seat worse off than
 //!   passing (by [`Start::score`]: creatures' power and toughness left, other
-//!   permanents, life, and cards and lands gained) is struck, if every way it
-//!   can go was looked at; so is a target that leaves the seat worse
-//!   off than doing nothing while another target doesn't.
+//!   permanents, life, and cards and lands gained) with nothing gained for it,
+//!   or a trade that loses more than [`TRADE`] outside a fight, is struck, if
+//!   every way it can go was looked at; so is such a target or answer to an
+//!   offer while another isn't.
 //! - **LandColour**: of two different lands, one that leaves fewer different
 //!   spells castable this turn is struck.
 //! - **Cancel**: cancelling a cast, at any prompt of it, is struck while
-//!   anything else is offered. Modes, X, optional costs and optional
+//!   anything else is offered that doesn't only hurt the seat. Modes, X, optional costs and optional
 //!   effects (up to 12 options) are judged as targets are.
 //! - **Unused mana**: in the seat's own second main phase with an empty stack,
-//!   passing is struck while a sorcery-speed spell is castable and the seat has
-//!   nothing it could do at instant speed instead.
+//!   passing is struck while a sorcery-speed permanent that adds to
+//!   the board is castable and the seat has nothing it could do at instant
+//!   speed instead.
 //! - **Lethal attack**: if every creature that can attack the player doing so
 //!   is lethal however the defender blocks (lifelink blockers included), each
 //!   attacks the player.
@@ -48,6 +51,7 @@
 //!
 //! Hidden information is not modelled: the rules read the board the seat sees.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use engine::ai_support::{legal_actions, CandidateAction};
@@ -126,6 +130,8 @@ pub struct Verdict {
     pub struck: Vec<(usize, Why)>,
     /// The candidate the floor plays.
     pub forced: Option<(usize, Why)>,
+    /// Every other option only hurts the seat: cancelling stays open.
+    keep_cancel: bool,
 }
 
 impl Verdict {
@@ -219,8 +225,127 @@ struct Start {
     held: [Vec<ObjectId>; 2],
     lands: usize,
     trinkets: usize,
+    /// For `gains`: every permanent, and the counts of the things that are no permanents.
+    seen: HashMap<ObjectId, Seen>,
+    life: [i32; 2],
+    poison: [u32; 2],
+    waiting: usize,
+    lasting: usize,
+    permits: usize,
+    /// For `paid`: my untapped mana sources, and my graveyard.
+    mana: usize,
+    grave: usize,
     /// For `effect`, when the stack was empty.
     before: Option<Effects>,
+    /// The whole state as `effect` compares it, made when first needed.
+    whole: std::cell::OnceCell<Option<serde_json::Value>>,
+    view: GameState,
+}
+
+/// A permanent as `gains` compares it.
+#[derive(Clone, Copy, PartialEq)]
+struct Seen {
+    mine: bool,
+    tapped: bool,
+    size: i32,
+    counters: u32,
+    keywords: usize,
+    attached: usize,
+}
+
+impl Seen {
+    fn all(s: &GameState, me: PlayerId) -> HashMap<ObjectId, Seen> {
+        let of = |o: &engine::game::game_object::GameObject| Seen {
+            mine: o.controller == me,
+            tapped: o.tapped,
+            size: o.power(Reader::Outside).unwrap_or(0) + o.toughness(Reader::Outside).unwrap_or(0) - o.damage_marked(Reader::Outside) as i32
+                + o.loyalty(Reader::Outside).unwrap_or(0) as i32,
+            counters: o.counters(Reader::Outside).values().sum(),
+            keywords: o.keywords.len(),
+            attached: o.attachments.len(),
+        };
+        s.objects.values().filter(|o| o.zone == Zone::Battlefield).map(|o| (o.id, of(o))).collect()
+    }
+}
+
+fn permits(s: &GameState) -> usize {
+    s.objects.values().filter(|o| o.zone == Zone::Exile).map(|o| o.casting_permissions.len()).sum()
+}
+
+fn mana_sources(s: &GameState, me: PlayerId) -> usize {
+    use engine::game::mana_abilities::is_mana_source_ability;
+    mine_of(s, me, |o| !o.tapped && (has(o, CoreType::Land) || o.abilities.iter().any(is_mana_source_ability)))
+}
+
+fn of_player<T>(s: &GameState, p: PlayerId, get: impl Fn(&engine::types::player::Player) -> T) -> Option<T> {
+    s.players.iter().find(|x| x.id == p).map(get)
+}
+
+/// Whether two serialised states differ in more than costs and bookkeeping.
+/// What the engine tracks grows with every set (class levels, plotted cards,
+/// energy, extra phases, "the next spell you cast"), so any difference not
+/// known to be a cost counts. `at`: 0 the state, 1 a player, 2 an object, 3
+/// the card or ability source itself, 4 below.
+fn differs(a: &serde_json::Value, b: &serde_json::Value, at: u8, skip: &str) -> bool {
+    use serde_json::Value;
+    const COUNTS: [&str; 12] =
+        ["this_turn", "this_game", "last_", "next_", "lki_", "journal", "stamps", "marks", "tally", "revision", "this_step", "last_turn"];
+    const STATE: [&str; 22] = [
+        "waiting_for", "stack", "exile", "battlefield", "pending_cast", "has_pending_cast", "allows_cancel_cast", "activation_reversal", "announced_source_x",
+        "rng", "rng_seed", "tracked_object_sets", "chain_tracked_set_id", "tracked_set_publication_generation", "settled_discards_this_way", "priority_player",
+        "priority_passes", "priority_pass_count", "log", "product_knowledge", "command_zone",
+        // Prevention: `shields`, which asks for an attack to prevent.
+        "pending_damage_replacements",
+    ];
+    const PLAYER: [&str; 5] = ["hand", "library", "graveyard", "opponent_spells_cast_since_own_last_turn", "life"];
+    // Tapping, moving and counters are the fingerprint's and `better_than`'s.
+    const OBJECT: [&str; 14] = [
+        "tapped", "zone", "incarnation", "mana_ability_index", "has_mana_ability", "cast_controller", "cast_from_zone", "cast_spell_keywords", "colors_spent_to_cast",
+        "exiled_by", "trigger_base_set_instance", "trigger_definitions", "timestamp", "controller",
+    ];
+    const SOURCE: [&str; 12] = [
+        "counters", "power", "toughness", "loyalty", "damage_marked", "keywords", "abilities", "attachments", "attached_to", "back_face", "static_definitions",
+        "replacement_definitions",
+    ];
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            let ignored = |k: &str| {
+                (at < 4 && (COUNTS.iter().any(|c| k.contains(c)) || k.starts_with("mana_spent")))
+                    || (at == 0 && STATE.contains(&k))
+                    || (at == 1 && PLAYER.contains(&k))
+                    || (at >= 2 && at < 4 && OBJECT.contains(&k))
+                    || (at == 3 && SOURCE.contains(&k))
+            };
+            x.keys().chain(y.keys().filter(|k| !x.contains_key(*k))).any(|k| {
+                if ignored(k) {
+                    return false;
+                }
+                let none = Value::Null;
+                let (p, q) = (x.get(k).unwrap_or(&none), y.get(k).unwrap_or(&none));
+                if p == q {
+                    return false;
+                }
+                match (at, k.as_str()) {
+                    // Object by object; one that came or went shows elsewhere.
+                    (0, "objects") => match (p.as_object(), q.as_object()) {
+                        (Some(p), Some(q)) => p.iter().any(|(id, o)| q.get(id).is_some_and(|n| o != n && differs(o, n, if id == skip { 3 } else { 2 }, skip))),
+                        _ => true,
+                    },
+                    (0, "players") => match (p.as_array(), q.as_array()) {
+                        (Some(p), Some(q)) => p.iter().zip(q).any(|(o, n)| o != n && differs(o, n, 1, skip)),
+                        _ => true,
+                    },
+                    // Mana left over counts; the pool's own numbering doesn't.
+                    (1, "mana_pool") => {
+                        let n = |v: &Value| v.get("mana").and_then(Value::as_array).map_or(0, Vec::len);
+                        n(q) > n(p)
+                    }
+                    _ => true,
+                }
+            })
+        }
+        _ => a != b,
+    }
 }
 
 /// How much an action was seen to do.
@@ -302,6 +427,16 @@ impl Start {
             held,
             lands: mine_of(s, me, |o| has(o, CoreType::Land)),
             trinkets: mine_of(s, me, trinket),
+            seen: Seen::all(s, me),
+            life: [me, other(me)].map(|p| of_player(s, p, |x| x.life).unwrap_or(0)),
+            poison: [me, other(me)].map(|p| of_player(s, p, |x| x.poison_counters).unwrap_or(0)),
+            waiting: s.delayed_triggers.len(),
+            lasting: s.transient_continuous_effects.len(),
+            permits: permits(s),
+            mana: mana_sources(s, me),
+            grave: of_player(s, me, |x| x.graveyard.len()).unwrap_or(0),
+            whole: Default::default(),
+            view: s.clone(),
             before: s.stack.is_empty().then(|| Effects::of(s, skip)),
         }
     }
@@ -321,7 +456,9 @@ impl Start {
     fn score(&self, s: &GameState) -> f32 {
         let lands = mine_of(s, self.me, |o| has(o, CoreType::Land)).saturating_sub(self.lands);
         let used = self.trinkets.saturating_sub(mine_of(s, self.me, trinket));
-        value(s, self.me) + CARD * self.cards(s, 0) as f32 - 1.5 * self.cards(s, 1) as f32 + lands as f32 + 2.0 * used as f32
+        // A card I may play from exile (plot, "you may play it this turn") is a card.
+        let cards = self.cards(s, 0) + permits(s).saturating_sub(self.permits);
+        value(s, self.me) + CARD * cards as f32 - 1.5 * self.cards(s, 1) as f32 + lands as f32 + 2.0 * used as f32
     }
 
     /// What changed besides the cost. Seen: the fingerprint, damage prevention
@@ -340,9 +477,77 @@ impl Start {
             Effect::Seen
         } else if b.libraries != now.libraries {
             Effect::Hidden
+        } else if self.differs(s) {
+            // Seen to do something, but not that it helps.
+            Effect::Hidden
         } else {
             Effect::None
         }
+    }
+
+    fn differs(&self, s: &GameState) -> bool {
+        let Some(a) = self.whole.get_or_init(|| serde_json::to_value(&self.view).ok()) else { return true };
+        serde_json::to_value(s).map_or(true, |b| differs(a, &b, 0, &self.skip.0.to_string()))
+    }
+
+    /// Whether anything at all changed for the better for the seat: then a
+    /// lower score is the price of a trade, not a plain loss. What can't be
+    /// read as better or worse (a trigger to come, an effect that lasts but
+    /// shows on no permanent) counts as better.
+    fn gains(&self, s: &GameState) -> bool {
+        let (me, opp) = (self.me, other(self.me));
+        let life = |p| of_player(s, p, |x| x.life).unwrap_or(0);
+        let poison = |p| of_player(s, p, |x| x.poison_counters).unwrap_or(0);
+        let hand = of_player(s, opp, |x| x.hand.len()).unwrap_or(0);
+        // A search or a look at a library: what it was worth isn't in the score.
+        let library = |x: &GameState| [me, opp].map(|p| of_player(x, p, |y| y.library.iter().copied().collect::<Vec<_>>()));
+        if s.delayed_triggers.len() > self.waiting
+            || library(s) != library(&self.view)
+            || permits(s) > self.permits
+            || self.cards(s, 0) > 0
+            || hand < self.hand[1].len()
+            || life(me) > self.life[0]
+            || life(opp) < self.life[1]
+            || poison(opp) > self.poison[1]
+        {
+            return true;
+        }
+        let now = Seen::all(s, me);
+        let mut shows = false;
+        for (id, a) in &self.seen {
+            let Some(b) = now.get(id) else {
+                if !a.mine {
+                    return true;
+                }
+                shows = true;
+                continue;
+            };
+            if a == b {
+                continue;
+            }
+            let up = b.size > a.size || b.counters > a.counters || b.keywords > a.keywords || (a.tapped && !b.tapped);
+            let down = b.size < a.size || b.keywords < a.keywords || (b.tapped && !a.tapped) || (b.attached > a.attached && b.size <= a.size);
+            if (b.mine && !a.mine) || (a.mine && b.mine && *id != self.skip && up) || (!a.mine && !b.mine && down) {
+                return true;
+            }
+            // Tapping my own is how costs are paid.
+            shows |= up || (down && !(a.mine && b.tapped && b.size == a.size && b.keywords == a.keywords));
+        }
+        // An Aura is worth what it does to the creature it is on.
+        let loose = |id: &ObjectId| s.objects.get(id).is_some_and(|o| o.attached_to.is_none());
+        if now.iter().any(|(id, b)| b.mine && !self.seen.contains_key(id) && loose(id)) {
+            return true;
+        }
+        s.transient_continuous_effects.len() > self.lasting && !shows
+    }
+
+    /// Whether it cost something the score doesn't show: mana, cards from hand
+    /// or graveyard, counters.
+    fn paid(&self, s: &GameState) -> bool {
+        let hand = of_player(s, self.me, |p| self.hand[0].iter().any(|id| !p.hand.contains(id))).unwrap_or(false);
+        let now = Seen::all(s, self.me);
+        let counters = self.seen.iter().any(|(id, a)| a.mine && now.get(id).is_some_and(|b| b.counters < a.counters));
+        hand || counters || mana_sources(s, self.me) < self.mana || of_player(s, self.me, |p| p.graveyard.len()).unwrap_or(0) < self.grave
     }
 }
 
@@ -362,8 +567,25 @@ pub struct Outcome {
     /// life. Such a trade is the seat's to make or leave: never struck for its
     /// price alone, never the reason to strike not making it.
     pub board: f32,
+    /// Something got better for the seat ([`Start::gains`]) in some branch.
+    pub gains: bool,
+    /// It cost more than the board shows ([`Start::paid`]).
+    pub paid: bool,
     /// Every branch was played out, so nothing better was missed.
     pub complete: bool,
+}
+
+/// A trade is struck only if it loses more than this, and only while nothing
+/// else is going on: with a fight or a stack, what is given up may be lost
+/// anyway (a blocked creature sacrificed, a spell countered at a price).
+const TRADE: f32 = 3.0;
+
+impl Outcome {
+    /// Clearly worse for the seat than `base`: a plain loss, or a bad trade.
+    fn harmful(&self, view: &GameState, base: f32) -> bool {
+        let quiet = view.stack.is_empty() && view.combat.as_ref().is_none_or(|c| c.attackers.is_empty());
+        self.complete && self.best < base - if self.gains { if quiet { TRADE } else { return false } } else { 0.5 }
+    }
 }
 
 /// Where a line of play ends up.
@@ -372,6 +594,7 @@ struct End {
     score: f32,
     board: f32,
     wins: bool,
+    paid: bool,
 }
 
 struct Explorer<'a> {
@@ -381,6 +604,7 @@ struct Explorer<'a> {
     cast: bool,
     budget: usize,
     effect: Effect,
+    gains: bool,
     unknown: bool,
     end: Option<End>,
 }
@@ -398,7 +622,10 @@ impl Explorer<'_> {
     /// Where playing `s` on ends (`wins`: whatever the opponent chooses);
     /// None when nothing could be resolved.
     fn node(&mut self, mut s: GameState, depth: u32) -> Option<End> {
-        let end = |e: &Self, s: &GameState, wins| Some(End { score: e.start.score(s), board: value(s, e.me), wins });
+        let end = |e: &mut Self, s: &GameState, wins| {
+            e.gains |= e.start.gains(s);
+            Some(End { score: e.start.score(s), board: value(s, e.me), wins, paid: e.start.paid(s) })
+        };
         for _ in 0..48 {
             match &s.waiting_for {
                 WaitingFor::GameOver { winner } => {
@@ -423,7 +650,11 @@ impl Explorer<'_> {
                         self.unknown = true;
                         return None;
                     }
-                    let options = legal_actions(&s);
+                    let mut options = legal_actions(&s);
+                    // Backing out is no way for the spell to turn out.
+                    if options.iter().any(|a| !matches!(a, GameAction::CancelCast)) {
+                        options.retain(|a| !matches!(a, GameAction::CancelCast));
+                    }
                     if options.is_empty() {
                         self.unknown = true;
                         return None;
@@ -508,7 +739,7 @@ fn explore_inner(view: &GameState, me: PlayerId, action: &GameAction, skip: Obje
     let start = Start::of(view, me, skip);
     let mut copy = view.clone();
     apply_as_current(&mut copy, action.clone()).ok()?;
-    let mut e = Explorer { me, start: &start, cast, budget, effect: Effect::None, unknown: false, end: None };
+    let mut e = Explorer { me, start: &start, cast, budget, effect: Effect::None, gains: false, unknown: false, end: None };
     e.run(copy, 0);
     let end = e.end?;
     Some(Outcome {
@@ -517,7 +748,20 @@ fn explore_inner(view: &GameState, me: PlayerId, action: &GameAction, skip: Obje
         effect: e.effect,
         best: end.score,
         board: end.board,
+        gains: e.gains,
+        paid: end.paid,
         complete: !e.unknown,
+    })
+}
+
+/// Whether a win seen in this world comes in others too: it may hang on cards
+/// the seat can't see (the top of a library, the opponent's hand).
+fn wins_anyway(view: &GameState, me: PlayerId, action: &GameAction) -> bool {
+    let (id, cast) = subject(action).unwrap_or((ObjectId(u64::MAX), false));
+    let mut world = view.clone();
+    (0..3).all(|_| {
+        world = mtg_room::obs::sample_world(&world, me);
+        explore(&world, me, action, id, cast, BUDGET).is_some_and(|o| o.wins)
     })
 }
 
@@ -577,7 +821,7 @@ fn judge_inner(view: &GameState, me: PlayerId, candidates: &[CandidateAction], s
     // choice to cast was made at priority; cancelling there only loops
     // (cast, cancel, cast again: seen with a free-cast offer and a
     // sacrifice cost).
-    if v.forced.is_none() && candidates.len() >= 2 {
+    if v.forced.is_none() && !v.keep_cancel && candidates.len() >= 2 {
         if let Some(c) = candidates.iter().position(|c| matches!(c.action, GameAction::CancelCast)) {
             if !v.is_struck(c) {
                 v.strike(c, Why::Cancel);
@@ -658,7 +902,10 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
     let pass = candidates.iter().position(|c| matches!(c.action, GameAction::PassPriority));
     let main = matches!(view.phase, Phase::PreCombatMain | Phase::PostCombatMain);
     let idle = empty && (matches!(view.phase, Phase::Upkeep | Phase::Draw) || (my_turn && matches!(view.phase, Phase::End | Phase::Cleanup)));
-    let lands: Vec<usize> = (0..n).filter(|&i| matches!(candidates[i].action, GameAction::PlayLand { .. })).collect();
+    // Cards that are lands and nothing else: a spell with a land on its back
+    // (CR 712.8) is not a land drop missed.
+    let is_land = |id: &ObjectId| view.objects.get(id).is_some_and(|o| has(o, CoreType::Land));
+    let lands: Vec<usize> = (0..n).filter(|&i| matches!(&candidates[i].action, GameAction::PlayLand { object_id, .. } if is_land(object_id))).collect();
     let land_now = my_turn && empty && main && !lands.is_empty();
 
     // What each spell and ability would do.
@@ -668,7 +915,7 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
             outs[i] = explore(view, me, &c.action, id, cast, BUDGET);
         }
     }
-    if let Some(i) = outs.iter().position(|o| o.is_some_and(|o| o.wins)) {
+    if let Some(i) = (0..n).find(|&i| outs[i].is_some_and(|o| o.wins) && wins_anyway(view, me, &candidates[i].action)) {
         v.force(i, Why::Wins);
         return;
     }
@@ -684,10 +931,17 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
             _ => None,
         };
         let first = name(lands[0]);
-        if lands.iter().all(|&i| name(i) == first) {
+        // Other land drops, and other uses of a land in hand (cycling,
+        // channel), stay open beside it.
+        let other_use = |i: usize| match &candidates[i].action {
+            GameAction::PlayLand { .. } => true,
+            a => subject(a).is_some_and(|(id, _)| is_land(&id) && view.objects.get(&id).is_some_and(|o| o.zone == Zone::Hand)),
+        };
+        let others: Vec<usize> = (0..n).filter(|i| !lands.contains(i) && other_use(*i)).collect();
+        if others.is_empty() && lands.iter().all(|&i| name(i) == first) {
             v.force(lands[0], Why::Land);
         } else {
-            for i in (0..n).filter(|i| !lands.contains(i)) {
+            for i in (0..n).filter(|i| !lands.contains(i) && !others.contains(i)) {
                 v.strike(i, Why::LandFirst);
             }
             // A land that leaves fewer different spells castable this turn
@@ -710,7 +964,7 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
             let mut copy = view.clone();
             apply_as_current(&mut copy, candidates[p].action.clone()).ok()?;
             let start = Start::of(view, me, ObjectId(u64::MAX));
-            let mut e = Explorer { me, start: &start, cast: false, budget: BUDGET, effect: Effect::None, unknown: false, end: None };
+            let mut e = Explorer { me, start: &start, cast: false, budget: BUDGET, effect: Effect::None, gains: false, unknown: false, end: None };
             e.run(copy, 0);
             e.end.map(|e| e.score)
         })
@@ -719,17 +973,28 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
         let Some(o) = o else { continue };
         if o.nothing {
             v.strike(i, Why::Nothing);
-        } else if o.complete && base.is_some_and(|b| o.best < b - 0.5) {
+        } else if base.is_some_and(|b| o.harmful(view, b)) {
             v.strike(i, Why::Harmful);
         }
     }
     if let Some(p) = pass {
         if my_turn && empty && view.phase == Phase::PostCombatMain {
             let open = |i: &usize| !v.is_struck(*i);
-            // One paid for with board or life isn't what mana is wasted without.
+            // Only a permanent that adds to the board: a removal spell, a
+            // sweeper or a borrowed creature may be worth keeping, and a second
+            // copy of a legend adds nothing. An Aura has to add more than
+            // itself, i.e. make a creature bigger or theirs smaller.
             let now = value(view, me);
-            let free = |i: usize| outs[i].is_none_or(|o| o.board >= now - 0.5);
-            let sorcery = (0..n).filter(open).any(|i| matches!(candidates[i].action, GameAction::CastSpell { .. }) && !instant_speed(view, &candidates[i].action) && free(i));
+            let adds = |i: usize| match &candidates[i].action {
+                GameAction::CastSpell { object_id, .. } => {
+                    let o = view.objects.get(object_id);
+                    let aura = o.is_some_and(|o| o.card_types.subtypes.iter().any(|t| t == "Aura"));
+                    o.is_some_and(|o| !has(o, CoreType::Sorcery) && !has(o, CoreType::Instant))
+                        && outs[i].is_some_and(|o| o.board >= now + if aura { 2.5 } else { 0.5 })
+                }
+                _ => false,
+            };
+            let sorcery = (0..n).filter(open).any(|i| !instant_speed(view, &candidates[i].action) && adds(i));
             let hold = (0..n).filter(open).any(|i| instant_speed(view, &candidates[i].action));
             if sorcery && !hold {
                 v.strike(p, Why::Unused);
@@ -778,16 +1043,19 @@ fn targets(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &m
     if std::env::var_os("MTG_FLOOR_DEBUG").is_some() {
         eprintln!("floor targets now {now}: {:?}", outs.iter().map(|o| o.map(|o| (o.wins, o.nothing, o.best))).collect::<Vec<_>>());
     }
-    if let Some(i) = outs.iter().position(|o| o.is_some_and(|o| o.wins)) {
+    if let Some(i) = (0..n).find(|&i| outs[i].is_some_and(|o| o.wins) && wins_anyway(view, me, &candidates[i].action)) {
         v.force(i, Why::Wins);
         return;
     }
-    let ok = |o: &Option<Outcome>| o.is_some_and(|o| o.best >= now - 0.5);
+    let ok = |o: &Option<Outcome>| o.is_some_and(|o| !o.harmful(view, now));
     if !outs.iter().any(ok) {
+        // Nothing here but losses: the cast was a mistake, or what it was
+        // for is gone.
+        v.keep_cancel = outs.iter().any(Option::is_some);
         return;
     }
     for (i, o) in outs.iter().enumerate() {
-        if o.is_some_and(|o| o.complete) && !ok(o) {
+        if o.is_some() && !ok(o) {
             v.strike(i, Why::Harmful);
         }
     }
@@ -797,7 +1065,9 @@ fn targets(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &m
     // spell already on the stack there is no "before" to compare with, so a
     // target or X that leaves the board's value where it is counts as nothing
     // when another one raises it.
-    let free = |o: &Outcome| o.board >= now - 0.01;
+    // An offer that costs mana, cards or counters is the seat's to refuse.
+    let offer = matches!(view.waiting_for, WaitingFor::OptionalEffectChoice { .. } | WaitingFor::OptionalCostChoice { .. });
+    let free = |o: &Outcome| o.board >= now - 0.01 && !(offer && o.paid);
     let does = |o: &Option<Outcome>| ok(o) && o.is_some_and(|o| o.effect == Effect::Seen && free(&o));
     let plain = matches!(
         view.waiting_for,

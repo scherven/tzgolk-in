@@ -6,6 +6,10 @@
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("sweep") {
+        return mtg_ai::sweep::main(&args[1..]); // any card: needs no format
+    }
     // `stats` replays logged games: a game the wall-clock cap stopped is
     // replayed to its last logged action, so the cap must not fire earlier
     // on a busier machine (it then shows as "unfinished").
@@ -13,9 +17,11 @@ fn main() {
         std::env::set_var("MTG_MAX_GAME_SECS", "1e9");
     }
     let _ = mtg_ai::ctx::ctx();
-    let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("extras") {
         return mtg_ai::extras::main(&args[1..]);
+    }
+    if args.first().map(String::as_str) == Some("overrule") {
+        return mtg_ai::overrule::main(&args[1..]);
     }
     selfplay::cli::main::<mtg_ai::play::PlayGame>();
 }

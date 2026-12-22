@@ -816,6 +816,12 @@ impl PlayGame {
         }
     }
 
+    /// What the floor would do at the pending decision, whatever the seat's mode.
+    pub(crate) fn verdict(&self) -> crate::floor::Verdict {
+        let d = self.decision();
+        crate::floor::judge(&mtg_room::obs::sample_world(&self.full, d.me), d.me, &d.candidates, d.step.as_ref())
+    }
+
     /// Stop the game (scored as a draw unless it is over by the rules).
     fn stop(&mut self, why: &'static str) {
         self.over = true;
