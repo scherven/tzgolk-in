@@ -1,0 +1,24 @@
+[package]
+name = "mtg-room"
+version = "0.1.0"
+edition = "2021"
+description = "Draft room: packs, pick-and-pass, deck building, Swiss matches, event records and rewards"
+
+[dependencies]
+engine = { workspace = true }
+draft-core = { workspace = true }
+phase-ai = { workspace = true }
+rand = { workspace = true }
+rand_chacha = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+mimalloc = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[[bin]]
+name = "room"
+path = "src/bin/room.rs"
+
+[[bin]]
+name = "mtg-cards"
+path = "src/bin/mtg-cards.rs"

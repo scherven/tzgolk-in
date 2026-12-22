@@ -1,0 +1,20 @@
+#![recursion_limit = "1024"]
+//! Learned agents for the draft room: encoders, selfplay game layers and the
+//! net-driven room agent. See `mtg/TRAINING.md`.
+//!
+//! - [`draft`]: the pod draft (`mtg-draft` binary), pick encoder.
+//! - [`build`]: deck building one decision at a time (`mtg-build`).
+//! - [`play`]: one game of Magic (`mtg-play`), the game encoder.
+//! - [`net_agent`]: `net:pick=..,build=..,play=..` agents for `room run`
+//!   (the `mtg` binary is `room` plus these agents).
+//! - [`ctx`]: the format and banks every layer reads (environment variables).
+//! - [`deck_model`]: deck strength S(D), S*(P) for draft and build rewards.
+
+pub mod build;
+pub mod ctx;
+pub mod deck_model;
+pub mod draft;
+pub mod encoder;
+pub mod human;
+pub mod net_agent;
+pub mod play;

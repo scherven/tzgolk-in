@@ -1,0 +1,1392 @@
+#!/usr/bin/env python3
+"""Run self-play training on several computers on one network, and move a
+run between them (macOS, Linux, Windows; python standard library only).
+
+Each computer runs a small server:
+
+    python selfplay/tools/trainctl.py init --name mac          # once per computer
+    python selfplay/tools/trainctl.py pair pc http://PC-IP:8765 # once, on each side
+    python selfplay/tools/trainctl.py serve                     # leave running
+
+and the dashboard is at http://THIS-IP:8765/?t=TOKEN, from any computer or
+phone on the network. From it, or the command line:
+
+    trainctl.py new RUN -- --bin mtg/target.nosync/release/mtg-play --players 2 ...
+    trainctl.py status
+    trainctl.py switch RUN pc          # stop here, copy to pc, resume there
+    trainctl.py helpers RUN pc         # pc plays part of every iteration of RUN (shared training)
+    trainctl.py stop RUN [--now]
+    trainctl.py start RUN
+    trainctl.py sync-code mac          # fetch this repo and phase from mac
+    trainctl.py sync-data mac [--all]  # copy card data and human data from mac
+
+How it works
+- Runs live in ROOT/RUN (config "runs"). ppo.py saves everything needed to
+  resume each iteration; `trainctl` restarts it with this computer's own game
+  binary, thread count and torch device (those are not part of the run).
+- A run has one owner (ROOT/RUN/OWNER). Only the owner trains it; other
+  computers keep a mirror that they refresh every few minutes, so a switch
+  copies only what changed since.
+- switch: the owner asks ppo to stop (ROOT/RUN/STOP; "now" interrupts the
+  current iteration, otherwise it finishes it), waits for it to exit, and
+  tells the target to adopt it. The target pulls the changed files (and the
+  data files the run's environment names), checks both computers are on the
+  same commits, takes ownership and starts. If anything fails the run stays
+  with the old owner, which restarts it.
+- The environment a run was created with (MTG_* and SELFPLAY_* variables) is
+  kept in ROOT/RUN/env.json with paths relative to the repository, so it
+  means the same on every computer.
+- Every request needs the token (the dashboard keeps it after the first
+  ?t=); only computers on the network that know it can control training.
+"""
+from __future__ import annotations
+
+import argparse
+import functools
+import http.server
+import io
+import json
+import os
+import secrets
+import shutil
+import re
+import signal
+import socket
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+PPO = REPO / "selfplay" / "train" / "ppo.py"
+CONFIG = Path(os.environ.get("TRAINCTL_CONFIG") or Path.home() / ".trainctl.json")
+EXE = ".exe" if os.name == "nt" else ""
+SKIP_DIRS = {"bin"}  # per-machine (the game binary is rebuilt for each OS)
+SKIP_FILES = {"STOP", "ppo.pid", "OWNER", "ppo.out", "trainctl.err"}
+ENV_PREFIXES = ("MTG_", "SELFPLAY_")
+MIRROR_EVERY = 300  # seconds
+# Generated data `sync-data` copies (paths relative to the repository). The
+# rest (17Lands downloads, pretraining shards) only with --all.
+DATA = ["mtg/phase.nosync/client/public/card-data.json", "mtg/phase.nosync/client/public/coverage-data.json",
+        "mtg/phase.nosync/client/public/draft-pools.json", "mtg/data.nosync/draft-pools.json",
+        "mtg/data.nosync/cubes/*", "mtg/data.nosync/human/*.json", "mtg/data.nosync/human/*.jsonl",
+        "mtg/data.nosync/pretrain/*/*",
+        # The first held-out shard of each 17Lands pick import, with its spec
+        # and entities: run_analyze scores draft nets on it (never trained on).
+        "mtg/data.nosync/human/*-premier/*.json", "mtg/data.nosync/human/*-premier/entities.f32",
+        "mtg/data.nosync/human/*-premier/test/s000/*"]
+DATA_ALL = ["mtg/data.nosync/17lands/*", "mtg/data.nosync/human/*/*",
+            # The bridge run's state and data, for moving it to the other computer (sync-data --all).
+            "mtg/data.nosync/bridge/*", "mtg/data.nosync/bridge/*/*", "mtg/data.nosync/bridge/*/*/*",
+            "mtg/data.nosync/bridge/*/*/*/*", "mtg/data.nosync/runs/bridge/*", "mtg/data.nosync/runs/bridge/*/*",
+            "mtg/data.nosync/runs/bridge/*/*/*"]
+
+
+# ---------------------------------------------------------------- config
+
+def load_cfg() -> dict:
+    if not CONFIG.exists():
+        sys.exit(f"no {CONFIG}: run `trainctl.py init --name NAME` first")
+    return json.loads(CONFIG.read_text())
+
+
+def device() -> str:
+    """This computer's training device, read fresh from the config each time,
+    so editing ~/.trainctl.json needs no server restart."""
+    try:
+        return json.loads(CONFIG.read_text()).get("device", "cpu")
+    except (OSError, ValueError):
+        return "cpu"
+
+
+def save_cfg(cfg: dict):
+    tmp = CONFIG.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, indent=1) + "\n")
+    os.replace(tmp, CONFIG)
+
+
+def atomic_write(path: Path, text: str):
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+def open_shared(p: Path):
+    """Open a file to read it out (a mirror or helper copying it) without
+    stopping its writer. Windows refuses to replace or delete a file another
+    process has open unless that process allowed it (FILE_SHARE_DELETE), which
+    a plain open() doesn't: ppo's state.pt save and old-net cleanup failed
+    while a peer copied the file. The reader keeps the content it opened."""
+    if os.name != "nt":
+        return open(p, "rb")
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                                wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    GENERIC_READ, SHARE_ALL, OPEN_EXISTING = 0x80000000, 0x1 | 0x2 | 0x4, 3
+    h = k32.CreateFileW(str(p), GENERIC_READ, SHARE_ALL, None, OPEN_EXISTING, 0x80, None)
+    if h in (None, wintypes.HANDLE(-1).value):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return os.fdopen(msvcrt.open_osfhandle(h, os.O_RDONLY | os.O_BINARY), "rb")
+
+
+def send_file(handler, p: Path):
+    """Stream a file as the response (size from the handle actually opened)."""
+    with open_shared(p) as f:
+        handler.send_response(200)
+        handler.send_header("Content-Type", "application/octet-stream")
+        handler.send_header("Content-Length", str(os.fstat(f.fileno()).st_size))
+        handler.end_headers()
+        shutil.copyfileobj(f, handler.wfile, 1 << 20)
+
+
+# ---------------------------------------------------------------- processes
+
+def pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        ok = k.GetExitCodeProcess(h, ctypes.byref(code))
+        k.CloseHandle(h)
+        return bool(ok) and code.value == 259  # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+CHILDREN: dict[str, subprocess.Popen] = {}
+
+
+def running(rd: Path) -> bool:
+    p = CHILDREN.get(rd.name)
+    if p is not None:
+        if p.poll() is None:
+            return True
+        CHILDREN.pop(rd.name, None)
+        return False
+    try:
+        pid = int((rd / "ppo.pid").read_text())
+    except (OSError, ValueError):
+        return False
+    # A pid file is only trusted while the run is writing status (pids get reused).
+    st = rd / "status.json"
+    fresh = st.exists() and time.time() - st.stat().st_mtime < 6 * 3600
+    return fresh and pid_alive(pid)
+
+
+# ---------------------------------------------------------------- live machine
+
+class Live:
+    """CPU, memory, swap and GPU use, sampled every 10 s (the last hour kept)."""
+
+    def __init__(self):
+        self.hist: list[dict] = []
+        self.lock = threading.Lock()
+
+    @staticmethod
+    def gpu() -> dict:
+        try:
+            if sys.platform == "darwin":
+                out = subprocess.run(["ioreg", "-r", "-d", "1", "-c", "IOAccelerator"], capture_output=True, text=True, timeout=5).stdout
+                m = re.search(r'"Device Utilization %"=(\d+)', out)
+                u = re.search(r'"In use system memory"=(\d+)', out)
+                return {"gpu": int(m.group(1)) if m else None, "gpu_mem_gb": round(int(u.group(1)) / 1e9, 2) if u else None}
+            if shutil.which("nvidia-smi"):
+                out = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu,memory.used,memory.total",
+                                      "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=5).stdout
+                g, used, tot = [float(x) for x in out.splitlines()[0].split(",")]
+                return {"gpu": int(g), "gpu_mem_gb": round(used / 1024, 2), "gpu_mem_total_gb": round(tot / 1024, 1)}
+        except Exception:
+            pass
+        return {}
+
+    _win_prev = None  # last GetSystemTimes (idle, kernel, user), for CPU % between samples
+
+    def win_sample(self) -> dict:
+        """CPU, memory and swap on Windows without psutil, through kernel32."""
+        import ctypes
+        from ctypes import wintypes
+
+        class MEMSTAT(ctypes.Structure):
+            _fields_ = [("dwLength", wintypes.DWORD), ("dwMemoryLoad", wintypes.DWORD),
+                        ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                        ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+        k32 = ctypes.windll.kernel32
+        d = {}
+        m = MEMSTAT(); m.dwLength = ctypes.sizeof(MEMSTAT)
+        if k32.GlobalMemoryStatusEx(ctypes.byref(m)):
+            used = m.ullTotalPhys - m.ullAvailPhys
+            # The page-file figures are the commit charge (RAM + page file); what
+            # is committed beyond RAM in use is roughly what sits in the page file.
+            commit = m.ullTotalPageFile - m.ullAvailPageFile
+            d.update({"mem_gb": round(used / 1e9, 1), "mem_total_gb": round(m.ullTotalPhys / 1e9, 1),
+                      "swap_gb": round(max(0, commit - used) / 1e9, 1)})
+        ft = [wintypes.FILETIME() for _ in range(3)]
+        if k32.GetSystemTimes(*[ctypes.byref(f) for f in ft]):
+            idle, kern, user = [f.dwHighDateTime << 32 | f.dwLowDateTime for f in ft]  # kernel includes idle
+            if self._win_prev:
+                di, dk, du = idle - self._win_prev[0], kern - self._win_prev[1], user - self._win_prev[2]
+                if dk + du > 0:
+                    d["cpu"] = round(100 * (dk + du - di) / (dk + du), 1)
+            self._win_prev = (idle, kern, user)
+        return d
+
+    def sample(self) -> dict:
+        d = {"t": round(time.time())}
+        try:
+            import psutil
+            vm, sw = psutil.virtual_memory(), psutil.swap_memory()
+            d.update({"cpu": psutil.cpu_percent(interval=None), "mem_gb": round(vm.used / 1e9, 1),
+                      "mem_total_gb": round(vm.total / 1e9, 1), "swap_gb": round(sw.used / 1e9, 1)})
+        except Exception:
+            if sys.platform == "win32":
+                try:
+                    d.update(self.win_sample())
+                except Exception:
+                    pass
+            elif hasattr(os, "getloadavg"):
+                d["cpu"] = round(100 * os.getloadavg()[0] / (os.cpu_count() or 1), 1)
+        if hasattr(os, "getloadavg"):
+            d["load"] = round(os.getloadavg()[0], 1)
+        d.update(self.gpu())
+        return d
+
+    def loop(self):
+        try:
+            import psutil
+            psutil.cpu_percent(interval=None)  # primes the counter
+        except Exception:
+            pass
+        while True:
+            time.sleep(10)
+            d = self.sample()
+            with self.lock:
+                self.hist = (self.hist + [d])[-360:]
+
+    def latest(self) -> dict:
+        with self.lock:
+            return self.hist[-1] if self.hist else {}
+
+    def history(self) -> list:
+        with self.lock:
+            return [[h.get("t"), h.get("cpu"), h.get("gpu"), h.get("mem_gb"), h.get("swap_gb"), h.get("load")] for h in self.hist[::3]]
+
+
+LIVE = Live()
+
+
+# ---------------------------------------------------------------- runs
+
+def since(f: Path):
+    try:
+        return round(time.time() - f.stat().st_mtime)
+    except OSError:
+        return None
+
+
+class Node:
+    def __init__(self, cfg: dict):
+        self.cfg = cfg
+        self.name = cfg["name"]
+        self.root = Path(cfg["runs"]).expanduser()
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.jobs: dict[str, dict] = {}  # run -> {"what", "state", "msg", "time"}
+        self.collect_lock = threading.Lock()  # one helper collect at a time
+        self.lock = threading.Lock()
+
+    # -- info
+    def owner(self, rd: Path) -> str:
+        try:
+            return (rd / "OWNER").read_text().strip()
+        except OSError:
+            return self.name  # runs made before trainctl belong to the computer they are on
+
+    def run_dir(self, run: str) -> Path:
+        if not run or "/" in run or "\\" in run or run.startswith("."):
+            raise ValueError(f"bad run name {run!r}")
+        return self.root / run
+
+    def run_info(self, rd: Path) -> dict:
+        def j(name):
+            try:
+                return json.loads((rd / name).read_text())
+            except (OSError, ValueError):
+                return None
+        st = j("status.json") or {}
+        cfg = j("config.json") or {}
+        iters = st.get("iters", cfg.get("iters"))
+        stop_at = st.get("stop_at") or cfg.get("stop_at")
+        first = st.get("first_start") or cfg.get("first_start")
+        if stop_at and first and stop_at > first:
+            # A run that stops on the clock: progress is time, not iterations.
+            pct = 100 * min(1.0, max(0.0, (time.time() - first) / (stop_at - first)))
+            if not running(rd) and st.get("iter", 0) and time.time() >= stop_at:
+                pct = 100.0
+        elif iters:
+            pct = 100 * st.get("iter", 0) / iters
+        else:
+            pct = None
+        return {"run": rd.name, "owner": self.owner(rd), "running": running(rd),
+                "pct": pct, "stop_at": stop_at,
+                "stopping": (rd / "STOP").exists(), "iter": st.get("iter", 0),
+                "iters": st.get("iters", cfg.get("iters")), "updated": st.get("updated"),
+                "sec_per_iter": st.get("sec_per_iter"), "eta_s": st.get("eta_s"),
+                "bin": Path(cfg.get("bin", "")).name, "players": cfg.get("players"),
+                "helpers": (j("helpers.json") or {}).get("helpers", []),
+                "format": load_env(rd).get("MTG_FORMAT"),
+                "job": self.jobs.get(rd.name), **self.speed(rd),
+                "since_update_s": since(rd / "status.json")}
+
+    _speed_cache: dict = {}
+
+    def speed(self, rd: Path) -> dict:
+        """Seconds per iteration from log.jsonl (collect_s + update_s): the last
+        60, and a baseline (the 25th percentile over the whole run), so the
+        dashboard can flag a run that has slowed down."""
+        f = rd / "log.jsonl"
+        try:
+            size = f.stat().st_size
+        except OSError:
+            return {}
+        hit = self._speed_cache.get(str(f))
+        if hit and hit[0] == size:
+            return hit[1]
+        secs = []
+        try:
+            with open(f, encoding="utf-8") as fh:
+                for line in fh:
+                    try:
+                        r = json.loads(line)
+                    except ValueError:
+                        continue
+                    if "collect_s" in r:
+                        secs.append(round(float(r["collect_s"]) + float(r.get("update_s") or 0), 1))
+        except OSError:
+            return {}
+        out = {}
+        if secs:
+            srt = sorted(secs)
+            out = {"speed": secs[-60:], "speed_base": srt[len(srt) // 4]}
+        self._speed_cache[str(f)] = (size, out)
+        return out
+
+    def status(self) -> dict:
+        runs = [self.run_info(rd) for rd in sorted(self.root.iterdir())
+                if rd.is_dir() and (rd / "config.json").exists()]
+        bench = None
+        bd = Path(self.cfg.get("bench", REPO / "mtg" / "data.nosync" / "bench"))
+        bf = bd / f"{socket.gethostname()}.json"
+        if bf.exists():
+            try:
+                b = json.loads(bf.read_text())
+                bench = {"time": b.get("time"), "estimate": b.get("estimate"), "train": b.get("train"),
+                         "machine": b.get("machine")}
+            except ValueError:
+                pass
+        real = None
+        rf = bd / f"{socket.gethostname()}-real.json"
+        if rf.exists():
+            try:
+                b = json.loads(rf.read_text())
+                real = {"time": b.get("time"), "estimate": b.get("estimate"), "shape": b.get("real_shape")}
+            except ValueError:
+                pass
+        load = None
+        if hasattr(os, "getloadavg"):
+            load = round(os.getloadavg()[0], 1)
+        return {"name": self.name, "host": socket.gethostname(), "os": sys.platform, "cpus": os.cpu_count(),
+                "load": load, "threads": self.threads(), "device": device(),
+                "code": code_versions(), "runs": runs, "bench": bench, "bench_real": real, "time": time.time(),
+                "live": LIVE.latest(), "live_hist": LIVE.history(),
+                "jobs": {k: v for k, v in self.jobs.items()}}
+
+    # -- analyses (mtg/tools/run_analyze.py), for the runs this computer owns
+    def analyze_loop(self, every: float = 120):
+        script = REPO / "mtg" / "tools" / "run_analyze.py"
+        while script.exists():
+            for rd in sorted(self.root.iterdir()):
+                try:
+                    if not (rd / "config.json").exists() or self.owner(rd) != self.name:
+                        continue
+                    st = rd / "status.json"
+                    if not (running(rd) or (st.exists() and time.time() - st.stat().st_mtime < 3600)):
+                        continue
+                    if not re.search(r"mtg-(draft|build|play)", json.loads((rd / "config.json").read_text()).get("bin", "")):
+                        continue
+                    subprocess.run([sys.executable, str(script), str(rd), "--budget", "240"], cwd=str(REPO),
+                                   stdout=open(rd / "analysis.log", "a"), stderr=subprocess.STDOUT, timeout=1800)
+                except Exception as e:  # never let one run's analysis stop the loop
+                    print(f"analyze {rd.name}: {e}", flush=True)
+            time.sleep(every)
+
+    def analysis(self, run: str) -> dict:
+        an = self.run_dir(run) / "analysis"
+        out = {}
+        for kind in ("humanpick", "games"):
+            rows = []
+            for p in sorted((an / kind).glob("i*.json")) if (an / kind).is_dir() else []:
+                try:
+                    rows.append(json.loads(p.read_text()))
+                except (OSError, ValueError):
+                    pass
+            out[kind] = rows
+        return out
+
+    def threads(self) -> int:
+        """Game threads: ~/.trainctl.json "threads" (read fresh, like the
+        device), else every core (best on the Mac: 2026-12-16 A/B)."""
+        try:
+            t = json.loads(CONFIG.read_text()).get("threads")
+        except (OSError, ValueError):
+            t = None
+        return int(t or os.cpu_count() or 1)
+
+    # -- files
+    def manifest(self, run: str) -> dict:
+        rd = self.run_dir(run)
+        files = {}
+        for p in rd.rglob("*"):
+            rel = p.relative_to(rd)
+            if not p.is_file() or rel.parts[0] in SKIP_DIRS or rel.name in SKIP_FILES or p.name.endswith(".tmp"):
+                continue
+            s = p.stat()
+            files[rel.as_posix()] = [s.st_size, int(s.st_mtime)]
+        aux = {}
+        for rel in env_files(rd):
+            p = REPO / rel
+            if p.is_file():
+                s = p.stat()
+                aux[rel] = [s.st_size, int(s.st_mtime)]
+        return {"files": files, "aux": aux}
+
+    def file_path(self, run: str, path: str, aux: bool) -> Path:
+        rd = self.run_dir(run)
+        if aux:
+            if path not in env_files(rd):
+                raise PermissionError("not a file this run's environment names")
+            return REPO / path
+        p = (rd / path).resolve()
+        if rd.resolve() not in p.parents:
+            raise PermissionError("outside the run")
+        return p
+
+    # -- control
+    def stop(self, run: str, now: bool):
+        rd = self.run_dir(run)
+        atomic_write(rd / "STOP", "now" if now else "after")
+
+    def wait_stopped(self, run: str, timeout: float) -> bool:
+        rd = self.run_dir(run)
+        t = time.time()
+        while running(rd):
+            if time.time() - t > timeout:
+                return False
+            time.sleep(2)
+        return True
+
+    def local_bin(self, name: str) -> Path:
+        """The newest build of a game binary here (config "bin_dirs"; default
+        the mtg release and iter profiles). Builds are per computer, never copied."""
+        dirs = self.cfg.get("bin_dirs") or [str(REPO / "mtg" / "target.nosync" / d) for d in ("release", "iter")]
+        found = [Path(d) / (name + EXE) for d in dirs if (Path(d) / (name + EXE)).exists()]
+        if not found:
+            raise RuntimeError(f"no {name}{EXE} in {', '.join(dirs)}: build it here first")
+        return max(found, key=lambda p: p.stat().st_mtime)
+
+    def set_helpers(self, run: str, helpers: list) -> str:
+        rd = self.run_dir(run)
+        if self.owner(rd) != self.name:
+            raise RuntimeError(f"{run} is owned by {self.owner(rd)}")
+        known = set(self.cfg.get("peers", {}))
+        bad = [h for h in helpers if h not in known]
+        if bad:
+            raise ValueError(f"unknown computers: {', '.join(bad)}")
+        atomic_write(rd / "helpers.json", json.dumps({"helpers": helpers}))
+        return f"{run}: helpers {', '.join(helpers) or 'none'} (from its next iteration)"
+
+    def helper_collect(self, a: dict) -> bytes:
+        """Play a share of another computer's iteration (ppo.py, through
+        shared_collect.py): fetch the files the collect command names from the
+        owner, run it with this computer's binary and threads, and return the
+        output directory as a tar."""
+        run, owner, it = a["run"], a["owner"], int(a["iter"])
+        url, tok = self.peer_url(owner), self.cfg["token"]
+        rd = self.run_dir(run)
+        rd.mkdir(parents=True, exist_ok=True)
+        refs = set(re.findall(r"\{run\}/([^,~\s]+)", " ".join(a["args"])))
+        for rel in sorted(refs | {"env.json"}):
+            dest = rd / rel
+            if dest.exists() and (rel.startswith("nets/") or rel == "env.json"):
+                continue  # nets never change once written
+            fetch(url, tok, {"run": run, "path": rel, "aux": 0}, dest)
+        # Data files the run's environment names (e.g. a decks file the owner
+        # rebuilds as it goes): fetched when missing or a different size.
+        for rel, (size, _mtime) in call(url, "manifest", {"run": run}, tok).get("aux", {}).items():
+            dest = REPO / rel
+            if not dest.exists() or dest.stat().st_size != size:
+                fetch(url, tok, {"run": run, "path": rel, "aux": 1}, dest)
+        local = self.local_bin(a["bin"])
+        env = dict(os.environ, **load_env(rd))
+        spec = json.loads(subprocess.run([str(local), "spec"], capture_output=True, text=True, check=True,
+                                         env=env).stdout)
+        for k, v in a["spec"].items():
+            if spec.get(k) != v:
+                raise RuntimeError(f"{self.name}'s {a['bin']} differs from {owner}'s: {k} {spec.get(k)} != {v} (sync-code and rebuild)")
+        out = rd / "helper" / f"i{it:05d}-{a['seed']}"
+        shutil.rmtree(out, ignore_errors=True)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        args = [x.replace("{run}", str(rd)) for x in a["args"]]
+        cmd = [str(local), "collect", *args, "--out", str(out), "--games", str(a["games"]),
+               "--seed", str(a["seed"]), "--threads", str(self.threads())]
+        with self.collect_lock:
+            self.job(run, f"helping {owner}", "collecting", f"iteration {it}: {a['games']} games")
+            r = subprocess.run(cmd, env=env, capture_output=True, text=True)
+        if r.returncode != 0 or not (out / "done").exists():
+            self.job(run, f"helping {owner}", "failed", r.stderr[-300:])
+            raise RuntimeError(f"collect failed on {self.name}: {r.stderr[-1000:]}")
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as t:
+            for p in sorted(out.iterdir()):
+                t.add(p, arcname=p.name)
+        shutil.rmtree(out, ignore_errors=True)
+        self.job(run, f"helping {owner}", "done", f"iteration {it}: {a['games']} games")
+        return buf.getvalue()
+
+    def start(self, run: str, force=False) -> str:
+        rd = self.run_dir(run)
+        if self.owner(rd) != self.name and not force:
+            raise RuntimeError(f"{run} is owned by {self.owner(rd)}: switch it here instead")
+        if running(rd):
+            return "already running"
+        cfg = json.loads((rd / "config.json").read_text())
+        if cfg.get("kind") == "job":
+            return self.start_job(rd, cfg)
+        name = Path(cfg["bin"]).name.removesuffix(".exe")
+        local = self.local_bin(name)
+        pinned = rd / "bin" / (name + EXE)
+        if pinned.exists() and (pinned.stat().st_size, int(pinned.stat().st_mtime)) != \
+                (local.stat().st_size, int(local.stat().st_mtime)):
+            pinned.unlink()  # pin this computer's current build (ppo copies it)
+        env = dict(os.environ, **load_env(rd), TRAINCTL_MACHINE=self.name)
+        (rd / "STOP").unlink(missing_ok=True)
+        cmd = [sys.executable, str(PPO), "--run", str(rd), "--bin", str(local),
+               "--threads", str(self.threads()), "--device", device()]
+        out = open(rd / "ppo.out", "ab")
+        kw = {"creationflags": 0x00000200 | 0x00000008} if os.name == "nt" else {"start_new_session": True}
+        CHILDREN[run] = subprocess.Popen(cmd, cwd=str(REPO), env=env, stdout=out, stderr=subprocess.STDOUT,
+                                         stdin=subprocess.DEVNULL, **kw)
+        atomic_write(rd / "OWNER", self.name)
+        return f"started (pid {CHILDREN[run].pid})"
+
+    def start_job(self, rd: Path, cfg: dict) -> str:
+        """A run of kind "job": any resumable command (e.g. scorer_gen.py
+        --job RUN) shown and controlled like a training run. config.json
+        {"kind": "job", "cmd": [...]}; in cmd, {py} is this Python, {threads}
+        this computer's thread count, {run} the run directory. The command
+        writes RUN/ppo.pid and RUN/status.json, and stops at RUN/STOP
+        ("after": at its next checkpoint, "now": at once)."""
+        env = dict(os.environ, **load_env(rd), TRAINCTL_MACHINE=self.name)
+        (rd / "STOP").unlink(missing_ok=True)
+        sub = {"{py}": sys.executable, "{threads}": str(self.threads()), "{run}": str(rd)}
+        cmd = [functools.reduce(lambda x, kv: x.replace(*kv), sub.items(), str(c)) for c in cfg["cmd"]]
+        out = open(rd / "ppo.out", "ab")
+        kw = {"creationflags": 0x00000200 | 0x00000008} if os.name == "nt" else {"start_new_session": True}
+        CHILDREN[rd.name] = subprocess.Popen(cmd, cwd=str(REPO), env=env, stdout=out, stderr=subprocess.STDOUT,
+                                             stdin=subprocess.DEVNULL, **kw)
+        atomic_write(rd / "OWNER", self.name)
+        return f"started job (pid {CHILDREN[rd.name].pid})"
+
+    # -- copying
+    def pull(self, run: str, peer: str, mirror: bool) -> dict:
+        """Copy RUN from PEER: only files whose size or time differ. A mirror
+        also deletes files the peer no longer has."""
+        url = self.peer_url(peer)
+        m = call(url, "manifest", {"run": run}, self.cfg["token"])
+        rd = self.run_dir(run)
+        rd.mkdir(exist_ok=True)
+        got = 0
+        for aux, table in ((False, m["files"]), (True, m["aux"])):
+            for rel, (size, mtime) in table.items():
+                dest = (REPO / rel) if aux else rd / rel
+                if dest.exists():
+                    s = dest.stat()
+                    if s.st_size == size and int(s.st_mtime) == mtime:
+                        continue
+                    if aux and s.st_size == size:
+                        continue  # same data file under another time stamp
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                tmp = dest.with_name(dest.name + ".part")
+                q = urllib.parse.urlencode({"run": run, "path": rel, "aux": int(aux)})
+                req = urllib.request.Request(f"{url}/api/file?{q}", headers={"X-Token": self.cfg["token"]})
+                with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
+                    shutil.copyfileobj(r, f, 1 << 20)
+                if tmp.stat().st_size != size:
+                    tmp.unlink()
+                    raise RuntimeError(f"{rel}: size changed while copying (is the run still going?)")
+                os.utime(tmp, (mtime, mtime))
+                os.replace(tmp, dest)
+                got += size
+        removed = 0
+        if mirror:
+            for p in list(rd.rglob("*")):
+                rel = p.relative_to(rd)
+                if p.is_file() and rel.parts[0] not in SKIP_DIRS and rel.name not in SKIP_FILES \
+                        and rel.as_posix() not in m["files"]:
+                    p.unlink()
+                    removed += 1
+        return {"bytes": got, "removed": removed}
+
+    def peer_url(self, peer: str) -> str:
+        peers = self.cfg.get("peers", {})
+        if peer not in peers:
+            raise ValueError(f"unknown computer {peer!r} (known: {', '.join(peers) or 'none'}; see `pair`)")
+        return peers[peer].rstrip("/")
+
+    def job(self, run: str, what: str, state: str, msg: str = ""):
+        self.jobs[run] = {"what": what, "state": state, "msg": msg, "time": time.strftime("%H:%M:%S")}
+
+    def switch(self, run: str, to: str, now: bool):
+        """Owner side. Runs in a thread; progress shows in status."""
+        rd = self.run_dir(run)
+        if self.owner(rd) != self.name:
+            raise RuntimeError(f"{run} is owned by {self.owner(rd)}: ask it to switch")
+        url = self.peer_url(to)
+        mine, theirs = code_versions(), call(url, "status", {}, self.cfg["token"])["code"]
+        diff = [k for k in mine if mine[k].get("head") != theirs.get(k, {}).get("head")]
+        if diff:
+            raise RuntimeError(f"{to} is on other commits ({', '.join(diff)}): run `trainctl.py sync-code {self.name}` on {to}, and rebuild")
+        # A job not yet started (or stopped) moves like a run: copied, then
+        # started there. A running one is not interrupted from here.
+        if json.loads((rd / "config.json").read_text()).get("kind") == "job" and running(rd):
+            raise RuntimeError(f"{run} is a running job: stop it here first, then switch it")
+        was_running = running(rd)
+        self.job(run, f"switch to {to}", "stopping")
+        try:
+            if was_running:
+                self.stop(run, now)
+                if not self.wait_stopped(run, 3600):
+                    raise RuntimeError("ppo did not stop within an hour")
+            self.job(run, f"switch to {to}", "copying")
+            call(url, "adopt", {"run": run, "from": self.name}, self.cfg["token"], timeout=7200)
+            atomic_write(rd / "OWNER", to)
+            self.job(run, f"switch to {to}", "done", f"now training on {to}")
+        except Exception as e:
+            self.job(run, f"switch to {to}", "failed", str(e))
+            (rd / "STOP").unlink(missing_ok=True)
+            if was_running and self.owner(rd) == self.name:
+                self.start(run)
+            raise
+
+    def adopt(self, run: str, frm: str) -> str:
+        rd = self.run_dir(run)
+        if rd.exists() and running(rd):
+            raise RuntimeError(f"{run} is already running here")
+        self.job(run, f"adopt from {frm}", "copying")
+        r = self.pull(run, frm, mirror=True)
+        atomic_write(rd / "OWNER", self.name)
+        msg = self.start(run)
+        self.job(run, f"adopt from {frm}", "done", f"copied {r['bytes'] / 1e6:.1f} MB; {msg}")
+        return msg
+
+    # -- watching (mtg runs: a traced room with the run's newest net)
+    def watches(self) -> list:
+        """Event files the viewer can open: each run's watch/ rooms, and room
+        files at the top of the runs folder."""
+        out = []
+        for p in sorted(self.root.glob("*.jsonl")):
+            out.append({"run": "", "file": p.name, "size": p.stat().st_size, "mtime": p.stat().st_mtime})
+        for p in sorted(self.root.glob("*/watch/*.jsonl")):
+            out.append({"run": p.parent.parent.name, "file": p.name, "size": p.stat().st_size, "mtime": p.stat().st_mtime})
+        return sorted(out, key=lambda r: -r["mtime"])
+
+    def events_path(self, run: str, file: str) -> Path:
+        if "/" in file or "\\" in file or not file.endswith(".jsonl"):
+            raise PermissionError("bad file")
+        return (self.run_dir(run) / "watch" / file) if run else self.root / file
+
+    def watch(self, run: str) -> str:
+        """Play one traced room: the run's newest net in seat 0 for its layer,
+        heuristic seats elsewhere. Runs in the background; the file appears
+        in watches when the room is done."""
+        rd = self.run_dir(run)
+        cfg = json.loads((rd / "config.json").read_text())
+        layer = Path(cfg["bin"]).name.removesuffix(".exe").removeprefix("mtg-")
+        key = {"draft": "pick", "build": "build", "play": "play"}.get(layer)
+        if not key:
+            raise RuntimeError(f"{run}: watching needs an mtg run (draft, build or play), not {layer}")
+        nets = sorted((rd / "nets").glob("i*.safetensors"))
+        if not nets:
+            raise RuntimeError(f"{run}: no net yet")
+        net = nets[-1]
+        it = int(net.stem[1:])
+        dirs = self.cfg.get("bin_dirs") or [str(REPO / "mtg" / "target.nosync" / d) for d in ("release", "iter")]
+        found = [Path(d) / ("mtg" + EXE) for d in dirs if (Path(d) / ("mtg" + EXE)).exists()]
+        if not found:
+            raise RuntimeError("no mtg binary: cargo build --release -p mtg-ai --bin mtg")
+        mtg = max(found, key=lambda p: p.stat().st_mtime)
+        env = dict(os.environ, **load_env(rd))
+        fmt = env.get("MTG_FORMAT") or "set:FDN"
+        seed = secrets.randbelow(1 << 31)
+        (rd / "watch").mkdir(exist_ok=True)
+        out = rd / "watch" / f"i{it:05d}-{seed}.jsonl"
+        players = 8  # a full pod: the net drafts, builds or plays in seat 0
+        cmd = [str(mtg), "run", "--format", fmt, "--agents", f"net:{key}={net},heuristic*{players - 1}",
+               "--rooms", "1", "--seed", str(seed), "--trace", "--threads", "1",
+               "--out", str(out.with_suffix(".part"))]
+
+        def go():
+            self.job(run, "watch", "playing", f"iteration {it}, seed {seed}")
+            r = subprocess.run(cmd, env=env, capture_output=True, text=True, cwd=str(REPO / "mtg"))
+            part = out.with_suffix(".part")
+            if r.returncode == 0 and part.exists() and part.stat().st_size:
+                os.replace(part, out)
+                self.job(run, "watch", "done", out.name)
+            else:
+                part.unlink(missing_ok=True)
+                self.job(run, "watch", "failed", (r.stderr or "")[-300:])
+        threading.Thread(target=go, daemon=True).start()
+        return f"playing a room with iteration {it}'s net"
+
+    def watch_human(self, run: str) -> str:
+        """Replay one random held-out 17Lands draft with the draft run's
+        newest net: the human's picks beside the net's probabilities
+        (mtg-17l replay). Same watch/ folder and viewer as watch()."""
+        rd = self.run_dir(run)
+        cfg = json.loads((rd / "config.json").read_text())
+        layer = Path(cfg["bin"]).name.removesuffix(".exe").removeprefix("mtg-")
+        if layer != "draft":
+            raise RuntimeError(f"{run}: human drafts need a draft run, not {layer}")
+        nets = sorted((rd / "nets").glob("i*.safetensors"))
+        if not nets:
+            raise RuntimeError(f"{run}: no net yet")
+        net = nets[-1]
+        it = int(net.stem[1:])
+        dirs = self.cfg.get("bin_dirs") or [str(REPO / "mtg" / "target.nosync" / d) for d in ("release", "iter")]
+        found = [Path(d) / ("mtg-17l" + EXE) for d in dirs if (Path(d) / ("mtg-17l" + EXE)).exists()]
+        if not found:
+            raise RuntimeError("no mtg-17l binary: cargo build --profile iter -p mtg-ai --bin mtg-17l")
+        tool = max(found, key=lambda p: p.stat().st_mtime)
+        env = dict(os.environ, **load_env(rd))
+        fmt = env.get("MTG_FORMAT") or "set:FDN"
+        set_ = fmt.removeprefix("set:")
+        data = REPO / "mtg" / "data.nosync"
+        csv = data / "17lands" / f"draft_data_public.{set_}.PremierDraft.csv.gz"
+        imp = data / "human" / f"{set_.lower()}-premier" / "import.json"
+        if not csv.exists() or not imp.exists():
+            raise RuntimeError(f"no held-out 17Lands drafts for {set_} on this computer")
+        info = json.loads(imp.read_text())
+        nth = secrets.randbelow(int(info["test"]["drafts"]))
+        sp = info["split"]
+        (rd / "watch").mkdir(exist_ok=True)
+        out = rd / "watch" / f"human-i{it:05d}-{nth}.jsonl"
+        part = out.with_suffix(".part")
+        cmd = [str(tool), "replay", "--net", str(net), "--cards", str(data / "17lands" / "cards.csv"), "--set", set_,
+               "--holdout-from", sp["holdout_from"], "--holdout-every", str(sp["holdout_every"]),
+               "--nth", str(nth), "--out", str(part)]
+
+        def go():
+            import gzip
+            self.job(run, "watch", "playing", f"held-out human draft #{nth}, iteration {it}'s net")
+            pr = subprocess.Popen(cmd, env=env, stdin=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(REPO / "mtg"))
+            err = b""
+            try:
+                with gzip.open(csv, "rb") as f:  # the tool stops reading once it has the draft
+                    while chunk := f.read(1 << 20):
+                        pr.stdin.write(chunk)
+            except (BrokenPipeError, OSError):
+                pass
+            finally:
+                try:
+                    pr.stdin.close()
+                except OSError:
+                    pass
+                err = pr.stderr.read()
+                pr.wait()
+            if pr.returncode == 0 and part.exists() and part.stat().st_size:
+                os.replace(part, out)
+                self.job(run, "watch", "done", err.decode(errors="replace").strip()[-200:] or out.name)
+            else:
+                part.unlink(missing_ok=True)
+                self.job(run, "watch", "failed", err.decode(errors="replace")[-300:])
+        threading.Thread(target=go, daemon=True).start()
+        return f"replaying held-out human draft #{nth} with iteration {it}'s net"
+
+    def mirror_loop(self):
+        while True:
+            time.sleep(MIRROR_EVERY)
+            for peer in list(self.cfg.get("peers", {})):
+                try:
+                    st = call(self.peer_url(peer), "status", {}, self.cfg["token"])
+                except Exception:
+                    continue
+                for r in st["runs"]:
+                    if r["owner"] != peer:
+                        continue
+                    rd = self.run_dir(r["run"])
+                    if rd.exists() and self.owner(rd) == self.name:
+                        continue  # both claim it: leave it for a person to sort out
+                    try:
+                        self.pull(r["run"], peer, mirror=True)
+                        atomic_write(rd / "OWNER", peer)
+                    except Exception as e:
+                        (self.root / f"{r['run']}.mirror-error").write_text(str(e))
+
+
+# ---------------------------------------------------------------- environment
+
+def to_portable(v: str) -> str:
+    try:
+        return "{repo}/" + Path(v).resolve().relative_to(REPO).as_posix()
+    except (ValueError, OSError):
+        return v
+
+
+def load_env(rd: Path) -> dict:
+    try:
+        env = json.loads((rd / "env.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    return {k: v.replace("{repo}", str(REPO)) for k, v in env.items()}
+
+
+def env_files(rd: Path) -> list[str]:
+    try:
+        env = json.loads((rd / "env.json").read_text())
+    except (OSError, ValueError):
+        return []
+    out = []
+    for v in env.values():
+        for part in v.split(","):
+            if part.startswith("{repo}/"):
+                out.append(part[len("{repo}/"):])
+    return out
+
+
+# ---------------------------------------------------------------- code
+
+def git(repo: Path, *args, check=True) -> str:
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=check).stdout.strip()
+
+
+REPOS = {"main": REPO, "phase": REPO / "mtg" / "phase.nosync"}
+
+
+def code_versions() -> dict:
+    out = {}
+    for k, p in REPOS.items():
+        if (p / ".git").exists():
+            try:
+                out[k] = {"head": git(p, "rev-parse", "HEAD"), "branch": git(p, "rev-parse", "--abbrev-ref", "HEAD"),
+                          "dirty": bool(git(p, "status", "--porcelain", "--untracked-files=no"))}
+            except subprocess.CalledProcessError:
+                pass
+    return out
+
+
+def bundle(repo: str, have: list[str]) -> Path:
+    p = REPOS[repo]
+    out = Path(tempfile.mkdtemp()) / f"{repo}.bundle"
+    known = [h for h in have if subprocess.run(["git", "-C", str(p), "cat-file", "-e", h + "^{commit}"],
+                                               capture_output=True).returncode == 0]
+    git(p, "bundle", "create", str(out), "HEAD", *[f"^{h}" for h in known])
+    return out
+
+
+def data_manifest(all_: bool) -> dict:
+    out = {}
+    for g in DATA + (DATA_ALL if all_ else []):
+        for p in REPO.glob(g):
+            if p.is_file() and not p.name.endswith((".tmp", ".part")):
+                s = p.stat()
+                out[p.relative_to(REPO).as_posix()] = [s.st_size, int(s.st_mtime)]
+    return out
+
+
+def sync_data(node: Node, peer: str, all_: bool):
+    url = node.peer_url(peer)
+    tok = node.cfg["token"]
+    m = call(url, "datamanifest", {"all": int(all_)}, tok, timeout=120)
+    todo = {k: v for k, v in m.items() if not ((REPO / k).exists() and (REPO / k).stat().st_size == v[0])}
+    total = sum(v[0] for v in todo.values())
+    print(f"{len(m)} files, {len(todo)} to copy ({total / 1e9:.2f} GB)", flush=True)
+    done = 0
+    for rel, (size, mtime) in sorted(todo.items()):
+        dest = REPO / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_name(dest.name + ".part")
+        req = urllib.request.Request(f"{url}/api/datafile?{urllib.parse.urlencode({'path': rel})}", headers={"X-Token": tok})
+        with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+        if tmp.stat().st_size != size:
+            tmp.unlink()
+            sys.exit(f"{rel}: incomplete copy; rerun to resume")
+        os.utime(tmp, (mtime, mtime))
+        os.replace(tmp, dest)  # finished files stay: rerunning resumes
+        done += size
+        print(f"  {rel} ({size / 1e6:.1f} MB)  {100 * done / max(total, 1):.0f}%", flush=True)
+
+
+def sync_code(node: Node, peer: str):
+    url = node.peer_url(peer)
+    theirs = call(url, "status", {}, node.cfg["token"])["code"]
+    for k, p in REPOS.items():
+        if k not in theirs:
+            continue
+        if not (p / ".git").exists():
+            print(f"{k}: no checkout at {p}; clone it first (phase: git clone https://github.com/phase-rs/phase {p})")
+            continue
+        want = theirs[k]["head"]
+        if git(p, "rev-parse", "HEAD") == want:
+            print(f"{k}: up to date ({want[:10]})")
+            continue
+        have = git(p, "rev-list", "--max-count=50", "HEAD").split()
+        q = urllib.parse.urlencode({"repo": k, "have": ",".join(have)})
+        req = urllib.request.Request(f"{url}/api/bundle?{q}", headers={"X-Token": node.cfg["token"]})
+        tmp = Path(tempfile.mkdtemp()) / f"{k}.bundle"
+        with urllib.request.urlopen(req, timeout=600) as r, open(tmp, "wb") as f:
+            shutil.copyfileobj(r, f)
+        git(p, "fetch", str(tmp), f"HEAD:refs/remotes/{peer}/{theirs[k]['branch']}")
+        if git(p, "status", "--porcelain", "--untracked-files=no"):
+            print(f"{k}: local changes; fetched {peer}/{theirs[k]['branch']} but did not merge")
+            continue
+        # Only a fast-forward: commits made here and not on the peer would
+        # otherwise vanish from the branch (checkout -B resets it).
+        br = theirs[k]["branch"]
+        mine = git(p, "rev-parse", "-q", "--verify", f"refs/heads/{br}", check=False)
+        if mine and subprocess.run(["git", "-C", str(p), "merge-base", "--is-ancestor", mine, want]).returncode != 0:
+            print(f"{k}: {br} has commits {peer} doesn't; fetched {peer}/{br} but did not move {br} "
+                  f"(merge it, or have {peer} sync-code from here first)")
+            continue
+        git(p, "checkout", "-q", "-B", br, want)
+        print(f"{k}: now at {want[:10]} ({br})")
+    print("rebuild: cd mtg && cargo build --release -p mtg-room -p mtg-ai")
+
+
+# ---------------------------------------------------------------- http
+
+def call(url: str, action: str, args: dict, token: str, timeout: float = 30):
+    if action in ("status", "manifest", "log", "datamanifest", "evals", "analysis"):
+        req = urllib.request.Request(f"{url}/api/{action}?{urllib.parse.urlencode(args)}", headers={"X-Token": token})
+    else:
+        req = urllib.request.Request(f"{url}/api/{action}", data=json.dumps(args).encode(), method="POST",
+                                     headers={"X-Token": token, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"{url}: {e.read().decode(errors='replace')}") from None
+
+
+def fetch(url: str, tok: str, q: dict, dest: Path):
+    """GET /api/file into dest, atomically."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(dest.name + ".part")
+    req = urllib.request.Request(f"{url}/api/file?{urllib.parse.urlencode(q)}", headers={"X-Token": tok})
+    with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+        shutil.copyfileobj(r, f, 1 << 20)
+    os.replace(tmp, dest)
+
+
+def remote_collect(peer: str, payload: dict, timeout: float) -> bytes:
+    """Ask PEER to play a share of an iteration (see Node.helper_collect);
+    returns its output directory as a tar. Used by train/shared_collect.py."""
+    cfg = load_cfg()
+    url = cfg["peers"][peer].rstrip("/")
+    req = urllib.request.Request(f"{url}/api/collect", data=json.dumps(payload).encode(), method="POST",
+                                 headers={"X-Token": cfg["token"], "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(e.read().decode(errors="replace")) from None
+
+
+def read_log(rd: Path, since: int) -> list:
+    rows = []
+    try:
+        with open(rd / "log.jsonl") as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if r.get("iter", 0) > since:
+                    keep = {k: v for k, v in r.items() if isinstance(v, (int, float, str)) or k == "groups"}
+                    rows.append(keep)
+    except OSError:
+        pass
+    return rows
+
+
+EVAL_NAME = re.compile(r"^i(\d+)-vs-(.+)\.json$")
+
+
+def read_evals(rd: Path) -> list:
+    """The run's arena results (RUN/eval/iNNNNN-vs-X.json, written by ppo.py
+    every --eval-every iterations): one row per file, oldest first. An eval
+    against an earlier iterate of the run (vs-iMMMMM) is reported as "past"."""
+    rows = []
+    d = rd / "eval"
+    if not d.is_dir():
+        return rows
+    for p in d.iterdir():
+        m = EVAL_NAME.match(p.name)
+        if not m:
+            continue
+        try:
+            r = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        vs = m.group(2)
+        row = {"iter": int(m.group(1)), "vs": "past" if re.fullmatch(r"i\d+", vs) else vs}
+        if row["vs"] == "past":
+            row["past_iter"] = int(vs[1:])
+        for k in ("win", "win_ci95", "margin", "margin_ci95", "games"):
+            if isinstance(r.get(k), (int, float)):
+                row[k] = r[k]
+        rows.append(row)
+    rows.sort(key=lambda r: (r["iter"], r["vs"]))
+    return rows
+
+
+def make_handler(node: Node):
+    here = Path(__file__).with_name("trainctl.html")
+    viewer = REPO / "mtg" / "viewer" / "index.html"
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def send(self, code, body, ctype="application/json"):
+            if not isinstance(body, (bytes, str)):
+                body = json.dumps(body)
+            if isinstance(body, str):
+                body = body.encode()
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def authed(self, q) -> bool:
+            t = self.headers.get("X-Token") or q.get("t", [""])[0]
+            return secrets.compare_digest(t, node.cfg["token"])
+
+        def do_GET(self):
+            u = urllib.parse.urlparse(self.path)
+            q = urllib.parse.parse_qs(u.query)
+            arg = lambda k, d="": q.get(k, [d])[0]
+            if u.path in ("/", "/index.html"):
+                # utf-8 explicitly: Windows' default (cp1252) can't read these pages.
+                return self.send(200, here.read_text(encoding="utf-8"), "text/html; charset=utf-8")
+            if u.path in ("/viewer", "/viewer/", "/viewer/index.html") and viewer.exists():
+                return self.send(200, viewer.read_text(encoding="utf-8"), "text/html; charset=utf-8")
+            if not self.authed(q):
+                return self.send(403, {"error": "token"})
+            try:
+                if u.path == "/api/status":
+                    return self.send(200, node.status())
+                if u.path == "/api/cluster":
+                    out = [node.status()]
+                    for peer, url in node.cfg.get("peers", {}).items():
+                        try:
+                            out.append(call(url.rstrip("/"), "status", {}, node.cfg["token"], timeout=5))
+                        except Exception as e:
+                            out.append({"name": peer, "error": str(e)})
+                    return self.send(200, out)
+                if u.path == "/api/log":
+                    m, run = arg("machine", node.name), arg("run")
+                    if m != node.name:
+                        return self.send(200, call(node.peer_url(m), "log", {"run": run, "since": arg("since", "0")},
+                                                   node.cfg["token"]))
+                    return self.send(200, read_log(node.run_dir(run), int(arg("since", "0"))))
+                if u.path == "/api/analysis":
+                    m, run = arg("machine", node.name), arg("run")
+                    if m != node.name:
+                        return self.send(200, call(node.peer_url(m), "analysis", {"run": run}, node.cfg["token"], timeout=60))
+                    return self.send(200, node.analysis(run))
+                if u.path == "/api/reference":
+                    # The 17Lands reference for a set (mtg/tools/human_reference.py).
+                    st = re.sub(r"[^a-z0-9]", "", arg("set").lower())
+                    f = REPO / "mtg" / "data.nosync" / "human" / f"{st}-17l-reference.json"
+                    if not f.exists():
+                        return self.send(404, {"error": f"no 17Lands reference for {st or '?'}: run mtg/tools/human_reference.py --set {st.upper() or 'SET'}"})
+                    return self.send(200, f.read_bytes(), "application/json")
+                if u.path == "/api/evals":
+                    m, run = arg("machine", node.name), arg("run")
+                    if m != node.name:
+                        return self.send(200, call(node.peer_url(m), "evals", {"run": run}, node.cfg["token"]))
+                    return self.send(200, read_evals(node.run_dir(run)))
+                m = arg("machine", node.name)
+                if u.path in ("/api/watches", "/api/events") and m != node.name:
+                    # Another computer's files, through this server.
+                    q2 = {k: v[0] for k, v in q.items() if k not in ("machine", "t")}
+                    req = urllib.request.Request(f"{node.peer_url(m)}{u.path}?{urllib.parse.urlencode(q2)}",
+                                                 headers={"X-Token": node.cfg["token"]})
+                    with urllib.request.urlopen(req, timeout=120) as r:
+                        return self.send(200, r.read(), r.headers.get("Content-Type", "application/json"))
+                if u.path == "/api/watches":
+                    return self.send(200, node.watches())
+                if u.path == "/api/events":
+                    return self.send(200, node.events_path(arg("run"), arg("file")).read_bytes(), "text/plain; charset=utf-8")
+                if u.path == "/api/datamanifest":
+                    return self.send(200, data_manifest(arg("all") == "1"))
+                if u.path == "/api/datafile":
+                    rel = arg("path")
+                    if rel not in data_manifest(True):
+                        return self.send(403, {"error": "not a shared data file"})
+                    return send_file(self, REPO / rel)
+                if u.path == "/api/manifest":
+                    return self.send(200, node.manifest(arg("run")))
+                if u.path == "/api/file":
+                    return send_file(self, node.file_path(arg("run"), arg("path"), arg("aux") == "1"))
+                if u.path == "/api/bundle":
+                    b = bundle(arg("repo"), [h for h in arg("have").split(",") if h])
+                    data = b.read_bytes()
+                    shutil.rmtree(b.parent, ignore_errors=True)
+                    return self.send(200, data, "application/octet-stream")
+                return self.send(404, {"error": "no such page"})
+            except Exception as e:
+                return self.send(500, {"error": str(e)})
+
+        def do_POST(self):
+            u = urllib.parse.urlparse(self.path)
+            if not self.authed({}):
+                return self.send(403, {"error": "token"})
+            n = int(self.headers.get("Content-Length") or 0)
+            a = json.loads(self.rfile.read(n) or b"{}")
+            try:
+                m = a.get("machine", node.name)
+                if m != node.name:  # the dashboard of one computer controls the others through it
+                    return self.send(200, call(node.peer_url(m), u.path.rsplit("/", 1)[1],
+                                               {k: v for k, v in a.items() if k != "machine"}, node.cfg["token"]))
+                act = u.path.rsplit("/", 1)[1]
+                run = a.get("run", "")
+                if act == "stop":
+                    node.stop(run, bool(a.get("now")))
+                    return self.send(200, {"ok": f"stopping {run}" + (" now" if a.get("now") else " after this iteration")})
+                if act == "start":
+                    return self.send(200, {"ok": node.start(run)})
+                if act == "switch":
+                    node.peer_url(a["to"])
+
+                    def go():
+                        try:
+                            node.switch(run, a["to"], bool(a.get("now")))
+                        except Exception as e:
+                            (node.run_dir(run) / "trainctl.err").write_text(str(e))
+                    threading.Thread(target=go, daemon=True).start()
+                    return self.send(200, {"ok": f"switching {run} to {a['to']}"})
+                if act == "collect":
+                    return self.send(200, node.helper_collect(a), "application/x-tar")
+                if act == "helpers":
+                    return self.send(200, {"ok": node.set_helpers(run, list(a.get("helpers") or []))})
+                if act == "watch":
+                    return self.send(200, {"ok": node.watch(run)})
+                if act == "watch_human":
+                    return self.send(200, {"ok": node.watch_human(run)})
+                if act == "adopt":
+                    return self.send(200, {"ok": node.adopt(run, a["from"])})
+                return self.send(404, {"error": f"no action {act}"})
+            except Exception as e:
+                return self.send(500, {"error": str(e)})
+
+    return H
+
+
+# ---------------------------------------------------------------- cli
+
+def lan_ip() -> str:
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))  # no packet is sent; picks the LAN interface
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except OSError:
+        return "127.0.0.1"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("init", help="set up this computer")
+    p.add_argument("--name", required=True)
+    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--runs", default=str(REPO / "mtg" / "data.nosync" / "runs"))
+    p.add_argument("--threads", type=int, help="collect threads (default: cores - 2)")
+    p.add_argument("--device", default="cpu", help="torch device for updates (see mtg/tools/bench.py)")
+    p.add_argument("--token", help="the shared token (default: copy the other computer's, or make one)")
+    p = sub.add_parser("pair", help="add another computer")
+    p.add_argument("name")
+    p.add_argument("url")
+    p = sub.add_parser("serve", help="run the server and dashboard")
+    p.add_argument("--no-mirror", action="store_true")
+    p.add_argument("--no-analyze", action="store_true", help="don't run mtg/tools/run_analyze.py on this computer's runs")
+    sub.add_parser("status")
+    for c in ("stop", "start"):
+        p = sub.add_parser(c)
+        p.add_argument("run")
+        p.add_argument("--machine")
+        if c == "stop":
+            p.add_argument("--now", action="store_true", help="interrupt the current iteration")
+    p = sub.add_parser("switch", help="move a run to another computer and resume it there")
+    p.add_argument("run")
+    p.add_argument("to")
+    p.add_argument("--now", action="store_true", help="interrupt the current iteration instead of finishing it")
+    p = sub.add_parser("helpers", help="let other computers play part of each iteration of RUN: trainctl.py helpers RUN pc [mac2 ...] (none: stop sharing)")
+    p.add_argument("run")
+    p.add_argument("names", nargs="*")
+    p = sub.add_parser("new", help="start a new run owned by this computer: trainctl.py new RUN -- PPO ARGS")
+    p.add_argument("run")
+    p.add_argument("ppo_args", nargs=argparse.REMAINDER)
+    p = sub.add_parser("sync-data", help="copy generated card data and human data from another computer (resumable)")
+    p.add_argument("peer")
+    p.add_argument("--all", action="store_true", help="also the 17Lands downloads and pretraining shards (~8 GB)")
+    p = sub.add_parser("sync-code", help="fetch this repo and phase from another computer (fast-forward)")
+    p.add_argument("peer")
+    a = ap.parse_args()
+
+    if a.cmd == "init":
+        cfg = json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
+        cfg.update({"name": a.name, "port": a.port, "runs": a.runs, "device": a.device,
+                    "token": a.token or cfg.get("token") or secrets.token_urlsafe(16)})
+        if a.threads:
+            cfg["threads"] = a.threads
+        cfg.setdefault("peers", {})
+        save_cfg(cfg)
+        print(f"{CONFIG} written. Token (give it to the other computer's init --token): {cfg['token']}")
+        return
+    cfg = load_cfg()
+    node = Node(cfg)
+    if a.cmd == "pair":
+        cfg.setdefault("peers", {})[a.name] = a.url.rstrip("/")
+        save_cfg(cfg)
+        try:
+            st = call(a.url.rstrip("/"), "status", {}, cfg["token"], timeout=5)
+            print(f"paired with {st['name']} ({st['host']}, {st['os']}, {st['cpus']} threads)")
+        except Exception as e:
+            print(f"saved, but {a.url} did not answer yet ({e})")
+        return
+    if a.cmd == "serve":
+        if not a.no_mirror:
+            threading.Thread(target=node.mirror_loop, daemon=True).start()
+        threading.Thread(target=LIVE.loop, daemon=True).start()
+        if not a.no_analyze:
+            threading.Thread(target=node.analyze_loop, daemon=True).start()
+        # Another server on the port (even on 127.0.0.1 only) would silently
+        # take this computer's own requests: refuse instead.
+        try:
+            socket.create_connection(("127.0.0.1", cfg["port"]), timeout=1).close()
+            sys.exit(f"port {cfg['port']} is already in use on this computer (another trainctl serve, or another server); stop it or change the port with init --port")
+        except OSError:
+            pass
+        srv = http.server.ThreadingHTTPServer(("0.0.0.0", cfg["port"]), make_handler(node))
+        print(f"{node.name}: dashboard at http://{lan_ip()}:{cfg['port']}/?t={cfg['token']}", flush=True)
+        try:
+            srv.serve_forever()
+        except KeyboardInterrupt:
+            print("server stopped (training runs keep going)")
+        return
+
+    url = f"http://127.0.0.1:{cfg['port']}"
+    tok = cfg["token"]
+    if a.cmd == "status":
+        for m in cluster(url, tok):
+            if "error" in m:
+                print(f"{m['name']}: unreachable ({m['error']})")
+                continue
+            code = " ".join(f"{k}@{v['head'][:8]}{'*' if v['dirty'] else ''}" for k, v in m["code"].items())
+            print(f"{m['name']} ({m['host']}, {m['cpus']} threads, load {m['load']}) {code}")
+            for r in m["runs"]:
+                if r["owner"] != m["name"]:
+                    continue
+                state = "running" if r["running"] else "stopped"
+                print(f"  {r['run']:24} {state:8} iteration {r['iter']}/{r['iters']}"
+                      + (f"  {r['sec_per_iter']:.0f}s/it" if r.get("sec_per_iter") else "")
+                      + (f"  [{r['job']['what']}: {r['job']['state']} {r['job']['msg']}]" if r.get("job") else ""))
+        return
+    if a.cmd == "new":
+        rd = node.run_dir(a.run)
+        if rd.exists():
+            sys.exit(f"{rd} exists: use start")
+        rd.mkdir(parents=True)
+        env = {k: ",".join(to_portable(x) if os.path.exists(x) else x for x in v.split(","))
+               for k, v in os.environ.items() if k.startswith(ENV_PREFIXES)}
+        atomic_write(rd / "env.json", json.dumps(env, indent=1))
+        atomic_write(rd / "OWNER", node.name)
+        args = [x for x in a.ppo_args if x != "--"]
+        # The first launch writes config.json; later starts go through `start`.
+        cmd = [sys.executable, str(PPO), "--run", str(rd), *args]
+        if "--threads" not in args:
+            cmd += ["--threads", str(node.threads())]
+        if "--device" not in args:
+            cmd += ["--device", device()]
+        kw = {"creationflags": 0x00000200 | 0x00000008} if os.name == "nt" else {"start_new_session": True}
+        p = subprocess.Popen(cmd, cwd=str(REPO), env=dict(os.environ, TRAINCTL_MACHINE=node.name), stdout=open(rd / "ppo.out", "ab"), stderr=subprocess.STDOUT,
+                             stdin=subprocess.DEVNULL, **kw)
+        print(f"started {a.run} (pid {p.pid}); log in {rd / 'ppo.out'}")
+        return
+    if a.cmd == "helpers":
+        owner = next((r["owner"] for m in cluster(url, tok) if "runs" in m for r in m["runs"]
+                      if r["run"] == a.run and r["owner"] == m["name"]), node.name)
+        print(call(url, "helpers", {"machine": owner, "run": a.run, "helpers": a.names}, tok).get("ok"))
+        return
+    if a.cmd == "sync-data":
+        sync_data(node, a.peer, a.all)
+        return
+    if a.cmd == "sync-code":
+        sync_code(node, a.peer)
+        return
+    body = {"run": a.run}
+    if getattr(a, "machine", None):
+        body["machine"] = a.machine
+    if a.cmd == "stop":
+        body["now"] = a.now
+    if a.cmd == "switch":
+        body.update(to=a.to, now=a.now)
+    print(call(url, a.cmd, body, tok).get("ok"))
+    if a.cmd == "switch":
+        last = None
+        while True:
+            time.sleep(3)
+            r = next((x for x in call(url, "status", {}, tok)["runs"] if x["run"] == a.run), {})
+            job = r.get("job") or {}
+            now = f"  {job.get('state', '?')} {job.get('msg', '')}"
+            if now != last:
+                print(now, flush=True)
+                last = now
+            if job.get("state") in ("done", "failed"):
+                break
+
+
+def cluster(url, tok):
+    req = urllib.request.Request(f"{url}/api/cluster", headers={"X-Token": tok})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return json.loads(r.read())
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    main()

@@ -1,0 +1,195 @@
+//! `net:...`: a room agent driven by trained nets (selfplay safetensors).
+//!
+//!   net:pick=PATH,build=PATH,play=PATH[,temp=T][,timing][,noeffect]
+//!
+//! On a command line (`room run --agents`, which splits seats on commas)
+//! separate the parts with `+` instead: `net:pick=A+play=B*1,heuristic*7`.
+//!
+//! Any phase without a net falls back to the heuristic agent. `temp` 0
+//! (default) plays the argmax; above 0 it samples at that temperature. Every
+//! decision reports the net's probabilities as its weights (the viewer's bars).
+//!
+//! `timing` / `noeffect` put the room's timing rules (`mtg_room::timing`)
+//! over the play net: a forced cast is played, and a struck candidate is
+//! never chosen (the net's best remaining candidate is).
+//!
+//! Inputs are built by the same encoders as the selfplay layers, from the
+//! observation structs only, so a net here sees what it saw in training.
+
+use std::sync::Arc;
+
+use mtg_room::agent::{Agent, Built, Decided};
+use mtg_room::cards::CardPool;
+use mtg_room::heuristic::HeuristicAgent;
+use mtg_room::obs::{BuildObs, PickObs, PlayObs};
+use rand::Rng;
+use rand_chacha::ChaCha8Rng;
+use selfplay::nn::{softmax, Net, Scratch};
+
+use crate::build::BuildView;
+use crate::draft::PickView;
+use crate::encoder::{Detached, Encoder};
+use crate::play::PlayDecision;
+
+pub struct NetAgent {
+    spec: String,
+    pick: Option<Net>,
+    build: Option<Net>,
+    play: Option<Net>,
+    temp: f32,
+    fallback: HeuristicAgent,
+    sc: Scratch,
+    timing: Option<mtg_room::timing::Timing>,
+}
+
+/// Registered with the room (`register_agent_factory`) by the `mtg` binary.
+pub fn factory(spec: &str, cards: &Arc<CardPool>, _seed: u64) -> Option<Result<Box<dyn Agent>, String>> {
+    let rest = spec.strip_prefix("net:")?;
+    Some(NetAgent::parse(spec, rest, cards).map(|a| Box::new(a) as Box<dyn Agent>))
+}
+
+impl NetAgent {
+    fn parse(spec: &str, rest: &str, cards: &Arc<CardPool>) -> Result<NetAgent, String> {
+        let mut agent = NetAgent {
+            spec: spec.to_string(),
+            pick: None,
+            build: None,
+            play: None,
+            temp: 0.0,
+            fallback: HeuristicAgent::new(Arc::clone(cards)),
+            sc: Scratch::default(),
+            timing: None,
+        };
+        for part in rest.split([',', '+']).filter(|p| !p.is_empty()) {
+            if part == "timing" || part == "noeffect" {
+                let t = agent.timing.get_or_insert_with(|| {
+                    let mut t = mtg_room::timing::Timing::new(Arc::clone(cards));
+                    t.text_rules = false;
+                    t
+                });
+                if part == "timing" { t.text_rules = true } else { t.no_effect = true }
+                continue;
+            }
+            let (k, v) = part.split_once('=').ok_or(format!("net agent: bad part '{part}' (want key=value)"))?;
+            let err = |e: std::io::Error| format!("net agent {k}: {e}");
+            match k {
+                "pick" => agent.pick = Some(Net::load_for::<Detached<PickView>>(v, &PickView::spec()).map_err(err)?),
+                "build" => agent.build = Some(Net::load_for::<Detached<BuildView>>(v, &BuildView::spec()).map_err(err)?),
+                "play" => agent.play = Some(Net::load_for::<Detached<PlayDecision>>(v, &PlayDecision::spec()).map_err(err)?),
+                "temp" => agent.temp = v.parse().map_err(|_| format!("net agent: bad temp '{v}'"))?,
+                _ => return Err(format!("net agent: unknown key '{k}' (pick, build, play, temp, timing, noeffect)")),
+            }
+        }
+        Ok(agent)
+    }
+}
+
+/// Evaluate one decision: (legal ids, probabilities, chosen position).
+fn choose<E: Encoder>(net: &Net, sc: &mut Scratch, e: E, temp: f32, rng: &mut ChaCha8Rng) -> (Vec<u16>, Vec<f32>, usize) {
+    let g = Detached(e);
+    let mut legal = Vec::new();
+    g.0.legal(&mut legal);
+    let (mut logits, mut value, mut probs) = (Vec::new(), Vec::new(), Vec::new());
+    net.evaluate(&[&g], &[&legal], sc, &mut logits, &mut value);
+    softmax(&logits, temp.max(1e-3), &mut probs);
+    let pick = if temp <= 0.0 {
+        (0..probs.len()).max_by(|&a, &b| probs[a].total_cmp(&probs[b]).then(b.cmp(&a))).unwrap_or(0)
+    } else {
+        let mut x: f32 = rng.random();
+        let mut i = 0;
+        while i + 1 < probs.len() && x >= probs[i] {
+            x -= probs[i];
+            i += 1;
+        }
+        i
+    };
+    // Report probabilities at temperature 1 (the net's own distribution).
+    softmax(&logits, 1.0, &mut probs);
+    (legal, probs, pick)
+}
+
+impl Agent for NetAgent {
+    fn label(&self) -> String {
+        self.spec.clone()
+    }
+
+    fn pick(&mut self, obs: &PickObs, rng: &mut ChaCha8Rng) -> Decided {
+        let Some(net) = &self.pick else { return self.fallback.pick(obs, rng) };
+        let view = PickView::from_obs(obs);
+        let (ids, index_of) = (view.ids.clone(), view.index_of.clone());
+        let (legal, probs, k) = choose(net, &mut self.sc, view, self.temp, rng);
+        let vocab = &crate::ctx::ctx().vocab;
+        let weights = obs
+            .pack
+            .iter()
+            .map(|c| legal.iter().position(|&id| id == vocab.id(&c.name) as u16).map_or(0.0, |j| probs[j]))
+            .collect();
+        let j = ids.iter().position(|&id| id == legal[k]).unwrap_or(0);
+        Decided { index: index_of[j], weights }
+    }
+
+    fn build(&mut self, obs: &BuildObs, rng: &mut ChaCha8Rng) -> Built {
+        let Some(net) = &self.build else { return self.fallback.build(obs, rng) };
+        let pool: Vec<String> = obs.pool.iter().map(|c| c.name.clone()).collect();
+        let mut view = BuildView::new(pool.clone(), obs.min_deck_size);
+        let vocab = &crate::ctx::ctx().vocab;
+        let mut first: Option<(Vec<u16>, Vec<f32>)> = None;
+        loop {
+            view.skip_forced();
+            if view.done() {
+                break;
+            }
+            let (legal, probs, k) = choose(net, &mut self.sc, view.clone(), self.temp, rng);
+            if first.is_none() {
+                first = Some((legal.clone(), probs.clone()));
+            }
+            view.apply(legal[k]);
+        }
+        let pool_weights = match &first {
+            Some((legal, probs)) => pool
+                .iter()
+                .map(|c| legal.iter().position(|&id| id == vocab.id(c) as u16).map_or(0.0, |j| probs[j]))
+                .collect(),
+            None => Vec::new(),
+        };
+        Built {
+            deck: view.deck,
+            pool_weights,
+            note: Some("build net: one card at a time, then basics; weights are its first-step probabilities".into()),
+        }
+    }
+
+    fn act(&mut self, obs: &PlayObs, rng: &mut ChaCha8Rng) -> Decided {
+        let Some(net) = &self.play else { return self.fallback.act(obs, rng) };
+        let decision = PlayDecision::new(
+            obs.view().clone(),
+            obs.seat,
+            obs.candidates.to_vec(),
+            Arc::new(obs.deck.to_vec()),
+            obs.match_memory.opponent_cards_seen.clone(),
+            Vec::new(),
+        );
+        let ids = decision.ids.clone();
+        if ids.iter().filter(|&&x| x != u16::MAX).count() <= 1 {
+            return Decided::bare(ids.iter().position(|&x| x != u16::MAX).unwrap_or(0));
+        }
+        let verdict = self.timing.as_mut().map(|t| t.judge(obs.view(), obs.seat, obs.candidates));
+        let (legal, probs, k) = choose(net, &mut self.sc, decision, self.temp, rng);
+        let weights: Vec<f32> = ids.iter().map(|id| legal.iter().position(|l| l == id).map_or(0.0, |j| probs[j])).collect();
+        let mut index = ids.iter().position(|&id| id == legal[k]).unwrap_or(0);
+        if let Some(v) = verdict {
+            if let Some(i) = v.forced {
+                return Decided { index: i, weights };
+            }
+            if v.struck.contains(&index) {
+                if let Some(i) = (0..ids.len())
+                    .filter(|i| ids[*i] != u16::MAX && !v.struck.contains(i))
+                    .max_by(|&a, &b| weights[a].total_cmp(&weights[b]))
+                {
+                    index = i;
+                }
+            }
+        }
+        Decided { index, weights }
+    }
+}
