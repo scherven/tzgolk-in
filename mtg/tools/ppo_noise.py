@@ -242,6 +242,8 @@ def advantages(ch: Chunk, v, variants, seed):
     for name in dict.fromkeys(v.split("@")[0] for v in variants):
         if name.startswith("gae"):
             out[name], _ = gae(b["game"], b["mover"], ch.real, v, float(name[3:]))
+        elif name.startswith("qgae"):  # needs --critic with q-cNNN.npy
+            out[name] = q_gae(b["game"], b["mover"], ch.real, v, ch.q, float(name[4:]))
         elif name.startswith("tgae"):  # tgaeL: decay L per game turn; tgaeL_D: and D per decision inside a turn
             lt, _, ld = name[4:].partition("_")
             out[name] = turn_gae(b["game"], b["mover"], b["obs"][:, 0], ch.real, v, float(lt), float(ld or 1.0))
@@ -254,6 +256,24 @@ def advantages(ch: Chunk, v, variants, seed):
         elif name.startswith("search"):
             out[name] = np.zeros(ch.n, np.float32)
     return out
+
+
+def q_gae(game, mover, real, v, q, lam):
+    """Advantage from an action-value critic: (Q - V) of the action taken, plus lam x what came after it
+    (the next decision's V, or the result, minus Q; then that decision's own advantage). lam 0: Q - V alone;
+    lam 1: result - V, as gae at 1."""
+    order = np.lexsort((np.arange(len(game)), mover, game))
+    adv = np.zeros(len(game), dtype=np.float32)
+    g, m = game[order], mover[order]
+    brk = np.flatnonzero((g[1:] != g[:-1]) | (m[1:] != m[:-1])) + 1
+    for seq in np.split(order, brk):
+        last = 0.0
+        for j in range(len(seq) - 1, -1, -1):
+            i = seq[j]
+            nxt = real[i] if j == len(seq) - 1 else v[seq[j + 1]]
+            last = (q[i] - v[i]) + lam * ((nxt - q[i]) + last)
+            adv[i] = last
+    return adv
 
 
 def turn_gae(game, mover, turn, real, v, lam_turn, lam_dec=1.0):
@@ -319,6 +339,8 @@ def norm_constants(a, dev, m, variants):
 
 def critic_values(a, ch, d, m):
     if a.critic:
+        q = Path(a.critic) / f"q-{d.name}.npy"  # an action-value critic's Q of the action taken (qgae variants)
+        ch.q = np.load(q).astype(np.float32) if q.exists() else None
         return np.load(Path(a.critic) / f"{d.name}.npy").astype(np.float32)
     return ch.critic(m)
 
