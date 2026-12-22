@@ -50,7 +50,7 @@ The user's rule: below 50 GB free, pause, clean up, then go on, and never delete
 ## Part 2. Rules for every scheduled session
 
 - Start every Bash command with `kill $SSH_AGENT_PID 2>/dev/null; `.
-- The Mac's 14 threads are shared: the card sweep has 8 (the night queue, or the tester when no card batch waits there), everything else together 6. Look at swap (`sysctl vm.swapusage`) before starting anything: above 10 GB used, start no build; above 12 GB, start nothing.
+- The Mac's 14 threads are shared: the card sweep has 8 (the night queue, or the tester when no card batch waits there), everything else together 6. While the sweep is on hold its 8 stay free for the user: don't use them. Look at swap (`sysctl vm.swapusage`) before starting anything: above 10 GB used, start no build; above 12 GB, start nothing.
 - Kill only processes you started, by PID. Never by name.
 - Long work runs under trainctl, never as a bare background process.
 - Every experiment gets a record (`experiments/FORMAT.md`): question, setup and decision rule before it starts. Search `experiments/INDEX.md` first.
@@ -69,7 +69,7 @@ Files live in `mtg/data.nosync/holiday/`: `LOG.md` (newest entry first), `report
 **1. Look.** Read the last three entries of `LOG.md`, records changed since, and the user's latest instructions in this file. Then:
 - `python3.12 selfplay/tools/trainctl.py status` for both computers. If the PC doesn't answer, try again over 10 minutes: the Mac's Wi-Fi drops. It ignores ping even when it is up. If it stays away, its run is probably still going. Don't move its run to the Mac: do the Mac's work, note it, and go on.
 - Free disk: `python3.12 mtg/tools/make_room.py --go` (does nothing at 50 GB or more). If it ends with code 4, there is still too little: start nothing on the Mac and put it at the top of the report page. Never delete by hand to make room. Then swap, and the trainctl server on the Mac.
-- `python3.12 selfplay/tools/holiday_status.py sweep`.
+- `python3.12 selfplay/tools/holiday_status.py sweep` (on hold: "stopped" is expected, see Part 4).
 
 **2. Judge.** For a run that ended: play the matches in MODEL_TRAINING_PLAN.md ("How we'll know") on the Mac with at most 6 threads, on the same paired deals as every run before it. Compare with the rule written in its record. Look at the warning signs and the puzzles, not only at the win rate. For a run still going: read its evals; leave it alone unless a warning sign has lasted for two checks.
 
@@ -86,7 +86,7 @@ Candidates, unless a result points elsewhere: a second seed of the best run (is 
 - Commit on the Mac.
 - `python3.12 selfplay/tools/trainctl.py start pc-update --machine pc`, then wait until its status says "up to date and built" (iteration 2 of 2). If it says anything else, read its `ppo.out` and don't start a run on old code.
 
-*Card fixes into the engine:* `tzgolk/fix-sweep` holds only fixes that passed the full test run. Before the first merge, check that `tester-log.jsonl` in the sweep folder has an `accepted` entry: what was on the branch before the tester took over is untested. The slow loop tests are not part of that full run, so ask for them first: `python3.12 mtg/tools/card_tester.py loops`. Wait until `card_tester.py status` shows a "last run" later than your request and says "passing" ("last run never, passing" means they have not run). If they fail, or haven't run after 3 hours, leave the merge to a later check-in. Then pause the tester (`trainctl.py stop cards`) and start it again afterwards, even if the merge failed. On a new branch from `tzgolk/base`: merge the commit that `status` calls "good up to" (later cards haven't had the loop tests), run the engine tests through the night queue, compare card support before and after (no card may lose it), rebuild on the Mac, and check that `mtg/tools/engine_check.py` explains every changed game. Only then move `tzgolk/base`. A run keeps the engine it started with, and results across an engine change are compared only by playing both nets on the same engine.
+*Card fixes into the engine:* **on hold with the sweep (Part 4): merge nothing.** Nothing on `tzgolk/cards-a` or `cards-b` was ever tested. When the hold is over: `tzgolk/fix-sweep` holds only fixes that passed the full test run. Before the first merge, check that `tester-log.jsonl` in the sweep folder has an `accepted` entry: what was on the branch before the tester took over is untested. The slow loop tests are not part of that full run, so ask for them first: `python3.12 mtg/tools/card_tester.py loops`. Wait until `card_tester.py status` shows a "last run" later than your request and says "passing" ("last run never, passing" means they have not run). If they fail, or haven't run after 3 hours, leave the merge to a later check-in. Then pause the tester (`trainctl.py stop cards`) and start it again afterwards, even if the merge failed. On a new branch from `tzgolk/base`: merge the commit that `status` calls "good up to" (later cards haven't had the loop tests), run the engine tests through the night queue, compare card support before and after (no card may lose it), rebuild on the Mac, and check that `mtg/tools/engine_check.py` explains every changed game. Only then move `tzgolk/base`. A run keeps the engine it started with, and results across an engine change are compared only by playing both nets on the same engine.
 
 **5. Start the next cycle.** One job per cycle, `hol-01`, `hol-02` and so on, holding a queue: the main run first, then two or three short experiments already decided, so that a missed check-in doesn't leave the PC idle.
 
@@ -121,6 +121,8 @@ python3.12 selfplay/tools/trainctl.py switch hol-NN pc
 **7. Final report,** Jan 4 morning: `mtg/HOLIDAY_REPORT.md`. The best net and how strong it is against each opponent, what each cycle taught, what failed, and what to do next. Its short version goes on top of the page.
 
 ## Part 4. The card sweep
+
+**ON HOLD since Dec 22.** The user stopped the sweep: "we're thinking of switching off phase and i want the threads". Until the user says in their own words that it goes on, and this paragraph is gone: start no writer, don't start `cards` or `night`, and don't put anything back from `queue/held`. A check that says "stopped" is expected now: say that the sweep is on hold, and stop. Starting `night` would also run the unfinished batch `306-cardfix-18` again.
 
 The sweep is two writers (agents) and a tester (the trainctl job `cards`). [SWEEP_PLAN.md](SWEEP_PLAN.md) says how they work together. A scheduled session every four hours replaces whatever has stopped.
 
