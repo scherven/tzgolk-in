@@ -5,6 +5,7 @@ usage: python3.12 mtg/tools/card_tester.py --job RUN_DIR        # the tester its
        python3.12 mtg/tools/card_tester.py hand WRITER COMMIT --cards "A; B" --tests "4:my_test 2:other" [--note TEXT]
        python3.12 mtg/tools/card_tester.py reports WRITER [--all] # that writer's unread reports
        python3.12 mtg/tools/card_tester.py claim WRITER [SET]     # take the newest free set (or SET), print it
+       python3.12 mtg/tools/card_tester.py loops                  # check the loop tests at the next chance
        python3.12 mtg/tools/card_tester.py status
 
 Nobody waits for anybody. A writer commits on its own branch, hands the commit over and starts the next card. The
@@ -12,7 +13,10 @@ tester takes everything that has arrived:
 
   quick   merge it on top of what passed before; parser tests; card data and fixtures; the tests named in the hand-over
   full    once nothing new waits, or 8 hand-overs or 2 hours have piled up: the whole workspace, and no card may have
-          lost support. If it passes, tzgolk/fix-sweep moves forward to it.
+          lost support. If it passes, tzgolk/fix-sweep moves forward to it. The slow infinite-loop tests are left out.
+  loops   once 12 cards have been accepted since the last time (or on `card_tester.py loops`): those loop tests. They
+          take most of the time of a whole run and a card fix rarely touches them. If one fails, the accepted
+          hand-overs are searched by halves for the one that broke it, and its writer gets a report. The fix goes on top.
 
 When something fails, the hand-overs are added one at a time to find the guilty one. That one goes back to its writer with the
 failing tests; the rest go on. Generated lists (card fixtures, confirmed-misparses) are merged entry by entry, so two
@@ -45,11 +49,14 @@ BRANCH = "tzgolk/fix-sweep"
 NIGHT = Path(os.environ.get("CARD_TESTER_NIGHT") or MTG / "data.nosync/runs/night/queue/cpu")
 FIX = "crates/engine/tests/fixtures/integration_cards"
 MIS = "crates/phase-ast/data/confirmed-misparses.toml"
-JOBS, FULL_ITEMS, FULL_EVERY = 4, 8, 2 * 3600
+JOBS, FULL_ITEMS, FULL_EVERY = 6, 8, 2 * 3600
+LOOP_CARDS = int(os.environ.get("CARD_TESTER_LOOP_CARDS") or 12)
+# Measured 2026-12-22: these take nearly 90% of the slowest test program's time.
+LOOPS = ["mandatory_loop_draws", "loop_shortcut", "loop_period", "fantastic_four_bounded_loop", "committed_dump_walk"]
 # Fail on the base engine too, or (skipped) kill the whole test program.
 KNOWN = {"tactical_gate::tests::all_futile_affordable_x_counter_domain_is_rejected_before_fallback",
          "tactical_gate::tests::concrete_x_activation_uses_selected_index_and_its_pay_cost_carrier"}
-SKIP = "game_state_stack_budget"
+SKIP = ["game_state_stack_budget"]
 ENV = {"CARGO_TARGET_DIR": str(MTG / "target.nosync"), "CARGO_BUILD_JOBS": str(JOBS), "RUSTFLAGS": "",
        "CARGO_PROFILE_DEV_DEBUG": "none", "CARGO_PROFILE_TOOL_DEBUG": "none", "MTGJSON_SKIP_REFRESH": "1"}
 
@@ -201,9 +208,15 @@ class Tester:
                 f.seek(start)
                 return c.returncode, f.read()
 
-    def test(self, args: list, filters: list, log: Path) -> list:
+    def threads(self) -> str:
+        """The night queue and the tester share 8 threads."""
+        busy = any(not p.with_suffix(".done").exists() for p in NIGHT.glob("*.json"))
+        return "4" if busy else "8"
+
+    def test(self, args: list, filters: list, log: Path, skip=SKIP) -> list:
         """Failing tests of one cargo test call, as dicts; [] if all pass. Known failures don't count."""
-        rc, out = self.run(["cargo", "test", "-j", str(JOBS), *args, "--no-fail-fast", "--", "--test-threads", "4", *filters, "--skip", SKIP], log)
+        rc, out = self.run(["cargo", "test", "-j", str(JOBS), *args, "--no-fail-fast", "--", "--test-threads", self.threads(), *filters,
+                            *(x for k in skip for x in ("--skip", k))], log)
         if rc == 0:
             return []
         names = sorted(set(re.findall(r"^test (\S+)(?: - should panic)? \.\.\. FAILED", out, re.M)))
@@ -346,7 +359,7 @@ class Tester:
         git("checkout", "-q", "-f", "--detach", self.st["cand"])
         self.note("full: " + ", ".join(x["id"] for x in items))
         log = D / f"reports/full-{time.strftime('%m%d-%H%M')}.log"
-        bad = self.test(["--workspace"], [], log)
+        bad = self.test(["--workspace"], [], log, SKIP + LOOPS)
         if not bad:
             bad, cov = self.card_data(log, D / "baseline/coverage-data.json")
         self.st["full_at"] = time.time()
@@ -361,6 +374,7 @@ class Tester:
                 shutil.copy(TREE / "client/public" / n, D / "baseline" / n)
             for x in items:
                 self.report(x, "accepted", [], new)
+            self.st["unlooped"] = self.st.get("unlooped", []) + [c for x in items for c in x["cards"]]
         else:
             def probe(one):
                 if any(b["test"] in ("(card data)", "(card fixtures)", "(cards that lost support)") for b in bad):
@@ -376,17 +390,54 @@ class Tester:
         self.st.update(cand=None, passed=[])
         self.save()
 
+    def loop_stage(self):
+        """The slow loop tests on the accepted branch; if some fail, find the hand-over that broke them."""
+        self.room()
+        head, good = git("rev-parse", BRANCH), self.st["loops_ok"]
+        log = D / f"reports/loops-{time.strftime('%m%d-%H%M')}.log"
+
+        def probe(commit, args, names):
+            clean()
+            git("checkout", "-q", "-f", "--detach", commit)
+            return self.test(args, names, log)
+        self.note("loop tests")
+        bad = probe(head, ["--workspace"], LOOPS)
+        names = sorted(b["test"] for b in bad)
+        if not bad:
+            self.st["loops_ok"] = head
+        elif names != self.st.get("loops_bad"):   # new failures: search the accepted hand-overs by halves
+            merges = git("rev-list", "--first-parent", "--reverse", "--grep", "^cards [a-z]*-[0-9]*:", f"{good}..{head}").split()
+            args = [w for t in bad[0]["targets"] for w in t.split()] if len(bad[0]["targets"]) == 1 else ["--workspace"]
+            real = [n for n in names if not n.startswith("(")] or LOOPS
+            lo, hi = 0, len(merges) - 1
+            while lo < hi:
+                mid = (lo + hi) // 2
+                self.note(f"loop tests failed: {hi - lo + 1} hand-overs left to search")
+                lo, hi = (lo, mid) if probe(merges[mid], args, real) else (mid + 1, hi)
+            if merges:
+                i = re.match(r"cards (\S+):", git("log", "-1", "--format=%s", merges[lo]))[1]
+                self.report(read(D / f"reports/{i}.json"), "accepted, but breaks loop tests: hand over a fix on top", bad, merges[lo])
+        self.st.update(unlooped=[], loops_bad=names, loops_at=time.strftime("%F %T"))
+        (D / "loops-now").unlink(missing_ok=True)
+        self.save()
+
     def main(self):
         (self.job / "ppo.pid").write_text(str(os.getpid()))
         for s in (signal.SIGTERM, signal.SIGINT):
             signal.signal(s, lambda *_: setattr(self, "halt", True))
         for n in ("inbox", "reports"):
             (D / n).mkdir(parents=True, exist_ok=True)
+        self.st.setdefault("loops_ok", git("rev-parse", BRANCH))
+        self.save()
         try:
             while not self.stopping():
                 n = len(self.st["passed"])
                 due = n and (n >= FULL_ITEMS or time.time() - self.st["full_at"] > FULL_EVERY)
-                if self.waiting() and not due:
+                # After a failure, look again as soon as anything new was accepted.
+                loops = len(self.st.get("unlooped", [])) >= (1 if self.st.get("loops_bad") else LOOP_CARDS) or (D / "loops-now").exists()
+                if loops and not n:
+                    self.loop_stage()
+                elif self.waiting() and not due:
                     self.quick_stage()
                 elif n:
                     self.full_stage()
@@ -450,10 +501,18 @@ def claim(a):
     print(s)
 
 
+def loops(_):
+    (D / "loops-now").touch()
+    print("the loop tests run at the next chance")
+
+
 def status(_):
     print(json.dumps(read(MTG / "data.nosync/runs/cards/status.json", {})))
     print("waiting:", ", ".join(p.stem for p in sorted((D / "inbox").glob("*.json"))) or "nothing")
     print("claims:", {k: v["writer"] for k, v in read(D / "claims.json", {}).items()})
+    st = read(D / "tester.json", {})
+    print(f"loop tests: last run {st.get('loops_at', 'never')}, " + (f"failing: {', '.join(st['loops_bad'])}" if st.get("loops_bad") else "passing")
+          + f"; {len(st.get('unlooped', []))} cards accepted since; good up to {st.get('loops_ok', '?')[:10]}")
     try:
         print("last results:\n" + "".join(open(D / "tester-log.jsonl").readlines()[-12:]))
     except FileNotFoundError:
@@ -472,8 +531,9 @@ def main():
     p = sub.add_parser("claim")
     p.add_argument("writer"), p.add_argument("set", nargs="?")
     sub.add_parser("status")
+    sub.add_parser("loops")
     a = ap.parse_args()
-    {"hand": hand, "reports": reports, "claim": claim, "status": status}[a.cmd](a)
+    {"hand": hand, "reports": reports, "claim": claim, "status": status, "loops": loops}[a.cmd](a)
 
 
 if __name__ == "__main__":

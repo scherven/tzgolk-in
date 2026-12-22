@@ -22,7 +22,8 @@ Only the tester compiles, so there is still one compile at a time. The writers s
    `python3.12 REPO/mtg/tools/card_tester.py hand a HEAD --cards "Card A; Card B" --tests "4:my_test_name"`
 4. The tester takes everything that has arrived:
    - **quick:** merges it on top of what passed before, then parser tests, card data, no card may lose support, and the tests named in the hand-over;
-   - **full:** when nothing new waits, or after 8 hand-overs or 2 hours, the whole workspace. If that passes, `tzgolk/fix-sweep` moves forward.
+   - **full:** when nothing new waits, or after 8 hand-overs or 2 hours, the whole workspace without the slow infinite-loop tests. If that passes, `tzgolk/fix-sweep` moves forward;
+   - **loops:** those loop tests, once 12 cards have been accepted since the last time (the user's wish: they take most of the time and card fixes rarely touch them). If one breaks, the tester finds the hand-over that did it and its writer gets a report saying "accepted, but breaks loop tests". Fix that before anything else.
 5. Between cards the writer reads its reports: `card_tester.py reports a`. A failure comes back with the failing test and its message. The writer fixes it on its branch and hands over again.
 
 If something fails, the tester adds the hand-overs one at a time to find the one that broke it. Only that one goes back.
@@ -43,4 +44,5 @@ If something fails, the tester adds the hand-overs one at a time to find the one
 - The tester keeps its state on disk. Pausing the job or restarting the Mac loses at most the test run in progress. After a restart: `python3.12 selfplay/tools/trainctl.py start cards`.
 - A writer stops when its context gets long, with everything committed and handed over and a note in `mtg/data.nosync/sweep/writer-a.md` (or `-b`): where it is in the set, what is open, what it left and why. The next writer starts from that note.
 - The tester holds off while card batches wait in the night queue, while another compile runs, above 10 GB of swap, and below 50 GB of free disk.
+- Before `tzgolk/fix-sweep` is merged anywhere, run `card_tester.py loops` and wait until `status` says the loop tests are passing and no cards were accepted since.
 - `tzgolk/fix-sweep` goes into `tzgolk/base` only by the rules in the experiment records. Nothing is pushed.

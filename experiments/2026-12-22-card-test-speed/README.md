@@ -3,9 +3,9 @@ id: 2026-12-22-card-test-speed
 title: Making the card sweep's full test run faster on the Mac
 area: mtg
 kind: probe
-status: running
+status: abandoned
 started: 2026-12-22
-ended: 
+ended: 2026-12-22
 machine: mac
 asked_by: user
 recorded: live
@@ -34,12 +34,17 @@ Written before the result. The tester takes the optimized libraries if rebuild p
 
 ## Results
 
+The comparison was never run: the user asked instead not to run the slow loop tests for every card (2026-12-22: "do we really need to run all of these loop tests every time we fix a card. We should run them as a sanity check once every dozen or more cards maybe").
+
+What was measured: 2,919 of the 4,824 tests of `integration`, one by one, 6 threads, beside another batch, so the seconds are too high and only the shares count. Of 1,938 s in all, `mandatory_loop_draws` took 988 s, `fantastic_four_bounded_loop` 239 s, `loop_shortcut*` more than 380 s, `loop_period*` more than 58 s and `committed_dump_walk` 32 s: nearly 90% together. The measurement was stopped before the last tests.
 
 ## Verdict
 
+The five groups leave the tester's full run and run by themselves once 12 cards have been accepted (`mtg/tools/card_tester.py`, stage `loops`). A failure there is traced to one hand-over by halving. Tests use 8 threads instead of 4 when the night queue is empty, and compiles 6 jobs instead of 4. Tried on the toy project (`code/toyloops.sh`): the one of five fixes that broke a loop test was named, and the check passed after its repair. The new time of a real full run is not measured yet.
 
 ## Next
 
+Read the time of the first real full run from the tester's log. If it is still too long, `code/speed.sh` is ready to run.
 
 ## Sources
 
