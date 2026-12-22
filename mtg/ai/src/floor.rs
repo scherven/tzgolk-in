@@ -349,6 +349,13 @@ fn instant_speed(view: &GameState, action: &GameAction) -> bool {
 /// `step` the combat declaration being made one creature at a time, whose
 /// options `candidates` are.
 pub fn judge(view: &GameState, me: PlayerId, candidates: &[CandidateAction], step: Option<&Declaration>) -> Verdict {
+    // Everything the floor plays out runs on a player's view, where phase can
+    // trip over its own invariants (it strips server-only carriers from a
+    // view). A panic anywhere in judging means no verdict, never a lost game.
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| judge_inner(view, me, candidates, step))).unwrap_or_default()
+}
+
+fn judge_inner(view: &GameState, me: PlayerId, candidates: &[CandidateAction], step: Option<&Declaration>) -> Verdict {
     let mut v = Verdict::default();
     if candidates.len() < 2 {
         return v;
@@ -656,6 +663,10 @@ pub fn pick(v: &Verdict, n: usize, scores: &[f32], random: Option<&mut ChaCha8Rn
 /// "floor:REASON" when the choice is the one it plays, None otherwise.
 /// Attacks and blocks are judged whole, from the declaration chosen.
 pub fn audit(view: &GameState, me: PlayerId, candidates: &[CandidateAction], chosen: &GameAction) -> Option<String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| audit_inner(view, me, candidates, chosen))).ok().flatten()
+}
+
+fn audit_inner(view: &GameState, me: PlayerId, candidates: &[CandidateAction], chosen: &GameAction) -> Option<String> {
     match chosen {
         GameAction::DeclareAttackers { attacks, .. } => return audit_attack(view, me, attacks),
         GameAction::DeclareBlockers { assignments } => return audit_block(view, me, assignments),
@@ -667,7 +678,30 @@ pub fn audit(view: &GameState, me: PlayerId, candidates: &[CandidateAction], cho
         Some((true, w)) => Some(format!("floor:{}", w.name())),
         Some((false, w)) if v.forced.is_some() => Some(format!("missed:{}", w.name())),
         Some((false, w)) => Some(format!("broke:{}", w.name())),
-        None => None,
+        // A decision the floor leaves to the player: what a net trains on.
+        None => {
+            let open = (0..candidates.len()).filter(|&k| v.why(k).is_none()).count();
+            (open >= 2).then(|| format!("open:{open}"))
+        }
+    }
+}
+
+/// Steps of this declaration where the floor leaves two or more options.
+fn open_steps(view: &GameState, me: PlayerId, want: impl Fn(ObjectId) -> To) -> usize {
+    let Some(mut d) = Declaration::start(view, me) else { return 0 };
+    let mut open = 0;
+    loop {
+        let Some(id) = d.asked() else { return open };
+        let opts = d.options();
+        let mut v = Verdict::default();
+        combat_step(&d, &mut v);
+        if v.forced.is_none() && opts.len() - v.struck.len() >= 2 {
+            open += 1;
+        }
+        let k = opts.iter().position(|t| *t == want(id)).unwrap_or(0);
+        if !d.choose(k) {
+            return open;
+        }
     }
 }
 
@@ -697,13 +731,18 @@ fn audit_attack(view: &GameState, me: PlayerId, attacks: &[(ObjectId, AttackTarg
         return Some("missed:lethal_attack".into());
     }
     let (_, home) = walk(view, me, |_| To::Stay)?;
-    (f[22] == 1 && home[22] == 0).then(|| "broke:swing_back".into())
+    if f[22] == 1 && home[22] == 0 {
+        return Some("broke:swing_back".into());
+    }
+    let open = open_steps(view, me, |id| attacks.iter().find(|a| a.0 == id).map_or(To::Stay, |a| To::Attack(a.1)));
+    (open > 0).then(|| format!("open:attack:{open}"))
 }
 
 fn audit_block(view: &GameState, me: PlayerId, blocks: &[(ObjectId, ObjectId)]) -> Option<String> {
     let (_, f) = walk(view, me, |id| blocks.iter().find(|b| b.0 == id).map_or(To::Stay, |b| To::Block(b.1)))?;
     if f[19] == 0 {
-        return None;
+        let open = open_steps(view, me, |id| blocks.iter().find(|b| b.0 == id).map_or(To::Stay, |b| To::Block(b.1)));
+        return (open > 0).then(|| format!("open:block:{open}"));
     }
     // Could some blocks have kept me alive? Block greedily by the floor's rule.
     let mut d = Declaration::start(view, me)?;
@@ -791,7 +830,9 @@ impl Agent for FloorAgent {
             .map(|i| match v.why(i) {
                 Some((true, _)) => 1.0,
                 Some((false, _)) => 0.0,
-                None => h[i],
+                // Kept above 0 so the viewer (and a puzzle's "open:" goal) can
+                // tell an open option from a struck one.
+                None => h[i].max(1e-3),
             })
             .collect();
         Decided::weighted(k, w)

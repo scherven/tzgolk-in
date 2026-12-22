@@ -6,7 +6,9 @@
 //! (it played a land), `cast:NAME` (NAME left its hand), `keep:NAME` (NAME is
 //! still in its hand), `kill:NAME` (the opponent's NAME is off the
 //! battlefield), `alive:NAME` (its own NAME is on the battlefield),
-//! `pt:NAME:P/T` (its own NAME has that power and toughness). Sides may
+//! `pt:NAME:P/T` (its own NAME has that power and toughness), `open:A|B` (a
+//! decision the floor left open offered options naming A and B), `open-at:W`
+//! (a decision left open while the engine waited for W). Sides may
 //! also start with cards in the graveyard.
 //!
 //! The position is set up from a real game: both decks hold the puzzle's
@@ -234,6 +236,16 @@ pub fn grade(p: &Puzzle, record: &GameRecord, cards: &CardPool) -> Vec<(String, 
     let on = |side: u8, name: &str| last.battlefield.iter().filter(|o| o.controller == side && o.name == name).count();
     let start_on = |side: &Side, name: &str| side.battlefield.iter().filter(|c| c.name() == name).count();
     let in_hand = |name: &str| last.players[0].hand.iter().filter(|n| *n == name).count();
+    // The auditor's "open:" notes (mtg_ai::floor::audit): decisions the floor
+    // leaves to the player, i.e. what a net is asked and trains on.
+    let mine = || record.decisions.iter().filter(|d| d.p == record.seats[0] && d.a.as_deref().is_some_and(|a| a.starts_with("open:")));
+    // An option is offered when its weight is above 0 (the floor agent's
+    // weights are 0 exactly for what it struck), or when the note counts every
+    // option as open (a net's probabilities can underflow to 0).
+    let offered = |d: &crate::game::Decision, what: &str| {
+        let all_open = d.a.as_deref().and_then(|a| a.strip_prefix("open:")).and_then(|k| k.parse::<usize>().ok()) == Some(d.n as usize);
+        d.t.as_ref().is_some_and(|t| t.options.iter().enumerate().any(|(i, o)| o.contains(what) && (all_open || d.w.get(i).is_none_or(|w| *w > 0.0))))
+    };
     p.goals
         .iter()
         .map(|g| {
@@ -246,6 +258,11 @@ pub fn grade(p: &Puzzle, record: &GameRecord, cards: &CardPool) -> Vec<(String, 
                 "keep" => in_hand(arg) >= p.me.hand.iter().filter(|n| *n == arg).count(),
                 "kill" => on(1, arg) < start_on(&p.opp, arg).max(1),
                 "alive" => on(0, arg) >= start_on(&p.me, arg).max(1),
+                // open:A|B — one decision left open with an option naming A
+                // and one naming B both still offered.
+                "open" => mine().any(|d| arg.split('|').all(|what| offered(d, what))),
+                // open-at:WAITING — an open decision while waiting for WAITING.
+                "open-at" => mine().any(|d| d.t.as_ref().is_some_and(|t| t.waiting.starts_with(arg))),
                 "pt" => {
                     let (name, pt) = arg.rsplit_once(':').unwrap_or((arg, ""));
                     let want: Vec<i32> = pt.split('/').filter_map(|x| x.parse().ok()).collect();

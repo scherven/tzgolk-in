@@ -542,11 +542,15 @@ function renderDeck() {
 // ── games (phase-like board) ──────────────────────────────────────────────
 // The rules floor's note on a choice (Decision.a, mtg_ai::floor::audit):
 // floor:X the floor's own play, missed:X it would have played something else,
-// broke:X a choice it strikes.
+// broke:X a choice it strikes, open:N a decision it leaves to the player
+// (N options; open:attack:N / open:block:N steps of a combat declaration):
+// what a net is asked and trains on.
 const auditTag = (d) => {
   if (!d?.a) return "";
-  const [k, why] = d.a.split(":"), col = k === "floor" ? "#3a8f4a" : k === "missed" ? "#c08400" : "#c0392b";
-  return ` <span class="small" style="color:#fff;background:${col};border-radius:3px;padding:0 4px;margin-left:4px">${esc(k)} ${esc((why || "").replace(/_/g, " "))}</span>`;
+  const [k, ...rest] = d.a.split(":"), why = rest.join(" ");
+  const col = k === "floor" ? "#3a8f4a" : k === "missed" ? "#c08400" : k === "open" ? "#3b6ea8" : "#c0392b";
+  const text = k === "open" ? `open · ${why} choice${why === "1" ? "" : "s"} for the net` : `${k} ${why.replace(/_/g, " ")}`;
+  return ` <span class="small" style="color:#fff;background:${col};border-radius:3px;padding:0 4px;margin-left:4px">${esc(text)}</span>`;
 };
 function currentGame() {
   const ms = seatMatches(); if (!ms.length) return null;

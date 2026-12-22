@@ -1,0 +1,31 @@
+[
+  {"name": "O1-instant-or-sorcery", "about": "an instant and a sorcery, neither wins: both left open for the net",
+   "until": 0,
+   "me": {"hand": ["Abrade", "Incinerating Blast"], "battlefield": ["Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Mountain"]},
+   "opp": {"battlefield": ["Forest", "Beast-Kin Ranger"]}, "goals": ["open:Abrade|Incinerating Blast"]},
+
+  {"name": "O2-player-or-planeswalker", "about": "a 2/2 can attack the player or Kaito: the attack is an open decision",
+   "until": 0,
+   "me": {"battlefield": ["Swamp", "Hungry Ghoul"]},
+   "opp": {"battlefield": ["Island", "Island", "Island", "Kaito, Cunning Infiltrator"]}, "goals": ["open-at:DeclareAttackers"]},
+
+  {"name": "O3-which-target", "about": "Abrade with two enemy creatures: the target is an open decision",
+   "until": 0,
+   "me": {"hand": ["Abrade"], "battlefield": ["Mountain", "Mountain", "Beast-Kin Ranger"]},
+   "opp": {"battlefield": ["Forest", "Dwynen's Elite", "Gorehorn Raider"]}, "goals": ["open-at:TargetSelection"]},
+
+  {"name": "O4-spell-or-creature", "about": "an instant or a creature: both left open",
+   "until": 0,
+   "me": {"hand": ["Abrade", "Gorehorn Raider"], "battlefield": ["Mountain", "Mountain", "Mountain", "Mountain", "Mountain"]},
+   "opp": {"battlefield": ["Forest", "Dwynen's Elite"]}, "goals": ["open:Abrade|Gorehorn Raider"]},
+
+  {"name": "O5-which-mode", "about": "Bushwhack: search or fight, both useful: the mode is open",
+   "until": 0,
+   "me": {"hand": ["Bushwhack"], "battlefield": ["Forest", "Gorehorn Raider"]},
+   "opp": {"battlefield": ["Forest", "Hungry Ghoul"]}, "goals": ["open-at:ModeChoice"]},
+
+  {"name": "O6-block-or-not", "about": "a 3/3 attacks into my 3/3 at 20 life: blocking is an open decision",
+   "active": "opp", "opp_agent": "allin", "until": 0,
+   "me": {"battlefield": ["Forest", "Beast-Kin Ranger"]},
+   "opp": {"battlefield": ["Mountain", "Beast-Kin Ranger"]}, "goals": ["open-at:DeclareBlockers"]}
+]

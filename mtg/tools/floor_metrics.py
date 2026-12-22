@@ -113,7 +113,9 @@ def main():
                             notes[ag][d["a"]] += 1
                             if d["a"].startswith("floor:") and d.get("n", 0) >= 2:
                                 A[ag]["forced"] += 1
-                            if not d["a"].startswith("floor:"):
+                            if d["a"].startswith("open:"):
+                                A[ag]["open_notes"] += 1
+                            elif not d["a"].startswith("floor:"):
                                 notes_by_kind[ag][(d["a"], kind_of(chosen, info) if chosen else "other")] += 1
                         if t:
                             by_turn[t["turn"]].append(d)
@@ -166,6 +168,7 @@ def main():
         g = max(c["games"], 1)
         n = notes[ag]
         missed = {k[7:]: v for k, v in n.items() if k.startswith("missed:")}
+        n = collections.Counter({k: v for k, v in n.items() if not k.startswith("open:")})
         broke = {k[6:]: v for k, v in n.items() if k.startswith("broke:")}
         out[ag] = {
             "games": c["games"],
@@ -174,6 +177,7 @@ def main():
             "choices_per_game": round(c["choices"] / g, 1),
             "floor_played_per_game": round(c["forced"] / g, 1),
             "open_per_game": round((c["choices"] - c["forced"]) / g, 1),
+            "open_noted_per_game": round(c["open_notes"] / g, 1),
             "land_missed_pct": round(100 * c["land_missed"] / max(c["land_chances"], 1), 1),
             "mana_unused_pct_of_turns": round(100 * c["mana_unused"] / max(c["own_turns"], 1), 1),
             "cancels_per_game": round(c["cancels"] / g, 2),
