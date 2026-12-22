@@ -44,7 +44,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from model import Net, entity_table, export, replace_file
+from model import Net, check_game, entity_table, export, replace_file
 from shards import Ragged, concat_iterations, load_iteration
 
 child: subprocess.Popen | None = None
@@ -194,7 +194,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run", type=Path, required=True)
     ap.add_argument("--bin", required=True)
-    ap.add_argument("--init", required=True, help="state.pt to start from")
+    ap.add_argument("--init", required=True, help="state.pt to start from (this game's: a state for another card list is refused)")
+    ap.add_argument("--init-game", default=None, metavar="NAME", help="the game --init was trained on, if the file doesn't say")
     ap.add_argument("--foil", action="append", default=[], help="NAME=NET.safetensors, repeatable")
     ap.add_argument("--players", type=int, default=4)
     ap.add_argument("--games", type=int, default=400)
@@ -233,11 +234,13 @@ def main():
     spec = json.loads(run_bin([pinned, "spec"]))
     global ENT_ROWS
     ENT_ROWS = entity_table(pinned, run / "entities.f32", spec)
+    state_f = run / "state.pt"
+    if not state_f.exists():
+        check_game(a.init, spec["game"], a.init_game)
     meta_f = run / "expert.json"  # not config.json: that is trainctl's job config
     if not meta_f.exists():
         meta_f.write_text(json.dumps({**{k: str(v) if isinstance(v, Path) else v for k, v in vars(a).items()}, "first_start": time.time()}, indent=1))
     deadline = json.loads(meta_f.read_text())["first_start"] + a.hours * 3600
-    state_f = run / "state.pt"
     st = torch.load(state_f if state_f.exists() else a.init, weights_only=False, map_location="cpu")
     r = st["round"] if state_f.exists() else 0
     model = build(spec, st, a.device)
@@ -312,7 +315,7 @@ def main():
                 raise RuntimeError("non-finite weights; not saved")
             model, r = new, r + 1
             export(model, run / "nets" / f"r{r:03d}.safetensors", run.name, r)
-            save(state_f, lambda t: torch.save({"model": {k: v.cpu() for k, v in model.state_dict().items()}, "arch": st["arch"], "round": r}, t))
+            save(state_f, lambda t: torch.save({"model": {k: v.cpu() for k, v in model.state_dict().items()}, "game": spec["game"], "arch": st["arch"], "round": r}, t))
             row |= {"collect_s": round(t1 - t0), "train_s": round(time.time() - t1), "when": time.strftime("%F %T")}
             with open(run / "log.jsonl", "a") as f:
                 f.write(json.dumps(row) + "\n")

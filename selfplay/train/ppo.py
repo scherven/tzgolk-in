@@ -115,6 +115,11 @@ MTG bridge run the average of 91 flat iterations beat the last net by 2.5
 points of win rate (mtg/research/bridge2). To start a run from an average:
 mtg/tools/avg_nets.py --state.
 
+Start weights (--init, --reset-from, --shape) must be for this run's game, by
+the name its spec gives ("mtg-play:set:FDN"): a new run stops otherwise. An MTG
+net moves to another card list with mtg/tools/net_to_set.py. --init-game NAME
+names the game of an old state file that doesn't say.
+
 Runs live in DIR. The state (model, optimiser, iteration, RNG) is saved
 atomically each iteration, so rerunning the same command resumes.
 - Game logs: DIR/games/iNNNNN.bin.zst, about 2 bytes per decision. They are
@@ -154,7 +159,7 @@ import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import shared_collect
-from model import EXPORTED, Net, entity_table, export, replace_file  # noqa: E402
+from model import EXPORTED, Net, check_game, entity_table, export, replace_file  # noqa: E402
 from shards import DevRagged, Ragged, concat_iterations, load_iteration  # noqa: E402
 from league import League, Lifecycle, eval_name, resolve_spec  # noqa: E402
 
@@ -586,6 +591,7 @@ def main():
                          "(the improved policy flattened 2p pilot-b: entropy 0.5 -> 1.5; the move search "
                          "played is no fix, it is a Gumbel sample of that same policy)")
     ap.add_argument("--init", default=None, help="start from these weights (another run's state.pt)")
+    ap.add_argument("--init-game", default=None, metavar="NAME", help="the game --init (--reset-from, --shape) was trained on, if the file doesn't say")
     ap.add_argument("--mode", type=int, default=None,
                     help="how the game asks the trained net for its decisions (Game::set_mode); default: as the --init net, else 0")
     ap.add_argument("--plan", type=int, default=0, help="forced exploration plan id (the game's plan_moves); 0 = none")
@@ -681,6 +687,9 @@ def main():
             sys.exit("--value-window / --value-holdout are for PPO runs (search mode has its own --window)")
         if a.search_coef > 0 and (not a.search or "play=net" not in a.search or a.window != 1):
             sys.exit("--search-coef needs --search with play=net and --window 1 (PPO must train on this iteration's on-policy games only)")
+        for w_ in (a.init, a.reset_from, a.shape):
+            if w_:
+                check_game(w_, spec["game"], a.init_game)
         cfg = {"kind": "search" if a.search else "ppo", **vars(a), "bin": str(pinned), "first_start": time.time()}
         if a.init:
             # The architecture comes from the weights we start from.
@@ -1209,7 +1218,7 @@ def main():
 
         def save_state():
             atomic_torch_save({"model": {kk: v.detach().cpu() for kk, v in model.state_dict().items()},
-                               "arch": model.arch(), "opt": opt.state_dict(), "iter": it,
+                               "game": spec["game"], "arch": model.arch(), "opt": opt.state_dict(), "iter": it,
                                "rng": rng.bit_generator.state, "torch_rng": torch.get_rng_state(),
                                **({"life": life.state()} if life else {}),
                                **({"avg": {"n": avg["n"], "w": {kk: v.detach().cpu() for kk, v in avg["w"].items()}}} if cfg.get("avg") else {}),

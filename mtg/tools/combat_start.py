@@ -22,7 +22,7 @@ import torch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "selfplay/train"))
-from model import Net, entity_table, export  # noqa: E402
+from model import Net, check_game, export  # noqa: E402
 
 N_POS, N_SEM, BLOCK = 64, 8, 6  # mtg/ai/src/play.rs
 
@@ -30,6 +30,7 @@ N_POS, N_SEM, BLOCK = 64, 8, 6  # mtg/ai/src/play.rs
 def main():
     binary, state, games, out = sys.argv[1], sys.argv[2], Path(sys.argv[3]), Path(sys.argv[4])
     spec = json.loads(subprocess.run([binary, "spec"], capture_output=True, text=True, check=True).stdout)
+    check_game(state, spec["game"])
     st = torch.load(state, weights_only=False, map_location="cpu")
     count = np.zeros(spec["n_actions"])
     for f in sorted(games.glob("s*/legal.u16")):
@@ -44,7 +45,7 @@ def main():
     net = Net(spec, **arch)
     net.load_state_dict(st["model"])
     tmp = out.with_name(out.name + ".tmp")
-    torch.save({"model": net.state_dict(), "arch": arch, "from": {"state": state, "blockers seen": int(count[rows].sum())}}, tmp)
+    torch.save({"model": net.state_dict(), "game": spec["game"], "arch": arch, "from": {"state": state, "blockers seen": int(count[rows].sum())}}, tmp)
     os.replace(tmp, out)
     if len(sys.argv) > 5:
         export(net, Path(sys.argv[5]), f"start for stepwise combat, from {state}")

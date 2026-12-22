@@ -61,6 +61,49 @@ def entity_table(bin_path, out: Path, spec: dict):
     return np.fromfile(out, dtype=np.float32).reshape(spec["entity"]["n_rows"], -1)
 
 
+def game_of(path) -> str | None:
+    """The game a file's weights were trained on, as its spec names it ("brass",
+    "mtg-play:set:FDN"), or None if nothing says. An exported net names it, and
+    so does a state.pt saved since 2026-12-21. An older state is traced: its run
+    folder's spec, the net exported beside it, the state it was made from."""
+    import json
+    path = Path(path)
+    if path.suffix == ".safetensors":
+        from safetensors import safe_open
+        with safe_open(str(path), "pt") as f:
+            return (f.metadata() or {}).get("game")
+    st = torch.load(path, weights_only=False, map_location="cpu")
+    if st.get("game"):
+        return st["game"]
+    if path.name == "state.pt":  # a run's own state
+        spec = path.with_name("spec.json")
+        if spec.exists():
+            return json.loads(spec.read_text())["game"]
+        beside = sorted(path.parent.glob("nets/*.safetensors"))[:1]
+    else:  # X.state.pt or X.pt, exported as X.safetensors
+        beside = [path.with_name(path.name.removesuffix(".pt").removesuffix(".state") + ".safetensors")]
+    for net in beside:
+        if net.exists():
+            return game_of(net)
+    src = (st.get("from") or {}).get("state")
+    return game_of(src) if src and Path(src).exists() else None
+
+
+def check_game(path, game: str, said: str | None = None):
+    """Stops a run that would start from another game's weights. Two card lists
+    of the same length load into each other without an error, and then every
+    card is read as another one. `said`: the game the user named for a file
+    that doesn't say (--init-game)."""
+    have = game_of(path) or said
+    if have is None:
+        raise SystemExit(f"{path} doesn't say which game its weights were trained on (states saved before 2026-12-21 "
+                         f"don't). If you know it was {game}, add: --init-game {game}")
+    if have != game:
+        same_layer = have.split(":")[0] == game.split(":")[0]
+        raise SystemExit(f"{path} holds weights for {have}, but this run plays {game}."
+                         + (" Carry the net over first: mtg/tools/net_to_set.py" if same_layer and have.startswith("mtg-") else ""))
+
+
 def lead_of(s):
     """Per seat: its score minus the best other seat's ([B, P] tensor).
     Padding seats should hold scores no higher than real ones (0 for VP)."""
