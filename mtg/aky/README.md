@@ -31,7 +31,7 @@ game = all of it as selfplay::Game;  puzzle, check and bin/aky-play use game
 | `layer.rs` | which engine questions reach the seat, options and moves, silent and forced ones | W3 |
 | `game.rs`, `check.rs`, `bin/aky-play.rs` | the game, large checks, the program | loop, worlds, `leaks`, `replay` written; the rest W4 |
 | `floor/lookahead.rs` | playing an option out in dealt worlds | W5 |
-| `floor/mod.rs`, `floor/rules.rs`, `floor/doom.rs`, `puzzle.rs`, `words.rs` | the floor's rules, sure losses, puzzles, options in words | W6 |
+| `floor/mod.rs`, `floor/rules.rs`, `floor/doom.rs`, `floor/against.rs`, `puzzle.rs`, `words.rs` | the floor's rules, sure losses, puzzles, options in words | W6 |
 | `speed.rs` | random games on the bare engine, to time builds | done |
 
 ## Contracts
@@ -91,7 +91,7 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
 - Read: floor 0, 2, 3, 8.2 to 8.6, 8.8, 8.10, 8.11.
 - Accepted: `tests/floor.rs` with a position for each effect of floor 3.3 and 3.4 and each trap of floor 0; outcomes equal phase's on the positions of `check floors`, or explained.
 
-**W6 Rules, sure losses, puzzles**: `floor/mod.rs`, `floor/rules.rs`, `floor/doom.rs`, `puzzle.rs`, `words.rs`
+**W6 Rules, sure losses, puzzles**: `floor/mod.rs`, `floor/rules.rs`, `floor/doom.rs`, `floor/against.rs`, `puzzle.rs`, `words.rs`
 - Read: floor 1, 4 to 7, 8.1, 8.7, 8.9; combat 7.
 - Accepted: `tests/puzzles.rs`: each puzzle that phase solves in three of three runs (`tests/puzzles-phase.json`) is solved here in three of three, but for the exceptions named there; `check floors`: facts and advice equal phase's, or explained.
 
@@ -162,3 +162,7 @@ For whoever read it before 2026-12-22, 17:00:
 - `floor::Scene` has no list of options: the layer has it.
 - `game.rs`: `reread`, `guarded`, `determinize` that may find no world. `check.rs`: `leaks`, `replay`, `Leaks`, `EXPECTED`.
 - `support.rs`: `Position` and `Do` can say much more; `Inputs`, `Golden` with advice, strikes, kind and the critic's sparse ids.
+- `layer.rs`: a look-ahead copy (`look_ahead`) stops at every priority, silent ones too: doom and the look-ahead end at the first one with an empty stack. `Layer::listing` makes a copy of it that lists its options, for a view of a block met on the way.
+- `floor/rules.rs`: `decide(view, step, &mut dyn Ahead)` holds the rules, `Ahead` is what they ask of the future; `floor/against.rs` runs them on phase's games with phase's own look-aheads. `doom::doomed` deals its other worlds itself, only when it needs them.
+- `game.rs`: `verdict_noting`, the verdict and what went wrong. `from_phase.rs`: `asked`, the decision behind `position`.
+- `mtg-ai`: `floor::{wins_anyway, castable_after, can_answer, by_numbers, idle_step}`, `Outcome::harmful` are public; `PlayGame::world`.

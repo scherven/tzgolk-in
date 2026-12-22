@@ -7,6 +7,7 @@
 //! - `rules.rs`: [`judge`] and the rules that read a view.
 //! - `lookahead.rs`: playing an option out in a dealt world.
 //! - `doom.rs`: which options are a sure loss.
+//! - `against.rs`: both floors on the same decisions, for the checks.
 //!
 //! Deliberate differences from phase's floor (all of them):
 //! - `Why::First` never speaks: nobody is asked who starts.
@@ -16,6 +17,7 @@
 //!   and the program says so once if it is set.
 //! - Budgets are counts of questions, never seconds.
 
+pub mod against;
 pub mod doom;
 pub mod lookahead;
 pub mod rules;
@@ -23,7 +25,7 @@ pub mod rules;
 use std::collections::BTreeMap;
 
 use mtg_ai::combat::Declaration;
-use mtg_ai::floor::Verdict;
+use mtg_ai::floor::{Verdict, Why};
 
 use crate::layer::Layer;
 use crate::view::View;
@@ -61,6 +63,30 @@ impl Trouble {
 /// dealt: rules that need one say nothing, counted too. MTG_FLOOR_OFF (names of
 /// `Why`, comma-separated) takes rules out afterwards, as on phase.
 pub fn judge(scene: &Scene, trouble: &mut Trouble) -> Verdict {
+    let mut v = guarded(scene, trouble);
+    without(&mut v, rules_off());
+    v
+}
+
+fn without(v: &mut Verdict, off: &[Why]) {
+    v.forced = v.forced.filter(|(_, w)| !off.contains(w));
+    v.struck.retain(|(_, w)| !off.contains(w));
+    v.leans.retain(|(_, w)| !off.contains(w));
+}
+
+/// The rules MTG_FLOOR_OFF names. Read once; a name that isn't one ends the program.
+pub fn rules_off() -> &'static [Why] {
+    static OFF: std::sync::OnceLock<Vec<Why>> = std::sync::OnceLock::new();
+    // Outside `guarded`, which would make "no verdict" of the error, decision by decision.
+    OFF.get_or_init(|| off(&std::env::var("MTG_FLOOR_OFF").unwrap_or_default()).unwrap_or_else(|e| selfplay::cli::die(&e)))
+}
+
+fn off(names: &str) -> Result<Vec<Why>, String> {
+    let rule = |n: &str| Why::ALL.iter().find(|w| w.name() == n).copied().ok_or_else(|| format!("MTG_FLOOR_OFF: no rule {n}"));
+    names.split(',').filter(|n| !n.is_empty()).map(rule).collect()
+}
+
+fn guarded(scene: &Scene, trouble: &mut Trouble) -> Verdict {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rules::judge(scene))) {
         Ok((v, t)) => {
             t.seen.into_iter().for_each(|(k, n)| *trouble.seen.entry(k).or_default() += n);
@@ -76,4 +102,19 @@ pub fn judge(scene: &Scene, trouble: &mut Trouble) -> Verdict {
 /// The message of a caught panic.
 pub fn panic_text(e: &(dyn std::any::Any + Send)) -> String {
     e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_else(|| "?".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rules_can_be_taken_out_by_name() {
+        assert_eq!(off("").as_deref(), Ok(&[][..]));
+        assert_eq!(off(&format!("{},{}", Why::Land.name(), Why::Loses.name())), Ok(vec![Why::Land, Why::Loses]));
+        assert!(off("no-such-rule").is_err());
+        let mut v = Verdict { forced: Some((0, Why::Wins)), struck: vec![(1, Why::Loses), (2, Why::Nothing)], leans: vec![(3, Why::Land)] };
+        without(&mut v, &[Why::Loses, Why::Wins]);
+        assert_eq!((v.forced, v.struck, v.leans), (None, vec![(2, Why::Nothing)], vec![(3, Why::Land)]));
+    }
 }

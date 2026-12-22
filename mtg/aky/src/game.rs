@@ -187,8 +187,13 @@ impl AkyGame {
     /// What `floor::judge` makes of the pending decision, whatever the seat's
     /// mode (puzzles' `open:` goals, `check floors`).
     pub fn verdict(&self) -> mtg_ai::floor::Verdict {
+        self.verdict_noting(&mut Trouble::default())
+    }
+
+    /// The same, and what went wrong while judging.
+    pub fn verdict_noting(&self, trouble: &mut Trouble) -> mtg_ai::floor::Verdict {
         let (layer, p) = (self.lock().clone(), self.pending());
-        judge(&layer, &self.rest, &p.decision, p.steps.len(), &mut Trouble::default())
+        judge(&layer, &self.rest, &p.decision, p.steps.len(), trouble)
     }
 
     /// The pending decision made once more from nothing but the engine: options,

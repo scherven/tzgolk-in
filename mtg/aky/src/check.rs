@@ -12,6 +12,7 @@
 //! | `leaks` | a world with other hidden cards, read anew from the engine, looks the same to the seat, at every decision of N games ([`leaks`]) | `--games N` |
 //! | `replay` | the same seed and actions give the same decisions, inputs and end; and a game from its action ids alone ([`replay`]) | `--games N` |
 //! | `sound` | N random games: no panic, no unforeseen question, nothing unknown, no option without id, under 1% cut off | `--games N` |
+//! | `rules` | on phase's games and with phase's look-aheads the floor's rules here say what phase's floor says (`floor/against.rs`) | `--games N` |
 //! | `floors` | both floors on the same positions: facts and advice side by side | `--only NAME` |
 //! | `games` | per-game counts by question kind (options, one-option share), as phase's from `room games --trace` | `--games N --a BOT --b BOT` |
 //! | `speed` | thousands of decisions a second and microseconds per decision of each part (settle, view, encode, floor), one thread, against the targets of the README | `--games N` |
@@ -47,7 +48,15 @@ pub fn main(args: &[String]) {
     match args.first().map(String::as_str) {
         Some("encoder") => crate::check_encoder::encoder(rest),
         Some("golden") => crate::check_encoder::golden(rest),
+        Some("rules") => done(crate::floor::against::check_rules(rest)),
+        Some("floors") => done(crate::floor::against::check_floors(rest)),
         _ => todo!("W4"),
+    }
+}
+
+fn done(well: bool) {
+    if !well {
+        std::process::exit(1);
     }
 }
 

@@ -669,7 +669,7 @@ const TRADE: f32 = 3.0;
 
 impl Outcome {
     /// Clearly worse for the seat than `base`: a plain loss, or a bad trade.
-    fn harmful(&self, view: &GameState, base: f32) -> bool {
+    pub fn harmful(&self, view: &GameState, base: f32) -> bool {
         let quiet = view.stack.is_empty() && view.combat.as_ref().is_none_or(|c| c.attackers.is_empty());
         self.complete && self.best < base - if self.gains { if quiet { TRADE } else { return false } } else { 0.5 }
     }
@@ -919,7 +919,7 @@ fn explore_inner(view: &GameState, me: PlayerId, action: &GameAction, skip: Obje
 
 /// Whether a win seen in this world comes in others too: it may hang on cards
 /// the seat can't see (the top of a library, the opponent's hand).
-fn wins_anyway(view: &GameState, me: PlayerId, action: &GameAction) -> bool {
+pub fn wins_anyway(view: &GameState, me: PlayerId, action: &GameAction) -> bool {
     let (id, cast) = subject(action).unwrap_or((ObjectId(u64::MAX), false));
     let mut world = view.clone();
     (0..3).all(|_| {
@@ -1327,7 +1327,7 @@ fn mulligan(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
 }
 
 /// A step in which the floor passes unless it could win.
-fn idle_step(view: &GameState, me: PlayerId) -> bool {
+pub fn idle_step(view: &GameState, me: PlayerId) -> bool {
     view.stack.is_empty() && (matches!(view.phase, Phase::Upkeep | Phase::Draw) || (view.active_player == me && matches!(view.phase, Phase::End | Phase::Cleanup)))
 }
 
@@ -1472,7 +1472,7 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
 /// How many different cards I could cast after this land, its enters triggers
 /// resolved (with one on the stack only instants could be: CR 307.1). None
 /// when that needs a choice.
-fn castable_after(view: &GameState, me: PlayerId, land: &GameAction) -> Option<usize> {
+pub fn castable_after(view: &GameState, me: PlayerId, land: &GameAction) -> Option<usize> {
     let mut copy = copy(view);
     sim_apply(&mut copy, land.clone()).ok()?;
     for _ in 0..16 {
@@ -1561,7 +1561,7 @@ fn targets(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &m
 /// some are cast for free or by tapping creatures; an ability on the board
 /// other than for mana; a card in the graveyard or in exile that works from
 /// there.
-fn can_answer(view: &GameState, me: PlayerId, p: PlayerId) -> bool {
+pub fn can_answer(view: &GameState, me: PlayerId, p: PlayerId) -> bool {
     use engine::game::mana_abilities::is_mana_source_ability;
     let instant = |o: &engine::game::game_object::GameObject| has(o, CoreType::Instant) || o.has_keyword(&Keyword::Flash);
     let elsewhere = |o: &engine::game::game_object::GameObject| {
@@ -1587,7 +1587,7 @@ fn can_answer(view: &GameState, me: PlayerId, p: PlayerId) -> bool {
 /// answer, there is no emblem, and no permanent on either side has a rule of its
 /// own (prevention, "can't lose the game", an attacker that exiles itself),
 /// which [`Declaration`] doesn't read.
-fn by_numbers(view: &GameState, me: PlayerId, p: PlayerId) -> bool {
+pub fn by_numbers(view: &GameState, me: PlayerId, p: PlayerId) -> bool {
     let rules = |o: &engine::game::game_object::GameObject| {
         o.static_definitions.iter_unchecked().next().is_some()
             // Most lands' other rules are "enters tapped" and the like.

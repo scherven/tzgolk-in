@@ -876,6 +876,11 @@ impl PlayGame {
         crate::floor::judge(&mtg_room::obs::sample_world(&self.full, d.me), d.me, &d.candidates, d.step.as_ref())
     }
 
+    /// The world [`PlayGame::verdict`] judges in: the same each time it is asked for.
+    pub fn world(&self) -> GameState {
+        mtg_room::obs::sample_world(&self.full, self.decision().me)
+    }
+
     /// Stop the game (scored as a draw unless it is over by the rules).
     /// Each such game leaves one note whose kind is `why`: `mtg/tools/model_tests.py`
     /// counts them. The two caps write theirs, with more in it, before they come here.

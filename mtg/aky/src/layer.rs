@@ -285,6 +285,13 @@ impl Layer {
     /// `counts.steps` reaches `most`. At an open question it changes nothing but
     /// lists the options if they aren't yet. In a look-ahead copy it lists none and
     /// asks for no `shown` state: whether there is a choice it tells by `moves`.
+    ///
+    /// **A look-ahead copy stops at every priority**, also where only passing is
+    /// possible and where the game itself passes silently (`moves` is then the pass
+    /// alone): the first priority with an empty stack is where a look-ahead ends, so
+    /// it must be seen, and a mana ability that costs a creature is an answer for doom
+    /// though `moves` leaves it out. Everything else with one answer is taken there as
+    /// in the game.
     pub fn settle(&mut self, most: u32) -> Status {
         let _ = (most, self.ahead);
         todo!("W3")
@@ -352,9 +359,15 @@ impl Layer {
     }
 
     /// A copy to play on in: a plain copy of the engine, whose `settle` lists no
-    /// options. `counts` start at 0.
+    /// options and stops at every priority. `counts` start at 0.
     pub fn look_ahead(&self) -> Layer {
         Layer { engine: self.engine.clone(), memory: self.memory.clone(), counts: Counts::default(), opts: None, ahead: true, numbers: self.numbers.clone() }
+    }
+
+    /// A copy of a look-ahead copy at its open question that lists its options again,
+    /// so that a `View` can be made of it (after `settle`): for blocks met on the way.
+    pub fn listing(&self) -> Layer {
+        Layer { ahead: false, ..self.look_ahead() }
     }
 }
 
