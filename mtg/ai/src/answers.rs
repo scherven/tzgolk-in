@@ -16,23 +16,30 @@ use engine::types::player::PlayerId;
 use engine::types::zones::Zone;
 use serde_json::Value;
 
-const CARDS: usize = 32;
-const VALUES: usize = 16;
+/// Bytes of the cards named, and of the plain values.
+pub const CARDS: usize = 32;
+pub const VALUES: usize = 16;
 const STATE: usize = 16;
 /// Bytes of [`answer`].
 pub const ANSWER: usize = CARDS + VALUES + STATE;
 
-fn mark(out: &mut [u8], text: &str) {
-    // FNV-1a, then a byte per 5 bits: up to four places.
-    let mut h = text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
-    h ^= h >> 29;
-    for k in 0..4 {
-        let i = (h >> (8 * k)) as usize % out.len();
+/// Sets a few bytes of `out` for `text`: one more at each of [`places`].
+pub fn mark(out: &mut [u8], text: &str) {
+    for i in places(text, out.len()) {
         out[i] = out[i].saturating_add(1);
     }
 }
 
-fn add(b: &mut u8, n: i64) {
+/// The four places (some may be the same) of `text` among `len` bytes.
+pub fn places(text: &str, len: usize) -> [usize; 4] {
+    // FNV-1a, then a byte per 5 bits.
+    let mut h = text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
+    h ^= h >> 29;
+    std::array::from_fn(|k| (h >> (8 * k)) as usize % len)
+}
+
+/// `b + n`, held to a byte.
+pub fn add(b: &mut u8, n: i64) {
     *b = (i64::from(*b) + n).clamp(0, 255) as u8;
 }
 

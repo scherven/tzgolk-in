@@ -155,24 +155,27 @@ pub struct Verdict {
 }
 
 impl Verdict {
-    fn strike(&mut self, i: usize, why: Why) {
+    /// Strike option `i` (the first reason given stands).
+    pub fn strike(&mut self, i: usize, why: Why) {
         if !self.struck.iter().any(|s| s.0 == i) {
             self.struck.push((i, why));
         }
     }
 
-    fn force(&mut self, i: usize, why: Why) {
+    /// Play option `i`.
+    pub fn force(&mut self, i: usize, why: Why) {
         self.forced = Some((i, why));
     }
 
-    fn lean(&mut self, i: usize, why: Why) {
+    /// Advise against option `i` (the first reason given stands).
+    pub fn lean(&mut self, i: usize, why: Why) {
         if !self.leans.iter().any(|s| s.0 == i) {
             self.leans.push((i, why));
         }
     }
 
     /// Lean against everything but `i`.
-    fn prefer(&mut self, i: usize, n: usize, why: Why) {
+    pub fn prefer(&mut self, i: usize, n: usize, why: Why) {
         (0..n).filter(|k| *k != i).for_each(|k| self.lean(k, why));
     }
 
@@ -1297,7 +1300,7 @@ fn judge_inner(view: &GameState, me: PlayerId, candidates: &[CandidateAction], s
 }
 
 /// Keep `seen` cards, `taken` of which go back, with `lands` lands among them?
-fn keeps(seen: usize, taken: usize, lands: usize) -> bool {
+pub fn keeps(seen: usize, taken: usize, lands: usize) -> bool {
     seen.saturating_sub(taken) <= 5 || (2..=seen.saturating_sub(2)).contains(&lands)
 }
 
@@ -1642,7 +1645,7 @@ pub fn lethal_from(d: &Declaration) -> bool {
 
 /// `certain`: the damage goes by the numbers ([`by_numbers`]), so that lethal
 /// and sure death are facts; otherwise they are advice.
-fn combat_step(d: &Declaration, certain: bool, v: &mut Verdict) {
+pub fn combat_step(d: &Declaration, certain: bool, v: &mut Verdict) {
     let opts = d.options();
     if d.is_block() {
         // Even the best blocks still to come leave me dead.

@@ -50,7 +50,7 @@ impl Card {
             Card::Name(n) | Card::Full { name: n, .. } => n,
         }
     }
-    fn tapped(&self) -> bool {
+    pub fn tapped(&self) -> bool {
         matches!(self, Card::Full { tapped: true, .. })
     }
 }
@@ -99,7 +99,8 @@ fn default_turn() -> u32 {
 
 const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 
-fn deck(side: &Side) -> Vec<String> {
+/// The cards a side is set up from: hand, battlefield, graveyard, library.
+pub fn deck(side: &Side) -> Vec<String> {
     let mut d: Vec<String> = side.hand.clone();
     d.extend(side.battlefield.iter().map(|c| c.name().to_string()));
     d.extend(side.graveyard.iter().cloned());

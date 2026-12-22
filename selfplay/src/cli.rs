@@ -227,7 +227,7 @@ impl<G: Game> Agent<G> {
         match self {
             Agent::Net(n, ..) | Agent::Search(n, _) => n.mode,
             Agent::Bot(_, m) => *m,
-            Agent::Random => 0,
+            Agent::Random => G::bot_mode("random"),
         }
     }
     pub fn policy(&self) -> Policy<'_, G> {

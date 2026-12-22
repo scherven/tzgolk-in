@@ -73,36 +73,38 @@ fn life(view: &GameState, p: PlayerId) -> i32 {
     view.players.iter().find(|x| x.id == p).map_or(0, |x| x.life)
 }
 
-fn signed(n: i32, offset: i32) -> u8 {
+/// A signed number as an input byte, `offset` added.
+pub fn signed(n: i32, offset: i32) -> u8 {
     (n + offset).clamp(0, 255) as u8
 }
 
-/// A creature as combat sees it.
-#[derive(Clone, Debug)]
-struct Fighter {
-    id: ObjectId,
-    power: i32,
+/// A creature as combat sees it. Plain numbers: the maths below is shared with
+/// the layer on the other engine (`mtg/aky`), where `id` is a card's serial.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fighter {
+    pub id: ObjectId,
+    pub power: i32,
     /// Toughness minus marked damage.
-    left: i32,
-    mana: i32,
-    first: bool,
-    double: bool,
-    deathtouch: bool,
-    trample: bool,
-    indestructible: bool,
-    vigilance: bool,
-    defender: bool,
-    menace: bool,
-    lifelink: bool,
+    pub left: i32,
+    pub mana: i32,
+    pub first: bool,
+    pub double: bool,
+    pub deathtouch: bool,
+    pub trample: bool,
+    pub indestructible: bool,
+    pub vigilance: bool,
+    pub defender: bool,
+    pub menace: bool,
+    pub lifelink: bool,
     /// Its damage to a player is poison, not life (CR 702.90b).
-    infect: bool,
+    pub infect: bool,
     /// It has an ability that triggers on attacking or on dealing damage.
-    triggers: bool,
-    tapped: bool,
+    pub triggers: bool,
+    pub tapped: bool,
 }
 
 impl Fighter {
-    fn new(o: &GameObject) -> Fighter {
+    pub fn new(o: &GameObject) -> Fighter {
         let has = |k| o.has_keyword(&k);
         Fighter {
             id: o.id,
@@ -125,18 +127,18 @@ impl Fighter {
     }
 
     /// Damage to a player when nothing blocks (CR 702.4b: double strike hits twice).
-    fn hits(&self) -> i32 {
+    pub fn hits(&self) -> i32 {
         self.power * if self.double { 2 } else { 1 }
     }
 
     /// Damage that tramples over blockers with this much toughness (CR 702.19b).
-    fn over(&self, toughness: i32) -> i32 {
+    pub fn over(&self, toughness: i32) -> i32 {
         let need = if self.deathtouch { toughness.min(1) } else { toughness };
         if self.trample { (self.hits() - need.max(0)).max(0) } else { 0 }
     }
 
     /// Whether it deals damage in the first-strike or the regular step (CR 510.4).
-    fn strikes(&self, first: bool) -> bool {
+    pub fn strikes(&self, first: bool) -> bool {
         if first { self.first || self.double } else { !self.first || self.double }
     }
 }
@@ -144,7 +146,7 @@ impl Fighter {
 /// Whether an attacker and each creature blocking it die (CR 510.1, 510.4,
 /// 702.2b deathtouch, 702.12b indestructible). The attacker aims at the
 /// blockers in order.
-fn fight(a: &Fighter, blockers: &[&Fighter]) -> (bool, Vec<bool>) {
+pub fn fight(a: &Fighter, blockers: &[&Fighter]) -> (bool, Vec<bool>) {
     let (mut a_left, mut a_dies) = (a.left, false);
     let mut left: Vec<i32> = blockers.iter().map(|b| b.left).collect();
     let mut dies = vec![false; blockers.len()];
@@ -171,11 +173,11 @@ fn fight(a: &Fighter, blockers: &[&Fighter]) -> (bool, Vec<bool>) {
 
 /// One attacker for [`least_through`]: the damage if unblocked and if blocked,
 /// who can block it (a bit per blocker), and how many blockers that takes.
-struct Threat {
-    open: i32,
-    blocked: i32,
-    by: u128,
-    needs: u32,
+pub struct Threat {
+    pub open: i32,
+    pub blocked: i32,
+    pub by: u128,
+    pub needs: u32,
 }
 
 /// The least damage a defender can hold these attackers to when each of
@@ -183,7 +185,7 @@ struct Threat {
 /// damage saved is exact: the sets of attackers that can all be blocked are
 /// the independent sets of a matroid. (An attacker that takes two blockers
 /// counts as taking one if two could block it.)
-fn least_through(mut threats: Vec<Threat>, blockers: u128) -> i32 {
+pub fn least_through(mut threats: Vec<Threat>, blockers: u128) -> i32 {
     fn place(t: usize, threats: &[Threat], blockers: u128, seen: &mut u128, holds: &mut [usize; 128]) -> bool {
         let mut by = threats[t].by & blockers;
         while by != 0 {
@@ -219,31 +221,36 @@ pub enum To {
     Block(ObjectId),
 }
 
-/// The parts of a declaration that don't change from step to step.
+/// The parts of a declaration that don't change from step to step, as plain
+/// numbers: read from phase in [`Declaration::start`], from the other engine
+/// in `mtg/aky`.
 #[derive(Debug)]
-struct Prompt {
-    me: PlayerId,
-    blocking: bool,
-    /// The creatures to ask about and what each may do, besides staying out.
-    asks: Vec<(ObjectId, Vec<To>)>,
-    mine: Vec<Fighter>,
-    theirs: Vec<Fighter>,
+pub struct Prompt {
+    pub me: PlayerId,
+    pub blocking: bool,
+    /// The creatures to ask about and what each may do, besides staying out:
+    /// in the order of `mine`; the player before planeswalkers, and those by
+    /// id; attackers in the order of `theirs`.
+    pub asks: Vec<(ObjectId, Vec<To>)>,
+    /// All creatures of each side, in the order of [`creatures`].
+    pub mine: Vec<Fighter>,
+    pub theirs: Vec<Fighter>,
     /// Per creature of one side: which of the other side's could block it, as
     /// bits over the first 128.
-    stops_mine: Vec<u128>,
-    stops_theirs: Vec<u128>,
+    pub stops_mine: Vec<u128>,
+    pub stops_theirs: Vec<u128>,
     /// Attackers that take more than one blocker (CR 702.111b): how many.
-    needs: HashMap<ObjectId, u32>,
+    pub needs: HashMap<ObjectId, u32>,
     /// Creatures attacking me rather than a planeswalker of mine.
-    at_me: Vec<ObjectId>,
+    pub at_me: Vec<ObjectId>,
     /// All attackers I may have to block.
-    attackers: Vec<ObjectId>,
+    pub attackers: Vec<ObjectId>,
     /// Their creatures an effect keeps from attacking (CR 508.1c).
-    pinned: Vec<ObjectId>,
+    pub pinned: Vec<ObjectId>,
     /// Loyalty of planeswalkers that may be attacked.
-    loyalty: HashMap<ObjectId, u32>,
-    my_life: i32,
-    their_life: i32,
+    pub loyalty: HashMap<ObjectId, u32>,
+    pub my_life: i32,
+    pub their_life: i32,
 }
 
 /// A declaration of attackers or blockers in progress.
@@ -329,9 +336,36 @@ impl Declaration {
             my_life: life(view, me),
             their_life: life(view, other(me)),
         };
+        Declaration::of(prompt)
+    }
+
+    /// The first step of the declaration `prompt` describes, if there is
+    /// anything to choose.
+    pub fn of(prompt: Prompt) -> Option<Declaration> {
         let mut d = Declaration { prompt: Arc::new(prompt), at: 0, attacks: Vec::new(), blocks: Vec::new() };
         d.skip_idle();
         d.asked().map(|_| d)
+    }
+
+    pub fn prompt(&self) -> &Prompt {
+        &self.prompt
+    }
+
+    /// The attacks chosen so far.
+    pub fn attacks(&self) -> &[(ObjectId, AttackTarget)] {
+        &self.attacks
+    }
+
+    /// The blocks chosen so far (blocker, attacker), without the test of
+    /// [`Declaration::finish`] that each attacker has enough of them.
+    pub fn blocks(&self) -> &[(ObjectId, ObjectId)] {
+        &self.blocks
+    }
+
+    /// Those of them that count: too few blockers for an attacker are none
+    /// (CR 702.111b).
+    pub fn enough_blocks(&self) -> Vec<(ObjectId, ObjectId)> {
+        self.blocks.iter().filter(|b| self.blockers_of(b.1).count() >= self.needed(b.1) as usize).copied().collect()
     }
 
     pub fn is_block(&self) -> bool {
@@ -416,9 +450,7 @@ impl Declaration {
     /// engine doesn't take that, as much of it as fits the rules.
     pub fn finish(&self, state: &GameState) -> GameAction {
         if self.prompt.blocking {
-            // CR 702.111b: too few blockers for this attacker are none.
-            let enough = |b: &&(ObjectId, ObjectId)| self.blockers_of(b.1).count() >= self.needed(b.1) as usize;
-            legal_blocks(state, self.prompt.me, self.blocks.iter().filter(enough).copied().collect())
+            legal_blocks(state, self.prompt.me, self.enough_blocks())
         } else {
             legal_attacks(state, self.attacks.clone())
         }
@@ -639,7 +671,7 @@ impl Declaration {
 /// engine's split does: it goes through them in one fixed order (CR 510.1c lets
 /// the attacker's controller choose). One split per other set of blockers that
 /// can't be enlarged; what is left over goes to the next one.
-fn other_kills(total: u32, slots: &[DamageSlot]) -> Vec<Vec<(ObjectId, u32)>> {
+pub fn other_kills(total: u32, slots: &[DamageSlot]) -> Vec<Vec<(ObjectId, u32)>> {
     let n = slots.len().min(8);
     let cost = |set: u32| (0..n).filter(|i| set >> i & 1 == 1).map(|i| slots[i].lethal_minimum).sum::<u32>();
     if slots.len() < 2 || cost((1 << n) - 1) <= total {
@@ -692,20 +724,12 @@ pub fn more_splits(state: &GameState) -> Vec<CandidateAction> {
 pub fn other_facts(view: &GameState, action: &GameAction) -> [u8; FACTS] {
     let mut f = [0u8; FACTS];
     let fighter = |id: &ObjectId| view.objects.get(id).filter(|o| o.card_types.core_types.contains(&CoreType::Creature)).map(Fighter::new);
-    let kills = |a: &Fighter, b: &Fighter| !b.indestructible && a.power > 0 && (a.deathtouch || a.power >= b.left);
     let target = match action {
         GameAction::AssignCombatDamage { assignments, trample_damage, .. } => {
             let WaitingFor::AssignCombatDamage { attacker_id, blockers, .. } = &view.waiting_for else { return f };
-            if let Some(x) = fighter(attacker_id) {
-                (f[0], f[1], f[2]) = (signed(x.power, 1), signed(x.left, 1), signed(x.mana, 1));
-            }
             let dies = |id: &ObjectId, n: u32| blockers.iter().any(|b| b.blocker_id == *id && n >= b.lethal_minimum);
-            let dead: Vec<Fighter> = assignments.iter().filter(|(id, n)| dies(id, *n)).filter_map(|(id, _)| fighter(id)).filter(|b| !b.indestructible).collect();
-            f[12] = bytes(dead.len());
-            f[24] = bytes(*trample_damage as usize);
-            f[25] = signed(dead.iter().map(|b| b.power + b.left.max(0)).sum(), 0);
-            f[27] = signed(dead.iter().map(|b| b.mana + 1).sum(), 0);
-            return f;
+            let dead: Vec<Fighter> = assignments.iter().filter(|(id, n)| dies(id, *n)).filter_map(|(id, _)| fighter(id)).collect();
+            return split_facts(fighter(attacker_id).as_ref(), &dead, *trample_damage);
         }
         GameAction::ActivateAbility { ability_index, .. } => {
             f[31] = bytes(ability_index + 1);
@@ -718,16 +742,41 @@ pub fn other_facts(view: &GameState, action: &GameAction) -> [u8; FACTS] {
         },
         _ => return f,
     };
-    let Some(a) = fighter(target) else { return f };
-    (f[3], f[4], f[5]) = (signed(a.power, 1), signed(a.left, 1), signed(a.mana, 1));
-    let WaitingFor::TargetSelection { selection, .. } = &view.waiting_for else { return f };
-    let before = selection.selected_slots.iter().flatten().filter_map(|t| match t {
-        TargetRef::Object(id) => fighter(id),
+    let before = match &view.waiting_for {
+        WaitingFor::TargetSelection { selection, .. } => selection.selected_slots.iter().flatten().filter_map(|t| match t {
+            TargetRef::Object(id) => fighter(id),
+            _ => None,
+        }).last(),
         _ => None,
-    });
-    if let Some(x) = before.last() {
+    };
+    target_facts(fighter(target).as_ref(), before.as_ref())
+}
+
+/// [`other_facts`] of a damage split: the attacker, the blockers dealt lethal
+/// damage (indestructible ones don't count), and the damage trampling over.
+pub fn split_facts(attacker: Option<&Fighter>, dealt_lethal: &[Fighter], trample: u32) -> [u8; FACTS] {
+    let mut f = [0u8; FACTS];
+    if let Some(x) = attacker {
         (f[0], f[1], f[2]) = (signed(x.power, 1), signed(x.left, 1), signed(x.mana, 1));
-        (f[7], f[8]) = (u8::from(kills(&a, &x)), u8::from(kills(&x, &a)));
+    }
+    let dead: Vec<&Fighter> = dealt_lethal.iter().filter(|b| !b.indestructible).collect();
+    f[12] = bytes(dead.len());
+    f[24] = bytes(trample as usize);
+    f[25] = signed(dead.iter().map(|b| b.power + b.left.max(0)).sum(), 0);
+    f[27] = signed(dead.iter().map(|b| b.mana + 1).sum(), 0);
+    f
+}
+
+/// [`other_facts`] of a target (None: no creature), and while a spell or an
+/// activated ability is announced, the last creature targeted before it.
+pub fn target_facts(target: Option<&Fighter>, before: Option<&Fighter>) -> [u8; FACTS] {
+    let mut f = [0u8; FACTS];
+    let kills = |a: &Fighter, b: &Fighter| !b.indestructible && a.power > 0 && (a.deathtouch || a.power >= b.left);
+    let Some(a) = target else { return f };
+    (f[3], f[4], f[5]) = (signed(a.power, 1), signed(a.left, 1), signed(a.mana, 1));
+    if let Some(x) = before {
+        (f[0], f[1], f[2]) = (signed(x.power, 1), signed(x.left, 1), signed(x.mana, 1));
+        (f[7], f[8]) = (u8::from(kills(a, x)), u8::from(kills(x, a)));
     }
     f
 }
@@ -818,41 +867,70 @@ pub fn planned(view: &GameState, me: PlayerId) -> Option<GameAction> {
 /// attackers, damage getting through as things stand, the defender's life
 /// after it (+20), whether that kills, blocks declared, blockers.
 pub fn encode(view: &GameState, me: PlayerId, step: Option<&Declaration>, out: &mut [u8]) {
-    struct Fight {
-        attacker: ObjectId,
-        at_player: bool,
-        blocked: bool,
-        by: Vec<ObjectId>,
+    if step.is_none() && view.combat.as_ref().is_none_or(|c| c.attackers.is_empty()) {
+        return;
     }
+    let declared = view.combat.iter().flat_map(|c| {
+        c.attackers.iter().map(|a| Fight {
+            attacker: a.object_id,
+            at_player: matches!(a.attack_target, AttackTarget::Player(_)),
+            blocked: a.blocked,
+            by: c.blocker_assignments.get(&a.object_id).cloned().unwrap_or_default(),
+        })
+    }).collect();
+    let sides = [me, other(me)].map(|p| creatures(view, p).into_iter().map(|o| o.id).collect());
+    let fighter = |id: &ObjectId| view.objects.get(id).map(Fighter::new);
+    let blocks_declared = view.combat.as_ref().is_some_and(|c| !c.blockers_declared_by.is_empty());
+    encode_fights(declared, step, &sides, &fighter, life(view, other(view.active_player)), blocks_declared, out);
+}
+
+/// An attacker on the board and its blockers.
+pub struct Fight {
+    pub attacker: ObjectId,
+    /// It attacks the player, not a planeswalker or battle.
+    pub at_player: bool,
+    /// It has been blocked, even if no blocker is left.
+    pub blocked: bool,
+    pub by: Vec<ObjectId>,
+}
+
+/// [`encode`] from plain data: the attackers on the board, both sides' creatures
+/// in the order of [`creatures`] (mine first), what is known of a creature by
+/// its id, the defending player's life (the one whose turn it isn't), and whether
+/// blockers have been declared (also if there were none).
+pub fn encode_fights(
+    declared: Vec<Fight>, step: Option<&Declaration>, sides: &[Vec<ObjectId>; 2], fighter: &dyn Fn(&ObjectId) -> Option<Fighter>, defender: i32,
+    blocks_declared: bool, out: &mut [u8],
+) {
     let at_player = |t: &AttackTarget| matches!(t, AttackTarget::Player(_));
     let fights: Vec<Fight> = match step {
         Some(d) if !d.is_block() => d.attacks.iter().map(|(id, t)| Fight { attacker: *id, at_player: at_player(t), blocked: false, by: Vec::new() }).collect(),
-        _ => view.combat.iter().flat_map(|c| {
-            c.attackers.iter().map(|a| {
-                let mut by = c.blocker_assignments.get(&a.object_id).cloned().unwrap_or_default();
-                by.extend(step.iter().flat_map(|d| d.blockers_of(a.object_id)));
-                Fight { attacker: a.object_id, at_player: at_player(&a.attack_target), blocked: a.blocked || !by.is_empty(), by }
+        _ => declared
+            .into_iter()
+            .map(|mut f| {
+                f.by.extend(step.iter().flat_map(|d| d.blockers_of(f.attacker)));
+                f.blocked |= !f.by.is_empty();
+                f
             })
-        }).collect(),
+            .collect(),
     };
     if fights.is_empty() && step.is_none() {
         return;
     }
-    let fighter = |id: &ObjectId| view.objects.get(id).map(Fighter::new);
     let now: Vec<To> = step.map(|d| d.options()).unwrap_or_default();
-    for (s, side) in [me, other(me)].into_iter().enumerate() {
-        for (k, o) in creatures(view, side).into_iter().take(CRE_SLOTS).enumerate() {
+    for (s, side) in sides.iter().enumerate() {
+        for (k, &o) in side.iter().take(CRE_SLOTS).enumerate() {
             let r = &mut out[(s * CRE_SLOTS + k) * PER_SLOT..][..PER_SLOT];
             let faces: Vec<ObjectId> = fights
                 .iter()
-                .flat_map(|f| if f.attacker == o.id { f.by.clone() } else if f.by.contains(&o.id) { vec![f.attacker] } else { Vec::new() })
+                .flat_map(|f| if f.attacker == o { f.by.clone() } else if f.by.contains(&o) { vec![f.attacker] } else { Vec::new() })
                 .collect();
-            r[0] = u8::from(fights.iter().any(|f| f.attacker == o.id || f.by.contains(&o.id)));
+            r[0] = u8::from(fights.iter().any(|f| f.attacker == o || f.by.contains(&o)));
             r[1] = signed(faces.iter().filter_map(fighter).map(|f| f.power).sum(), 0);
             r[2] = signed(faces.iter().filter_map(fighter).map(|f| f.left).sum(), 0);
             if let Some(d) = step {
-                r[3] = u8::from(d.asked() == Some(o.id));
-                r[4] = u8::from(if s == 0 { d.later().iter().any(|l| l.0 == o.id) } else { now.contains(&To::Block(o.id)) });
+                r[3] = u8::from(d.asked() == Some(o));
+                r[4] = u8::from(if s == 0 { d.later().iter().any(|l| l.0 == o) } else { now.contains(&To::Block(o)) });
             }
         }
     }
@@ -865,14 +943,13 @@ pub fn encode(view: &GameState, me: PlayerId, step: Option<&Declaration>, out: &
             Some(if !f.blocked { a.hits() } else if f.by.is_empty() { 0 } else { a.over(f.by.iter().filter_map(fighter).map(|b| b.left).sum()) })
         })
         .sum();
-    let defender = life(view, other(view.active_player));
     g[0] = step.map_or(0, |d| if d.is_block() { 2 } else { 1 });
     g[1] = bytes(step.map_or(0, |d| d.later().len()));
     g[2] = bytes(fights.len());
     g[3] = signed(through, 0);
     g[4] = signed(defender - through, 20);
     g[5] = u8::from(through >= defender);
-    g[6] = u8::from(view.combat.as_ref().is_some_and(|c| !c.blockers_declared_by.is_empty()));
+    g[6] = u8::from(blocks_declared);
     g[7] = bytes(fights.iter().map(|f| f.by.len()).sum());
 }
 

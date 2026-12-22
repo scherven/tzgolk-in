@@ -282,7 +282,8 @@ pub trait Game: Clone + Send + Sync + 'static {
         None
     }
 
-    /// How the game asks a seat that bot plays for its decisions (`set_mode`).
+    /// How the game asks a seat that bot plays for its decisions (`set_mode`);
+    /// also asked for "random", the policy every game has.
     fn bot_mode(_name: &str) -> u8 {
         0
     }
