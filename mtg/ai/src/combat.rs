@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use engine::ai_support::{ActionMetadata, CandidateAction, TacticalClass};
-use engine::game::combat::{can_block_pair, complete_attacker_proposals, complete_blocker_proposals, AttackTarget, CombatTaxPosture};
+use engine::game::combat::{can_block_pair, creature_cant_attack, complete_attacker_proposals, complete_blocker_proposals, AttackTarget, CombatTaxPosture};
 use engine::game::game_object::GameObject;
 use engine::game::object_reads::Reader;
 use engine::types::ability::TargetRef;
@@ -93,6 +93,7 @@ struct Fighter {
     vigilance: bool,
     defender: bool,
     menace: bool,
+    lifelink: bool,
     tapped: bool,
 }
 
@@ -112,6 +113,7 @@ impl Fighter {
             vigilance: has(Keyword::Vigilance),
             defender: has(Keyword::Defender),
             menace: has(Keyword::Menace),
+            lifelink: has(Keyword::Lifelink),
             tapped: o.tapped,
         }
     }
@@ -230,6 +232,8 @@ struct Prompt {
     at_me: Vec<ObjectId>,
     /// All attackers I may have to block.
     attackers: Vec<ObjectId>,
+    /// Their creatures an effect keeps from attacking (CR 508.1c).
+    pinned: Vec<ObjectId>,
     /// Loyalty of planeswalkers that may be attacked.
     loyalty: HashMap<ObjectId, u32>,
     my_life: i32,
@@ -314,6 +318,7 @@ impl Declaration {
             needs,
             at_me,
             attackers,
+            pinned: theirs.iter().filter(|o| creature_cant_attack(view, o.id)).map(|o| o.id).collect(),
             loyalty,
             my_life: life(view, me),
             their_life: life(view, other(me)),
@@ -449,6 +454,63 @@ impl Declaration {
         f
     }
 
+    /// The counter-attack against this declaration of attackers: my creatures
+    /// left to block (a bit each), and the least damage it does. Everything
+    /// they have, less `pinned`, against what stays untapped here (attacking
+    /// taps, CR 508.1f; creatures not asked about yet count as staying).
+    fn counter_attack(&self, pinned: &[ObjectId]) -> (u128, i32) {
+        let p = &*self.prompt;
+        let gone = |m: &Fighter| m.tapped || (!m.vigilance && self.attacks.iter().any(|a| a.0 == m.id));
+        let home = p.mine.iter().take(128).enumerate().filter(|(_, m)| !gone(m)).fold(0u128, |m, (i, _)| m | 1 << i);
+        let tallest = |by: u128| p.mine.iter().take(128).enumerate().filter(|(k, _)| by >> k & 1 == 1).map(|(_, m)| m.left).max().unwrap_or(0);
+        let back: Vec<Threat> = p
+            .theirs
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| !a.defender && !pinned.contains(&a.id))
+            .map(|(i, a)| {
+                let by = p.stops_theirs[i] & home;
+                Threat { open: a.hits(), blocked: a.over(tallest(by)), by, needs: if a.menace { 2 } else { 1 } }
+            })
+            .collect();
+        (home, least_through(back, home))
+    }
+
+    // What the floor asks. `facts` leaves out lifelink and creatures that
+    // can't attack; nets are trained on those bytes, so they stay as they are.
+
+    /// With option `to` the attack kills however they block, also counting the
+    /// life their blockers could gain (CR 702.15b: lifelink gains it as the
+    /// damage is dealt, before anyone is checked for 0 life).
+    pub fn surely_kills(&self, to: To) -> bool {
+        let p = &*self.prompt;
+        let f = self.facts_of(to);
+        let after = self.with(to);
+        let blocks = |k: usize| after.attacks.iter().filter_map(|a| p.mine.iter().position(|m| m.id == a.0)).any(|i| p.stops_mine[i] >> k & 1 == 1);
+        let gain: i32 = p.theirs.iter().take(128).enumerate().filter(|(k, b)| b.lifelink && !b.tapped && blocks(*k)).map(|(_, b)| b.hits()).sum();
+        f[19] == 1 && i32::from(f[15]) >= p.their_life + gain
+    }
+
+    /// With option `to` no blocks still to come keep me alive, also counting
+    /// the life my blockers could gain.
+    pub fn surely_dead(&self, to: To) -> bool {
+        let p = &*self.prompt;
+        let f = self.facts_of(to);
+        let after = self.with(to);
+        let may_block = |id: ObjectId| after.blocks.iter().any(|b| b.0 == id) || self.later().iter().any(|l| l.0 == id);
+        let gain: i32 = p.mine.iter().filter(|m| m.lifelink && may_block(m.id)).map(Fighter::hits).sum();
+        f[19] == 1 && i32::from(f[15]) >= p.my_life + gain
+    }
+
+    /// With option `to` the counter-attack kills me: by creatures that can
+    /// attack, and after the life my attackers gain.
+    pub fn swing_back_kills(&self, to: To) -> bool {
+        let p = &*self.prompt;
+        let after = self.with(to);
+        let gain: i32 = p.mine.iter().filter(|m| m.lifelink && after.attacks.iter().any(|a| a.0 == m.id)).map(Fighter::hits).sum();
+        after.counter_attack(&p.pinned).1 >= p.my_life + gain
+    }
+
     fn facts_of(&self, to: To) -> [u8; FACTS] {
         let p = &*self.prompt;
         let mut f = [0u8; FACTS];
@@ -546,22 +608,7 @@ impl Declaration {
                 }
             }
             least = least_through(threats, blockers);
-            // The counter-attack: everything they have against what stays
-            // untapped here (attacking taps, CR 508.1f; creatures not asked
-            // about yet count as staying).
-            let gone = |m: &Fighter| m.tapped || (!m.vigilance && after.attacks.iter().any(|a| a.0 == m.id));
-            let home = p.mine.iter().take(128).enumerate().filter(|(_, m)| !gone(m)).fold(0u128, |m, (i, _)| m | 1 << i);
-            let back: Vec<Threat> = p
-                .theirs
-                .iter()
-                .enumerate()
-                .filter(|(_, a)| !a.defender)
-                .map(|(i, a)| {
-                    let by = p.stops_theirs[i] & home;
-                    Threat { open: a.hits(), blocked: a.over(tallest(&p.mine, by)), by, needs: if a.menace { 2 } else { 1 } }
-                })
-                .collect();
-            let back = least_through(back, home);
+            let (home, back) = after.counter_attack(&[]);
             f[20] = bytes(home.count_ones() as usize);
             f[21] = signed(back, 0);
             f[22] = u8::from(back >= p.my_life);
@@ -827,7 +874,7 @@ mod tests {
     use super::*;
 
     fn creature(power: i32, left: i32) -> Fighter {
-        Fighter { id: ObjectId(0), power, left, mana: 0, first: false, double: false, deathtouch: false, trample: false, indestructible: false, vigilance: false, defender: false, menace: false, tapped: false }
+        Fighter { id: ObjectId(0), power, left, mana: 0, first: false, double: false, deathtouch: false, trample: false, indestructible: false, vigilance: false, defender: false, menace: false, lifelink: false, tapped: false }
     }
 
     #[test]
