@@ -30,6 +30,10 @@ answer sets lambda for the model's long run (the plan has 0.85).
   deals; then each net against phase's AI (`bot:phase`), 300 deals.
 - Other load: the PC was idle when this started (the four-arm job `model-tests-3` was stopped by its session).
 
+**Added 18:06, after seed 1's match** (0.496 +- 0.012) **and `2026-12-22-mtg-credit-lambda-by-stage`** (the offline gain is 1.18
+at update 20 and 1.31 at update 100): one more arm outside the rule, `cl-cg50-s1`, which continues base's seed-1 run for 50
+updates at lambda 0.5 (lr 1e-4 to 3e-5), against `cl-cg85-s1`, the same continuation at 0.85. Match `cg50-vs-cg85-s1`.
+
 ## Decision rule
 Set before the start; the rule of the four-arm test. Lambda 0.5 replaces 0.85 in the recipe if it beats it by more than 2 standard
 errors pooled over the two seeds and is ahead in both. If 0.85 wins by the same rule, the gradient measure misleads for this choice
