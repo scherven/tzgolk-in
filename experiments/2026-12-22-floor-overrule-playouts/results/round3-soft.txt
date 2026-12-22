@@ -1,0 +1,16 @@
+1200 games finished. Points of win chance: floor option minus net option
+land           per game  3.26  tried   601  each  +0.19 ± 0.38  per game  +0.61 ± 1.23
+idle_step      per game  2.32  tried   394  each  +1.27 ± 0.43  per game  +2.95 ± 1.00
+does_nothing   per game  0.64  tried   226  each  +0.64 ± 0.91  per game  +0.40 ± 0.58
+land_first     per game  0.62  tried   744  each  +0.79 ± 0.32  per game  +0.49 ± 0.20
+harmful        per game  0.29  tried   351  each  +2.51 ± 0.78  per game  +0.73 ± 0.23
+lethal_attack  per game  0.20  tried   235  each  +0.66 ± 0.79  per game  +0.13 ± 0.15
+land_colour    per game  0.14  tried   166  each  +5.42 ± 1.21  per game  +0.75 ± 0.17
+mulligan       per game  0.11  tried   130  each  +1.01 ± 1.82  per game  +0.11 ± 0.20
+wins_now       per game  0.09  tried   108  each  +2.20 ± 1.23  per game  +0.20 ± 0.11
+unused_mana    per game  0.08  tried    92  each  +0.61 ± 0.99  per game  +0.05 ± 0.08
+swing_back     per game  0.07  tried    89  each  +6.88 ± 2.81  per game  +0.51 ± 0.21
+play_first     per game  0.07  tried    81  each  +0.62 ± 2.11  per game  +0.04 ± 0.14
+keep           per game  0.07  tried    78  each +15.30 ± 2.74  per game  +0.99 ± 0.18
+survive        per game  0.05  tried    61  each  +0.61 ± 0.35  per game  +0.03 ± 0.02
+all, per seat-pair game +8.00 ± 1.77

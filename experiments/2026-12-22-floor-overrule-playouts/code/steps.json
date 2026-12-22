@@ -1,0 +1,295 @@
+{
+ "out": "{repo}/mtg/data.nosync/runs/floor-overrules/games",
+ "steps": [
+  {
+   "name": "games-150",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-overrules/bin/mtg-play",
+    "overrule",
+    "--net",
+    "{repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors",
+    "--combat",
+    "1",
+    "--out",
+    "{out}/overrules.jsonl",
+    "--games",
+    "150",
+    "--worlds",
+    "8",
+    "--threads",
+    "6",
+    "--seed",
+    "1",
+    "--rates",
+    "land=0.07,idle_step=0.07,cancel=0.22,does_nothing=0.22,land_first=0.35"
+   ],
+   "env": {
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json",
+    "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/runs/floor-overrules/decks.jsonl",
+    "MTG_MAX_GAME_SECS": "120"
+   }
+  },
+  {
+   "name": "games-300",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-overrules/bin/mtg-play",
+    "overrule",
+    "--net",
+    "{repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors",
+    "--combat",
+    "1",
+    "--out",
+    "{out}/overrules.jsonl",
+    "--games",
+    "300",
+    "--worlds",
+    "8",
+    "--threads",
+    "6",
+    "--seed",
+    "1",
+    "--rates",
+    "land=0.07,idle_step=0.07,cancel=0.22,does_nothing=0.22,land_first=0.35"
+   ],
+   "env": {
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json",
+    "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/runs/floor-overrules/decks.jsonl",
+    "MTG_MAX_GAME_SECS": "120"
+   }
+  },
+  {
+   "name": "games-450",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-overrules/bin/mtg-play",
+    "overrule",
+    "--net",
+    "{repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors",
+    "--combat",
+    "1",
+    "--out",
+    "{out}/overrules.jsonl",
+    "--games",
+    "450",
+    "--worlds",
+    "8",
+    "--threads",
+    "6",
+    "--seed",
+    "1",
+    "--rates",
+    "land=0.07,idle_step=0.07,cancel=0.22,does_nothing=0.22,land_first=0.35"
+   ],
+   "env": {
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json",
+    "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/runs/floor-overrules/decks.jsonl",
+    "MTG_MAX_GAME_SECS": "120"
+   }
+  },
+  {
+   "name": "games-600",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-overrules/bin/mtg-play",
+    "overrule",
+    "--net",
+    "{repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors",
+    "--combat",
+    "1",
+    "--out",
+    "{out}/overrules.jsonl",
+    "--games",
+    "600",
+    "--worlds",
+    "8",
+    "--threads",
+    "6",
+    "--seed",
+    "1",
+    "--rates",
+    "land=0.07,idle_step=0.07,cancel=0.22,does_nothing=0.22,land_first=0.35"
+   ],
+   "env": {
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json",
+    "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/runs/floor-overrules/decks.jsonl",
+    "MTG_MAX_GAME_SECS": "120"
+   }
+  },
+  {
+   "name": "games-750",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-overrules/bin/mtg-play",
+    "overrule",
+    "--net",
+    "{repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors",
+    "--combat",
+    "1",
+    "--out",
+    "{out}/overrules.jsonl",
+    "--games",
+    "750",
+    "--worlds",
+    "8",
+    "--threads",
+    "6",
+    "--seed",
+    "1",
+    "--rates",
+    "land=0.07,idle_step=0.07,cancel=0.22,does_nothing=0.22,land_first=0.35"
+   ],
+   "env": {
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json",
+    "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/runs/floor-overrules/decks.jsonl",
+    "MTG_MAX_GAME_SECS": "120"
+   }
+  },
+  {
+   "name": "games-900",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-overrules/bin/mtg-play",
+    "overrule",
+    "--net",
+    "{repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors",
+    "--combat",
+    "1",
+    "--out",
+    "{out}/overrules.jsonl",
+    "--games",
+    "900",
+    "--worlds",
+    "8",
+    "--threads",
+    "6",
+    "--seed",
+    "1",
+    "--rates",
+    "land=0.07,idle_step=0.07,cancel=0.22,does_nothing=0.22,land_first=0.35"
+   ],
+   "env": {
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json",
+    "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/runs/floor-overrules/decks.jsonl",
+    "MTG_MAX_GAME_SECS": "120"
+   }
+  },
+  {
+   "name": "games-1050",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-overrules/bin/mtg-play",
+    "overrule",
+    "--net",
+    "{repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors",
+    "--combat",
+    "1",
+    "--out",
+    "{out}/overrules.jsonl",
+    "--games",
+    "1050",
+    "--worlds",
+    "8",
+    "--threads",
+    "6",
+    "--seed",
+    "1",
+    "--rates",
+    "land=0.07,idle_step=0.07,cancel=0.22,does_nothing=0.22,land_first=0.35"
+   ],
+   "env": {
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json",
+    "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/runs/floor-overrules/decks.jsonl",
+    "MTG_MAX_GAME_SECS": "120"
+   }
+  },
+  {
+   "name": "games-1200",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-overrules/bin/mtg-play",
+    "overrule",
+    "--net",
+    "{repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors",
+    "--combat",
+    "1",
+    "--out",
+    "{out}/overrules.jsonl",
+    "--games",
+    "1200",
+    "--worlds",
+    "8",
+    "--threads",
+    "6",
+    "--seed",
+    "1",
+    "--rates",
+    "land=0.07,idle_step=0.07,cancel=0.22,does_nothing=0.22,land_first=0.35"
+   ],
+   "env": {
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json",
+    "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/runs/floor-overrules/decks.jsonl",
+    "MTG_MAX_GAME_SECS": "120"
+   }
+  },
+  {
+   "name": "games-1350",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-overrules/bin/mtg-play",
+    "overrule",
+    "--net",
+    "{repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors",
+    "--combat",
+    "1",
+    "--out",
+    "{out}/overrules.jsonl",
+    "--games",
+    "1350",
+    "--worlds",
+    "8",
+    "--threads",
+    "6",
+    "--seed",
+    "1",
+    "--rates",
+    "land=0.07,idle_step=0.07,cancel=0.22,does_nothing=0.22,land_first=0.35"
+   ],
+   "env": {
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json",
+    "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/runs/floor-overrules/decks.jsonl",
+    "MTG_MAX_GAME_SECS": "120"
+   }
+  },
+  {
+   "name": "games-1500",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-overrules/bin/mtg-play",
+    "overrule",
+    "--net",
+    "{repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors",
+    "--combat",
+    "1",
+    "--out",
+    "{out}/overrules.jsonl",
+    "--games",
+    "1500",
+    "--worlds",
+    "8",
+    "--threads",
+    "6",
+    "--seed",
+    "1",
+    "--rates",
+    "land=0.07,idle_step=0.07,cancel=0.22,does_nothing=0.22,land_first=0.35"
+   ],
+   "env": {
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json",
+    "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/runs/floor-overrules/decks.jsonl",
+    "MTG_MAX_GAME_SECS": "120"
+   }
+  }
+ ]
+}

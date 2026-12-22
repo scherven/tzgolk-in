@@ -1,0 +1,4 @@
+939 games finished. Points of win chance: floor option minus net option
+survive        per game  0.06  tried    59  each  +2.33 ± 1.55  per game  +0.15 ± 0.10
+loses_now      per game  0.03  tried    28  each  +0.00 ± 0.00  per game  +0.00 ± 0.00
+all, per seat-pair game +0.15 ± 0.10

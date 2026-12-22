@@ -1,0 +1,146 @@
+1589 cards, 155 not fully supported (left out), 0 with setup errors; 1796 plays
+{'nothing': 24, 'harmful': 11, 'accept': 4, 'decline': 43, 'cost': 85, 'wins': 35, 'upkeep': 5}
+== nothing
+- Tocasia, Dig Site Mentor ActivateAbility: ability_index=0, Tocasia, Dig Site Mentor 
+- Lost Isle Calling ActivateAbility: ability_index=0, Lost Isle Calling 
+- Hanweir Battlements ActivateAbility: ability_index=2, Hanweir Battlements 
+- Tameshi, Reality Architect ActivateAbility: ability_index=0, Tameshi, Reality Architect 
+- Stagecoach Security ActivateAbility: ability_index=0, Stagecoach Security 
+- Hobgoblin Bandit Lord ActivateAbility: ability_index=0, Hobgoblin Bandit Lord 
+- Cunning Coyote ActivateAbility: ability_index=0, Cunning Coyote 
+- Loan Shark ActivateAbility: ability_index=0, Loan Shark 
+- Gates Ablaze CastSpell: Gates Ablaze, Gates Ablaze, type=Auto 
+- Blood Age General ActivateAbility: ability_index=0, Blood Age General 
+- Visage Bandit ActivateAbility: ability_index=0, Visage Bandit 
+- Evolved Sleeper ActivateAbility: ability_index=2, Evolved Sleeper 
+- Rydia, Summoner of Mist ActivateAbility: ability_index=0, Rydia, Summoner of Mist 
+- Blessing of Frost CastSpell: Blessing of Frost, Blessing of Frost, type=Auto 
+- Scavenger's Talent ActivateAbility: ability_index=1, Scavenger's Talent 
+- Blacksnag Buzzard ActivateAbility: ability_index=0, Blacksnag Buzzard 
+- Gossip's Talent ActivateAbility: ability_index=0, Gossip's Talent 
+- Raucous Entertainer ActivateAbility: ability_index=0, Raucous Entertainer 
+- Beastbond Outcaster ActivateAbility: ability_index=0, Beastbond Outcaster 
+- Scavenger's Talent ActivateAbility: ability_index=0, Scavenger's Talent 
+- Taii Wakeen, Perfect Shot ActivateAbility: ability_index=0, Taii Wakeen, Perfect Shot 
+- Lizard Blades ActivateAbility: ability_index=1, Lizard Blades 
+- Gossip's Talent ActivateAbility: ability_index=1, Gossip's Talent 
+- Step Between Worlds ActivateAbility: ability_index=1, Step Between Worlds 
+== harmful
+- Unburied Earthcarver ActivateAbility: ability_index=0, Unburied Earthcarver 
+- Hoarder's Overflow ActivateAbility: ability_index=0, Hoarder's Overflow 
+- Stenn, Paranoid Partisan ActivateAbility: ability_index=0, Stenn, Paranoid Partisan 
+- Spectral Shepherd ActivateAbility: ability_index=0, Spectral Shepherd 
+- Engineered Explosives ActivateAbility: ability_index=0, Engineered Explosives 
+- June, Bounty Hunter ActivateAbility: ability_index=0, June, Bounty Hunter 
+- Sapling Nursery ActivateAbility: ability_index=0, Sapling Nursery 
+- Cruel Tutor CastSpell: Cruel Tutor, Cruel Tutor, type=Auto 
+- Repurposing Bay ActivateAbility: ability_index=0, Repurposing Bay 
+- Maelstrom of the Spirit Dragon ActivateAbility: ability_index=2, Maelstrom of the Spirit
+- Theorist's Proxy ActivateAbility: ability_index=0, Theorist's Proxy 
+== accept
+- Ambrosia Whiteheart OptionalEffectChoice DecideOptionalEffect: accept=true 
+- Gastal Blockbuster OptionalEffectChoice DecideOptionalEffect: accept=true 
+- Surtland Flinger OptionalEffectChoice DecideOptionalEffect: accept=true 
+- Kill-Zone Acrobat OptionalEffectChoice DecideOptionalEffect: accept=true 
+== decline
+- Leovold, Emissary of Trest OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Tenured Tethermage OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Pia, Aether Ascetic OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Transcendent Archaic OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Stadium Tidalmage OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Ulvenwald Hydra OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Wandering Archaic OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Projektor Inspector OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Long River Lurker OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Step Between Worlds OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Graveshifter OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Weakstone's Subjugation OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Oblivious Bookworm OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Kappa Tech-Wrecker OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Golos, Tireless Pilgrim OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Discerning Peddler OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Cacophony Scamp OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Lattice-Blade Mantis OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Rubblebelt Braggart OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Dwarven Hammer OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Glorious Protector OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Guidelight Pathmaker OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Flaring Cinder OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Ardent Dustspeaker OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Trystan, Callous Cultivator OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Larval Scoutlander OptionalEffectChoice DecideOptionalEffect: accept=false 
+- The Legend of Yangchen OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Kroxa and Kunoros OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Gretchen Titchwillow OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Weapons Vendor OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Reclamation Sage OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Spinner of Souls OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Micromancer OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Flitting Guerrilla OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Gossip's Talent OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Detention Sphere OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Killmonger, Scourge of Wakanda OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Smelted Chargebug OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Ashcoat of the Shadow Swarm OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Sunfire Torch OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Markov Purifier OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Kona, Rescue Beastie OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Vaultguard Trooper OptionalEffectChoice DecideOptionalEffect: accept=false 
+911 cards; claims {'lethal': 263, 'survive': 2785, 'swing_ba
+
+== survive, card on my side: 1 cards
+  Iron Golem 5/3 at life [1, 2] | Vigilance / This creature 
+
+== swing_back, card on my side: 46 cards
+  Invisible Woman, Sue Storm 2/5 at life [1, 2] | Lifelink /
+  Slash, Reptile Rampager 7/5 at life [1, 2] | Alliance — 
+  Gloryheath Lynx 2/3 at life [1, 2] | Lifelink / Whenever t
+  Saheeli, Sublime Artificer / at life [3, 4] | Whenever you
+  Killian, Ink Duelist 2/2 at life [1, 2] | Lifelink / Menac
+  Saheeli, Filigree Master / at life [3, 4] | [+1]: Scry 1. 
+  Felidar Savior 2/3 at life [1, 2] | Lifelink  / When this 
+  Mukotai Ambusher 3/2 at life [1, 2] | Ninjutsu {1}{B}  / L
+  Desperate Bloodseeker 2/2 at life [1, 2] | Lifelink / When
+  Stiltzkin, Moogle Merchant 1/2 at life [2] | Lifelink / {2
+  Relentless Drednok 1/1 at life [2] | Lifelink / {2}{B}, Ex
+  Liliana, Dreadhorde General / at life [3, 4] | Whenever a 
+  The Tarrasque 10/10 at life [1, 2] | The Tarrasque has has
+  Sorin of House Markov 1/4 at life [2] | Lifelink / Extort 
+  Tolsimir, Midnight's Light 3/2 at life [1, 2] | Lifelink /
+  Ral, Crackling Wit / at life [3, 4] | Whenever you cast a 
+  Tamiyo, Field Researcher / at life [3, 4] | [+1]: Choose u
+  Shattered Acolyte 2/2 at life [1, 2] | Lifelink / {1}, Sac
+  Koma, World-Eater 8/12 at life [1, 2] | This spell can't b
+  Overlord of the Mistmoors 6/6 at life [1, 2] | Impending 4
+  Qarsi Revenant 3/3 at life [1, 2] | Flying, deathtouch, li
+  Outlaw Medic 1/3 at life [2] | Lifelink / When this creatu
+  Ondu Knotmaster 2/2 at life [1, 2] | Lifelink / Whenever a
+  Perimeter Enforcer 1/1 at life [2] | Flying, lifelink / Wh
+  Niko Aris / at life [3, 4] | When Niko Aris enters, create
+  Shroudstomper 5/5 at life [1, 2] | Deathtouch / Whenever t
+  Ichor Drinker 1/1 at life [2] | Lifelink / {B}, Exile this
+  Jukai Naturalist 2/2 at life [1, 2] | Lifelink / Enchantme
+  Brave Brawler 2/1 at life [1, 2] | Lifelink / Power-up —
+  Yotian Medic 1/4 at life [2] | Lifelink
+  Grasping Shadows / at life [3, 4] | Whenever a creature yo
+  Nightmare Sower 2/3 at life [1, 2] | Flying, lifelink / Wh
+  Virtue of Loyalty / at life [3, 4] | At the beginning of y
+  Tymna the Weaver 2/2 at life [1, 2] | Lifelink / At the be
+  Haunted Hellride 3/3 at life [3, 4] | Whenever you attack,
+  Lukka, Bound to Ruin / at life [3, 4] | Compleated  / [+1]
+  Kinscaer Sentry 2/2 at life [1, 2] | First strike, lifelin
+  Midnight Mangler 3/3 at life [3, 4] | During turns other t
+  Nissa, Who Shakes the World / at life [3, 4] | Whenever yo
+  Markov Purifier 2/3 at life [1, 2] | Lifelink / At the beg
+  Cruel Administrator 5/4 at life [1, 2] | Raid — This cre
+  Teferi, Time Raveler / at life [3, 4] | Each opponent can 
+  Healer's Hawk 1/1 at life [2] | Flying / Lifelink 
+  Lightning, Army of One 3/2 at life [1, 2] | First strike, 
+  K'rrik, Son of Yawgmoth 2/2 at life [1, 2] |  / Lifelink /
+  Chandra, Torch of Defiance / at life [3, 4] | [+1]: Exile 
+
+== swing_back, card on their side: 4 cards
+  Iron Golem 5/3 at life [1, 2] | Vigilance / This creature 
+  Midnight Mangler 3/3 at life [1, 2] | During turns other t
+  Daemogoth Woe-Eater 7/6 at life [1, 2] | At the beginning 
+  Heavyweight Demolisher 8/6 at life [1, 2, 3, 4, 5, 6] | Me

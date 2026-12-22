@@ -1,0 +1,58 @@
+1589 cards, 155 not fully supported (left out), 0 with setup errors; 1797 plays
+{'nothing': 11, 'harmful': 10, 'accept': 1, 'decline': 4, 'cost': 79, 'wins': 35, 'upkeep': 5}
+== nothing
+- Tocasia, Dig Site Mentor ActivateAbility: ability_index=0, Tocasia, Dig Site Mentor 
+- Evolved Sleeper ActivateAbility: ability_index=2, Evolved Sleeper 
+- Raucous Entertainer ActivateAbility: ability_index=0, Raucous Entertainer 
+- Lost Isle Calling ActivateAbility: ability_index=0, Lost Isle Calling 
+- Blood Age General ActivateAbility: ability_index=0, Blood Age General 
+- Gates Ablaze CastSpell: Gates Ablaze, Gates Ablaze, type=Auto 
+- Lizard Blades ActivateAbility: ability_index=1, Lizard Blades 
+- Blessing of Frost CastSpell: Blessing of Frost, Blessing of Frost, type=Auto 
+- Hobgoblin Bandit Lord ActivateAbility: ability_index=0, Hobgoblin Bandit Lord 
+- Hanweir Battlements ActivateAbility: ability_index=2, Hanweir Battlements 
+- Taii Wakeen, Perfect Shot ActivateAbility: ability_index=0, Taii Wakeen, Perfect Shot 
+== harmful
+- Cruel Tutor CastSpell: Cruel Tutor, Cruel Tutor, type=Auto 
+- Dissection Tools ActivateAbility: ability_index=0, Dissection Tools 
+- Cartel Aristocrat ActivateAbility: ability_index=0, Cartel Aristocrat 
+- Bomat Courier ActivateAbility: ability_index=0, Bomat Courier 
+- Spectral Shepherd ActivateAbility: ability_index=0, Spectral Shepherd 
+- Repurposing Bay ActivateAbility: ability_index=0, Repurposing Bay 
+- Maelstrom of the Spirit Dragon ActivateAbility: ability_index=2, Maelstrom of the Spirit
+- Lodestone Needle ActivateAbility: ability_index=0, Lodestone Needle 
+- Hoarder's Overflow ActivateAbility: ability_index=0, Hoarder's Overflow 
+- Unburied Earthcarver ActivateAbility: ability_index=0, Unburied Earthcarver 
+== accept
+- Ambrosia Whiteheart OptionalEffectChoice DecideOptionalEffect: accept=true 
+== decline
+- Leovold, Emissary of Trest OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Mystic Remora OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Wandering Archaic OptionalEffectChoice DecideOptionalEffect: accept=false 
+- Step Between Worlds OptionalEffectChoice DecideOptionalEffect: accept=false 
+911 cards; claims {'lethal': 263, 'survive': 2785, 'swing_ba
+
+== survive, card on my side: 1 cards
+  Iron Golem 5/3 at life [1, 2] | Vigilance / This creature 
+
+== swing_back, card on my side: 14 cards
+  Saheeli, Sublime Artificer / at life [3, 4] | Whenever you
+  Saheeli, Filigree Master / at life [3, 4] | [+1]: Scry 1. 
+  Liliana, Dreadhorde General / at life [3, 4] | Whenever a 
+  Ral, Crackling Wit / at life [3, 4] | Whenever you cast a 
+  Tamiyo, Field Researcher / at life [3, 4] | [+1]: Choose u
+  Niko Aris / at life [3, 4] | When Niko Aris enters, create
+  Grasping Shadows / at life [3, 4] | Whenever a creature yo
+  Virtue of Loyalty / at life [3, 4] | At the beginning of y
+  Haunted Hellride 3/3 at life [3, 4] | Whenever you attack,
+  Lukka, Bound to Ruin / at life [3, 4] | Compleated  / [+1]
+  Midnight Mangler 3/3 at life [3, 4] | During turns other t
+  Nissa, Who Shakes the World / at life [3, 4] | Whenever yo
+  Teferi, Time Raveler / at life [3, 4] | Each opponent can 
+  Chandra, Torch of Defiance / at life [3, 4] | [+1]: Exile 
+
+== swing_back, card on their side: 4 cards
+  Iron Golem 5/3 at life [1, 2] | Vigilance / This creature 
+  Midnight Mangler 3/3 at life [1, 2] | During turns other t
+  Daemogoth Woe-Eater 7/6 at life [1, 2] | At the beginning 
+  Heavyweight Demolisher 8/6 at life [1, 2, 3, 4, 5, 6] | Me

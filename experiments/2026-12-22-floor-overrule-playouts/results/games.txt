@@ -1,0 +1,16 @@
+old             n=2000 52.10 ± 1.12
+new             n=2000 52.65 ± 1.12
+new-off-cancel  n=2000 54.15 ± 1.11
+soft            n=2000 54.00 ± 1.11
+final           n=2000 54.05 ± 1.11
+last            n=2000 54.05 ± 1.11
+new minus old: +0.55 ± 0.40 (paired, 2000 games, 65 differ)
+new-off-cancel minus new: +1.50 ± 0.51 (paired, 2000 games, 108 differ)
+new-off-cancel minus old: +2.05 ± 0.59 (paired, 2000 games, 141 differ)
+soft minus new-off-cancel: -0.15 ± 0.51 (paired, 2000 games, 105 differ)
+soft minus old: +1.90 ± 0.72 (paired, 2000 games, 211 differ)
+final minus soft: +0.05 ± 0.09 (paired, 2000 games, 8 differ)
+final minus new-off-cancel: -0.10 ± 0.51 (paired, 2000 games, 109 differ)
+final minus old: +1.95 ± 0.72 (paired, 2000 games, 210 differ)
+last minus final: +0.00 ± 0.00 (paired, 2000 games, 0 differ)
+last minus old: +1.95 ± 0.72 (paired, 2000 games, 210 differ)
