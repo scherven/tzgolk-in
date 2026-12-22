@@ -33,7 +33,9 @@ Written 2026-12-22 00:38, before any measurement here.
    files and `bot:phase` still work.
 
 ## Results
-
+- Baseline by the engine agent (perf branch e7c298832d, `iter`, `-j 4`, clean folder, 00:34 to 00:50, other work beside it): 993 s wall. Engine crate 897 s wall,
+  2,207 s CPU, **15.0 GB at its peak**; more than 80% of its time is generating machine code. phase-parser 235 s, phase-ai 290 s, phase-ast 171 s (4.4 GB),
+  mtg-ai 165 s, mtg-room 175 s, linking `mtg-play` 12 s.
 
 ## Verdict
 
