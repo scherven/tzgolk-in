@@ -3,7 +3,8 @@
 //! [`doomed`] plays each option of a decision on to the end of the danger at
 //! hand (the attack under way, what is on the stack). The seat may do anything
 //! the rules allow along the way: every block, every spell and ability, every
-//! target. The opponent only passes. They can always do that (CR 117.3d), so
+//! target. The opponent only passes, and any choice their own cards give them
+//! (a "may", a target) has to kill whichever way it goes. They can always pass (CR 117.3d), so
 //! an option that loses on every such line loses whatever they hold: a fact,
 //! not a guess about hidden cards. The other way round proves nothing: an
 //! option that isn't doomed may still lose.
@@ -121,9 +122,8 @@ impl Walk {
                 return Fate::May;
             }
             let fates: Vec<Fate> = options.into_iter().filter_map(|a| self.after(&s, a, depth)).collect();
-            // Theirs is any choice that kills; mine is any that may not.
-            let dead = if mine { !fates.is_empty() && fates.iter().all(|f| *f == Fate::Dead) } else { fates.contains(&Fate::Dead) };
-            return if dead { Fate::Dead } else { Fate::May };
+            // Theirs too: a choice of theirs that spares me may be the one they make.
+            return if !fates.is_empty() && fates.iter().all(|f| *f == Fate::Dead) { Fate::Dead } else { Fate::May };
         }
         Fate::May
     }
