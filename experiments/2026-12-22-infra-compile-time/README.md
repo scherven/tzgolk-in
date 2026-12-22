@@ -36,6 +36,10 @@ Written 2026-12-22 00:38, before any measurement here.
 - Baseline by the engine agent (perf branch e7c298832d, `iter`, `-j 4`, clean folder, 00:34 to 00:50, other work beside it): 993 s wall. Engine crate 897 s wall,
   2,207 s CPU, **15.0 GB at its peak**; more than 80% of its time is generating machine code. phase-parser 235 s, phase-ai 290 s, phase-ast 171 s (4.4 GB),
   mtg-ai 165 s, mtg-room 175 s, linking `mtg-play` 12 s.
+- Why there is so much machine code (engine agent, symbols of NEW, all seven crates): 238.6 MB compiled, 77.0 MB if every function were compiled once.
+  `Effect::clone` (29 KB) is compiled 313 times, `GameState::clone` 111 times; the linker drops only 44 MB as unused. Derived code is marked `#[inline]`, so every code
+  unit that uses it gets its own copy. In the engine crate `GameState::clone` has 52 copies with 256 units and 9 in a release build with 16 units (not a clean comparison).
+- So three settings were added before any timing had finished: `units16`, `units32`, `units16-share` (with `-Zshare-generics=y`). `ast-s` and `inline50` were dropped unrun.
 
 ## Verdict
 

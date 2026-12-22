@@ -25,6 +25,10 @@ VARIANTS = {  # name: (profile, environment[, more cargo arguments])
     "threads": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8"}),
     "opt2": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8", P + "OPT_LEVEL": "2"}),
     "noincr": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8", P + "INCREMENTAL": "false", P + "CODEGEN_UNITS": "64"}),
+    # fewer code units: derived clones, comparisons and drop code are compiled again in every unit that uses them
+    "units16": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8", P + "CODEGEN_UNITS": "16"}),
+    "units32": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8", P + "CODEGEN_UNITS": "32"}),
+    "units16-share": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8 -Zshare-generics=y", P + "CODEGEN_UNITS": "16"}),
     "ast-s": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8"}, AST_S),
     "inline50": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8 -Cllvm-args=-inline-threshold=50"}),
 }
