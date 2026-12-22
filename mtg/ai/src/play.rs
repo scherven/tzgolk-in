@@ -799,9 +799,14 @@ impl CastTiming {
     }
 }
 
-/// The floor's own limit per game, far above what a long game needs: only a
-/// game that slows down without end gets there.
-const MAX_THINKING_SECS: f64 = 60.0;
+/// Seconds the floor may think in one game before the game is stopped as a
+/// draw, like the engine's own 5 s: very long games teach little, and one of
+/// them keeps every other thread waiting at the end of an update.
+/// `MTG_MAX_THINKING_SECS` overrides it.
+fn max_thinking_secs() -> f64 {
+    static CAP: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *CAP.get_or_init(|| std::env::var("MTG_MAX_THINKING_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(5.0))
+}
 
 impl PlayGame {
     pub fn with_decks(decks: [Arc<Vec<String>>; 2], seed: u64) -> PlayGame {
@@ -918,7 +923,7 @@ impl PlayGame {
                 return None;
             }
             let secs = self.busy;
-            if secs > mtg_room::game::max_game_secs() || self.thinking > MAX_THINKING_SECS {
+            if secs > mtg_room::game::max_game_secs() || self.thinking > max_thinking_secs() {
                 // An engine slow path (each action slower than the last): stop (a draw) and record it.
                 let line = serde_json::json!({"kind": "time_cap", "seed": self.seed, "secs": secs, "thinking": self.thinking, "objects": self.full.objects.len(),
                     "decisions": self.steps, "turn": self.full.turn_number, "waiting": format!("{:.80}", format!("{:?}", self.full.waiting_for))});

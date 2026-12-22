@@ -55,8 +55,8 @@ Not now. The gain would be large (perhaps 5 to 15 times in training), but it is 
 need more code. The look-ahead had cheaper savings: see 2026-12-22-mtg-floor-responses-speed.
 
 ## Next
-Look again only if the long run is still improving with more games when it ends. Then first look at managym (manabot's Rust engine; its page lists 517 FDN Limited cards). Nothing of it was
-downloaded or tested; speed and licence are unknown.
+Look again only if the long run is still improving with more games when it ends. Others have already written faster engines with all of FDN: see 2026-12-22-infra-fast-engine-survey before
+writing anything.
 
 ## Sources
 

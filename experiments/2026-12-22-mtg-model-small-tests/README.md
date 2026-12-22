@@ -77,6 +77,16 @@ in B's pilot (0.2%). The long games were missing from one side of the comparison
 
 The first plan, now void: 117 s per 1,000 games for A, 24 for B, 106 for D.
 
+**About 14:35, restarted once more, during the first pilot (job `model-tests-3`, runs `mv-*`).** `model-tests-2` cut off only 9 and 4 of its first 2,000 games, but an update still took
+128 to 130 s: about 80 s with all threads busy, then 40 to 50 s waiting for one or two endless games to use up their 60 s of thinking.
+- The user: "I don't see any reason for letting games go long. Like just cut them off at a second or five seconds or something." The floor's thinking now has a limit of 5 s per game, next to
+  the engine's 5 s (`MTG_MAX_THINKING_SECS`).
+- So more games with the floor end as draws again than without it. That is now intended; `report` shows each arm's share, and it is stated next to every verdict. The 1% rule above no longer
+  holds. If the share stays above 5% after the first few updates, look at which games they are.
+- With the whole look-ahead (`MTG_FLOOR_QUICK=0`), 2 of 120 games were cut off at 5 s on the busy Mac, none at level 2. Other tests that use the whole look-ahead can set
+  `MTG_MAX_THINKING_SECS` higher.
+- `model-tests-2` has no results: it stopped in its first pilot.
+
 Seen in a two-update smoke test (60 games): parity 5e-7; the kept quarter holds 32 to 35% of attack and block decisions, 22% of priority decisions and
 2% of mulligan decisions. Arm C may therefore learn mulligans slowly.
 
