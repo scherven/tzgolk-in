@@ -28,6 +28,12 @@ use crate::obs::{MatchMemory, PlayObs};
 /// Decisions after which a game is stopped and scored as a draw.
 pub const MAX_DECISIONS: usize = 6_000;
 
+/// MAX_DECISIONS, or MTG_ROOM_MAX_DECISIONS for a replay that should stop sooner.
+fn max_decisions() -> usize {
+    static N: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *N.get_or_init(|| std::env::var("MTG_ROOM_MAX_DECISIONS").ok().and_then(|v| v.parse().ok()).unwrap_or(MAX_DECISIONS))
+}
+
 /// Game objects (cards, tokens, emblems...) after which a game is stopped and
 /// scored as a draw: a runaway token or copy loop makes every engine action
 /// slower without bound, so the decision cap alone would take hours to fire.
@@ -89,6 +95,17 @@ pub struct Decision {
 pub type Auditor = fn(&GameState, PlayerId, &[CandidateAction], &GameAction) -> Option<String>;
 
 static AUDITOR: std::sync::OnceLock<Auditor> = std::sync::OnceLock::new();
+
+/// MTG_ROOM_SLOW=SECONDS: report each agent call or audit slower than that.
+fn slow_note(what: &str, since: std::time::Instant, state: &GameState, n: usize) {
+    static LIMIT: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
+    let Some(limit) = *LIMIT.get_or_init(|| std::env::var("MTG_ROOM_SLOW").ok().and_then(|v| v.parse().ok())) else { return };
+    let secs = since.elapsed().as_secs_f64();
+    if secs >= limit {
+        let w = format!("{:?}", state.waiting_for);
+        eprintln!("slow {what}: {secs:.2}s, turn {}, {n} options, {}", state.turn_number, w.chars().take(120).collect::<String>());
+    }
+}
 
 pub fn set_auditor(f: Auditor) {
     let _ = AUDITOR.set(f);
@@ -244,7 +261,7 @@ fn play_inner(
         if let WaitingFor::GameOver { .. } = &state.waiting_for {
             break EndReason::GameOver;
         }
-        if decisions.len() >= MAX_DECISIONS {
+        if decisions.len() >= max_decisions() {
             break EndReason::DecisionCap;
         }
         if setup.until_turn.is_some_and(|t| state.turn_number > t) {
@@ -303,10 +320,12 @@ fn play_inner(
                     break Some(EndReason::Rejected(format!("every candidate refused at {}", short_debug(&state.waiting_for))));
                 }
                 let offered: Vec<CandidateAction> = allowed.iter().map(|&i| contract.candidates[i].clone()).collect();
+                let t_act = std::time::Instant::now();
                 let decided = {
                     let obs = PlayObs::new(&state, actor, &offered, setup.decks[p], setup.memories[p]);
                     agent.act(&obs, &mut seat_rngs[p])
                 };
+                slow_note("act", t_act, &state, n);
                 let i = allowed[decided.index.min(allowed.len() - 1)];
                 // Weights back onto the full candidate list (0 for struck ones).
                 let weights = if decided.weights.is_empty() {
@@ -336,7 +355,10 @@ fn play_inner(
             let audit = match (setup.trace, AUDITOR.get()) {
                 (true, Some(f)) => {
                     let listed = &contract.candidates[..n.min(contract.candidates.len())];
-                    f(&engine::game::filter_state_for_viewer(&state, actor), actor, listed, &action)
+                    let t_audit = std::time::Instant::now();
+                    let note = f(&engine::game::filter_state_for_viewer(&state, actor), actor, listed, &action);
+                    slow_note("audit", t_audit, &state, n);
+                    note
                 }
                 _ => None,
             };

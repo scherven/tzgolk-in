@@ -78,6 +78,23 @@ Progress notes (for the scheduled check-ins at 02:23 and 07:23):
   Light): explore now catches panics as unknown. About 10 caught per game:
   being chased (engine refusals are reported, not fixed).
 - 01:31 trainctl job floor-eval (15 pairings x 500 traced games, code/eval-steps.json).
+- 02:05 floor-eval done (first floor version). floor vs heuristic 66.8% (easy) /
+  61.9% (human); vs phase 49.8 / 58.4 / 46.5 / 48.3 (EE/EH/HE/HH); the
+  play-steps net i00080 beats the floor 65%.
+- 02:08 caught explore panics traced to phase's viewer filter (strips
+  pending_trigger_firing / stack_trigger_firings): trigger target/mode choices
+  are no longer explored; judge and audit catch panics. net agents take the
+  floor (net:...,floor). floor-eval2 started.
+- 02:20 self-play collect in mode 4 (40 games): records 3051 = open decisions
+  3051; 1268 forced moves not recorded.
+- 02:30 auditor marks open decisions (open:N), viewer badge; puzzles/open.json
+  (instant or sorcery, player or planeswalker, target, mode, block) 6/6.
+- 02:33 a net+floor game looped: free-cast offer -> Eaten Alive -> cancel at
+  its sacrifice cost -> offered again. Cancel is now struck at every prompt of
+  a cast. floor-eval2 stopped; floor-final (all pairings + puzzles for six
+  agents, code/final-steps.json) started 02:36 with the final binary.
+- 02:40 ppo.py --mode 4 smoke run (2 iterations, 200 games): parity 1.5e-4,
+  66 decisions per game (play-steps: 103).
 
 ## Decision rule
 

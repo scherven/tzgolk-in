@@ -29,8 +29,8 @@
 //!   off than doing nothing while another target doesn't.
 //! - **LandColour**: of two different lands, one that leaves fewer different
 //!   spells castable this turn is struck.
-//! - **Cancel**: cancelling a cast at its targets is struck while a target
-//!   that isn't harmful is left. Modes, X, optional costs and optional
+//! - **Cancel**: cancelling a cast, at any prompt of it, is struck while
+//!   anything else is offered. Modes, X, optional costs and optional
 //!   effects (up to 12 options) are judged as targets are.
 //! - **Unused mana**: in the seat's own second main phase with an empty stack,
 //!   passing is struck while a sorcery-speed spell is castable and the seat has
@@ -356,6 +356,23 @@ pub fn judge(view: &GameState, me: PlayerId, candidates: &[CandidateAction], ste
 }
 
 fn judge_inner(view: &GameState, me: PlayerId, candidates: &[CandidateAction], step: Option<&Declaration>) -> Verdict {
+    let mut v = judge_rules(view, me, candidates, step);
+    // A cast once begun is finished: cancelling at any prompt of it (costs,
+    // targets, modes, X) is struck while something else is offered. The
+    // choice to cast was made at priority; cancelling there only loops
+    // (cast, cancel, cast again: seen with a free-cast offer and a
+    // sacrifice cost).
+    if v.forced.is_none() && candidates.len() >= 2 {
+        if let Some(c) = candidates.iter().position(|c| matches!(c.action, GameAction::CancelCast)) {
+            if !v.is_struck(c) {
+                v.strike(c, Why::Cancel);
+            }
+        }
+    }
+    v
+}
+
+fn judge_rules(view: &GameState, me: PlayerId, candidates: &[CandidateAction], step: Option<&Declaration>) -> Verdict {
     let mut v = Verdict::default();
     if candidates.len() < 2 {
         return v;

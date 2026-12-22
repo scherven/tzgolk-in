@@ -66,7 +66,7 @@ const USAGE: &str = "usage:
   room puzzles --format F --file PUZZLES.json --agents A[,A...] [--runs 3]
               [--seed S] [--threads T] --out-dir DIR   (traced; see puzzle.rs)
   room games  --format F --a SPEC --b SPEC --decks-a FILE [--decks-b FILE]
-              [--games N] [--seed S] [--threads T] [--trace] --out FILE.jsonl
+              [--games N] [--seed S] [--threads T] [--trace] [--only K] --out FILE.jsonl
               (fixed decks from JSON lines, seats alternate; one event per game)
 formats: set:M10 | cube:NAME:LIST_PATH[:CARDS_PER_PACK]
 agents:  random | heuristic; NAME*K repeats
@@ -966,6 +966,10 @@ fn cmd_games(args: &[String]) -> Result<(), String> {
     let seed: u64 = opts.num("seed", 1)?;
     let threads: usize = opts.num("threads", 14)?;
     let trace = opts.has("trace");
+    let only: Option<u64> = match opts.get("only") {
+        Some(v) => Some(v.parse().map_err(|_| format!("bad --only {v}"))?),
+        None => None,
+    };
     let out = PathBuf::from(opts.get("out").ok_or("--out is required")?);
     let spec = FormatSpec::parse(opts.get("format").ok_or("--format is required")?)?;
     let (cards, _format) = load(&opts)?;
@@ -981,8 +985,14 @@ fn cmd_games(args: &[String]) -> Result<(), String> {
     std::thread::scope(|scope| {
         for _ in 0..threads.max(1) {
             std::thread::Builder::new().stack_size(256 << 20).spawn_scoped(scope, || loop {
-                let i = next.fetch_add(1, Ordering::Relaxed);
-                if i >= n {
+                let mut i = next.fetch_add(1, Ordering::Relaxed);
+                if let Some(k) = only {
+                    // --only K: just game K of the N, for a replay.
+                    if i > 0 {
+                        break;
+                    }
+                    i = k;
+                } else if i >= n {
                     break;
                 }
                 let s = derive_seed(seed, 7, i, 0);
