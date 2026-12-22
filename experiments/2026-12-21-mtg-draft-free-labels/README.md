@@ -9,7 +9,7 @@ ended:
 machine: mac
 asked_by: user
 recorded: live
-related: [2026-12-21-mtg-lab-scorer-arms, 2026-12-21-mtg-lab-forensics-games, 2026-12-20-mtg-bridge-run]
+related: [2026-12-21-mtg-lab-scorer-arms, 2026-12-21-mtg-lab-forensics-games, 2026-12-18-mtg-bridge-run]
 ---
 
 ## Question
