@@ -6,7 +6,7 @@ kind: test
 status: done
 started: 2026-12-22
 ended: 2026-12-22
-machine: mac
+machine: mac, pc
 asked_by: user
 recorded: live
 related: [2026-12-22-infra-fast-engine-survey, 2026-12-22-infra-compact-fdn-engine]
@@ -61,16 +61,25 @@ Look-ahead: copy 1.7 µs, deal the hidden cards anew 1.5 µs, one option played 
 
 **Not covered:** two or more cards acting together, long games, blocks by several creatures, the opponent's turn, DSK and KHM.
 
-**PC:** not done. Its session asks for the user's own yes to the download and wants to wait for model-tests-3.
+**PC (idle, one thread, processor time, the first 200 human decks of `fdn-decks.jsonl`), run by the PC's session after the user's yes:**
+
+| | phase | Antikythera |
+|---|---|---|
+| Milliseconds a random game | 304 (100 games, start-up included) | 0.91 (two runs of 3,000) |
+| Greedy game | | 0.56 |
+| Copy, new deal, one option played out | | 2.2, 1.7, 12.4 µs |
+
+**About 330 times.** phase is 4 times as slow on the PC as on the Mac, Antikythera 1.2 times; why phase loses so much there was not looked into. phase's game length on these decks was not measured.
+No crash or endless game in 9,000. Build with 2 jobs: 2 min 55 s.
 
 
 ## Verdict
-Passes the preset rule on the Mac: 100 times (10 asked), 1.8% of cards wrong (5% allowed). Worth porting the player layer to, but only once the long run shows that more games help, as agreed.
+Passes the preset rule on both computers: 100 times on the Mac, about 330 on the PC (10 asked), 1.8% of cards wrong (5% allowed). Worth porting the player layer to, but only once the long run shows that more games help, as agreed.
 Measured on single cards, so the real share of wrong rulings in whole games is likely higher.
 
 
 ## Next
-- PC timing, with the user's yes, after model-tests-3.
+- User, about 14:45, to the PC's session: "Stop everything queued and download it, i think we're going to switch off phase anyway". The switch itself is not decided yet.
 - If the long run still improves with more games: port the floor and the encoders (about 6,000 lines are tied to phase), then play the same decks in both and compare win rates.
 - Before that, the same comparison for DSK and KHM, and a fix of the misread wording.
 - phase: Chandra, Flameshaper to the pattern fixer.
