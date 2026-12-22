@@ -10,7 +10,7 @@ rs/data.nosync
 rs/.DS_Store
 .DS_Store
 mtg/phase.nosync
-mtg/antikythera.nosync
+mtg/antikythera*.nosync
 mtg/phase-wt.nosync
 mtg/target*.nosync
 mtg/data.nosync
