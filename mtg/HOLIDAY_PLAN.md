@@ -118,7 +118,7 @@ python3.12 selfplay/tools/trainctl.py switch hol-NN pc
 A scheduled session every four hours makes sure the sweep is alive.
 
 0. `python3.12 mtg/tools/make_room.py --go`. A queue step that ended with code 28 ran the disk low twice: find out what filled it before queueing it again.
-1. `python3.12 selfplay/tools/holiday_status.py sweep`. If it says `alive`, stop there. A sweep that waits hours for a queued batch is alive.
+1. `python3.12 selfplay/tools/holiday_status.py sweep`. If it says `alive`, stop there. A sweep that waits hours for a queued batch is alive. If it adds "stuck", swap is too full to compile and only the user can clear it by restarting the Mac: put that at the top of the report page, then stop.
 2. If it says batches are unfinished but the night job isn't running: start that job (`trainctl.py start night`), unless swap is above 10 GB, and stop there. `306-cardfix-17` logs to a folder that a restart wipes: if it is unfinished after a restart, queue it again with the scripts in the sweep folder.
 3. Otherwise carry on the sweep yourself, as the only engine agent. Say so first: `holiday_status.py sweep --note "SET, what I'm doing"`, and again at least every hour while working.
 4. Follow `mtg/data.nosync/sweep/sweep_brief.md`. The record is `experiments/2026-12-22-phase-set-sweep`: its "Next" says where to go on (after TRK, FRA, HOB and MSH: SOS, TMT, ECL, TLA). These points override the brief:

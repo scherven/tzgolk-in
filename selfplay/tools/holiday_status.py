@@ -154,7 +154,11 @@ def sweep_alive() -> tuple:
     except (OSError, ValueError):
         running = False
     if waiting and running:
-        return True, "waiting for " + ", ".join(waiting)
+        try:
+            note = json.loads((night / "status.json").read_text())["note"]
+        except (OSError, ValueError, KeyError):
+            note = ""
+        return True, "waiting for " + ", ".join(waiting) + (f"; the queue is {note}" if note.startswith("stuck") else "")
     signs = {}
     for b in ("tzgolk/fix-sweep", "tzgolk/fix-shelved"):
         t = sh("git", "log", "-1", "--format=%ct", b, "--", cwd=REPO / "mtg/phase.nosync")
@@ -194,6 +198,8 @@ def warnings(s: dict) -> list:
                 w.append(f"{r['run']} on {n} says it is running but has not reported for {(r['since_update_s']) // 3600} h.")
     if s["disk_free_gb"] < 50:
         w.append(f"{s['name']} has only {s['disk_free_gb']} GB of disk left.")
+    if "stuck" in s.get("sweep", {}).get("why", ""):
+        w.append("The card sweep is stuck: the Mac's memory is too full to compile. Restarting it helps.")
     if not s["claude"].get("app_open"):
         w.append(f"The Claude app is not open on {s['name']}.")
     if s["claude"].get("signed_in") is False:

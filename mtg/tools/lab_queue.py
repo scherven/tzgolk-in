@@ -30,7 +30,9 @@ name gets --threads (trainctl fills in {threads}: this computer's own number).
 
 On a Mac the running step is stopped in one case, so that the computer doesn't run out of
 memory: Rust code is being compiled (the rules engine takes up to 14 GB) and more than 12 GB
-of swap is in use. It starts again when swap is below 10 GB or the compile is over.
+of swap is in use. It starts again when swap is below 10 GB or the compile is over. A step stopped this way three
+times would only go round in circles (the swap in use before it starts leaves it no room), so from then on it waits until
+swap is below 10 GB, and status.json says so.
 
 Also on a Mac: with less than 50 GB of disk free the running step is stopped, mtg/tools/make_room.py deletes what mtg/ can
 do without, and the step starts again. A step that runs the disk low twice is given up (rc 28), so that the queue
@@ -56,6 +58,7 @@ REPO = Path(__file__).resolve().parents[2]
 DIR = REPO / "mtg/data.nosync/lab/queue"
 WINDOWS = os.name == "nt"
 LOW_DISK = "waiting for disk space"
+SWAP_STOPS = 3
 
 
 def pinned(name: str, job: Path) -> str:
@@ -171,7 +174,7 @@ def main():
         os.replace(job / "status.json.tmp", job / "status.json")
 
     last = why = None
-    cleaned, ran_low = 0.0, {}
+    cleaned, ran_low, swapped = 0.0, {}, {}
     while not halt["now"]:
         if stop.exists():
             return status("paused")
@@ -183,6 +186,8 @@ def main():
             time.sleep(2)
             continue
         why = no_room(waiting=why is not None)
+        if not why and swapped.get(todo[0], 0) >= SWAP_STOPS and swap_gb() > 10:
+            why = f"stuck: {todo[0].stem} needs more memory, waiting for swap below 10 GB (restart the Mac to clear it)"
         if why:
             if last != why:
                 status(why)
@@ -227,6 +232,8 @@ def main():
                         return status("paused")
                     lf.write(f"# stopped: over its {s['timeout']} s limit\n")
                 time.sleep(1)
+            if why and why != LOW_DISK:
+                swapped[p] = swapped.get(p, 0) + 1
             if why == LOW_DISK:
                 ran_low[p] = ran_low.get(p, 0) + 1
                 cleaned = 0.0  # what it wrote can go now: don't wait for the next try
