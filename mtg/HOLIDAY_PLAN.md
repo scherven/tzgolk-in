@@ -50,7 +50,7 @@ The user's rule: below 50 GB free, pause, clean up, then go on, and never delete
 ## Part 2. Rules for every scheduled session
 
 - Start every Bash command with `kill $SSH_AGENT_PID 2>/dev/null; `.
-- The Mac's 14 threads are shared: the card sweep's queue has 8, everything else together 6. Look at swap (`sysctl vm.swapusage`) before starting anything: above 10 GB used, start no build; above 12 GB, start nothing.
+- The Mac's 14 threads are shared: the card sweep has 8 (the night queue, or the tester when no card batch waits there), everything else together 6. Look at swap (`sysctl vm.swapusage`) before starting anything: above 10 GB used, start no build; above 12 GB, start nothing.
 - Kill only processes you started, by PID. Never by name.
 - Long work runs under trainctl, never as a bare background process.
 - Every experiment gets a record (`experiments/FORMAT.md`): question, setup and decision rule before it starts. Search `experiments/INDEX.md` first.
@@ -85,7 +85,7 @@ Candidates, unless a result points elsewhere: a second seed of the best run (is 
 - Commit on the Mac.
 - `python3.12 selfplay/tools/trainctl.py start pc-update --machine pc`, then wait until its status says "up to date and built" (iteration 2 of 2). If it says anything else, read its `ppo.out` and don't start a run on old code.
 
-*Card fixes into the engine:* only when the sweep has finished a batch with no new test failures. Then on a new branch from `tzgolk/base`: merge, run the engine tests through the night queue, compare card support before and after (no card may lose it), rebuild on the Mac, and check that `mtg/tools/engine_check.py` explains every changed game. Only then move `tzgolk/base`. A run keeps the engine it started with, and results across an engine change are compared only by playing both nets on the same engine.
+*Card fixes into the engine:* `tzgolk/fix-sweep` holds only fixes that passed the full test run. Before the first merge, check that `tester-log.jsonl` in the sweep folder has an `accepted` entry: what was on the branch before the tester took over is untested. Pause the tester (`trainctl.py stop cards`) and start it again afterwards, even if the merge failed. On a new branch from `tzgolk/base`: merge `tzgolk/fix-sweep`, run the engine tests through the night queue, compare card support before and after (no card may lose it), rebuild on the Mac, and check that `mtg/tools/engine_check.py` explains every changed game. Only then move `tzgolk/base`. A run keeps the engine it started with, and results across an engine change are compared only by playing both nets on the same engine.
 
 **5. Start the next cycle.** One job per cycle, `hol-01`, `hol-02` and so on, holding a queue: the main run first, then two or three short experiments already decided, so that a missed check-in doesn't leave the PC idle.
 
@@ -114,15 +114,16 @@ python3.12 selfplay/tools/trainctl.py switch hol-NN pc
 
 ## Part 4. The card sweep
 
-A scheduled session every four hours makes sure the sweep is alive.
+The sweep is two writers (agents) and a tester (the trainctl job `cards`). [SWEEP_PLAN.md](SWEEP_PLAN.md) says how they work together. A scheduled session every four hours replaces whatever has stopped.
 
 0. `python3.12 mtg/tools/make_room.py --go`. A queue step that ended with code 28 ran the disk low twice: find out what filled it before queueing it again.
-1. `python3.12 selfplay/tools/holiday_status.py sweep`. If it says `alive`, stop there. A sweep that waits hours for a queued batch is alive. If it adds "stuck", swap is too full to compile and only the user can clear it by restarting the Mac: put that at the top of the report page, then stop.
-2. If it says batches are unfinished but the night job isn't running: start that job (`trainctl.py start night`), unless swap is above 10 GB, and stop there. `306-cardfix-17` logs to a folder that a restart wipes: if it is unfinished after a restart, queue it again with the scripts in the sweep folder.
-3. Otherwise carry on the sweep yourself, as the only engine agent. Say so first: `holiday_status.py sweep --note "SET, what I'm doing"`, and again at least every hour while working.
-4. Follow `mtg/data.nosync/sweep/sweep_brief.md`. The record is `experiments/2026-12-22-phase-set-sweep`: its "Next" says where to go on (after TRK, FRA, HOB and MSH: SOS, TMT, ECL, TLA). These points override the brief:
-   - Work only on `tzgolk/fix-sweep` in `phase-wt.nosync/sweep`. Never touch `tzgolk/fix-shelved` or its worktree, never merge into `tzgolk/base`, never push.
-   - No cargo outside the night queue. Write batches with `mtg/data.nosync/sweep/mkbatch.py` (it checks out the batch's own commit, which matters because batches share a worktree).
-   - After each set: per-set table in the record, commit.
-5. Stop after about two sets or when your context gets long. Commit everything first, and write what is untested and what comes next in the record.
+1. `python3.12 selfplay/tools/holiday_status.py sweep`. If it says `alive`, stop there. If it says "stuck", swap is too full to compile and only the user can clear it by restarting the Mac: put that at the top of the report page, then stop.
+2. If it names the tester: `python3.12 selfplay/tools/trainctl.py start cards`. If it stops again within minutes, read the end of `ppo.out` in its run folder and fix the cause. If it names the night queue: `trainctl.py start night`. The tester waits for the card batches there.
+3. If it names a writer, start one agent for that writer. If it names both, start one for each, at the same time. There is never more than one agent per writer. Each agent:
+   - says so first: `holiday_status.py sweep --writer a --note "what I'm doing"`, and again whenever two hours pass without a commit or a hand-over;
+   - reads SWEEP_PLAN.md, `mtg/data.nosync/sweep/writer-a.md` (if there is one) and `sweep_brief.md`, reads its reports, and goes on where the last writer stopped;
+   - works only on `tzgolk/cards-a` in `phase-wt.nosync/cards-a` (or `-b`). It never runs cargo, never queues `mkbatch.py` batches, and never commits to `tzgolk/fix-sweep`, which only the tester moves;
+   - stops after about two sets or when its context gets long, with everything committed and handed over and its note file up to date. If no set is free and nothing of its own is open, the note's first line starts with `FINISHED`.
+4. When the agents are done: update the record `experiments/2026-12-22-phase-set-sweep` with a table per set, and commit that. A card counts as fixed when its hand-over says `accepted`.
+5. Never touch `tzgolk/fix-shelved` or its worktree, never merge into `tzgolk/base`, never push.
 6. Same dates as the check-in. Outside them, stop at once.

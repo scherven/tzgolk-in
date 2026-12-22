@@ -3,9 +3,9 @@
 page they keep (macOS and Windows; standard library and git).
 
     holiday_status.py show                 # print the status and any warnings
-    holiday_status.py sweep                # is the card sweep alive? (exit code 0: yes, 3: no)
+    holiday_status.py sweep                # are the card sweep's writers and tester alive? (exit code 0: yes, 3: names what stopped)
     holiday_status.py health               # write report/health.json for the report page, print the warnings
-    holiday_status.py sweep --note TEXT    # the sweep agent says it is at work
+    holiday_status.py sweep --note TEXT --writer a   # writer a says it is at work
 
 It reads trainctl's own status (127.0.0.1), so it also reports runs on the
 other computer when that one answers. It never prints the token, addresses or
@@ -115,58 +115,61 @@ def collect() -> dict:
     if (REPO / "mtg/phase-wt.nosync/sweep").exists():
         alive, why = sweep_alive()
         s["sweep"] = {"alive": alive, "why": why}
-        try:
-            s["sweep"]["note"] = json.loads((HOLIDAY / "sweep.json").read_text())["note"]
-        except (OSError, ValueError, KeyError):
-            pass
     return s
 
 
 # ---------------------------------------------------------------- card sweep
 
-QUIET_H = 3  # a sweep with nothing queued and no sign of work for this long has stopped
+QUIET_H = 3  # a writer without a sign of work for this long has stopped
+
+
+def writer_sign(w: str) -> tuple:
+    """(epoch, what) of the last thing writer w did itself. What the tester writes doesn't count: it goes on alone."""
+    d, wt = REPO / "mtg/data.nosync/sweep", REPO / f"mtg/phase-wt.nosync/cards-{w}"
+    signs = [(0, "no sign of it at all")]
+    t = sh("git", "log", "-1", "--format=%ct", f"tzgolk/cards-{w}", "--", cwd=REPO / "mtg/phase.nosync")
+    if t.isdigit():
+        signs.append((int(t), "commit"))
+    for f in [*d.glob(f"inbox/{w}-*.json"), *d.glob(f"reports/{w}-*.json")]:
+        try:
+            signs.append((json.loads(f.read_text())["at"], "hand-over"))
+        except (OSError, ValueError, KeyError):
+            pass
+    for f, what in ((d / f"writer-{w}.md", "its note"), (HOLIDAY / f"sweep-{w}.json", "says it is at work")):
+        if f.exists():
+            signs.append((f.stat().st_mtime, what))
+    if wt.exists():  # source being edited now, not committed yet
+        for l in sh("git", "status", "--porcelain", cwd=wt).splitlines():
+            if (wt / l[3:]).exists():
+                signs.append(((wt / l[3:]).stat().st_mtime, "edited source"))
+    return max(signs)
 
 
 def sweep_alive() -> tuple:
-    """(alive, why). Waiting hours for a queued batch without a commit or a log
-    is normal, so an unfinished batch counts as alive while its queue runs."""
-    night = REPO / "mtg/data.nosync/runs/night"
-    q = night / "queue/cpu"
-    batches = [p for g in ("306-cardfix-*.json", "307-shelved-*.json") for p in q.glob(g)]
-    waiting = sorted(p.stem for p in batches if not p.with_suffix(".done").exists())
-    try:
-        os.kill(int((night / "ppo.pid").read_text()), 0)
-        running = True
-    except (OSError, ValueError):
-        running = False
-    if waiting and running:
+    """(alive, why): two writers and the tester (mtg/SWEEP_PLAN.md), and the night queue while the tester waits for it."""
+    import trainctl
+    runs, ok, bad = REPO / "mtg/data.nosync/runs", [], []
+
+    def note(run):
         try:
-            note = json.loads((night / "status.json").read_text())["note"]
+            return json.loads((runs / run / "status.json").read_text())["note"]
         except (OSError, ValueError, KeyError):
-            note = ""
-        return True, "waiting for " + ", ".join(waiting) + (f"; the queue is {note}" if note.startswith("stuck") else "")
-    signs = {}
-    for b in ("tzgolk/fix-sweep", "tzgolk/fix-shelved"):
-        t = sh("git", "log", "-1", "--format=%ct", b, "--", cwd=REPO / "mtg/phase.nosync")
-        if t.isdigit():
-            signs[f"commit on {b}"] = int(t)
-    for name, files in (("batch log", [f for f in q.glob("30[67]-*") if f.suffix in (".log", ".done", ".json")]),
-                        ("sweep folder", list((REPO / "mtg/data.nosync/sweep").glob("*"))),
-                        ("sweep note", [HOLIDAY / "sweep.json"])):
-        ts = [f.stat().st_mtime for f in files if f.exists()]
-        if ts:
-            signs[name] = max(ts)
-    # Source files being edited now, not committed yet.
-    wt = REPO / "mtg/phase-wt.nosync/sweep"
-    ts = [(wt / l[3:]).stat().st_mtime for l in sh("git", "status", "--porcelain", cwd=wt).splitlines() if (wt / l[3:]).exists()]
-    if ts:
-        signs["edited source"] = max(ts)
-    if not signs:
-        return False, "no sign of it at all"
-    what, t = max(signs.items(), key=lambda kv: kv[1])
-    h = (time.time() - t) / 3600
-    stuck = f"; not finished and the night job isn't running: {', '.join(waiting)}" if waiting else ""
-    return h < QUIET_H, f"last sign {h:.1f} h ago ({what}){stuck}"
+            return "no status"
+
+    for w in "ab":
+        f = REPO / f"mtg/data.nosync/sweep/writer-{w}.md"
+        if f.exists() and f.read_text(errors="replace").startswith("FINISHED"):
+            ok.append(f"writer {w} has finished its sets")
+            continue
+        t, what = writer_sign(w)
+        h = (time.time() - t) / 3600
+        (ok if h < QUIET_H else bad).append(f"writer {w}: " + (f"last sign {h:.1f} h ago ({what})" if t else what))
+    (ok if trainctl.running(runs / "cards") else bad).append(f"tester: {note('cards')}")
+    q = runs / "night/queue/cpu"
+    waiting = sorted(p.stem for g in ("*cardfix*.json", "*shelved*.json") for p in q.glob(g) if not p.with_suffix(".done").exists())
+    if waiting:
+        (ok if trainctl.running(runs / "night") else bad).append(f"night queue: {', '.join(waiting)} unfinished, {note('night')}")
+    return not bad, "; ".join(bad or ok)
 
 
 # ---------------------------------------------------------------- draw
@@ -224,7 +227,7 @@ def draw(all_: list) -> str:
             o.append(f"Last Claude check-in: {s['last_checkin']} ([log](LOG.md)).")
         if s.get("sweep"):
             w = s["sweep"]
-            o.append(f"\nCard sweep: {'at work' if w['alive'] else 'stopped'}, {w['why']}." + (f" {w['note']}" if w.get("note") else ""))
+            o.append(f"\nCard sweep: {'at work' if w['alive'] else 'stopped'}, {w['why']}.")
     return "\n".join(o) + "\n"
 
 
@@ -250,16 +253,20 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     for c in ("show", "health"):
         sub.add_parser(c)
-    sub.add_parser("sweep").add_argument("--note")
+    p = sub.add_parser("sweep")
+    p.add_argument("--note")
+    p.add_argument("--writer", choices=("a", "b"))
     a = ap.parse_args()
     if a.cmd == "show":
         s = collect()
         print(json.dumps(s, indent=1))
         print(draw([s]))
     elif a.cmd == "sweep":
+        if bool(a.note) != bool(a.writer):
+            ap.error("--note and --writer go together")
         if a.note:
             HOLIDAY.mkdir(parents=True, exist_ok=True)
-            (HOLIDAY / "sweep.json").write_text(json.dumps({"updated": now(), "note": a.note}))
+            (HOLIDAY / f"sweep-{a.writer}.json").write_text(json.dumps({"updated": now(), "note": a.note}))
         alive, why = sweep_alive()
         print("alive:" if alive else "stopped:", why)
         sys.exit(0 if alive else 3)
