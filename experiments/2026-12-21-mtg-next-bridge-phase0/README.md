@@ -3,9 +3,9 @@ id: 2026-12-21-mtg-next-bridge-phase0
 title: Phase 0 tests for the next bridge run - departures, self-pods, card swaps, sims ladder
 area: mtg
 kind: test
-status: running
+status: stopped
 started: 2026-12-21 13:44
-ended:
+ended: 2026-12-21 21:35
 machine: mac
 asked_by: user
 recorded: reconstructed (job output, committed code, transcript); status as of 2026-12-21 20:55
@@ -50,13 +50,13 @@ From `NEXT_BRIDGE_IDEAS.md`, before running: sims — growing gain → many expe
 | 16 | 0.525 | +0.10 |
 | 32 (bridge final) | 0.580 | +0.32 |
 | 64 | 0.580 | +0.32 |
-| 128 | running (started ~17:29) | |
+| 128 | no result: stopped 21:35 | |
 
 ## Verdict
 Departures: done; search overrules the net mostly on main-phase cast/hold and land choices. "Hold the land" may be a search blind spot and is unverified. Self-pods: the edge drops only 2–4 points, no collapse, so the rule does not force league pods; they go in anyway because the user wants self-play. Card swaps: failed the rule (no measurable per-card signal at this scale) and are dropped as a reward. Sims ladder: **unresolved**. sims-64 returned exactly the same win and margin as the 32-sim arena (0.580, +0.32, identical CIs). That may mean the sims setting is not taking effect or the runs were identical, and it is under investigation; until then neither the 32- nor 64-sim number should be trusted as distinct measurements.
 
 ## Next
-Pending sims-128 and the sims-64 investigation. Then a go/no-go per idea for the next bridge run (league pods in; ablation reward out; departure follow-up on land holds and combat search).
+sims-128 was stopped unfinished on 2026-12-21 at the user's request: suspended partway, it held 13 GB while swap was nearly full. It saves nothing until it ends, so `trainctl.py start phase0` reruns that piece from the start (the 10 others are kept). Still pending: sims-128 and the sims-64 investigation. Then a go/no-go per idea for the next bridge run (league pods in; ablation reward out; departure follow-up on land holds and combat search).
 
 ## Sources
 - `mtg/data.nosync/bridge/phase0/` (departures.md, ablate.*, self-*.json, sims-*.json, logs), `runs/phase0/status.json` ("sims-128", 10 of 11 pieces at 17:29).
