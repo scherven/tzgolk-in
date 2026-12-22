@@ -272,7 +272,7 @@ Against heuristic drafts, cycles 1–6 averaged 0.724 ±0.006, against 0.715 ±0
 | New drafts → **play training** | **never happened** | — | — | none |
 | Play net → gate → accept or reject a drafter | yes | one cycle | ±1.5 points; smaller steps are invisible | six neutral drafters accepted |
 | Rejected drafter → roll back | missing | — | — | draft PPO went on from the rejected weights: 0.477, then 0.459 |
-| Real games → builder | missing | — | — | greedy build predicted to beat the room's builder 58–60%; game test queued |
+| Real games → builder | missing | — | — | greedy build beats the room's builder 59.9% [57.5, 62.3] |
 | Play run's games → scorer | missing | none needed | 1.57 million games, free | 0.0178 nats against 0.0179 for the run's last scorer: as good as label games |
 
 **Play never saw the run's own drafts.** `bridge-play` reads `bridge/decks-current.jsonl`. Only the `bridge-pull` job refreshes that copy. Its last status is from 12-18 13:21, after 6 passes that had copied nothing. The driver wrote the new decks somewhere else (`runs/bridge/decks/current.jsonl`). I replayed one game from each of the 1,966 iterations: **every one replays exactly on the pre-run deck file**, and none of the 25-game samples I tried replay on the new decks. So the three layers were never trained together. The search-guided run that is on now does point at the right file.
@@ -285,7 +285,9 @@ Against heuristic drafts, cycles 1–6 averaged 0.724 ±0.006, against 0.715 ±0
 
 **Rule set before the result.** Greedy build at 0.52 or more with the interval above 0.50: use it everywhere, also in real rooms. At 0.50 or less: the labels and gates were made with the worse builder.
 
-**Real games: not played yet** (queued). The prediction, from scorers that the builder never saw:
+**Real games (2026-12-22): the greedy build wins 0.599 [0.575, 0.623] over 1,240 deals**, played by c08 on both seats. By the rule: use it everywhere, also in rooms.
+
+The prediction had been, from scorers that the builder never saw:
 
 | Pools drafted by | Greedy build against heuristic build of the same pool | Pools |
 |---|---|---|

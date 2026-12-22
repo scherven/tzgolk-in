@@ -1,0 +1,1 @@
+{"kind": "job", "cmd": ["{py}", "{run}/job.py", "{run}", "10", "build:new:4", "build:old:4", "tiny", "check:A,B,C,D", "check:E", "extra"]}

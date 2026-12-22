@@ -1,0 +1,86 @@
+[
+ {
+  "name": "lifelink-heuristic",
+  "about": "forced 'lethal' into a 1/1 lifelink blocker; 6/4 swings back at 4 life",
+  "me": {
+   "life": 4,
+   "battlefield": [
+    "Forest",
+    "Centaur Courser",
+    "Centaur Courser"
+   ]
+  },
+  "opp": {
+   "life": 3,
+   "battlefield": [
+    "Plains",
+    "Healer's Hawk",
+    {
+     "name": "Craw Wurm",
+     "tapped": true
+    }
+   ]
+  },
+  "until": 1,
+  "opp_agent": "heuristic",
+  "goals": [
+   "survive"
+  ]
+ },
+ {
+  "name": "lifelink-phase",
+  "about": "forced 'lethal' into a 1/1 lifelink blocker; 6/4 swings back at 4 life",
+  "me": {
+   "life": 4,
+   "battlefield": [
+    "Forest",
+    "Centaur Courser",
+    "Centaur Courser"
+   ]
+  },
+  "opp": {
+   "life": 3,
+   "battlefield": [
+    "Plains",
+    "Healer's Hawk",
+    {
+     "name": "Craw Wurm",
+     "tapped": true
+    }
+   ]
+  },
+  "until": 1,
+  "opp_agent": "phase:hard:play=1",
+  "goals": [
+   "survive"
+  ]
+ },
+ {
+  "name": "control-heuristic",
+  "about": "no lifelink: really lethal",
+  "me": {
+   "life": 4,
+   "battlefield": [
+    "Forest",
+    "Centaur Courser",
+    "Centaur Courser"
+   ]
+  },
+  "opp": {
+   "life": 3,
+   "battlefield": [
+    "Plains",
+    "Llanowar Elves",
+    {
+     "name": "Craw Wurm",
+     "tapped": true
+    }
+   ]
+  },
+  "until": 1,
+  "opp_agent": "heuristic",
+  "goals": [
+   "win"
+  ]
+ }
+]

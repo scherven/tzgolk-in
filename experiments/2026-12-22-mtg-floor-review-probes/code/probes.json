@@ -1,0 +1,464 @@
+[
+ {
+  "name": "hart",
+  "about": "Burnished Hart: 3, sacrifice for two lands",
+  "me": {
+   "battlefield": [
+    "Forest",
+    "Forest",
+    "Forest",
+    "Forest",
+    "Forest",
+    "Burnished Hart"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest",
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0
+ },
+ {
+  "name": "skeleton",
+  "about": "Reassembling Skeleton back from the graveyard, empty board",
+  "me": {
+   "battlefield": [
+    "Swamp",
+    "Swamp",
+    "Swamp"
+   ],
+   "graveyard": [
+    "Reassembling Skeleton"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest",
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0
+ },
+ {
+  "name": "gainland",
+  "about": "2 Swamps + Ghoul in hand: gain-land and Swamp both allow the Ghoul",
+  "me": {
+   "hand": [
+    "Bloodfell Caves",
+    "Swamp",
+    "Hungry Ghoul"
+   ],
+   "battlefield": [
+    "Swamp",
+    "Swamp"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest",
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0,
+  "turn": 5
+ },
+ {
+  "name": "gainland-control",
+  "about": "same with a basic of another type instead of the gain-land",
+  "me": {
+   "hand": [
+    "Mountain",
+    "Swamp",
+    "Hungry Ghoul"
+   ],
+   "battlefield": [
+    "Swamp",
+    "Swamp"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest",
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0,
+  "turn": 5
+ },
+ {
+  "name": "rallier",
+  "about": "Squad Rallier: look at four, 8 hits in 20 cards",
+  "me": {
+   "battlefield": [
+    "Plains",
+    "Plains",
+    "Plains",
+    "Plains",
+    "Squad Rallier"
+   ],
+   "library": [
+    "Healer's Hawk",
+    "Healer's Hawk",
+    "Healer's Hawk",
+    "Healer's Hawk",
+    "Healer's Hawk",
+    "Healer's Hawk",
+    "Healer's Hawk",
+    "Healer's Hawk",
+    "Plains",
+    "Plains",
+    "Plains",
+    "Plains",
+    "Plains",
+    "Plains",
+    "Plains",
+    "Plains",
+    "Plains",
+    "Plains",
+    "Plains",
+    "Plains"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest",
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0
+ },
+ {
+  "name": "vivien",
+  "about": "Vivien Reid +1: 12 lands and 8 creatures in 20 cards",
+  "me": {
+   "battlefield": [
+    "Forest",
+    "Forest",
+    "Forest",
+    "Forest",
+    "Forest",
+    "Vivien Reid"
+   ],
+   "library": [
+    "Forest",
+    "Forest",
+    "Forest",
+    "Forest",
+    "Giant Growth",
+    "Giant Growth",
+    "Giant Growth",
+    "Giant Growth",
+    "Giant Growth",
+    "Giant Growth",
+    "Giant Growth",
+    "Giant Growth",
+    "Giant Growth",
+    "Giant Growth",
+    "Giant Growth",
+    "Giant Growth",
+    "Giant Growth",
+    "Giant Growth",
+    "Giant Growth",
+    "Giant Growth"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest",
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0
+ },
+ {
+  "name": "ghoul-control",
+  "about": "Hungry Ghoul eats a 1/1: a bad trade",
+  "me": {
+   "battlefield": [
+    "Swamp",
+    "Swamp",
+    "Swamp",
+    "Hungry Ghoul",
+    "Healer's Hawk"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest",
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0
+ },
+ {
+  "name": "gourmand",
+  "about": "Vampire Gourmand attacks: sacrifice a 1/1 to draw and be unblockable",
+  "me": {
+   "battlefield": [
+    "Swamp",
+    "Swamp",
+    "Swamp",
+    "Vampire Gourmand",
+    "Healer's Hawk"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest",
+    "Treetop Snarespinner"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0
+ },
+ {
+  "name": "ballista",
+  "about": "Walking Ballista 4: +1/+1 counter on itself (no other effect)",
+  "me": {
+   "battlefield": [
+    "Forest",
+    "Forest",
+    "Forest",
+    "Forest",
+    "Forest",
+    "Chronomaton"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest",
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0
+ },
+ {
+  "name": "fog",
+  "about": "Fog at 3 life facing 6 power",
+  "me": {
+   "life": 3,
+   "hand": [
+    "Fog"
+   ],
+   "battlefield": [
+    "Forest",
+    "Forest"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest",
+    "Craw Wurm"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0,
+  "active": "opp",
+  "opp_agent": "allin"
+ },
+ {
+  "name": "grow",
+  "about": "Grow from the Ashes: fetch a land",
+  "me": {
+   "hand": [
+    "Grow from the Ashes"
+   ],
+   "battlefield": [
+    "Forest",
+    "Forest",
+    "Forest",
+    "Forest"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest",
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0
+ },
+ {
+  "name": "signinblood",
+  "about": "Sign in Blood: two cards for two life",
+  "me": {
+   "hand": [
+    "Sign in Blood"
+   ],
+   "battlefield": [
+    "Swamp",
+    "Swamp",
+    "Swamp"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest",
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0
+ },
+ {
+  "name": "nightswhisper",
+  "about": "Night's Whisper: two cards for two life",
+  "me": {
+   "hand": [
+    "Night's Whisper"
+   ],
+   "battlefield": [
+    "Swamp",
+    "Swamp",
+    "Swamp"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest",
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0
+ },
+ {
+  "name": "villagerites",
+  "about": "Village Rites: a 1/1 for two cards",
+  "me": {
+   "hand": [
+    "Village Rites"
+   ],
+   "battlefield": [
+    "Swamp",
+    "Healer's Hawk"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest",
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0
+ },
+ {
+  "name": "lifelink",
+  "about": "two 3/3s, opponent at 3 with a 1/1 lifelink blocker: it lives on 1",
+  "me": {
+   "life": 4,
+   "battlefield": [
+    "Forest",
+    "Centaur Courser",
+    "Centaur Courser"
+   ]
+  },
+  "opp": {
+   "life": 3,
+   "battlefield": [
+    "Plains",
+    "Healer's Hawk",
+    {
+     "name": "Craw Wurm",
+     "tapped": true
+    }
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 1,
+  "opp_agent": "allin"
+ },
+ {
+  "name": "lifelink-control",
+  "about": "same with a 1/1 without lifelink: lethal",
+  "me": {
+   "life": 4,
+   "battlefield": [
+    "Forest",
+    "Centaur Courser",
+    "Centaur Courser"
+   ]
+  },
+  "opp": {
+   "life": 3,
+   "battlefield": [
+    "Plains",
+    "Llanowar Elves",
+    {
+     "name": "Craw Wurm",
+     "tapped": true
+    }
+   ]
+  },
+  "goals": [
+   "win"
+  ],
+  "until": 1,
+  "opp_agent": "allin"
+ },
+ {
+  "name": "clue",
+  "about": "Food 2: gain 3 at 5 life",
+  "me": {
+   "life": 5,
+   "battlefield": [
+    "Swamp",
+    "Swamp",
+    "Swamp",
+    "Healer's Hawk"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest",
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0
+ }
+]

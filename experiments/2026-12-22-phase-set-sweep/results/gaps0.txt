@@ -1,0 +1,541 @@
+## TRK 341 pool; flagged 49 ; not in data 0 []
+
+[common] Boarding Action
+Create a 2/1 red Klingon Warrior creature token with haste.
+Beam me up {2}{R} (You may cast this card from your graveyard for {2}{R} if you also return a creature you control to its owner's hand. Then exile this spell.)
+   XX Effect:unrecognized_clause_head | Beam me up {2}{R}
+
+[common] Common Goal
+One or two target creatures you control each deal damage equal to their power to target creature an opponent controls.
+   XX ResolverFeature:structural:shared_shield_split_unoffered | Not handled by the engine (structural): shared_shield_split_unoffered
+
+[common] Final Frontier
+Search your library for a basic land card or Planet card, put it onto the battlefield tapped, then shuffle.
+Beam me up {1}{G} (You may cast this card from your graveyard for {1}{G} if you also return a creature you control to its owner's hand. Then exile this spell.)
+   XX Effect:unrecognized_clause_head | Beam me up {1}{G}
+
+[common] First Contact
+Mill four cards. You may put a permanent card from among them into your hand. If this spell is the first spell you've cast this game, you gain 2 life. (To mill four cards, put the top four cards of your library into your graveyard.)
+   XX Misparse:condition_wrong | If this spell is the first spell you've cast this game, you gain 2 life.
+
+[common] Marooned
+Enchant artifact or creature
+When this Aura enters, you may pay {3}. If you do, tap enchanted permanent.
+Enchanted permanent doesn't untap during its controller's untap step and can't be beamed up.
+   XX Misparse:missing_effect | and can't be beamed up.
+
+[common] Melkotian Adjudicator
+Flying, vigilance
+Whenever you face a dilemma, put a +1/+1 counter on this creature. (You face a dilemma as you choose one or more modes for a spell or ability.)
+   XX Misparse:other | Whenever you face a dilemma, put a +1/+1 counter on this creature.
+
+[common] Obsidian Order Operative
+Whenever you face a dilemma, each opponent loses 1 life and you gain 1 life. (You face a dilemma as you choose one or more modes for a spell or ability.)
+   XX Misparse:other | Whenever you face a dilemma, each opponent loses 1 life and you gain 1 life.
+
+[common] Open Communications
+Draw a card.
+Beam me up {2}{U} (You may cast this card from your graveyard for {2}{U} if you also return a creature you control to its owner's hand. Then exile this spell.)
+   XX Effect:unrecognized_clause_head | Beam me up {2}{U}
+
+[common] Pattern Buffer Preservation
+Look at the top two cards of your library. Put one of them into your hand and the other into your graveyard.
+Beam me up {1}{B} (You may cast this card from your graveyard for {1}{B} if you also return a creature you control to its owner's hand. Then exile this spell.)
+   XX Effect:unrecognized_clause_head | Beam me up {1}{B}
+
+[common] Pure Energy
+Distribute two +1/+1 counters among one or two target creatures.
+Beam me up {2}{W} (You may cast this card from your graveyard for {2}{W} if you also return a creature you control to its owner's hand. Then exile this spell.)
+   XX Effect:unrecognized_clause_head | Beam me up {2}{W}
+
+[uncommon] Adversary by Algorithm
+Create a 3/3 colorless Illusion artifact creature token.
+Beam me up {3}{G} (You may cast this card from your graveyard for {3}{G} if you also return a creature you control to its owner's hand. Then exile this spell.)
+   XX Effect:unrecognized_clause_head | Beam me up {3}{G}
+
+[uncommon] Brad Boimler, Eager Ensign
+Lifelink
+Whenever Brad Boimler becomes tapped, until end of turn, if one or more counters would be put on a permanent you control, that many plus one of each of those kinds of counters are put on that permanent instead.
+   XX Effect:unparsed_replacement | if one or more counters would be put on a permanent you control, that many plus one of each of those kinds of counters are put on that permanent instead
+
+[uncommon] Combadge
+When you cast this spell, copy it. (The copy becomes a token.)
+Equipped creature has "Whenever this creature attacks while you control another creature with a Communicator attached to it, this creature can't be blocked this turn."
+Equip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)
+   XX Trigger:Whenever ~ attacks while you control another creature with a Communicator attached to it | Whenever ~ attacks while you control another creature with a Communicator attached to it, ~ can't be blocked this turn.
+
+[uncommon] Daniels, Temporal Agent
+When Daniels enters, return target creature card from your graveyard to your hand.
+{2}, Put this card from your graveyard on the bottom of your library: You gain 2 life.
+   XX Cost:Put this card from your graveyard on the bottom of your library | Put this card from your graveyard on the bottom of your library
+
+[uncommon] Dominion Saboteur
+You may have this creature enter as a copy of any artifact or creature on the battlefield, except it isn't legendary. If you do, it enters with additional counters on it equal to the same number and kinds of counters the copied permanent has on it.
+   XX Effect:static_structure | You may have ~ enter as a copy of any artifact or creature on the battlefield, except it isn't legendary. If you do, it enters with additional counters on it eq
+
+[uncommon] Dr. McCoy, Surly Surgeon
+When Dr. McCoy enters, put a +1/+1 counter on another target creature you control.
+If another creature you control with a +1/+1 counter on it would be destroyed, instead remove all +1/+1 counters from it and all damage already dealt to it is healed.
+   XX Effect:replacement_structure | If another creature you control with a +1/+1 counter on it would be destroyed, instead remove all +1/+1 counters from it and all damage already dealt to it is h
+
+[uncommon] Energize
+Return target creature an opponent controls to its owner's hand.
+Beam me up {3}{U} (You may cast this card from your graveyard for {3}{U} if you also return a creature you control to its owner's hand. Then exile this spell.)
+   XX Effect:unrecognized_clause_head | Beam me up {3}{U}
+
+[uncommon] Gabriel Lorca, Mirror Menace
+Menace
+Whenever you face a dilemma, you may pay {B}. If you do, return this card from your graveyard to your hand. (You face a dilemma as you choose one or more modes for a spell or ability.)
+   XX Misparse:other | Whenever you face a dilemma, you may pay {B}.
+
+[uncommon] Jett Reno, Problem Solver
+Whenever Jett Reno becomes tapped, surveil 1. If her power is 4 or greater, instead draw a card.
+Whenever you face a dilemma, put a +1/+1 counter on Jett Reno. (You face a dilemma as you choose one or more modes for a spell or ability.)
+   XX Misparse:other | If her power is 4 or greater, instead draw a card.
+
+[uncommon] Lore, Positronic Provocateur
+When Lore enters, choose one —
+• Target creature gets +1/+0 until end of turn and can't be blocked this turn.
+• Surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)
+   XX Misparse:wrong_object | Target creature gets +1/+0 until end of turn and can't be blocked this turn.
+
+[uncommon] Seven of Nine
+Whenever you face a dilemma, draw a card. (You face a dilemma as you choose one or more modes for a spell or ability.)
+   XX Misparse:other | Whenever you face a dilemma, draw a card.
+
+[uncommon] Species 8472
+Strange new worlds — When this creature enters, you gain life equal to the number of differently named lands you control.
+This creature can't be blocked by artifact creatures.
+This creature can't be the target of abilities from artifact sources your opponents control.
+   XX Static:~ can't be the target of abilities from artifact sources your opponents control. | ~ can't be the target of abilities from artifact sources your opponents control.
+
+[uncommon] Spock, Always Your Friend
+When Spock enters, look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in any order.
+   XX Misparse:wrong_zone | Put the rest on the bottom of your library in any order.
+
+[uncommon] Tell Me What You See
+When this enchantment enters, target opponent may have you draw a card. If they don't, they lose 4 life and you surveil 1.
+Whenever you face a dilemma, you may return this enchantment to its owner's hand. (You face a dilemma as you choose one or more modes for a spell or ability.)
+   XX Misparse:other | Whenever you face a dilemma, you may return this enchantment to its owner's hand.
+
+[uncommon] There's Coffee in that Nebula
+Look at the top five cards of your library. You may reveal a Plains card or nonland permanent card with mana value 3 or less from among them and put it into your hand. Put the rest on the bottom in a random order.
+Beam me up {2}{W} (You may cast this card from your graveyard for {2}{W} if you also return a creature you control to its owner's hand. Then exile this spell.)
+   XX Effect:unrecognized_clause_head | Beam me up {2}{W}
+
+[uncommon] Transporter Malfunction
+Transporter Malfunction deals 3 damage to any target.
+Beam me up {3}{R}{R}{R} (You may cast this card from your graveyard for {3}{R}{R}{R} if you also return a creature you control to its owner's hand. Then exile this spell.)
+   XX Effect:unrecognized_clause_head | Beam me up {3}{R}{R}{R}
+
+[uncommon] Zero, Incorporeal Sensate
+Lifelink
+When Zero enters, look at target opponent's hand. You may exile a nonland card from it. For as long as that card remains exiled, its owner may play it. A spell cast this way costs {2} more to cast.
+   XX Misparse:wrong_object | You may exile a nonland card from it.
+
+[rare] Captain Benjamin Sisko
+At the beginning of your end step, create a 1/1 red Officer creature token for each dilemma you've faced this turn.
+{2}{W}{U}{B}{R}{G}, {T}: Exile the top five cards of your library. You may cast any number of spells with mana value less than or equal to the number of Officers you control from among those cards without paying their mana costs.
+   XX Misparse:other | {2}{W}{U}{B}{R}{G}, {T}: Exile the top five cards of your library. You may cast any number of spells with mana value less than or equal to the number of Officer
+
+[rare] Dr. Leonard "Bones" McCoy
+Flash
+When Dr. McCoy enters, choose one —
+• Return target non-Doctor permanent card from your graveyard to your hand.
+• Choose up to one other target creature. When it dies this turn, return that card to the battlefield under its owner's control with a +1/+1 counter on it at the beginning of the next end step.
+   XX SilentDrop:2_of_3 | Flash / When Dr. McCoy enters, choose one — / • Choose up to one other target creature. When it dies this turn, return that card to the battlefield under its ow
+
+[rare] Elim Garak, Simple Tailor
+Menace
+Whenever you face a dilemma, each opponent loses 2 life and you gain 2 life. (You face a dilemma as you choose one or more modes for a spell or ability.)
+   XX Misparse:other | Whenever you face a dilemma, each opponent loses 2 life and you gain 2 life.
+
+[rare] Federation Resupply
+Search your library for an Aura, Equipment, or Spacecraft card, reveal it, put it into your hand, then shuffle.
+Beam me up {3}{W} (You may cast this card from your graveyard for {3}{W} if you also return a creature you control to its owner's hand. Then exile this spell.)
+   XX Effect:unrecognized_clause_head | Beam me up {3}{W}
+
+[rare] Hit It!
+Creatures you control have haste.
+When this enchantment enters, reveal the top five cards of your library. Put a land card from among them onto the battlefield tapped and the rest into your graveyard.
+   XX Misparse:wrong_count | Put a land card from among them onto the battlefield tapped and the rest into your graveyard.
+
+[rare] Kai Winn, Faithless Leader
+As Kai Winn enters, choose a nonland card name.
+Whenever an opponent casts a spell with the chosen name or activates an ability of a source with the chosen name, that player loses 3 life.
+   XX Trigger:Whenever an opponent activates an ability of a source with the chosen name | Whenever an opponent activates an ability of a source with the chosen name, that player loses 3 life.
+
+[rare] Lt. Cmdr. Geordi La Forge
+If you would put one or more charge counters on an artifact you control, put twice that many charge counters on that artifact instead.
+   XX Effect:replacement_structure | If you would put one or more charge counters on an artifact you control, put twice that many charge counters on that artifact instead.
+   XX Misparse:other | If you would put one or more charge counters on an artifact you control, put twice that many charge counters on that artifact instead.
+
+[rare] Lwaxana Troi, Charming Guest
+You may choose not to untap Lwaxana Troi during your untap step.
+{2}, {T}: Choose another target creature you control. For as long as Lwaxana Troi remains tapped, if a triggered ability of that creature triggers, that ability triggers an additional time.
+   XX Effect:unrecognized_clause_head | that ability triggers an additional time
+
+[rare] Romulan Bird-of-Prey
+Cloaking Device — As long as this Spacecraft isn't a creature, it has hexproof.
+Whenever you cast a noncreature spell, if this Spacecraft isn't a creature, put two charge counters on it.
+Station
+8+ | Flying
+   XX Misparse:wrong_object | Whenever you cast a noncreature spell, if this Spacecraft isn't a creature, put two charge counters on it.
+
+[rare] The Caretaker
+Vigilance, ward {2}
+At the beginning of each end step, if you faced a dilemma this turn, target opponent exiles cards from the top of their library until they exile a nonland card. You may cast that card without paying its mana cost. (You face a dilemma as you choose one or more modes for a spell or ability.)
+   XX Misparse:other | You may cast that card without paying its mana cost.
+
+[rare] The City on the Edge of Forever
+(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)
+I — All artifacts and creatures phase out. Create a 0/1 white Human creature token with "Permanents can't phase in." (Treat phased-out permanents and anything attached to them as though they don't exist.)
+II — You draw two cards and each player loses 2 life.
+III — Sacrifice a creature token. If you do, you gain 5 life.
+   XX Misparse:condition_wrong | If you do, you gain 5 life.
+
+[rare] The Holodeck
+Once during each of your turns, you may play a permanent card you own from outside the game or from your graveyard.
+   XX Effect:static_structure | Once during each of your turns, you may play a permanent card you own from outside the game or from your graveyard.
+
+[rare] The Inner Light
+(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)
+I — Return target green or white creature card from your graveyard to the battlefield.
+II — Choose target creature. Whenever it deals combat damage to a player this turn, you draw that many cards.
+III — You gain life equal to the greatest power among creatures you control. Create a Treasure token.
+   XX Trigger:it deals combat damage to a player | it deals combat damage to a player
+
+[rare] The Wrath of Khan
+(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)
+I — This Saga deals 4 damage to target creature an opponent controls. At the beginning of the next combat this turn, gain control of that creature until end of turn. Untap it. It gains haste until end of turn.
+II — You may exile a card from your hand. If you do, draw a card.
+III — Each opponent sacrifices a nontoken permanent of their choice.
+   XX Misparse:wrong_duration | At the beginning of the next combat this turn, gain control of that creature until end of turn. / Untap it. / It gains haste until end of turn.
+
+[mythic] Captain Jean-Luc Picard
+Other creatures you control get +1/+1.
+Whenever you cast a creature or Spacecraft spell, create a 1/1 red Officer creature token.
+Tap seven untapped Officers you control: Search your library for a Spacecraft card, put it onto the battlefield with seven charge counters on it, then shuffle.
+   XX Misparse:missing_effect | Tap seven untapped Officers you control: Search your library for a Spacecraft card, put it onto the battlefield with seven charge counters on it, then shuffle.
+
+[mythic] Dr. Beverly Crusher
+If you gaining life causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.
+Whenever you gain life, put a +1/+1 counter on Dr. Crusher.
+   XX Misparse:dropped_qualifier | If you gaining life causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.
+
+[mythic] Dr. Joseph M'Benga
+Other creatures you control with counters on them have hexproof.
+If you would put one or more counters on a creature you control, put twice that many of each of those kinds of counters on that creature instead.
+   XX Misparse:dropped_qualifier | If you would put one or more counters on a creature you control, put twice that many of each of those kinds of counters on that creature instead.
+
+[mythic] Q, Stacking the Deck
+When Q enters, shuffle your library, then exile cards from the top of your library until you exile a nonland card. That nonland card gains "Exile a card from your hand: Create a copy of this card. You may cast the copy. Activate only during your turn and only if this card is exiled."
+   XX Effect:unparsed_verb_arguments | Exile a card from your hand: Create a copy of this card. You may cast the copy. Activate only during your turn and only if this card is exiled.
+
+[mythic] Scotty, Miracle Worker
+During your main phase, each card in your graveyard has beam me up. The beam me up cost is equal to that spell's mana cost. Scotty can't be beamed up to cast a spell this way. (Only instant and sorcery spells can be cast this way. You may cast a card from your graveyard for its beam me up cost if you also return another creature you control to its owner's hand. Then exile that spell.)
+   XX Effect:static_structure | During your main phase, each card in your graveyard has beam me up. The beam me up cost is equal to that spell's mana cost. ~ can't be beamed up to cast a spell
+
+[mythic] Mogis, God of Slaughter
+Indestructible
+As long as your devotion to black and red is less than seven, Mogis isn't a creature.
+At the beginning of each opponent's upkeep, Mogis deals 2 damage to that player unless they sacrifice a creature of their choice.
+   XX Misparse:wrong_player | At the beginning of each opponent's upkeep, Mogis deals 2 damage to that player unless they sacrifice a creature of their choice.
+
+[mythic] Sen Triplets
+At the beginning of your upkeep, choose target opponent. This turn, that player can't cast spells or activate abilities and plays with their hand revealed. You may play lands and cast spells from that player's hand this turn.
+   XX Effect:unrecognized_clause_head | This turn
+
+[mythic] Thada Adel, Acquisitor
+Islandwalk (This creature can't be blocked as long as defending player controls an Island.)
+Whenever Thada Adel deals combat damage to a player, search that player's library for an artifact card and exile it. Then that player shuffles. Until end of turn, you may play that card.
+   XX Misparse:wrong_player | Whenever Thada Adel deals combat damage to a player, search that player's library for an artifact card and exile it.
+## FRA 295 pool; flagged 7 ; not in data 0 []
+
+[uncommon] Command the Stage
+Create a 2/2 colorless Wizard Soldier creature token named Cadet, then put a +1/+1 counter on each other Wizard token you control.
+At the beginning of each upkeep, if an opponent was dealt noncombat damage last turn, return this card from your graveyard to your hand.
+   XX Misparse:other | At the beginning of each upkeep, if an opponent was dealt noncombat damage last turn, return this card from your graveyard to your hand.
+
+[rare] Samut, Tyrant of Naktamun
+Instant and sorcery spells you control have split second. (As long as a spell with split second is on the stack, players can't cast spells or activate abilities that aren't mana abilities.)
+   XX Misparse:missing_effect | Instant and sorcery spells you control have split second.
+
+[rare] Extrapolate the Impossible
+You may reveal exactly two cards you own with different names from outside the game. An opponent chooses one of them. You put that card into your hand.
+   XX Effect:unparsed_verb_arguments | You may reveal exactly two cards you own with different names from outside the game. An opponent chooses one of them. You put that card into your hand.
+
+[rare] Face Yourself
+For each creature target player controls, create a token that's a copy of that creature, except it has haste and "At the beginning of the end step, if you don't control a planeswalker, sacrifice this token."
+   XX Misparse:target_wrong | For each creature target player controls, create a token that's a copy of that creature
+
+[mythic] The Theorist, Jace Beleren
+At the beginning of each opponent's draw step, you draw a card.
+[+1]: Create a 1/1 blue Illusion creature token.
+[−2]: For each opponent, return up to one target artifact or creature that player controls to its owner's hand.
+[−6]: Draw three cards. Then put X +1/+1 counters on each creature you control, where X is the number of cards in your hand.
+   XX Misparse:target_wrong | [−2]: For each opponent, return up to one target artifact or creature that player controls to its owner's hand.
+
+[mythic] Uldaros Theorix
+Flying
+When Uldaros Theorix enters, if you cast him, exile up to one target nonland card of each card type from your graveyard. Copy those cards. You may cast any number of spells with total mana value 6 or less from among the copies without paying their mana costs. (Permanent spells cast this way become tokens.)
+   XX Effect:unparsed_condition | if you cast him, exile up to one target nonland card of each card type from your graveyard. Copy those cards. You may cast any number of spells with total mana 
+
+[mythic] Flesh Duplicate
+You may have this creature enter as a copy of any creature on the battlefield, except it has vanishing 3 if that creature doesn't have vanishing. (A permanent with vanishing 3 enters with three time counters on it. At the beginning of your upkeep, remove a time counter from it. When the last is removed, sacrifice it.)
+   XX Misparse:condition_wrong | You may have this creature enter as a copy of any creature on the battlefield, except it has vanishing 3 if that creature doesn't have vanishing.
+## HOB 193 pool; flagged 10 ; not in data 0 []
+
+[common] Wargling
+Ferocious — Whenever this creature attacks while you control a creature with power 4 or greater, until end of turn, this creature gets +1/+0 and creatures you control gain trample.
+   XX Misparse:wrong_object | Ferocious — Whenever this creature attacks while you control a creature with power 4 or greater, until end of turn, this creature gets +1/+0 and creatures you c
+
+[uncommon] Key to the Side-Door
+{2}, {T}: Target creature can't be blocked this turn.
+{1}, {T}, Discard a legendary card with the same name as a legendary permanent you control: Draw two cards.
+   XX Misparse:cost_wrong | {1}, {T}, Discard a legendary card with the same name as a legendary permanent you control: Draw two cards.
+
+[uncommon] Old Fat Spider Can't See Me
+(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)
+I — Target creature you control gains hexproof for as long as this Saga remains on the battlefield.
+II — Prevent all damage that would be dealt by up to one target creature for as long as this Saga remains on the battlefield.
+III, IV — Draw a card.
+   XX Effect:prevent_damage_recipient_target_role | Prevent all damage that would be dealt by up to one target creature
+
+[rare] Desert Were-Worm
+This creature gets +2/+0 for each Mountain you control.
+Whenever you attack with creatures with total power 12 or greater for the first time each turn, untap all attacking creatures. After this phase, there is an additional combat phase.
+   XX Misparse:condition_wrong | Whenever you attack with creatures with total power 12 or greater for the first time each turn, untap all attacking creatures. After this phase, there is an add
+   XX Trigger:Whenever you attack with creatures with total power 12 or greater | Whenever you attack with creatures with total power 12 or greater for the first time each turn, untap all attacking creatures. After this phase, there is an add
+
+[rare] Getaway Barrel
+When this artifact is put into a graveyard from the battlefield, reveal the top thirteen cards of your library. Put a random creature card from among them onto the battlefield. Put the rest on the bottom of your library in a random order.
+   XX Effect:dig_from_among_filter | Put a random creature card from among them onto the battlefield
+   XX Misparse:wrong_object | Put a random creature card from among them onto the battlefield.
+
+[rare] Last Light of Durin's Day
+Whenever a Mountain you control enters, put a quest counter on this enchantment. If it has six or more quest counters on it, sacrifice it. If you do, search your hand and/or library for a Dragon card and put it onto the battlefield. If you search your library this way, shuffle.
+Mountaincycling {2} ({2}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)
+   XX Misparse:condition_wrong | If you search your library this way, shuffle.
+
+[rare] Speak Secrets
+Mill four cards, then put an instant or sorcery card from among them into your hand.
+   XX Misparse:extra_effect | then put an instant or sorcery card from among them into your hand.
+
+[rare] Tom, Bert, and William
+{1}, Sacrifice another creature: Draw cards equal to the sacrificed creature's power, then discard a card.
+When Tom, Bert, and William die, if they were a creature, return them to the battlefield. They're an artifact. (They're no longer a creature.)
+   XX Effect:unparsed_condition | if they were a creature, return them to the battlefield. They're an artifact
+
+[mythic] Bilbo, Thief in the Night
+Spells you cast from anywhere other than your hand cost {1} less to cast.
+Whenever Bilbo attacks, you may cast an artifact, instant, or sorcery spell from your graveyard. If an instant or sorcery spell cast this way would be put into your graveyard, exile it instead.
+   XX Misparse:missing_effect | If an instant or sorcery spell cast this way would be put into your graveyard, exile it instead.
+
+[mythic] Flameshape
+Look at the top two cards of your library and exile them face down. For as long as they remain exiled, you may play them if you control a Wizard.
+   XX Misparse:condition_wrong | Look at the top two cards of your library and exile them face down. / For as long as they remain exiled, you may play them if you control a Wizard.
+## MSH 339 pool; flagged 38 ; not in data 0 []
+
+[common] Aerial Doombot
+Flying
+Power-up — {5}{U}: Put three +1/+1 counters on this creature. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)
+   XX Misparse:cost_wrong | Power-up — {5}{U}: Put three +1/+1 counters on this creature.
+
+[common] Atlantis Attacks
+Teamwork 4 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 4 or more.)
+Choose one. If this spell was cast using teamwork, choose both instead.
+• Target player creates a 6/5 blue Leviathan creature token with hexproof.
+• Return one or two target nonland permanents to their owners' hands.
+   XX Misparse:wrong_count | Choose one. If this spell was cast using teamwork, choose both instead.
+
+[common] Go Nuts!
+Teamwork 3 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 3 or more.)
+Choose one. If this spell was cast using teamwork, choose both instead.
+• Put a +1/+1 counter on target creature.
+• Target creature you control fights target creature an opponent controls.
+   XX Misparse:wrong_count | If this spell was cast using teamwork, choose both instead.
+
+[common] Panther Pounce
+Target player investigates. Target creature gets +1/+0 and gains flying until end of turn. Untap it. (To investigate, create a Clue token. It's an artifact with "{2}, Sacrifice this token: Draw a card.")
+   XX Misparse:target_wrong | Target player investigates.
+
+[common] Undercover Skrull
+As long as there are two or more creature cards in your graveyard, this creature gets +2/+2 and is all creature types.
+{T}: Add one mana of any color.
+   XX Misparse:missing_effect | As long as there are two or more creature cards in your graveyard, this creature gets +2/+2 and is all creature types.
+
+[common] Volcanic Villain
+Haste
+Power-up — {5}{R}: Put two +1/+1 counters on this creature. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)
+   XX Misparse:cost_wrong | Power-up — {5}{R}: Put two +1/+1 counters on this creature.
+
+[common] Widow's Bite
+Teamwork 3 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 3 or more.)
+Choose one. If this spell was cast using teamwork, choose both instead.
+• Target creature gains deathtouch until end of turn.
+• Target creature gets -2/-2 until end of turn.
+   XX Misparse:wrong_count | Choose one. If this spell was cast using teamwork, choose both instead.
+
+[uncommon] Agent Maria Hill
+Whenever Agent Maria Hill becomes tapped to pay a teamwork cost, put a +1/+1 counter on her and draw a card.
+   XX Misparse:dropped_qualifier | Whenever Agent Maria Hill becomes tapped to pay a teamwork cost, put a +1/+1 counter on her and draw a card.
+
+[uncommon] Bullseye, Death Dealer
+When Bullseye enters, you may sacrifice an artifact or discard a nonland card. When you do, Bullseye deals 2 damage to any target.
+{3}, {T}, Sacrifice an artifact or discard a nonland card: Bullseye deals 2 damage to any target.
+   XX Misparse:cost_wrong | {3}, {T}, Sacrifice an artifact or discard a nonland card: Bullseye deals 2 damage to any target.
+
+[uncommon] Death to Our Enemies
+Whenever you cast a noncreature spell, create a tapped Treasure token and put a plan counter on this enchantment.
+When the fourth plan counter is put on this enchantment, sacrifice it. When you do, it deals 7 damage divided as you choose among one or two targets.
+   XX Misparse:target_wrong | When you do, it deals 7 damage divided as you choose among one or two targets.
+
+[uncommon] Doc Samson, Super Psychiatrist
+If you would put one or more counters on a permanent you control, put that many plus one of each of those kinds of counters on that permanent instead.
+{T}: Add X mana of any one color, where X is Doc Samson's power.
+   XX Misparse:dropped_qualifier | If you would put one or more counters on a permanent you control, put that many plus one of each of those kinds of counters on that permanent instead.
+
+[uncommon] Echo, Perceptive Prodigy
+Vigilance
+{1}, {T}: Copy target activated or triggered ability you control from a creature source. You may choose new targets for the copy. (Mana abilities can't be targeted.)
+   XX Misparse:dropped_qualifier | {1}, {T}: Copy target activated or triggered ability you control from a creature source.
+
+[uncommon] Human Torch, Johnny Storm
+Flying
+Whenever you draw a card, if you control another Hero, Human Torch deals 1 damage to target opponent.
+Power-up — {6}{R}: Put three +1/+1 counters on Human Torch. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)
+   XX Misparse:target_wrong | Whenever you draw a card, if you control another Hero, Human Torch deals 1 damage to target opponent. / Power-up — {6}{R}: Put three +1/+1 counters on Human Tor
+
+[uncommon] Iron Fist, Living Weapon
+Whenever you cast a spell that targets a creature you control, Iron Fist gains "{T}: Iron Fist deals damage equal to his power to any other target" until end of turn.
+   XX Effect:granter_reference_unreached | Whenever you cast a spell that targets a creature you control, ~ gains "{T}: ~ deals damage equal to his power to any other target" until end of turn.
+
+[uncommon] Klaw, Sonic Subjugator
+Sonic Attack — When Klaw enters, target player reveals a number of cards from their hand equal to one plus the number of creature cards in your graveyard. You choose one of them. That player discards that card.
+   XX Misparse:wrong_zone | You choose one of them. / That player discards that card.
+
+[uncommon] Spider-Man, To the Rescue
+Flash
+Reach, vigilance
+No One Dies! — When Spider-Man enters, you may tap him. When you do, another target nonattacking creature you control gains indestructible until end of turn. (Damage and effects that say "destroy" don't destroy it.)
+   XX Misparse:dropped_qualifier | When you do, another target nonattacking creature you control gains indestructible until end of turn.
+
+[uncommon] Spider-Woman, Secret Agent
+Flash
+When Spider-Woman enters, tap target creature an opponent controls. That creature can't become untapped for as long as you control Spider-Woman.
+   XX Misparse:target_wrong | That creature can't become untapped for as long as you control Spider-Woman.
+
+[uncommon] Titania, Rugged Rumbler
+As an additional cost to cast this spell, discard a card or pay {2}.
+Ward—Discard a card or pay {2}. (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player discards a card or pays {2}.)
+   XX Effect:unknown | Ward—Discard a card or pay {2}.
+
+[rare] Armor Wars
+(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)
+I — You may draw a card for each artifact you control. If you do, each opponent draws a card.
+II — Artifact spells you cast this turn cost {1} less to cast.
+III — This Saga deals X damage to target opponent, where X is the greatest mana value among artifacts you control.
+   XX Misparse:dropped_qualifier | II — Artifact spells you cast this turn cost {1} less to cast.
+
+[rare] Daredevil, Man Without Fear
+Vigilance, haste
+Radar Sense — You may look at the top card of your library any time.
+Whenever you attack, you may exile the top card of your library. If that card is a Hero card, Daredevil gets +2/+1 until end of turn. You may play that card this turn.
+   XX Misparse:wrong_object | If that card is a Hero card, Daredevil gets +2/+1 until end of turn.
+
+[rare] Leader, Super-Genius
+If a creature you control would connive, instead you draw a card, then that creature connives.
+At the beginning of combat on your turn, target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)
+   XX Misparse:wrong_object | If a creature you control would connive, instead you draw a card, then that creature connives.
+
+[rare] Ms. Marvel, Kamala Khan
+Reach, vigilance
+You have no maximum hand size.
+Embiggen Fist — Whenever you cast a spell that targets a creature you control, draw a card. Until end of turn, Ms. Marvel gains "Ms. Marvel's base power is equal to the number of cards in your hand."
+   XX Effect:granter_reference_unreached | Whenever you cast a spell that targets a creature you control, draw a card. Until end of turn, ~ gains "~'s base power is equal to the number of cards in your h
+
+[rare] Nick Fury, Agent of S.H.I.E.L.D.
+Power-up — {W}{U}{B}{R}{G}: Put two +1/+1 counters on Nick Fury, then look at the top seven cards of your library. You may put a Hero, Equipment, or Vehicle card from among them onto the battlefield. If it's a double-faced card, you may transform it. Put the rest on the bottom of your library in a random order. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)
+   XX Misparse:wrong_count | Power-up — {W}{U}{B}{R}{G}: / Put the rest on the bottom of your library in a random order.
+
+[rare] Scientist Supreme of A.I.M.
+Pay 2 life: Copy target activated or triggered ability you control from an artifact source. You may choose new targets for the copy. Activate only during your turn and only once each turn. (Mana abilities can't be targeted.)
+   XX Misparse:dropped_qualifier | Pay 2 life: Copy target activated or triggered ability you control from an artifact source.
+
+[rare] Storm, Windrider
+Flying
+Creatures with flying can't attack you or block creatures you control.
+Whenever you cast a spell that targets one or more creatures, those creatures gain flying until end of turn.
+   XX Misparse:dropped_qualifier | Creatures with flying can't attack you
+
+[rare] Taskmaster, Mercenary Mimic
+Photographic Reflexes — At the beginning of your first main phase, until your next turn, Taskmaster becomes a copy of up to one target creature on the battlefield or creature card in a graveyard, except his name is Taskmaster, Mercenary Mimic and he's a legendary Human Mercenary Villain creature.
+   XX Misparse:missing_effect | At the beginning of your first main phase, until your next turn, Taskmaster becomes a copy of up to one target creature on the battlefield or creature card in a
+
+[rare] Vision Quest
+Search your library and/or graveyard for an artifact creature card with mana value X or less and put it onto the battlefield with X additional +1/+1 counters on it. If X is 4 or greater, it gains haste until end of turn. If you search your library this way, shuffle.
+   XX Misparse:missing_effect | and put it onto the battlefield with X additional +1/+1 counters on it. / If you search your library this way, shuffle.
+
+[rare] World War Hulk
+(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)
+I — The next red or green creature spell you cast this turn can be cast without paying its mana cost.
+II — Put three +1/+1 counters on target creature you control.
+III — Choose target creature you control. Until end of turn, double its power and toughness and it gains trample.
+   XX Misparse:wrong_duration | I — The next red or green creature spell you cast this turn can be cast without paying its mana cost. / and it gains trample.
+
+[mythic] Avengers Assemble!
+Flash
+Heroes you control get +2/+2.
+At the beginning of each end step, if you attacked with a Hero this turn or a Hero entered the battlefield under your control this turn, draw a card.
+   XX Misparse:condition_wrong | At the beginning of each end step, if you attacked with a Hero this turn or a Hero entered the battlefield under your control this turn, draw a card.
+
+[mythic] Captain Marvel, Earth's Protector
+Flash
+Flying, lifelink
+Power-up — {5}{W}{W}: Put a +1/+1 counter and an indestructible counter on Captain Marvel. (Activate each power-up ability only once. Reduce the cost by her mana cost if she entered this turn.)
+   XX Misparse:cost_wrong | Power-up — {5}{W}{W}: Put a +1/+1 counter and an indestructible counter on Captain Marvel.
+
+[mythic] Cosmic Cube
+Ward {2}
+Whenever you attack, look at the top six cards of your library. You may cast a spell from among them with mana value less than or equal to the greatest power among attacking creatures you control without paying its mana cost. Put the rest on the bottom of your library in a random order.
+   XX Misparse:dropped_qualifier | Put the rest on the bottom of your library in a random order.
+
+[mythic] Iron Man Armor
+When this Equipment enters, attach it to target creature you control.
+Equipped creature gets +2/+1 and has flying.
+{2}: If this Equipment isn't a creature, it becomes a 0/0 Construct Hero artifact creature with flying and "This creature gets +1/+1 for each artifact you control" until end of turn.
+Equip {2}
+   XX Misparse:missing_effect | When this Equipment enters, attach it to target creature you control. / {2}: If this Equipment isn't a creature, it becomes a 0/0 Construct Hero artifact creatu
+
+[mythic] Mjölnir, Hammer of Thor
+When Mjölnir enters, it deals 4 damage to up to one target creature.
+Double all damage equipped creature would deal.
+Equip worthy {1} (A creature is worthy if it's a legendary non-Villain that's red and/or white.)
+{2}{R}, Discard this card: It deals 2 damage to each creature.
+   XX Misparse:target_wrong | Equip worthy {1}
+
+[mythic] Shang-Chi, Master of Kung Fu
+You may activate abilities of creatures you control as though those creatures had haste.
+{T}: Add two mana of any one color. Spend this mana only to activate abilities of creature sources.
+   XX Misparse:dropped_qualifier | Spend this mana only to activate abilities of creature sources.
+
+[mythic] Black Panther, Wakandan King
+First strike
+Survey the Realm — Whenever Black Panther or another creature you control enters, put a +1/+1 counter on target land you control.
+Mine Vibranium — {3}: Move all +1/+1 counters from target land you control onto target creature. If one or more +1/+1 counters are moved this way, you gain that much life and draw a card.
+   XX Swallow:Condition_If | Mine Vibranium — {3}: Move all +1/+1 counters from target land you control onto target creature. If one or more +1/+1 counters are moved this way, you gain that
+
+[mythic] Concerted Effort
+At the beginning of each upkeep, creatures you control gain flying until end of turn if a creature you control has flying. The same is true for fear, first strike, double strike, landwalk, protection, trample, and vigilance.
+   XX Misparse:condition_wrong | At the beginning of each upkeep, creatures you control gain flying until end of turn if a creature you control has flying. / The same is true for fear, first st
+
+[mythic] Massacre Girl
+Menace
+When Massacre Girl enters, each other creature gets -1/-1 until end of turn. Whenever a creature dies this turn, each creature other than Massacre Girl gets -1/-1 until end of turn.
+   XX Misparse:wrong_duration | Whenever a creature dies this turn, each creature other than Massacre Girl gets -1/-1 until end of turn.
+
+[mythic] Storm, Force of Nature
+Flying, vigilance
+Ceaseless Tempest — Whenever Storm deals combat damage to a player, the next instant or sorcery spell you cast this turn has storm. (When you cast it, copy it for each spell cast before it this turn. You may choose new targets for the copies.)
+   XX Misparse:wrong_duration | Ceaseless Tempest — Whenever Storm deals combat damage to a player, the next instant or sorcery spell you cast this turn has storm.

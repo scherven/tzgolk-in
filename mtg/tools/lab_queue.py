@@ -28,11 +28,9 @@ DIR/lanes.json ({"cpu": {"threads": 6, "nice": 12}, ...}) is read before each
 step, so the thread count can change while the lane runs. A lane it doesn't
 name gets --threads (trainctl fills in {threads}: this computer's own number).
 
-On a Mac the lane makes room in two cases: the battery is below 40% and not being
-charged, or Rust code is being compiled (the rules engine takes up to 14 GB) and more than
-7 GB of swap is in use. The running step is stopped. It starts again when the computer is
-plugged in, or when swap is below 6 GB or the compile is over. After a compile, and when the
-lane starts, the next step waits up to 10 minutes for swap to fall below 7 GB.
+On a Mac the running step is stopped in one case, so that the computer doesn't run out of
+memory: Rust code is being compiled (the rules engine takes up to 14 GB) and more than 12 GB
+of swap is in use. It starts again when swap is below 10 GB or the compile is over.
 
 RUN_DIR/STOP: "now" kills the running step's process group; anything else
 stops after it. status.json: iter = steps done, note = the running step.
@@ -102,11 +100,7 @@ def no_room(waiting: bool = False) -> str | None:
     """Why this Mac has no room for a step now (see the module's text), or None; `waiting`: it had none before."""
     if sys.platform != "darwin":
         return None
-    power = say("pmset", "-g", "batt")
-    left = re.search(r"(\d+)%", power)
-    if "Battery Power" in power and left and int(left[1]) < 40:
-        return "waiting to be plugged in"
-    if swap_gb() > (6 if waiting else 7) and "--crate-name" in say("ps", "-axo", "command="):
+    if swap_gb() > (10 if waiting else 12) and "--crate-name" in say("ps", "-axo", "command="):
         return "waiting for a compile"
     return None
 
@@ -164,7 +158,6 @@ def main():
         os.replace(job / "status.json.tmp", job / "status.json")
 
     last = why = None
-    crowded = time.time()  # when a compile last had the memory
     while not halt["now"]:
         if stop.exists():
             return status("paused")
@@ -176,10 +169,6 @@ def main():
             time.sleep(2)
             continue
         why = no_room(waiting=why is not None)
-        if why:
-            crowded = time.time()
-        elif time.time() - crowded < 600 and swap_gb() > 7:
-            why = "waiting for memory"
         if why:
             if last != why:
                 status(why)

@@ -3,9 +3,9 @@ id: 2026-12-21-mtg-draft-free-labels
 title: Two drafters from the same start: reward from free play-training games against reward from label games
 area: mtg
 kind: run
-status: running
+status: stopped
 started: 2026-12-21 22:50
-ended:
+ended: 2026-12-22 00:29
 machine: mac
 asked_by: user
 recorded: live
@@ -48,11 +48,15 @@ From report 02, section 10, written 2026-12-21 21:10; the arms and `B` were adde
 
 ## Results
 
+- Queue stopped on 2026-12-22 at 00:29 on the user's word; unfinished steps wait in their queues and resume from their files.
 
 ## Verdict
 
 
 ## Next
+**Dropped on 2026-12-22.** The user replaced the joint draft, build and play plan with "play first, alone": a floor of basic rules, and the net only at
+decisions that matter. The waiting steps (the two drafters and their games; draft-F has 4 of 150 iterations) test the old net or plan and were taken out of the queue (kept in `dropped-*` next to it).
+
 
 
 ## Sources

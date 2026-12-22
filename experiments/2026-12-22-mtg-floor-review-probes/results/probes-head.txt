@@ -1,0 +1,136 @@
+
+### hart: 20/20 | Burnished Hart: 3, sacrifice for two lands
+  ends {(None, "{'kind': 'turn_limit'}"): 20}
+  notes {'open:attack:1': 20, 'floor:idle_step': 20}
+   struck   0/160  Priority | PassPriority
+   struck 160/160  Priority | ActivateAbility: ability_index=0, Burnished Hart
+   FORCED 20  Priority | PassPriority <- floor:idle_step
+
+### skeleton: 20/20 | Reassembling Skeleton back from the graveyard, empty board
+  ends {(None, "{'kind': 'turn_limit'}"): 20}
+  notes {'floor:idle_step': 20}
+   struck   0/100  Priority | PassPriority
+   struck 100/100  Priority | ActivateAbility: ability_index=0, Reassembling Skeleton
+   FORCED 20  Priority | PassPriority <- floor:idle_step
+
+### gainland: 20/20 | 2 Swamps + Ghoul in hand: gain-land and Swamp both allow the Ghoul
+  ends {(None, "{'kind': 'turn_limit'}"): 20}
+  notes {'open:2': 20}
+   struck  20/ 40  Priority | PassPriority
+   struck   0/ 20  Priority | PlayLand: Swamp, Swamp
+   struck  20/ 20  Priority | PlayLand: Bloodfell Caves, Bloodfell Caves
+   struck  20/ 40  Priority | CastSpell: Hungry Ghoul, Hungry Ghoul, type=Auto
+
+### gainland-control: 20/20 | same with a basic of another type instead of the gain-land
+  ends {(None, "{'kind': 'turn_limit'}"): 20}
+  notes {'open:2': 40}
+   struck  20/ 40  Priority | PassPriority
+   struck   0/ 20  Priority | PlayLand: Swamp, Swamp
+   struck   0/ 20  Priority | PlayLand: Mountain, Mountain
+   struck  20/ 40  Priority | CastSpell: Hungry Ghoul, Hungry Ghoul, type=Auto
+
+### rallier: 20/20 | Squad Rallier: look at four, 8 hits in 20 cards
+  ends {(None, "{'kind': 'turn_limit'}"): 20}
+  notes {'open:2': 26, 'open:attack:1': 20, 'open:3': 5, 'floor:idle_step': 1, 'open:4': 3, 'open:5': 1}
+   struck   0/ 27  Priority | PassPriority
+   struck   8/ 27  Priority | ActivateAbility: ability_index=0, Squad Rallier
+   struck   0/ 16  DigChoice | SelectCards
+   struck   0/  4  DigChoice | SelectCards: cards=9
+   struck   0/ 18  DigChoice | SelectCards: cards=#
+   struck   0/  1  DigChoice | SelectCards: cards=5
+   struck   0/  1  DigChoice | SelectCards: cards=2
+   struck   0/  1  DigChoice | SelectCards: cards=7
+   struck   0/  1  DigChoice | SelectCards: cards=8
+   struck   0/  2  DigChoice | SelectCards: cards=4
+   struck   0/  1  DigChoice | SelectCards: cards=6
+   struck   0/  1  DigChoice | SelectCards: cards=1
+   FORCED 1  Priority | PassPriority <- floor:idle_step
+
+### vivien: 20/20 | Vivien Reid +1: 12 lands and 8 creatures in 20 cards
+  ends {(None, "{'kind': 'turn_limit'}"): 20}
+  notes {'open:2': 17, 'open:3': 4}
+   struck   0/ 28  Priority | PassPriority
+   struck  16/ 28  Priority | ActivateAbility: ability_index=0, Vivien Reid
+   struck   0/  9  DigChoice | SelectCards
+   struck   0/ 13  DigChoice | SelectCards: cards=#
+
+### ghoul-control: 20/20 | Hungry Ghoul eats a 1/1: a bad trade
+  ends {(None, "{'kind': 'turn_limit'}"): 20}
+  notes {'open:2': 20, 'open:attack:1': 20}
+   struck   0/ 20  Priority | PassPriority
+   struck   0/ 20  Priority | ActivateAbility: ability_index=0, Hungry Ghoul
+
+### gourmand: 20/20 | Vampire Gourmand attacks: sacrifice a 1/1 to draw and be unblockable
+  ends {(None, "{'kind': 'turn_limit'}"): 20}
+  notes {'open:attack:2': 20}
+   struck   0/ 20  OptionalEffectChoice | DecideOptionalEffect: accept=false
+   struck  20/ 20  OptionalEffectChoice | DecideOptionalEffect: accept=true
+
+### ballista: 20/20 | Walking Ballista 4: +1/+1 counter on itself (no other effect)
+  ends {(None, "{'kind': 'turn_limit'}"): 20}
+  notes {'open:attack:1': 20}
+   struck   0/ 40  Priority | PassPriority
+   struck  40/ 40  Priority | ActivateAbility: ability_index=0, Chronomaton
+
+### fog: 0/20 | Fog at 3 life facing 6 power
+  ends {(1, "{'kind': 'game_over'}"): 20}
+  notes {}
+   struck   0/ 80  Priority | PassPriority
+   struck  80/ 80  Priority | CastSpell: Fog, Fog, type=Auto
+
+### grow: 20/20 | Grow from the Ashes: fetch a land
+  ends {(None, "{'kind': 'turn_limit'}"): 20}
+  notes {'open:2': 20, 'open:21': 20}
+   struck   0/ 20  Priority | PassPriority
+   struck   0/ 20  Priority | CastSpell: Grow from the Ashes, Grow from the Ashes, type=Auto
+   struck   0/ 20  SearchChoice | SelectCards
+   struck   0/ 15  SearchChoice | SelectCards: cards=5
+   struck   0/ 17  SearchChoice | SelectCards: cards=7
+   struck   0/ 20  SearchChoice | SelectCards: cards=8
+   struck   0/ 19  SearchChoice | SelectCards: cards=9
+   struck   0/312  SearchChoice | SelectCards: cards=#
+   struck   0/ 17  SearchChoice | SelectCards: cards=6
+
+### signinblood: 20/20 | Sign in Blood: two cards for two life
+  ends {(None, "{'kind': 'turn_limit'}"): 20}
+  notes {'open:2': 20}
+   struck   0/ 20  Priority | PassPriority
+   struck   0/ 20  Priority | CastSpell: Sign in Blood, Sign in Blood, type=Auto
+   struck  20/ 20  TargetSelection | ChooseTarget: Player=0
+   struck   0/ 20  TargetSelection | ChooseTarget: Player=1
+   struck  20/ 20  TargetSelection | CancelCast
+
+### nightswhisper: 20/20 | Night's Whisper: two cards for two life
+  ends {(None, "{'kind': 'turn_limit'}"): 20}
+  notes {}
+   struck   0/ 40  Priority | PassPriority
+   struck  40/ 40  Priority | CastSpell: Night's Whisper, Night's Whisper, type=Auto
+
+### villagerites: 20/20 | Village Rites: a 1/1 for two cards
+  ends {(None, "{'kind': 'turn_limit'}"): 20}
+  notes {'open:2': 20, 'floor:land': 20}
+   struck  20/ 40  Priority | PassPriority
+   struck   0/ 20  Priority | CastSpell: Village Rites, Village Rites, type=Auto
+   struck   0/ 10  PayCost | SelectCards: cards=#
+   struck  20/ 20  PayCost | CancelCast
+   struck  20/ 40  Priority | PlayLand: Swamp, Swamp
+   struck   0/  1  PayCost | SelectCards: cards=8
+   struck   0/  2  PayCost | SelectCards: cards=1
+   struck   0/  1  PayCost | SelectCards: cards=7
+   struck   0/  1  PayCost | SelectCards: cards=3
+   struck   0/  2  PayCost | SelectCards: cards=4
+   struck   0/  1  PayCost | SelectCards: cards=9
+   struck   0/  2  PayCost | SelectCards: cards=2
+   FORCED 20  Priority | PlayLand: Swamp, Swamp <- floor:land
+
+### lifelink: 20/20 | two 3/3s, opponent at 3 with a 1/1 lifelink blocker: it lives on 1
+  ends {(0, "{'kind': 'game_over'}"): 20}
+  notes {'floor:lethal_attack': 20}
+
+### lifelink-control: 20/20 | same with a 1/1 without lifelink: lethal
+  ends {(0, "{'kind': 'game_over'}"): 20}
+  notes {'floor:lethal_attack': 20}
+
+### clue: 20/20 | Food 2: gain 3 at 5 life
+  ends {(None, "{'kind': 'turn_limit'}"): 20}
+  notes {'open:attack:1': 20}

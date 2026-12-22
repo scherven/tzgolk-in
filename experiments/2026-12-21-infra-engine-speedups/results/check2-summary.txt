@@ -1,0 +1,13 @@
+engine_check 2026-12-22 06:30
+old /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/perfws/e149/bin2/old  4c0d55180c
+new /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/perfws/e149/bin2/new  f1d31916a9
+cards card-data.json 50fd732722, coverage-data.json 6485145ac6, draft-pools.json c4f87d6a77
+      made by phase b0bbee8ebc, in /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/perfws/e149/cards
+macOS-27.0.1-arm64-arm-64bit, arm, 14 threads
+
+A  PASS         18 of 18 equal    self-play, all record files, 1,800 games, 201,775 decisions
+B  PASS         36 of 36 equal    OLD's games replayed: moves, inputs, results, 3,600 games, 1,576,055 decisions
+C  PASS         24 of 24 equal    payment shortcuts against the long way, 2,100 games, 1,093,390 decisions
+D  PASS         24 of 24 equal    whole state and view; sampled worlds, 960 games, 769,438 decisions
+
+RESULT: PASS (A, B, C, D)

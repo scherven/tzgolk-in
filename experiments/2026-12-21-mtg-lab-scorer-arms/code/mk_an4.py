@@ -1,0 +1,20 @@
+"""arms_an.py (3 arms) -> arms4_an.py (4 arms: A, B, C, D = A's pools built by the pooled scorer)."""
+p = "/private/tmp/claude-501/s/742755005323/scratchpad/arms_an.py"; t = open(p).read()
+def sub(a, b, n=1):
+    global t
+    assert t.count(a) == n, (t.count(a), a[:70]); t = t.replace(a, b)
+sub('np.load(DP / "arms.npz")', 'np.load(DP / "arms4.npz")'); sub("assert N == 3 * nF", "assert N == 4 * nF"); sub('games("arms")', 'games("arms4")')
+sub('S["pooled"] = X @ np.load(W / "s_pooled.npz")["w"].astype(np.float32)', 'S["pooled"] = X @ weights_of(json.loads((W / "s-pooled.json").read_text()), NAMES).astype(np.float32)')
+sub("np.where(arm < 2, pod_[base], 10**6 + base)", "np.where(arm != 2, pod_[base], 10**6 + base)"); sub("np.where(arm < 2, cell_[base], 10**6 + base)", "np.where(arm != 2, cell_[base], 10**6 + base)")
+sub("t[arm < 2] += np.tile(own, 2); t[arm == 1] = t[arm == 0] + f.normal(.05, .1, nF)", "t[arm != 2] += np.tile(own, 3); t[arm == 1] = t[arm == 0] + f.normal(.05, .1, nF)"); sub('os.environ.get("N", 25000)', 'os.environ.get("N", 30000)')
+sub('print("TRUTH A vs C %.4f  B vs C %.4f  B vs A %.4f" % (p_(0, 2), p_(1, 2), p_(1, 0)))', 'print("TRUTH A vs C %.4f  B vs C %.4f  B vs A %.4f  D vs A %.4f" % (p_(0, 2), p_(1, 2), p_(1, 0), p_(3, 0)))')
+sub('contrast(np.array([1, 2, 0])[arm], ["C", "A", "B"], {"A vs C": {"A": 1, "C": -1}, "B vs C": {"B": 1, "C": -1}, "B vs A": {"B": 1, "A": -1}})', 'contrast(np.array([1, 2, 0, 3])[arm], ["C", "A", "B", "D"], {"A vs C": {"A": 1, "C": -1}, "D vs A": {"D": 1, "A": -1}, "B vs A": {"B": 1, "A": -1}, "D vs C": {"D": 1, "C": -1}, "B vs C": {"B": 1, "C": -1}})')
+sub('ix = {"A": 0, "B": 1, "C": 2}', 'ix = {"A": 0, "B": 1, "C": 2, "D": 3}'); sub('f"{k} {wr(s[arm==ix[p]], s[arm==ix[q]]):.3f}"', 'f"{k} {.5+wr(s[arm==ix[p]], s[arm==ix[q]])-wr(s[arm==ix[q]], s[arm==ix[q]]):.3f}"')
+sub('grp = np.where(arm == 2, 0, 1 + 2 * (arm == 1) + g17); names = ["C", "A16", "A17", "B16", "B17"]', 'grp = np.where(arm == 2, 0, 1 + 2 * np.array([0, 1, 0, 2])[arm] + g17); names = ["C", "A16", "A17", "B16", "B17", "D16", "D17"]')
+sub('"17 lands -> 18": {"B17": 1, "A17": -1}, ', '"17 lands -> 18": {"B17": 1, "A17": -1}, "D vs A, A had 16 lands": {"D16": 1, "A16": -1}, "D vs A, A had 17 lands": {"D17": 1, "A17": -1}, ')
+sub('gp = np.where(arm == 2, 0, np.where(arm == 1, -1, 1 + (pol[base] == "D")))', 'gp = np.where(arm == 2, 0, np.where(np.isin(arm, (1, 3)), -1, 1 + (pol[base] == "D")))')
+sub('pg = np.where(arm == 2, 6, arm * 3 + np.where(pol[base] == "D", 1, 0)); key = (pg[i] * 7 + pg[o]) * 2 + seat', 'pg = np.where(arm == 2, 8, arm * 2 + np.where(pol[base] == "D", 1, 0)); key = (pg[i] * 9 + pg[o]) * 2 + seat')
+sub('T = {"A": tables(w == 0), "A+B": tables(w < 2), "C": tables(w == 2)}', 'T = {"A": tables(w == 0), "A+B+D": tables(w != 2), "C": tables(w == 2)}'); sub('for t in ("A", "A+B"):', 'for t in ("A", "A+B+D"):'); t = t.replace('T["A+B"]', 'T["A+B+D"]')
+sub('("A-A, A-B, B-B", (arm[a] < 2) & (arm[b] < 2))', '("games among A, B, D", (arm[a] != 2) & (arm[b] != 2))')
+sub("Three arms, many games each:", "Four arms, many games each (D = the pools of A built by the pooled free-label scorer):")
+open(p.replace("arms_an", "arms4_an"), "w").write(t)

@@ -1,8 +1,6 @@
-diff --git a/mtg/ai/src/bin/mtg-play.rs b/mtg/ai/src/bin/mtg-play.rs
-index a414879..5ad7c49 100644
 --- a/mtg/ai/src/bin/mtg-play.rs
 +++ b/mtg/ai/src/bin/mtg-play.rs
-@@ -1,15 +1,238 @@
+@@ -1,21 +1,247 @@
  //! selfplay commands (spec | collect | arena | replay-check | stats) for the play layer,
  //! plus `extras` (arrays for logged games, see `mtg_ai::extras`).
 +//! Scratch copy with an engine speed/equality harness (`perf`), see `mod perf`.
@@ -242,22 +240,20 @@ index a414879..5ad7c49 100644
          std::env::set_var("MTG_MAX_GAME_SECS", "1e9");
      }
      let _ = mtg_ai::ctx::ctx();
-@@ -17,5 +240,8 @@ fn main() {
+     let args: Vec<String> = std::env::args().skip(1).collect();
      if args.first().map(String::as_str) == Some("extras") {
          return mtg_ai::extras::main(&args[1..]);
-     }
++    }
 +    if args.first().map(String::as_str) == Some("perf") {
 +        return perf::main(&selfplay::cli::Args::parse(&args[1..]));
-+    }
+     }
      selfplay::cli::main::<mtg_ai::play::PlayGame>();
  }
-diff --git a/mtg/ai/src/play.rs b/mtg/ai/src/play.rs
-index 5b27384..c89c640 100644
 --- a/mtg/ai/src/play.rs
 +++ b/mtg/ai/src/play.rs
-@@ -803,7 +803,9 @@ impl PlayGame {
-                 return None;
-             };
+@@ -834,7 +834,9 @@
+                 continue;
+             }
              let t = std::time::Instant::now();
 +            let m0 = meter::now();
              let mut contract = issue(&self.full, owner, actor);
@@ -265,7 +261,7 @@ index 5b27384..c89c640 100644
              if self.modes[actor.0.min(1) as usize] == combat::STEPS && !contract.candidates.is_empty() {
                  contract.candidates.extend(combat::more_splits(&self.full));
              }
-@@ -811,6 +813,7 @@ impl PlayGame {
+@@ -842,6 +844,7 @@
                  let waiting = format!("{:.120}", format!("{:?}", self.full.waiting_for));
                  self.note_slow("issue", t, Site::of(&self.full), Some(waiting), None);
              }
@@ -273,7 +269,7 @@ index 5b27384..c89c640 100644
              if contract.candidates.is_empty() {
                  // As in the room: cancel a pending cast nothing can complete.
                  if let Some(next) = self.guard.host_cancel(&self.full) {
-@@ -847,7 +850,10 @@ impl PlayGame {
+@@ -878,7 +881,10 @@
                  }
                  continue;
              }
@@ -284,7 +280,7 @@ index 5b27384..c89c640 100644
              let opp = PlayerId(1 - actor.0.min(1));
              let hidden: Vec<String> = self
                  .full
-@@ -930,7 +936,11 @@ impl PlayGame {
+@@ -987,7 +993,11 @@
          let site = Site::of(&self.full);
          self.steps += 1;
          let t = std::time::Instant::now();
@@ -296,10 +292,12 @@ index 5b27384..c89c640 100644
          self.note_slow("apply", t, site, None, Some(&action));
          match applied {
              AiProposalApplication::AppliedAction { .. } | AiProposalApplication::AppliedStackPass { .. } => {
-@@ -1240,3 +1250,302 @@ fn heuristic_bot(g: &PlayGame, legal: &[u16], _rng: &mut SmallRng) -> usize {
-         })
-         .unwrap_or(0)
- }
+@@ -1389,5 +1399,330 @@
+         }
+         println!("{worlds} worlds; {:.0}% of the opponent's hidden cards are the real ones", 100.0 * right as f64 / dealt as f64);
+         assert!(worlds > 100);
++    }
++}
 +
 +/// Perf harness (scratch copy only): fingerprints of everything a game shows,
 +/// so two engine builds can be compared decision by decision.
@@ -385,7 +383,7 @@ index 5b27384..c89c640 100644
 +            t.issued += 1;
 +            let mut js = 0;
 +            if t.level >= 2 {
-+                js = json(&undisplayed(state));
++                js = bare(state);
 +                t.bare = mix(t.bare, js);
 +                t.state = mix(t.state, json(state));
 +            }
@@ -402,7 +400,7 @@ index 5b27384..c89c640 100644
 +            let mut t = t.borrow_mut();
 +            let Some(t) = t.as_mut() else { return };
 +            if t.level >= 2 {
-+                let h = json(&undisplayed(view));
++                let h = bare(view);
 +                t.vbare = mix(t.vbare, h);
 +                t.view = mix(t.view, json(view));
 +                if let Some(v) = t.steps.as_mut() {
@@ -441,7 +439,33 @@ index 5b27384..c89c640 100644
 +    }
 +
 +    pub fn final_state(g: &PlayGame) -> (u64, u64) {
-+        (json(&g.full), json(&undisplayed(&g.full)))
++        (json(&g.full), bare(&g.full))
++    }
++
++    /// The fingerprint of `state` without what only a screen reads. The undo lists of a cast or an activation in
++    /// progress hold every changed value, screen fields included: those entries are left out as well.
++    fn bare(state: &GameState) -> u64 {
++        const SCREEN: [&str; 8] = ["unimplemented_mechanics", "has_summoning_sickness", "devotion", "has_mana_ability", "mana_ability_index", "available_mana_pips", "blocked_abilities", "commander_tax"];
++        let s = undisplayed(state);
++        let mut text = match serde_json::to_string(&s) {
++            Ok(t) => t,
++            Err(e) => return self::text(&e.to_string()),
++        };
++        if text.contains("\"spell_cast_reversal\":{") || text.contains("\"activation_reversal\":{") {
++            let mut v: serde_json::Value = serde_json::from_str(&text).expect("the state is JSON");
++            for (k, l) in [("spell_cast_reversal", "undo"), ("spell_cast_reversal", "comparison_undo"), ("activation_reversal", "undo")] {
++                if let Some(list) = v.get_mut(k).and_then(|r| r.get_mut(l)).and_then(|l| l.as_array_mut()) {
++                    list.retain(|edit| {
++                        let path = edit.as_object().and_then(|e| e.values().next()).and_then(|e| e["path"].as_array());
++                        !path.is_some_and(|p| p.len() >= 3 && p[0] == "objects" && p[2].as_str().is_some_and(|f| SCREEN.contains(&f)))
++                    });
++                }
++            }
++            text = v.to_string();
++        }
++        let mut h = Fnv(0xcbf2_9ce4_8422_2325);
++        std::io::Write::write_all(&mut h, text.as_bytes()).expect("hashing can't fail");
++        h.0
 +    }
 +
 +    /// `state` without what only a screen reads (what `derive_card_and_identity_display` writes).
@@ -597,5 +621,5 @@ index 5b27384..c89c640 100644
 +    #[inline(never)]
 +    fn focus_pass(s: &mut GameState, c: &AiDecisionContract, actor: PlayerId, action: &GameAction) {
 +        let _ = std::hint::black_box(apply_ai_action_proposal(s, c, actor, action.clone(), 0));
-+    }
-+}
+     }
+ }

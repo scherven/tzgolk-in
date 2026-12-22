@@ -3,9 +3,9 @@ id: 2026-12-21-mtg-lab-net-study
 title: Is the play net too small, or are its inputs the limit? (offline fits on c08 self-play)
 area: mtg
 kind: probe
-status: running
+status: stopped
 started: 2026-12-21 18:37
-ended:
+ended: 2026-12-22 00:29
 machine: mac
 asked_by: user
 recorded: reconstructed (lab queue logs, net-study results.jsonl, mtg/research/bridge2/04-net-study.md draft; see Sources)
@@ -65,6 +65,9 @@ first try (5,000 games: 0.3634 with, 0.3631 without). Value heads are under-trai
 queued or running. Unverified: these are offline fits, not arena strength.
 
 ## Next
+**Dropped on 2026-12-22.** The user replaced the joint draft, build and play plan with "play first, alone": a floor of basic rules, and the net only at
+decisions that matter. The waiting steps (longer rollouts, bigger value nets) test the old net or plan and were taken out of the queue (kept in `dropped-*` next to it).
+
 Running/queued at pause (~20:33 local): GPU `044-netstudy-p1a` (in progress), `046-netstudy-r4a`, `046-netstudy-v1b`,
 `049-netstudy-d1a`, `049-netstudy-v2a`; CPU `045-netstudy-roll-1/2`, `050-netstudy-roll-3/4/5-extras` (rollout data).
 Do not try "just a bigger MLP" again without new inputs; see the combat record for the input lever.

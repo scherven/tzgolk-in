@@ -1,0 +1,12 @@
+cyc replay             0.354 +- 0.026 n 4 {'FDN-0-1': 0.363, 'FDN-0-2': 0.359, 'DSK-1-1': 0.364, 'KTK-1-1': 0.33}
+cyc self-play, mode 1  0.408 +- 0.133 n 4 {'FDN seed 1': 0.53, 'FDN seed 2': 0.382, 'DSK seed 1': 0.374, 'KTK seed 1': 0.344}
+cyc self-play, mode 0  0.373  n 1 {'FDN seed 1': 0.373}
+cyc all                0.380 +- 0.045 n 9 
+ins replay             0.345 +- 0.027 n 4 {'FDN-0-1': 0.357, 'FDN-0-2': 0.354, 'DSK-1-1': 0.349, 'KTK-1-1': 0.32}
+ins self-play, mode 1  0.417 +- 0.187 n 4 {'FDN seed 1': 0.591, 'FDN seed 2': 0.377, 'DSK seed 1': 0.361, 'KTK seed 1': 0.336}
+ins self-play, mode 0  0.368  n 1 {'FDN seed 1': 0.368}
+ins all                0.379 +- 0.063 n 9 
+cpu replay             0.354 +- 0.026 n 4 {'FDN-0-1': 0.363, 'FDN-0-2': 0.358, 'DSK-1-1': 0.364, 'KTK-1-1': 0.33}
+cpu self-play, mode 1  0.411 +- 0.136 n 4 {'FDN seed 1': 0.537, 'FDN seed 2': 0.385, 'DSK seed 1': 0.376, 'KTK seed 1': 0.347}
+cpu self-play, mode 0  0.376  n 1 {'FDN seed 1': 0.376}
+cpu all                0.382 +- 0.047 n 9 

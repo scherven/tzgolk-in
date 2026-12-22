@@ -1,6 +1,6 @@
 # 02. How good is the draft's reward?
 
-2026-12-21. DRAFT: section 4 and parts of 1 and 5 wait for three queued steps. Their rules were written before the results (section 0).
+2026-12-22. The four-arm games of section 0 are in (results right below its rules). The other two queued steps were dropped.
 
 - S = the linear deck scorer. S*(pool) = its score for the best deck the pool can make = the draft reward.
 - "Points" = percentage points of win probability. "Gain" = log-loss gain over a coin flip per game, in nats, after rescaling the scorer to the test games.
@@ -43,6 +43,19 @@ One run of 30,000 distinct games. Final play net, best move, 4,608 decks in four
 | B vs A: does one more land help? | At +1.5 or more with the interval above 0: the last refit's land weights are wrong, and the 16-17 land limit taken from human decks costs real strength. At 0 or less: the free labels overrate lands on drafted decks |
 | Inside A: how much do decks from the same packs differ in truth, and how much of it does S see? | If S's correlation with true strength inside the same packs is below 0.8, the scorer limits the draft. If the true spread inside the same packs is below 3 points, better rewards are not worth much |
 | Every cycle's drafter against the one before it: which scorer predicted the real gates, above all the two rejected drafters (0.477 and 0.459)? | The scorer that ranks those two below the accepted one is the one to use |
+
+**Results** (30,000 games, 2026-12-22 00:20):
+
+| Comparison | Real games | Free labels said | Last refit said | By the rule |
+|---|---|---|---|---|
+| A vs C: final drafter vs the drafter after cycle 0 | **0.472 ±0.013** | 0.461 | 0.494 | at 0.48 or less, interval below 0.49: **the drafter went backwards** |
+| D vs A: A's pools, built by the free-label scorer | **0.513 ±0.011** | 0.520 | 0.490 | +1 or more, interval above 0: **use the free-label scorer** |
+| B vs A: one more basic land | 0.511 ±0.011 | 0.524 | 0.490 | below +1.5: open |
+| D vs C (no rule set) | 0.485 ±0.012 | 0.481 | 0.484 | the better builder wins back about half |
+
+Inside A, decks from the same packs differ by 4.4 points [3.2, 5.4]. The last refit's correlation with that is 0.95 [0.81, 1.21], the free labels' 0.86 [0.73, 1.12].
+So the last refit ranks one drafter's decks well and misses the error they all share. A and C differ in packs and builder too, so A vs C judges drafter
+and builder together. The last question was not tested.
 
 ## 1. The ceiling
 

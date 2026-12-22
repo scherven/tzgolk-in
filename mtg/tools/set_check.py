@@ -2,7 +2,7 @@
 """Is a set or cube ready for training? Rooms of heuristic agents, checked for engine trouble.
 
 usage: python3.12 mtg/tools/set_check.py --out DIR [--rooms 50] [--seed 1] [--threads 6]
-           [--agents heuristic*8] [--bin MTG] [--names-bin MTG-17L] FORMAT ...
+           [--allow-unsupported] [--agents heuristic*8] [--bin MTG] [--names-bin MTG-17L] FORMAT ...
        python3.12 mtg/tools/set_check.py --out DIR --files ROOMS.jsonl ... [--limit 1000]
 
 FORMAT is set:CODE or cube:NAME:LIST[:N]. For each one: draft, build and play
@@ -46,7 +46,7 @@ def label(fmt: str) -> str:
 
 
 def vocabulary(fmt: str, names_bin: str) -> set:
-    out = subprocess.run([names_bin, "cards"], env={**os.environ, "MTG_FORMAT": fmt}, capture_output=True, text=True, check=True).stdout
+    out = subprocess.run([names_bin, "cards"], env={**os.environ, "MTG_FORMAT": fmt}, stdout=subprocess.PIPE, text=True, check=True).stdout
     return set(json.loads(out))
 
 
@@ -109,6 +109,7 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--threads", type=int, default=6)
     ap.add_argument("--agents", default="heuristic*8")
+    ap.add_argument("--allow-unsupported", action="store_true", help="keep the cards phase flags as unsupported in the packs")
     ap.add_argument("--bin", default=str(REPO / "mtg/data.nosync/heur-lab/bin/mtg8"))
     ap.add_argument("--names-bin", default=str(REPO / "mtg/target.nosync/release/mtg-17l"))
     a = ap.parse_args()
@@ -125,7 +126,7 @@ def main():
                     tmp.unlink(missing_ok=True)
                     with open(out.with_suffix(".log"), "w") as log:
                         CHILD["p"] = subprocess.Popen([a.bin, "run", "--format", fmt, "--agents", a.agents, "--rooms", str(a.rooms), "--seed", str(a.seed),
-                                                       "--threads", str(a.threads), "--out", str(tmp)], stdout=log, stderr=log)
+                                                       "--threads", str(a.threads), "--out", str(tmp)] + ["--allow-unsupported"] * a.allow_unsupported, stdout=log, stderr=log)
                         if CHILD["p"].wait():
                             print(f"{fmt}: failed, see {out.with_suffix('.log')}: {out.with_suffix('.log').read_text()[-300:]}", flush=True)
                             continue

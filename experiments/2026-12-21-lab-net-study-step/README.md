@@ -3,9 +3,9 @@ id: 2026-12-21-lab-net-study-step
 title: "One policy update from logged games: PPO's loss or a fit of move values, how many games, how many passes?"
 area: mtg
 kind: test
-status: running
+status: stopped
 started: 2026-12-21 20:59
-ended:
+ended: 2026-12-22 00:29
 machine: mac
 asked_by: user
 recorded: live
@@ -48,6 +48,9 @@ Running. Steps: `044-netstudy-step1` (old code, 4.0 GB of memory and 0.5 s per b
 Open.
 
 ## Next
+**Dropped on 2026-12-22.** The user replaced the joint draft, build and play plan with "play first, alone": a floor of basic rules, and the net only at
+decisions that matter. The waiting steps (the rest of the one-step comparison) test the old net or plan and were taken out of the queue (kept in `dropped-*` next to it).
+
 Open.
 
 ## Sources

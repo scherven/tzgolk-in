@@ -1,0 +1,2 @@
+fixed        n=1200 score 52.42  vs full +0.17 ± 0.26 (paired se), 10 results differ
+full         n=1200 score 52.25

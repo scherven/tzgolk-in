@@ -1,0 +1,23 @@
+engine_check 2026-12-22 05:37
+old /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/perfws/e149/bin/old  9307dc24f4
+new /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/perfws/e149/bin/new  dec8e945da
+cards card-data.json 50fd732722, coverage-data.json 6485145ac6, draft-pools.json c4f87d6a77
+      made by phase b0bbee8ebc, in /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/perfws/e149/cards
+macOS-27.0.1-arm64-arm-64bit, arm, 14 threads
+
+A  PASS         18 of 18 equal    self-play, all record files, 1,800 games, 201,775 decisions
+B  FAIL         34 of 36 equal    OLD's games replayed: moves, inputs, results, 3,600 games, 1,576,055 decisions
+     B-DSK-1-5: games-00.bin.zst#53: fbare (first ...fed1c458cf0f3e refused 0 sum 0000000000000000 | second ...f979381bab2034 refused 0 sum 0000000000000000)
+     B-DSK-1-6: games-00.bin.zst#26: fbare (first ...8307ed4c5b9e0a refused 0 sum 0000000000000000 | second ...c61545825f2e5a refused 0 sum 0000000000000000)
+C  FAIL         21 of 24 equal    payment shortcuts against the long way, 2,100 games, 1,092,299 decisions, 5 that replay on neither side
+     C-DSK-0-5: games-00.bin.zst#57: fbare, final (first ...4d5bed3bb27416 refused 0 sum 0000000000000000 | second ...62601f93435c12 refused 0 sum 0000000000000000)
+     C-FDN-1-4-roll: games-00.bin.zst#66 doesn't replay on either side: 00000000 inputs 029fbc5bfcb0ae17 issued 557 offered 56 PANIC
+     C-DSK-1-4-roll: games-00.bin.zst#2 doesn't replay on either side: 00000000 inputs fcffe69e1d9d60c0 issued 618 offered 80 PANIC
+D  FAIL         19 of 24 equal    whole state and view; sampled worlds, 960 games, 767,256 decisions, 10 that replay on neither side
+     D-DSK-0-1: games-00.bin.zst#26: bare (first ...fc09d27dc4fe1d refused 0 sum 0000000000000000 | second ...fc09d27dc4fe1d refused 0 sum 0000000000000000)
+     D-FDN-1-4-roll: games-00.bin.zst#66 doesn't replay on either side: 00000000 inputs 029fbc5bfcb0ae17 issued 557 offered 56 PANIC
+     D-FDN-1-4-roll-shown: games-00.bin.zst#66 doesn't replay on either side: 00000000 inputs 029fbc5bfcb0ae17 issued 557 offered 56 PANIC
+     D-DSK-1-4-roll: games-00.bin.zst#2 doesn't replay on either side: 00000000 inputs fcffe69e1d9d60c0 issued 618 offered 80 PANIC
+     D-DSK-1-4-roll-shown: games-00.bin.zst#2 doesn't replay on either side: 00000000 inputs fcffe69e1d9d60c0 issued 618 offered 80 PANIC
+
+RESULT: FAIL (B, C, D)

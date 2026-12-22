@@ -1,0 +1,4 @@
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/phase-wt.nosync/ori-build && git checkout -q --detach 0526f22532 && export CARGO_TARGET_DIR=/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/target.nosync CARGO_BUILD_JOBS=4 && git log --oneline -1 | cut -c1-80;
+echo "=== integration_3 big stack"; RUST_MIN_STACK=67108864 nice -n 15 cargo test -j 4 -p phase-engine --test integration_3 -- --test-threads 4 > /private/tmp/claude-501/s/619014157578/scratchpad/cardfix-i3big.log 2>&1; echo "rc=$?"; grep -E "^test .*FAILED|panicked|overflow|test result" /private/tmp/claude-501/s/619014157578/scratchpad/cardfix-i3big.log | head -20;
+echo "=== integration_3 sequential"; nice -n 15 cargo test -j 4 -p phase-engine --test integration_3 -- --test-threads 1 > /private/tmp/claude-501/s/619014157578/scratchpad/cardfix-i3seq.log 2>&1; echo "rc=$?"; grep -vE " ok$" /private/tmp/claude-501/s/619014157578/scratchpad/cardfix-i3seq.log | tail -8;
+echo DONE

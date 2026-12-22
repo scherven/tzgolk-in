@@ -3,9 +3,9 @@ id: 2026-12-21-mtg-lab-avg-nets
 title: Weight-averaged play nets vs c08, and the plateau ladder of averaged windows
 area: mtg
 kind: arena
-status: running
+status: stopped
 started: 2026-12-21 18:16
-ended:
+ended: 2026-12-22 00:29
 machine: mac
 asked_by: user
 recorded: reconstructed (lab queue logs, transcript c33f5133, mtg/research/bridge2/03-ppo-noise.md; see Sources)
@@ -50,6 +50,9 @@ plateau nets are a noise cloud around a slowly moving centre (~1 point per 400,0
 (`861abe9`). The earlier rungs of the ladder and the heuristic-bot arms were not run yet.
 
 ## Next
+**Dropped on 2026-12-22.** The user replaced the joint draft, build and play plan with "play first, alone": a floor of basic rules, and the net only at
+decisions that matter. The waiting steps (the other averaging windows, against the heuristic) test the old net or plan and were taken out of the queue (kept in `dropped-*` next to it).
+
 Queued, not run when the lanes paused (~20:33 local): `046-win-1060-vs-610`, `047-win-610-vs-160`, `047-avg-vs-heuristic`,
 `047-c08-vs-heuristic`. Use `ppo.py --avg` in the next play run rather than re-running averaging arenas.
 

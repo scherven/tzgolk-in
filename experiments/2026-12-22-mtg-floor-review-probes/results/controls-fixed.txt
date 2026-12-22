@@ -1,0 +1,47 @@
+
+### ghoul-big: 6/6 | Hungry Ghoul eats a 3/3 for a counter
+  ends {(None, "{'kind': 'turn_limit'}"): 6}
+  notes {'open:attack:2': 6, 'floor:idle_step': 6}
+   struck   0/ 48  Priority | PassPriority
+   struck  48/ 48  Priority | ActivateAbility: ability_index=0, Hungry Ghoul
+   FORCED 6  Priority | PassPriority <- floor:idle_step
+
+### fog-own-turn: 6/6 | Fog on my own turn with no attack
+  ends {(None, "{'kind': 'turn_limit'}"): 6}
+  notes {'floor:idle_step': 6}
+   struck   0/ 30  Priority | PassPriority
+   struck  30/ 30  Priority | CastSpell: Fog, Fog, type=Auto
+   FORCED 6  Priority | PassPriority <- floor:idle_step
+
+### stab-own: 6/6 | removal with only my own creature to hit
+  ends {(None, "{'kind': 'turn_limit'}"): 6}
+  notes {'open:attack:1': 6, 'floor:idle_step': 6}
+   struck   0/ 48  Priority | PassPriority
+   struck  48/ 48  Priority | CastSpell: Stab, Stab, type=Auto
+   FORCED 6  Priority | PassPriority <- floor:idle_step
+
+### signinblood: 6/6 | Sign in Blood: which player
+  ends {(None, "{'kind': 'turn_limit'}"): 6}
+  notes {'open:2': 6, 'floor:land': 6}
+   struck   6/ 12  Priority | PassPriority
+   struck   0/  6  Priority | CastSpell: Sign in Blood, Sign in Blood, type=Auto
+   struck   0/  6  TargetSelection | ChooseTarget: Player=0
+   struck   6/  6  TargetSelection | ChooseTarget: Player=1
+   struck   6/  6  TargetSelection | CancelCast
+   struck   6/ 12  Priority | PlayLand: Swamp, Swamp
+   FORCED 6  Priority | PlayLand: Swamp, Swamp <- floor:land
+
+### tapland-costs-a-spell: 6/6 | two Swamps and a three-drop: the gain-land must stay struck
+  ends {(None, "{'kind': 'turn_limit'}"): 6}
+  notes {'open:2': 6}
+   struck   6/ 12  Priority | PassPriority
+   struck   0/  6  Priority | PlayLand: Swamp, Swamp
+   struck   6/  6  Priority | PlayLand: Bloodfell Caves, Bloodfell Caves
+   struck   0/  6  Priority | CastSpell: Crypt Feaster, Crypt Feaster, type=Auto
+
+### unsummon-own: 6/6 | bounce with only my own 3/3
+  ends {(None, "{'kind': 'turn_limit'}"): 6}
+  notes {'open:attack:1': 6, 'floor:idle_step': 6}
+   struck   0/ 48  Priority | PassPriority
+   struck  48/ 48  Priority | CastSpell: Unsummon, Unsummon, type=Auto
+   FORCED 6  Priority | PassPriority <- floor:idle_step

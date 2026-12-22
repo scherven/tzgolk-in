@@ -3,10 +3,10 @@ id: 2026-12-21-mtg-play-steps
 title: Play PPO with stepwise combat (one attacker/blocker at a time), from averaged weights
 area: mtg
 kind: run
-status: running
+status: stopped
 started: 2026-12-21 20:18
-ended:
-machine: mac
+ended: 2026-12-22 00:29
+machine: both
 asked_by: user
 recorded: reconstructed (run folder, commit, other session's transcript); status as of 2026-12-21 20:47
 related: [2026-12-18-mtg-bridge-run, 2026-12-21-mtg-play-expert]
@@ -29,6 +29,14 @@ Does play PPO improve past the bridge plateau when combat is declared one creatu
 - Paused at iteration 34 (21:34, for memory). From then on it runs as a step of the job `night`, through `mtg/tools/run_step.py`,
   which keeps its own program (`trainctl.py start` would take the newest build, which has engine 0.149). `MTG_PHASE` names a copy of the
   card data of Dec 16 (`lab/phase-data-1216`), because the other session made new card data at 23:02. Both give the same game description.
+- Moved to the PC on 12-21 at 23:59, from iteration 34, with `trainctl.py switch` (24 s an iteration there). `MTG_PHASE` was taken out of
+  `env.json`, so it uses the PC's build of phase b0bbee8ebc (0.149) and the card data of 23:02; the 0.149 program can't read the Dec 16
+  data. **So the engine changed at iteration 35.** The game description (`spec`) is identical. The card table differs in 17 of 5,382 text
+  inputs, on 4 of the 288 cards plus the average row. The PC's table was compared with that of the new Mac build: identical. The value window started empty.
+- Stopped cleanly at iteration 88 on 12-22 at 00:22, by a stop request on the PC that this session did not make. The user
+  decided to leave it stopped; `play-steps-verdict` was stopped too. Both go on from their files when started again.
+- The verdict games run on the PC as the job `play-steps-verdict` (`code/verdict.py --job`), which waits for the last iteration; same engine as
+  the training since iteration 35. Tried on the Mac with 2 to 4 deals per arena.
 - The verdict games are written down in `code/verdict.py`: average of the nets from iteration 550 on; 2,000 deals each against c08 and
   `avg-1060-1960`; 400 against `bot:phase` and 1,000 against `bot:heuristic`, where c08 gets the same deals.
 
@@ -51,7 +59,10 @@ Set 2026-12-21 21:20, before the first eval (iteration 25). The candidate is the
 Too early to say.
 
 ## Next
-It runs to iteration 750 tonight, then `code/verdict.py` plays the deciding games. The automatic evals only show the trend.
+**Dropped on 2026-12-22.** The user replaced the joint draft, build and play plan with "play first, alone": a floor of basic rules, and the net only at
+decisions that matter. Stopped at iteration 88 of 750; whether full combat pays in training was not settled. The move list it uses (one creature at a time) stays useful for the new plan.
+
+Stopped by the user's decision. If it goes on, it needs about 5 h on the PC to iteration 750; then `code/verdict.py` plays the deciding games. The automatic evals only show the trend.
 
 ## Sources
 - `mtg/data.nosync/runs/play-steps/` (config, log.jsonl, ppo.out).

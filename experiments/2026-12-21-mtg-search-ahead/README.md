@@ -3,9 +3,9 @@ id: 2026-12-21-mtg-search-ahead
 title: Search that stops four turns later and asks the value net, instead of playing to the end
 area: mtg
 kind: arena
-status: running
+status: stopped
 started: 2026-12-21 21:31
-ended:
+ended: 2026-12-22 00:29
 machine: mac
 asked_by: user
 recorded: live
@@ -66,11 +66,15 @@ seen card stays. Of the opponent's hidden cards 100% come from their real deck w
 |---|---|---|
 | `a4` (100) | 0.545 +-0.048 | 29 s |
 
+- Queue stopped on 2026-12-22 at 00:29 on the user's word; unfinished steps wait in their queues and resume from their files.
 
 ## Verdict
 
 
 ## Next
+**Dropped on 2026-12-22.** The user replaced the joint draft, build and play plan with "play first, alone": a floor of basic rules, and the net only at
+decisions that matter. Only 100 deals of one arm were played. Search comes after the floor of rules in the new plan, so the job `search-arenas` is kept, not started; its nets would be replaced first.
+
 
 
 ## Sources

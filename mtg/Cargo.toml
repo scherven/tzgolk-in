@@ -1,3 +1,5 @@
+cargo-features = ["profile-rustflags"]  # our toolchain is a pinned nightly
+
 # MTG draft-and-play training scaffolding on top of phase-rs.
 # phase is a pinned checkout at mtg/phase.nosync (gitignored; see mtg/README.md).
 [workspace]
@@ -14,23 +16,34 @@ rand_chacha = "0.9"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 
-# Training runs need speed; phase's own release profile optimises for WASM size.
+# Measured in experiments/2026-12-22-infra-compile-time. Without link-time
+# optimisation phase is compiled once, not again for each of our programs; 32
+# units keep the repeats of derived code (Clone, ==, drop) low. All programs from
+# nothing: 5.6 minutes instead of 40; the same games, about 2.5% slower in play.
+# `-Zthreads=8` (the compiler's parallel front end) is set here and not in
+# .cargo/config.toml, which would reach phase's own builds too. Don't add
+# `-Zshare-generics`: it compiles faster still, but plays 11 to 13% slower.
 [profile.release]
 opt-level = 3
+lto = false
+codegen-units = 32
+incremental = true
+debug = "none"
+panic = "unwind"
+rustflags = ["-Zthreads=8"]
+
+# The release build until 2026-12-22. Needs `-j 2` on the 24 GB Mac.
+[profile.lto]
+inherits = "release"
 lto = "thin"
 codegen-units = 16
+incremental = false
 debug = "line-tables-only"
-panic = "unwind"
+
+# The same as release, in a folder of its own.
+[profile.iter]
+inherits = "release"
 
 [profile.dev]
 opt-level = 1
 debug = "line-tables-only"
-
-# Iteration builds (cargo build --profile iter): release speed for the engine
-# without link-time optimisation, which re-optimises all of phase into every
-# binary (8.5 min for a one-line change in mtg-ai). Training runs use release.
-[profile.iter]
-inherits = "release"
-lto = false
-codegen-units = 256
-incremental = true
