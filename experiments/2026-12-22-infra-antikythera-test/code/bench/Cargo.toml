@@ -1,4 +1,4 @@
-# Times Antikythera (MIT) on our decks. Built against the copy in mtg/data.nosync/engines/antikythera.
+# Times Antikythera (MIT) on our decks. Built against the copy in mtg/antikythera.nosync.
 [package]
 name = "aky-time"
 version = "0.1.0"
@@ -7,11 +7,11 @@ edition = "2024"
 [workspace]
 
 [dependencies]
-antikythera-core = { path = "../../../../mtg/data.nosync/engines/antikythera/crates/antikythera-core" }
-antikythera-scenario = { path = "../../../../mtg/data.nosync/engines/antikythera/crates/antikythera-scenario" }
-antikythera-dsl = { path = "../../../../mtg/data.nosync/engines/antikythera/crates/antikythera-dsl" }
-antikythera-agents = { path = "../../../../mtg/data.nosync/engines/antikythera/crates/antikythera-agents" }
-antikythera-sim = { path = "../../../../mtg/data.nosync/engines/antikythera/crates/antikythera-sim" }
+antikythera-core = { path = "../../../../mtg/antikythera.nosync/crates/antikythera-core" }
+antikythera-scenario = { path = "../../../../mtg/antikythera.nosync/crates/antikythera-scenario" }
+antikythera-dsl = { path = "../../../../mtg/antikythera.nosync/crates/antikythera-dsl" }
+antikythera-agents = { path = "../../../../mtg/antikythera.nosync/crates/antikythera-agents" }
+antikythera-sim = { path = "../../../../mtg/antikythera.nosync/crates/antikythera-sim" }
 serde_json = "1"
 
 [profile.release]

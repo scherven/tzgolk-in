@@ -2,6 +2,10 @@
 
 Both computers are free for training. The PC trains, the Mac tests and fixes cards. Twice a day a scheduled Claude session ("check-in") on the Mac judges the last run, changes something and starts the next one. This file is both the plan for the user to read and the instructions the scheduled sessions follow.
 
+> **HOLD since 2026-12-22, about 15:00: the player is moving from phase to the Antikythera engine** (the user: "yes start the switch", "the switch can run into the holidays, as long as you're still able to start training when it finishes",
+> "Pause anything that's running except tests that everything still works"). Until this paragraph is gone, a check-in starts **no training and no experiment on phase**: it does steps 0, 1 and 6, says how far the switch is
+> (`experiments/2026-12-22-mtg-engine-switch`), and stops. The session doing the switch removes this paragraph when training on the new engine has started.
+
 What gets trained is set in [MODEL_TRAINING_PLAN.md](MODEL_TRAINING_PLAN.md) and the experiment records, not here.
 
 ## Part 1. For the user
