@@ -151,7 +151,9 @@ fn one_game(spec: &Spec, net: &Net, i: usize, seed: u64, cfg: &Cfg, sc: &mut Scr
         let at: Vec<usize> = legal.iter().map(|&id| d.index_of(id).unwrap_or(usize::MAX)).collect();
         let allowed: HashSet<usize> = v.allowed(d.candidates.len()).into_iter().collect();
         let want = best(&logits, |_| true).unwrap_or(0);
-        let take = best(&logits, |k| allowed.contains(&at[k])).unwrap_or(want);
+        let lean = v.penalties(d.candidates.len());
+        let leaned: Vec<f32> = logits.iter().zip(&at).map(|(x, &i)| x - lean.get(i).copied().unwrap_or(0.0)).collect();
+        let take = best(&leaned, |k| allowed.contains(&at[k])).unwrap_or(want);
         let (toss, play_seed) = (rng.gen::<f64>(), rng.gen::<u64>());
         if take != want {
             let why = v.why(at[want]).map_or("?", |w| w.1.name());

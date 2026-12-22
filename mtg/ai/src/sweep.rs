@@ -199,10 +199,11 @@ impl Log {
             let mark = match v.why(i) {
                 None => String::new(),
                 Some((true, w)) => format!("forced {}", w.name()),
-                Some((false, w)) => format!("struck {}", w.name()),
+                Some((false, w)) if v.is_struck(i) => format!("struck {}", w.name()),
+                Some((false, w)) => format!("against {}", w.name()),
             };
             let mut row = json!([what, mark]);
-            let struck = v.forced.is_none() && v.is_struck(i);
+            let struck = v.forced.is_none() && v.why(i).is_some();
             if struck && matches!(v.why(i), Some((_, Why::Nothing | Why::Harmful))) {
                 let skip = match &c.action {
                     GameAction::CastSpell { object_id, .. } => (*object_id, true),
@@ -504,7 +505,7 @@ fn combat_card(cards: &CardPool, name: &str) -> Value {
             }
             let Some(d) = Declaration::start(&s, ME) else { break };
             let v = judge(&s, ME, &d.candidates(), Some(&d));
-            let struck: Vec<usize> = v.struck.iter().filter(|x| x.1 == Why::Survive).map(|x| x.0).collect();
+            let struck: Vec<usize> = v.struck.iter().chain(&v.leans).filter(|x| x.1 == Why::Survive).map(|x| x.0).collect();
             if struck.is_empty() {
                 continue;
             }
@@ -539,7 +540,7 @@ fn combat_card(cards: &CardPool, name: &str) -> Value {
             }
             let Some(d) = Declaration::start(&s, ME) else { break };
             let v = judge(&s, ME, &d.candidates(), Some(&d));
-            let struck: Vec<usize> = v.struck.iter().filter(|x| x.1 == Why::SwingBack).map(|x| x.0).collect();
+            let struck: Vec<usize> = v.leans.iter().filter(|x| x.1 == Why::SwingBack).map(|x| x.0).collect();
             if struck.is_empty() {
                 continue;
             }
