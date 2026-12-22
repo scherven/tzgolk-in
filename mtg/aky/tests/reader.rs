@@ -64,3 +64,24 @@ fn a_view_holds_nothing_hidden() {
     }
     assert!(changed > 0, "no world had another hand: nothing was dealt");
 }
+
+/// Every position is reached on phase, by its moves there, at the question it names.
+#[test]
+#[ignore = "needs MTG_FORMAT and the card data"]
+fn phase_asks_what_the_positions_say() {
+    let mut wrong = Vec::new();
+    for p in positions().iter().filter(|p| p.only_here.is_none()) {
+        let asked = p.to_phase().and_then(|(state, _)| {
+            let players = [0, 1].map(engine::types::player::PlayerId).into_iter().collect();
+            let (_, seat) = phase_ai::auto_play::eligible_ai_decision(&state, &players).ok_or("nobody is asked")?;
+            let v = mtg_aky::from_phase::position(&state, seat, &p.names(seat.0))?;
+            Ok((Some(v.ask.waiting), v.faults()))
+        });
+        match asked {
+            Ok((w, faults)) if w == p.asks && faults.is_empty() => {}
+            Ok((w, faults)) => wrong.push(format!("{}: phase asks {w:?}, not {:?} {faults:?}", p.name, p.asks)),
+            Err(e) => wrong.push(format!("{}: {e}", p.name)),
+        }
+    }
+    assert!(wrong.is_empty(), "{} positions:\n{}", wrong.len(), wrong.join("\n"));
+}

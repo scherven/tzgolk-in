@@ -134,7 +134,9 @@ pub fn settle(s: &mut GameState) -> Result<Option<Vec<GameAction>>, String> {
             }
             return Err(format!("stuck at {}", mtg_room::game::short_debug(&s.waiting_for)));
         };
-        let mut list: Vec<GameAction> = AiDecisionContract::issue(s, owner).candidates.into_iter().map(|c| c.action).collect();
+        // As the play layer lists them for a seat asked in steps.
+        let candidates = AiDecisionContract::issue(s, owner).candidates.into_iter().chain(mtg_ai::combat::more_splits(s));
+        let mut list: Vec<GameAction> = candidates.map(|c| c.action).collect();
         list.retain(|a| *a != GameAction::CancelCast);
         if list.len() != 1 {
             return Ok(Some(list));
