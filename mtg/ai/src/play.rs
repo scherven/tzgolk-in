@@ -55,6 +55,7 @@ use selfplay::game::{BotFn, Game, Spec};
 
 use crate::combat::{self, Declaration, To};
 use crate::ctx::ctx;
+use crate::answers;
 use crate::encoder::{bytes, Encoder};
 use crate::floor::Why;
 
@@ -77,7 +78,9 @@ pub const D_OBS: usize = LISTED_OBS + combat::OBS;
 const ADVICE: usize = 24;
 const _: () = assert!(Why::ALL.len() <= ADVICE);
 const ADVICE_AT: usize = LISTED_ACT + combat::FACTS;
-pub const D_ACT: usize = ADVICE_AT + ADVICE;
+/// What the option says (`answers.rs`), for the same seats.
+const ANSWER_AT: usize = ADVICE_AT + ADVICE;
+pub const D_ACT: usize = ANSWER_AT + answers::ANSWER;
 pub const D_HIDDEN: usize = 4;
 pub const MAX_DECISIONS: usize = mtg_room::game::MAX_DECISIONS;
 /// Engine calls slower than this are recorded in the game's notes.
@@ -411,6 +414,7 @@ impl Encoder for PlayDecision {
         action_scale[66] = 1.0 / 16.0;
         obs_scale[LISTED_OBS..].copy_from_slice(&combat::encode_scale());
         action_scale[LISTED_ACT..ADVICE_AT].copy_from_slice(&combat::facts_scale());
+        action_scale[ANSWER_AT..].copy_from_slice(&answers::scale());
         Spec {
             game: format!("mtg-play:{}", ctx().format.spec.label()),
             rules_version: 1,
@@ -614,6 +618,13 @@ impl Encoder for PlayDecision {
                     }
                 }
                 None => {}
+            }
+            if self.mode == combat::FLOOR {
+                let named = match &steps {
+                    None => action.related_object_ids(),
+                    Some((d, to)) => d.asked().into_iter().chain(if let To::Block(a) = to[i] { Some(a) } else { None }).collect(),
+                };
+                row[ANSWER_AT..].copy_from_slice(&answers::answer(&self.view, self.me, action, &named, steps.is_some()));
             }
             if let (combat::FLOOR, Some(why)) = (self.mode, self.advice.get(i).copied().flatten()) {
                 row[ADVICE_AT + why as usize] = 1;

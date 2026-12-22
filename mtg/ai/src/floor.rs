@@ -14,7 +14,7 @@
 //! what each piece of advice is worth.
 //!
 //! The rules. Facts: does nothing; loses now; and wins now, lethal attack and survive
-//! while nobody can answer (no card with mana for it, no ability, no rule of its
+//! while nobody can answer (no card, no ability, no rule of its
 //! own on a permanent: [`can_answer`], [`by_numbers`]), else they lean, as all
 //! the others do:
 //! - **Start**: play first (CR 103.1); keep a 7-card hand with 2 to 5 lands,
@@ -1156,25 +1156,44 @@ fn targets(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &m
     }
 }
 
-/// Whether `p` may still change what is about to happen, as `me` sees it: cards
-/// and the mana for them (mine: only what works at instant speed), or an
-/// ability on the board other than for mana.
+/// Whether `p` may still change what is about to happen, as `me` sees it: any
+/// card in hand (mine: only what works at instant speed), mana or not, since
+/// some are cast for free or by tapping creatures; an ability on the board
+/// other than for mana; a card in the graveyard or in exile that works from
+/// there.
 fn can_answer(view: &GameState, me: PlayerId, p: PlayerId) -> bool {
     use engine::game::mana_abilities::is_mana_source_ability;
     let instant = |o: &engine::game::game_object::GameObject| has(o, CoreType::Instant) || o.has_keyword(&Keyword::Flash);
-    let hand = view.objects.values().any(|o| o.zone == Zone::Hand && o.owner == p && (p != me || instant(o)));
-    (hand && mana_sources(view, p) > 0)
-        || view.objects.values().any(|o| o.zone == Zone::Battlefield && o.controller == p && o.abilities.iter().any(|a| !is_mana_source_ability(a)))
+    let elsewhere = |o: &engine::game::game_object::GameObject| {
+        o.abilities.iter().any(|a| a.activation_zone.is_some())
+            || o.keywords.iter().any(|k| {
+                let k = format!("{k:?}");
+                ["Flashback", "Escape", "JumpStart", "Aftermath", "Disturb", "Retrace", "Harmonize", "Mayhem", "Plot", "Foretell", "Embalm", "Eternalize", "Unearth", "Encore", "Scavenge"]
+                    .iter()
+                    .any(|x| k.starts_with(x))
+            })
+    };
+    view.objects.values().any(|o| match o.zone {
+        Zone::Hand => o.owner == p && (p != me || instant(o)),
+        Zone::Battlefield => o.controller == p && o.abilities.iter().any(|a| !is_mana_source_ability(a)),
+        Zone::Graveyard => o.owner == p && elsewhere(o),
+        // Adventures, plotted and foretold cards, "you may play it this turn".
+        Zone::Exile => o.owner == p && (o.face_down || elsewhere(o) || !o.casting_permissions.is_empty()),
+        _ => false,
+    })
 }
 
 /// Whether combat damage to `p` is sure to go by the numbers: nobody there can
-/// answer, and none of its permanents has a rule of its own (prevention, "can't
-/// lose the game", "must block"), which [`Declaration`] doesn't read.
+/// answer, there is no emblem, and no permanent on either side has a rule of its
+/// own (prevention, "can't lose the game", an attacker that exiles itself),
+/// which [`Declaration`] doesn't read.
 fn by_numbers(view: &GameState, me: PlayerId, p: PlayerId) -> bool {
     let rules = |o: &engine::game::game_object::GameObject| {
-        o.static_definitions.iter_unchecked().next().is_some() || o.replacement_definitions.iter_unchecked().next().is_some() || o.trigger_definitions.iter_unchecked().next().is_some()
+        o.static_definitions.iter_unchecked().next().is_some()
+            // Most lands' other rules are "enters tapped" and the like.
+            || !has(o, CoreType::Land) && (o.replacement_definitions.iter_unchecked().next().is_some() || o.trigger_definitions.iter_unchecked().next().is_some())
     };
-    !can_answer(view, me, p) && !view.objects.values().any(|o| o.zone == Zone::Battlefield && o.controller == p && !has(o, CoreType::Land) && rules(o))
+    !can_answer(view, me, p) && !view.objects.values().any(|o| o.zone == Zone::Command || o.zone == Zone::Battlefield && rules(o))
 }
 
 /// The floor applied to a net's decision: a forced option leaves only itself,

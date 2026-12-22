@@ -490,7 +490,10 @@ fn combat_card(cards: &CardPool, name: &str) -> Value {
             let mut c = s.clone();
             if apply_as_current(&mut c, e.finish(&s)).is_ok() {
                 match some_line(&c, turn, OPP, &mut 400, &|s| !lost(s, OPP)) {
-                    Some(true) => wrong.push(json!(["lethal", label, life])),
+                    Some(true) => {
+                        let fact = judge(&s, ME, &d.candidates(), Some(&d)).forced.is_some();
+                        wrong.push(json!(["lethal", label, life, if fact { "fact" } else { "advice" }]));
+                    }
                     None => *claims.entry("lethal?").or_default() += 1,
                     _ => {}
                 }
@@ -528,7 +531,8 @@ fn combat_card(cards: &CardPool, name: &str) -> Value {
                     }
                 }
                 if lives {
-                    wrong.push(json!(["survive", label, life, format!("{:?}", d.options()[k]).chars().take(24).collect::<String>()]));
+                    let kind = if v.is_struck(k) { "fact" } else { "advice" };
+                    wrong.push(json!(["survive", label, life, kind, format!("{:?}", d.options()[k]).chars().take(24).collect::<String>()]));
                 }
             }
         }

@@ -13,6 +13,7 @@
 //! - [`ctx`]: the format and banks every layer reads (environment variables).
 //! - [`deck_model`]: deck strength S(D), S*(P) for draft and build rewards.
 
+pub mod answers;
 pub mod build;
 pub mod choices;
 pub mod combat;

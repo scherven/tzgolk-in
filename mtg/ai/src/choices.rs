@@ -19,6 +19,10 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
+use engine::game::object_reads::Reader;
+use engine::types::actions::GameAction;
+use engine::types::identifiers::ObjectId;
+use engine::types::zones::Zone;
 use rand08::rngs::SmallRng;
 use rand08::SeedableRng;
 use selfplay::cli::Args;
@@ -41,6 +45,41 @@ struct Count {
 /// what the heuristic thinks.
 const NOT_CONTENT: [usize; 2] = [66, 70];
 
+/// An option in words, every card number replaced by the card and its state.
+fn words(g: &PlayGame, id: u16) -> String {
+    let d = g.decision();
+    let Some(i) = d.index_of(id) else { return String::new() };
+    if d.step.is_some() {
+        return g.action_name(id);
+    }
+    let text = format!("{:?}", d.candidates[i].action);
+    let mut parts = text.split("ObjectId(");
+    let mut out = parts.next().unwrap_or("").to_string();
+    for p in parts {
+        let (n, rest) = p.split_once(')').unwrap_or((p, ""));
+        match n.parse().ok().and_then(|n| d.view.objects.get(&ObjectId(n))) {
+            Some(o) => {
+                let on = o.zone == Zone::Battlefield;
+                let whose = if if on { o.controller } else { o.owner } == d.me { "my" } else { "their" };
+                out += &format!("[{whose} {} {:?} {:?}/{:?} tapped={} damage={} counters={:?} with={}]", o.name, o.zone, o.power(Reader::Outside), o.toughness(Reader::Outside), on && o.tapped, o.damage_marked(Reader::Outside), o.counters(Reader::Outside), o.attachments.len());
+            }
+            None => out += n,
+        }
+        out += rest;
+    }
+    // The deck slot a card came from says nothing, nor does the order of a set.
+    if let GameAction::SelectCards { .. } = d.candidates[i].action {
+        let mut cards: Vec<&str> = out.split("], ").collect();
+        cards.iter_mut().for_each(|c| *c = c.trim_start_matches("SelectCards { cards: [").trim_end_matches([']', ' ', '}']));
+        cards.sort_unstable();
+        return cards.join("; ");
+    }
+    match out.split_once(", card_id: ") {
+        Some((a, _)) => a.to_string(),
+        None => out,
+    }
+}
+
 fn one_game(seed: u64, counts: &mut BTreeMap<String, Count>) {
     let bot = PlayGame::bot("floor").expect("a bot");
     let mut rng = SmallRng::seed_from_u64(seed);
@@ -60,7 +99,7 @@ fn one_game(seed: u64, counts: &mut BTreeMap<String, Count>) {
             // A positional id says nothing but the place, except 0: pass.
             (r, if usize::from(legal[k]) >= N_POS || legal[k] == 0 { legal[k] } else { 1 })
         };
-        let words: Vec<String> = legal.iter().map(|&id| g.action_name(id)).collect();
+        let words: Vec<String> = legal.iter().map(|&id| words(&g, id)).collect();
         let inputs: Vec<_> = (0..legal.len()).map(content).collect();
         let pair = (0..legal.len()).flat_map(|a| (0..a).map(move |b| (b, a))).find(|&(b, a)| inputs[a] == inputs[b] && words[a] != words[b]);
         let c = counts.entry(kind).or_default();

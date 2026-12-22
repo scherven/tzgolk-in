@@ -96,6 +96,26 @@ fn play_out(net: &Net, g: &PlayGame, p: u8, options: [u16; 2], cfg: &Cfg, rng: &
     z
 }
 
+/// How the seat got out of what the floor calls a certain loss: the moves of
+/// the first world in which option `a` didn't lose.
+fn escape(net: &Net, g: &PlayGame, p: u8, a: u16, w: usize, rng: &mut SmallRng, sc: &mut Scratch) -> Vec<String> {
+    let mut s = (0..=w).map(|_| imagined(net, g, p, rng)).last().expect("a world");
+    s.to_move();
+    let mut moves = vec![format!("{p}: {}", s.action_name(a))];
+    s.apply(a);
+    let (mut logits, mut value, mut legal) = (Vec::new(), Vec::new(), Vec::new());
+    while let (Some(q), true) = (s.to_move(), moves.len() < 40) {
+        legal.clear();
+        s.legal(&mut legal);
+        net.evaluate(&[&s], &[&legal], sc, &mut logits, &mut value);
+        let a = legal[best(&logits, |_| true).unwrap_or(0)];
+        let v = &s.decision().view;
+        moves.push(format!("{q}: {:?} life {:?} {}", v.phase, v.players.iter().map(|p| p.life).collect::<Vec<_>>(), words(&s, a)));
+        s.apply(a);
+    }
+    moves
+}
+
 /// An option in words, a target with its owner.
 fn words(g: &PlayGame, id: u16) -> String {
     let d = g.decision();
@@ -170,6 +190,11 @@ fn one_game(spec: &Spec, net: &Net, i: usize, seed: u64, cfg: &Cfg, sc: &mut Scr
                     "value": value[0], "z": z, "at": position(&g),
                 });
                 out.push_str(&format!("{line}\n"));
+                let survived = z[0].iter().position(|&z| z > -1).filter(|_| matches!(why, "loses_now" | "survive") && v.leans.iter().all(|l| l.0 != at[want]));
+                if let Some(w) = survived {
+                    let how = escape(net, &g, p, legal[want], w, &mut SmallRng::seed_from_u64(play_seed), sc);
+                    out.push_str(&format!("{}\n", json!({"game": i, "step": step, "escape": how})));
+                }
             }
         }
         g.apply(legal[take]);
