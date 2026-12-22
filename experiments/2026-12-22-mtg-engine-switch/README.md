@@ -60,6 +60,13 @@ Started 2026-12-22, about 15:00.
 - The engine has no Cruel Tutor and no Empty City Ruse, so floor puzzles F20 and F23 can't be played yet; F15 asks to take back a cast. Without the two cards at most 28 of the 31 floor puzzles can pass, not the 31 of decision rule 3.
 - 475 of 137,444 human decks name a card the engine lacks.
 
+**Layer, skeleton, after an outside check** (18:30, commits 95912c8 to 2a314ac). The check found 24 problems in the contracts and tests; none is left open in them, but what they check is still mostly unwritten.
+- `mtg-play` is unchanged by the skeleton: 60 arena games in five setups equal byte for byte; in 24 recorded games with 2,986 decisions every input equal but for the order of the sparse ids (it differs between two runs of one program too), log probabilities within 6e-5. Scripts: `code/critic-skeleton`.
+- The worst: the leak check compared a copy of the game's own decision with itself, so it couldn't fail. It now reads options, inputs and floor verdict anew from the dealt world's engine, and fails if hidden cards don't change.
+- 73 positions reach every kind of question FDN's cards ask, 28 of the engine's 48; the other 20 no FDN card asks; shown on the bare engine (`mtg/aky/tests/positions.rs`). Not yet shown on phase.
+- Puzzles on phase again, agent `floor`, three runs each: floor 31/31, flash 4/4, easy 20/20, medium 16/20 (not M05, M12, M16, M18), hard 16/20 (not H05, H06, H09; H17 in one run of three), open 6/6. By name in `mtg/aky/tests/puzzles-phase.json`; the test goes by name, not by number.
+- F15 can't pass on the new engine whatever is built (casts can't be taken back), so decision rule 3's 31/31 can't be met to the letter: at most 30.
+
 **Rules, before the first full round** (17:20). Six readers checked all 286 FDN cards against their text; a tester (`code/rules/`) plays random boards in both engines.
 - Fixed on `tzgolk/base` (189b40e7 to 6b1d48ca): "artifact, enchantment, or creature with ..." (13 cards wrong in the whole pool), searches for "a card" that could find nothing (63 searches), Temporal Manipulation added, an adjective said once before a list of subtypes (8 cards, none of ours). Antikythera's tests: same 164 pass; scenarios 32,038 before, 32,081 after, 0 failed. One of its own scenarios relied on the last fault and was corrected. Scripts: `code/rules-known-faults`.
 - Tester, 9,000 positions (seeds 100, 200, 201), about 196,000 end positions: nine more faults of Antikythera, first among them lifelink on several creatures counted as several gains; five of phase. The readers found 34 suspects, some of them the same. None of these counts as fixed until a round says so.
