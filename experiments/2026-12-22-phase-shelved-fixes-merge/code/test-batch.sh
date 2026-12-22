@@ -1,4 +1,5 @@
 #!/bin/bash
+export PATH=/Library/Frameworks/Python.framework/Versions/3.12/bin:$PATH   # phase calls plain python3; the 3.9 of macOS is too old
 # test-batch.sh COMMIT NAME: compile check first (stop if it fails), then parser tests, card data, and the whole workspace.
 kill $SSH_AGENT_PID 2>/dev/null
 unset MTG_PHASE
