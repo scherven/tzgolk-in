@@ -1,3 +1,5 @@
+cargo-features = ["profile-rustflags"]  # our toolchain is a pinned nightly
+
 # MTG draft-and-play training scaffolding on top of phase-rs.
 # phase is a pinned checkout at mtg/phase.nosync (gitignored; see mtg/README.md).
 [workspace]
@@ -18,7 +20,8 @@ serde_json = "1"
 # optimisation phase is compiled once, not again for each of our programs; 32
 # units keep the repeats of derived code (Clone, ==, drop) low. All programs from
 # nothing: 5.6 minutes instead of 40; the same games, about 2.5% slower in play.
-# `-Zthreads=8` in .cargo/config.toml belongs to it. Don't add
+# `-Zthreads=8` (the compiler's parallel front end) is set here and not in
+# .cargo/config.toml, which would reach phase's own builds too. Don't add
 # `-Zshare-generics`: it compiles faster still, but plays 11 to 13% slower.
 [profile.release]
 opt-level = 3
@@ -27,6 +30,7 @@ codegen-units = 32
 incremental = true
 debug = "none"
 panic = "unwind"
+rustflags = ["-Zthreads=8"]
 
 # The release build until 2026-12-22. Needs `-j 2` on the 24 GB Mac.
 [profile.lto]
