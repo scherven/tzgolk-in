@@ -27,7 +27,7 @@ None set before. A candidate must have FDN complete, copy a game cheaply, and be
 
 | Engine | Language, licence | Random games per core-second | FDN | DSK | KHM | Remarks |
 |---|---|---|---|---|---|---|
-| phase (ours, measured) | Rust, Apache-2.0 | 11 | all | see `mtg/SET_COVERAGE.md` | see there | 200 games took 18.3 s of processor time |
+| phase (ours, measured) | Rust, Apache-2.0 | 11 | 262 of 271 | 241 of 271 | 232 of 275 | 200 games took 18.3 s of processor time; cards without a missing clause on 2026-12-16, before our later card fixes |
 | [dirac](https://github.com/adams-shaun/gorge), in gorge | Go, Apache-2.0 | 1,180 | 517 of 517 | 254 of 276 | not listed | copies a game in 0.3 µs; checked against gorge at every decision, so it shares gorge's mistakes. Card tables are built from Forge's GPL scripts. Given up for gaussian |
 | [Antikythera](https://github.com/Epistemic-Technology/Antikythera) | Rust, MIT | 945 to 1,195 on random two-colour decks (November); 3,800 on simple ones | 517 of 517 | 276 of 276 | 277 of 305 | copy about 3 µs; 26,779 rules tests; lists 182 known faults in particular interactions. One author, two months old |
 | [managym](https://github.com/manabot-community/manabot) | Rust, MIT | about 140 (6.9 to 7.7 ms a game, two fixed decks) | 517 | no | no | the only one with a trained net on it. Their FDN training ran at 14,885 games an hour, about 4 a second |
