@@ -12,7 +12,12 @@ DIR (default mtg/data.nosync/lab/queue)/LANE holds one JSON file per step,
 PRIO-NAME.json: {"name", "cmd", "env", "timeout"}. The runner takes the first
 by file name that has no result yet (lower prio first), so a more urgent step
 can be put in front of waiting ones. In cmd and env values "{threads}" is the
-lane's thread count, "{repo}" the repository, "{py}" this Python.
+lane's thread count, "{repo}" the repository, "{py}" this Python, "{run}" the
+job's folder and "{bin:NAME}" this computer's newest build of a program, copied
+to RUN_DIR/bin at first use so that a rebuild can't change a job halfway.
+
+A queue that is to move to another computer lives in its job's folder
+(--dir {run}/queue) and names only files under {run} or {repo}.
 
 Results, next to the step: PRIO-NAME.log (stdout and stderr) and
 PRIO-NAME.done ({"rc", "secs", "ended"}). A step that was running when the
@@ -28,6 +33,8 @@ stops after it. status.json: iter = steps done, note = the running step.
 import argparse
 import json
 import os
+import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -36,6 +43,43 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 DIR = REPO / "mtg/data.nosync/lab/queue"
+WINDOWS = os.name == "nt"
+
+
+def pinned(name: str, job: Path) -> str:
+    """The job's own copy of a program (see "{bin:NAME}" above)."""
+    exe = name + (".exe" if WINDOWS else "")
+    dest = job / "bin" / exe
+    if not dest.exists():
+        built = [p for p in (REPO / "mtg/target.nosync" / d / exe for d in ("release", "iter")) if p.exists()]
+        if not built:
+            sys.exit(f"no {exe} built in mtg/target.nosync")
+        dest.parent.mkdir(exist_ok=True)
+        tmp = dest.with_name(exe + ".tmp")
+        shutil.copy2(max(built, key=lambda p: p.stat().st_mtime), tmp)
+        os.replace(tmp, dest)
+    return str(dest)
+
+
+def launch(cmd: list, nice: int, **kw) -> subprocess.Popen:
+    """The step in a process group of its own, below normal priority."""
+    if WINDOWS:
+        return subprocess.Popen(cmd, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.BELOW_NORMAL_PRIORITY_CLASS, **kw)
+    return subprocess.Popen(["nice", "-n", str(nice), *cmd], start_new_session=True, **kw)
+
+
+def end(c: subprocess.Popen):
+    """Stop a step and everything it started."""
+    if WINDOWS:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(c.pid)], capture_output=True)
+        c.wait()
+        return
+    os.killpg(c.pid, signal.SIGTERM)
+    try:
+        c.wait(20)
+    except subprocess.TimeoutExpired:
+        os.killpg(c.pid, signal.SIGKILL)
+        c.wait()
 
 
 def steps(d: Path):
@@ -104,26 +148,24 @@ def main():
         s = json.loads(p.read_text())
         lanes = a.dir / "lanes.json"
         lane = (json.loads(lanes.read_text()) if lanes.exists() else {}).get(a.lane, {})
-        fill = lambda x: str(x).replace("{threads}", str(lane.get("threads", 6))).replace("{repo}", str(REPO)).replace("{py}", sys.executable)
+
+        def fill(x):
+            for k, v in (("{threads}", str(lane.get("threads", 6))), ("{repo}", str(REPO)), ("{py}", sys.executable), ("{run}", str(job.resolve()))):
+                x = str(x).replace(k, v)
+            return re.sub(r"\{bin:([\w-]+)\}", lambda m: pinned(m[1], job).replace("\\", "/"), x)
+
         cmd = [fill(c) for c in s["cmd"]]
-        if os.name != "nt":
-            cmd = ["nice", "-n", str(lane.get("nice", 12)), *cmd]
         status(s["name"])
         last, t0, rc = s["name"], time.time(), None
         with open(p.with_suffix(".log"), "a") as lf:
             lf.write(f"# {time.strftime('%F %T')} {' '.join(cmd)}\n")
             lf.flush()
-            c = subprocess.Popen(cmd, cwd=REPO, env={**os.environ, **{k: fill(v) for k, v in s.get("env", {}).items()}},
-                                 stdout=lf, stderr=subprocess.STDOUT, start_new_session=True)
+            c = launch(cmd, lane.get("nice", 12), cwd=REPO, env={**os.environ, **{k: fill(v) for k, v in s.get("env", {}).items()}},
+                       stdout=lf, stderr=subprocess.STDOUT)
             while c.poll() is None:
                 late = s.get("timeout") and time.time() - t0 > s["timeout"]
                 if late or halt["now"] or (stop.exists() and "now" in stop.read_text()):
-                    os.killpg(c.pid, signal.SIGTERM)
-                    try:
-                        c.wait(20)
-                    except subprocess.TimeoutExpired:
-                        os.killpg(c.pid, signal.SIGKILL)
-                        c.wait()
+                    end(c)
                     if not late:
                         return status("paused")
                     lf.write(f"# stopped: over its {s['timeout']} s limit\n")
