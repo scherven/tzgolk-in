@@ -1,6 +1,6 @@
 # After the bridge run: what to speed up, what to change, what to run next
 
-2026-12-21. **Draft: parts marked (running) wait for results.** Details are in `mtg/research/bridge2/` (01 to 08) and in `experiments/`.
+2026-12-21. **Draft: parts marked (waits) have no result yet.** Details are in `mtg/research/bridge2/` (01 to 08) and in `experiments/`.
 ± and [ ] are 95% intervals. A "point" is one percentage point of win rate.
 
 ## Short answers
@@ -31,7 +31,7 @@ combat. Our nets and our heuristic bot pick from that list. phase's own AI does 
 too high, big blockers too low.
 
 **What I did:** agents can now declare attacks and blocks one creature at a time, so every legal combat is possible. They also see what each
-fight would do (who dies, how much damage is stopped). A new play run, `play-steps`, trains with this (running).
+fight would do (who dies, how much damage is stopped). A new play run, `play-steps`, trains with this (stopped at iteration 88 of 750).
 
 The audit made on the PC tonight points the same way. The biggest mistake it saw in our nets was attacking into a deadly counterattack. The new
 inputs say, for every attack, how much the counterattack does at least and whether it kills.
@@ -43,7 +43,7 @@ inputs say, for every attack, how much the counterattack does at least and wheth
 | Our self-play code | a quarter less CPU per decision (a fixed test fell from 60.5 to 41.8 seconds) | in use |
 | Rules engine, ten changes | estimated from the profile: 38 to 44% less engine CPU, so about 1.6 times the games per hour | written and type-checked, never run. The compile needs 10 to 14 GB, so it belongs on the PC |
 | Cards kept from one game to the next | nothing: same instructions, same time | tried and dropped |
-| Search that looks four turns ahead instead of playing to the end | 0.545 ±0.048 against the net alone after 100 deals, at 29 CPU seconds a game | (running) |
+| Search that looks four turns ahead instead of playing to the end | 0.545 ±0.048 against the net alone after 100 deals, at 29 CPU seconds a game | (waits) |
 | No separate label games | saves 82 of the 250 minutes of a draft cycle | ready, see "Feedback" |
 | Draft passes of 150 iterations instead of 400 | saves about 40 minutes a cycle | for the next run |
 | No game played twice | the last run lost 7.7 hours to exact copies in its label and gate games | for the next run |
@@ -95,7 +95,7 @@ The last three findings explain why it stopped:
 | Scorer → drafter | refits on 150,000 games; the drafter chased their luck | 500,000 games behind every refit, and a second scorer fitted on other games as the judge |
 | Drafter → play | broken: the deck file never changed | half of the decks from the newest drafter, half ordinary. The trainer now logs a fingerprint of the file in every iteration, and can stop when the file goes stale (`--fresh`) |
 | Gate → drafter | a rejected drafter stayed in training | go back to the accepted one |
-| Real games → builder | never measured | (running) the scorer's builder against the room's builder. The scorer expects 58 to 60% for its own |
+| Real games → builder | never measured | **the scorer's builder beats the room's builder 59.9%** [57.5, 62.3]. Use it everywhere, also when the net plays in rooms |
 | Search → play | the net copies the search's choices (`play-expert`): 51.4% ±2.1 against its start after 12 rounds, when you stopped it | use the search when playing for real, not as a teacher. Eight other groups tried copying it; none kept a gain |
 
 ## How extensible is it?
@@ -127,7 +127,7 @@ The last three findings explain why it stopped:
 - **More data later.** The closest published match needed 1.3 to 2.1 billion decisions. Our run had 0.17 billion. On your PC that
   is 4 to 7 days of play now, and 3 to 4 with the faster rules engine.
 - **Search while playing: promising, but we measured it too kindly.** It gained about 9 points, but it knew the opponent's exact 40 cards. A real
-  player doesn't. A fair version, which guesses the deck from the cards seen so far, is written and waits for its test (running).
+  player doesn't. A fair version, which guesses the deck from the cards seen so far, is written and waits for its test (waits).
 - **A paradigm shift: no.** Plain self-play like ours took others to the top in similar games. What we lacked was the full game, calm updates
   and good inputs.
 
@@ -145,7 +145,7 @@ Same three parts, in stages. Each stage starts when the one before it has earned
 
 | Stage | What | Goes on if | Stops if |
 |---|---|---|---|
-| 1. Play, full combat | `play-steps`, from the old final net. Hot until the running average stops gaining, then cool to a tenth of the learning rate (running) | the average beats the old net with 55% or more over 2,000 deals, and is no worse against phase's AI | below 52%: full combat doesn't pay in training, keep the old net |
+| 1. Play, full combat | `play-steps`, from the old final net. Hot until the running average stops gaining, then cool to a tenth of the learning rate (stopped) | the average beats the old net with 55% or more over 2,000 deals, and is no worse against phase's AI | below 52%: full combat doesn't pay in training, keep the old net |
 | 2. What are cards worth now? | replay the 6,400 test decks with the new net (48,000 games), and fit a scorer on stage 1's own 700,000 games, in two halves | always | deck strengths agree 0.9 or better with the old ones: keep the old drafter, skip stage 3 |
 | 3. Draft | first the first-cycle and the final drafter on the same packs with the same builder: the better one is the start. Then 150 iterations on half A of the scorer, judged by half B, then one gate of 16,000 games, all different | the gate shows a gain of 1 point or more | below that: go back to the old drafter and spend the time on play |
 | 4. Play on the new decks | half new decks, half ordinary ones, with the deck file's fingerprint in the log | 10 Elo or more in 4 hours | less than that twice in a row |
@@ -154,27 +154,22 @@ Same three parts, in stages. Each stage starts when the one before it has earned
 
 What it needs from the PC: stages 1 and 4 at about 40 games a second, 7 hours per million games before the engine speedup.
 
-## Running tonight
+## Tests that wait
 
-On the Mac, the job `night` works through its tests in order, one at a time. A second one, `lab-gpu`, trains small nets on the graphics chip
-meanwhile. On the PC, `play-steps` trains and `play-steps-verdict` then plays its deciding games. All of them show on the dashboard. They don't
-pause for the battery, so **leave the Mac plugged in and open**. To stop the Mac's (nothing is lost):
+Stopped on 12-22 at 00:29, on your word. Finished games are saved, and each test goes on where it was.
 
-```bash
-python3.12 selfplay/tools/trainctl.py stop night --now; python3.12 selfplay/tools/trainctl.py stop lab-gpu --now
-```
-
-| Step | About | What it settles |
+| Test | State | What it would settle |
 |---|---|---|
-| Deck games for the scorer study | done 00:20 | yes, it builds better decks; and yes, the drafter went backwards (see above) |
-| Two drafters, `draft-F` and `draft-L`, then 40,000 games between their decks | 1.5 h | does the new feedback path (free games as the reward) get the drafter moving again? |
-| Six small nets that copy the final play net, then their games on Foundations and Duskmourn | 1 h, next to the others | can a net play cards it never saw from their rules text alone? Can it do without the heuristic's score? |
-| `play-steps`, on the PC | until about 05:30 | does training with full combat give a stronger player? |
-| Search arenas | 4 h | is search worth having when it doesn't know the opponent's deck? |
+| Deck games for the scorer study | **done** | the free-games scorer builds better decks; the drafter went backwards (see above) |
+| `play-steps` | iteration 88 of 750, about 5 h on the PC left | does training with full combat give a stronger player? |
+| Two drafters, `draft-F` and `draft-L`, then 40,000 games | 4 of 150 iterations | does the new feedback path get the drafter moving again? |
+| The scorer's builder against the room's builder | **done** | the scorer's wins 59.9% (see "Feedback") |
+| Six small nets that copy the final play net | trained, games not played | can a net play cards it never saw from their text alone? Can it do without the heuristic's score? |
+| Search arenas | first 100 deals of one arm | is search worth having when it doesn't know the opponent's deck? |
 
 ## Decisions for you
 
-1. **The PC** is set up and trains `play-steps` since 23:59. After its deciding games it is the place to check the faster engine. Nothing to decide.
+1. **`play-steps`** is stopped at iteration 88 of 750. Until it goes on, whether training with full combat pays stays open, and with it stage 1 of the plan.
 2. **The faster rules engine.** It changes 26 files of our copy of phase, which will collide with some later updates. I'd merge it if the checks
    pass and it saves at least a quarter of the CPU, and otherwise keep only the three biggest changes.
 3. **The next run's plan above.** Nothing after stage 1 starts without your OK.

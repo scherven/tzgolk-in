@@ -47,7 +47,10 @@ Headlines from the draft report (95% intervals):
   (start / final play net). Interaction -0.7 points [-3.1, +1.7] (win rate), +0.22 [+0.07, +0.38] (logits).
 - What worked: play PPO to ~it 600 (+70 Elo [+56, +81] in 6.3 h); one draft cycle (0.663 +-0.015 vs start drafter). Draft loop after
   cycle 0: 22.5 h, 0.4996 +-0.006 per cycle. Waste: 7.7 h duplicate games, 26 h idle PC.
-- Builder (predicted only, real games queued): greedy beats the room's heuristic build of the same pool 0.585-0.619.
+- Builder, prediction: greedy beats the room's heuristic build of the same pool 0.585-0.619.
+- Builder in real games (`021-forensics-builders`, ended 2026-12-22 00:28; c08 at temperature 1 on both seats): **the greedy build wins 0.599 [0.575, 0.623] over 1,240 deals**
+  that pair the two builders (`mtg/tools/forensics_finish.py`). By the rule: use it everywhere, also in rooms.
+- Queue stopped on 2026-12-22 at 00:29 on the user's word; unfinished steps wait in their queues and resume from their files.
 
 ## Verdict
 Coupling rule: train in stages, with one early scorer refresh. 2x2: draft and play gains add up (no reinforcement by the rule). The

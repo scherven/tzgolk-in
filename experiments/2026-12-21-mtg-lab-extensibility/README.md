@@ -67,6 +67,7 @@ Verbatim logs in `results/`. Arena rows (win vs heuristic bot, 800 games each):
   the number came from room files, which leave those names empty, and the net does get the name.
 - **Found later:** on DSK the library that the inputs deduce is wrong at 9.0% +-1.6 of the decisions (600 stored games), because a
   drawn Room still counts as in the library. The card table has the rules text of only the first half of two-part cards.
+- Queue stopped on 2026-12-22 at 00:29 on the user's word; unfinished steps wait in their queues and resume from their files.
 
 ## Verdict
 Test A: middle band (0.669) - start new sets from the carried net, and train the text path to stand alone. Test B: rows matter

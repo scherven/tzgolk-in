@@ -69,7 +69,7 @@ def twobytwo():
 
 def builder():
     p = F / "builders-results.jsonl"
-    if not (Q / "045-forensics-builders.done").exists() or not p.exists():
+    if not p.exists() or not ((Q / "045-forensics-builders.done").exists() or (F.parents[1] / "runs/night/queue/cpu/021-forensics-builders.done").exists()):
         return print("builder: not run yet")
     n = sum(1 for _ in open(F / "decks-builders.jsonl"))
     by = {}

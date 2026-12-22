@@ -66,6 +66,7 @@ seen card stays. Of the opponent's hidden cards 100% come from their real deck w
 |---|---|---|
 | `a4` (100) | 0.545 +-0.048 | 29 s |
 
+- Queue stopped on 2026-12-22 at 00:29 on the user's word; unfinished steps wait in their queues and resume from their files.
 
 ## Verdict
 

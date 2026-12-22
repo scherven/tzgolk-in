@@ -68,6 +68,7 @@ From the finished steps (95% intervals; "points" = percentage points of win rate
 - Toy confirmation of "heat" = lr x passes / sqrt(minibatch) as the single knob; averaging and lower-noise gradients are the only
   things that beat the trade.
 - Result logs: `results/*.txt` (verbatim queue logs of the main finished steps). Big outputs: `mtg/data.nosync/lab/ppo-noise/`.
+- Queue stopped on 2026-12-22 at 00:29 on the user's word; unfinished steps wait in their queues and resume from their files.
 
 ## Verdict
 Rule 1: **holds** - at c08 a 1,000-game update is ~96% noise in Adam units. Rule 2b: the centre stood still (0.507 +-0.010).
