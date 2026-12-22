@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Search as player and teacher</title>
+<meta name="claude:search" content="An explainer with diagrams on why look-ahead search makes a game-playing net stronger while it plays, but teaches the net almost nothing when its moves are copied. Has an interactive toy model of 100 positions with two sliders, bar charts of measured results, and a comparison with chess and Go. Pink newspaper-graphics look in teal and claret.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--ink:light-dark(#1a1817,#f7e6df);--soft:light-dark(#6a5750,#bda69c);--teal:light-dark(#0d7680,#4fc0c9);--claret:light-dark(#990f3d,#ff6f97);--pale:light-dark(#efc9bf,#4a3a34);--deep:light-dark(#f8d2c8,#2a201c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 'Libre Franklin',Arial,sans-serif;overflow-x:clip}
+section,header{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+section>*,header>*{max-width:1160px;margin-inline:auto}
+section:nth-of-type(odd){background:var(--deep)}
+h1{font-size:clamp(33px,5vw,52px);line-height:1.05;font-weight:800;margin:0 auto 16px;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.12;font-weight:800;margin:0 auto 12px;letter-spacing:-.01em;text-wrap:balance}
+h3{font-size:18px;line-height:1.25;margin:0 0 6px;font-weight:800}
+p{margin:0 auto 14px}.t p{margin-left:0}.t{max-width:1160px}.t p,.t li{max-width:68ch}
+small,.cap{font-size:14px;color:var(--soft);line-height:1.45}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 40px;align-items:start}
+.bar{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:4px 14px;align-items:center;margin:9px 0;font-size:15px}
+.bar i{display:block;height:26px;background:var(--c,var(--pale));width:var(--w)}
+.bar b{white-space:nowrap}.bar span:last-child{display:flex;gap:10px;align-items:center}
+.ctl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 40px;margin:18px auto}
+label{font-weight:600;font-size:15px;display:block}
+input[type=range]{width:100%;height:44px;accent-color:var(--claret);display:block;margin:0}
+input:focus-visible,button:focus-visible{outline:3px solid var(--claret);outline-offset:2px}
+.g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.g>div{border-top:2px solid var(--ink);padding-top:8px}
+.dots{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.dots u{aspect-ratio:1;border-radius:50%;background:var(--pale);display:block}
+.dots .r{background:var(--teal)}.dots .w{background:var(--claret)}.dots .m{background:none;border:2px solid var(--teal)}
+.key{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px;margin:14px auto}.key span{display:flex;gap:7px;align-items:center}
+.key u{width:15px;height:15px;border-radius:50%;background:var(--pale);display:block;flex:none}.key .r{background:var(--teal)}.key .w{background:var(--claret)}.key .m{background:none;border:2px solid var(--teal)}
+.g small{display:block;margin-top:7px;min-height:4.4em;color:var(--ink)}
+.say{font-size:clamp(18px,2vw,21px);font-weight:600;line-height:1.35;border-top:2px solid var(--ink);padding-top:14px;margin-top:20px;min-height:4.2em}
+svg{display:block;width:100%;height:auto}figure{margin:18px auto 0}
+svg text{font-family:'Libre Franklin',Arial,sans-serif;fill:var(--ink);font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:start;vertical-align:top;padding:10px 14px 10px 0;border-top:1px solid var(--pale)}thead th{border-top:2px solid var(--ink)}
+ul{padding-left:1.2em;margin:0}li{margin-bottom:8px}
+@media(max-width:760px){.two,.ctl{grid-template-columns:minmax(0,1fr)}.bar{grid-template-columns:minmax(0,1fr)}.g small{min-height:0}.wide{display:none}}
+@media(min-width:761px){.tall{display:none}}
+@media(max-width:480px){.g{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-top:1px solid var(--pale)}.stack td{display:block;border:0;padding:3px 0}.stack td:first-child{font-weight:800}.stack td:not(:first-child)::before{content:attr(data-l) ": ";font-weight:600}}
+</style></head><body>
+<header class="t">
+<h1>Search finds better moves, but it can’t tell the net when to play them</h1>
+<div class="two"><div>
+<p>A player that searches acts on the answer for <b>this exact position</b>, then throws it away. A student that copies search has to squeeze all those answers into <b>one habit for every position that looks the same to it</b>. If the better move differs between positions it can’t tell apart, the answers average out and the habit doesn’t change.</p>
+<p>It’s like a satnav. Following it gets you round today’s traffic. Memorising last year’s detours doesn’t, because the detour depended on that day’s traffic.</p>
+</div><div>
+<h3>What we measured in Magic</h3>
+<div class="bar"><span>Net alone</span><span><i style="--w:57.6%"></i><b>57.6%</b></span></div>
+<div class="bar"><span>Same net, searching as it plays</span><span><i style="--w:66.8%;--c:var(--teal)"></i><b>66.8%</b></span></div>
+<p class="cap">Wins against an older net, 400 games each. This is a best case: the search knew the opponent’s deck list.</p>
+<div class="bar"><span>Net after copying search</span><span><i style="--w:50.8%;--c:var(--claret)"></i><b>50.8%</b></span></div>
+<p class="cap">Wins against the net it started from, so 50% means nothing was learned. Average of rounds 6 to 11, ± 0.9, after about a million copied decisions.</p>
+</div></div>
+</header>
+
+<section>
+<h2>Try it: 100 positions, in groups the net can’t see inside</h2>
+<div class="t"><p>Every dot is a position where the net plays its usual move, A. In some of them another move, B, is really better. Search tries both and says which. The net sorts positions into four groups, and all 25 dots in a group look the same to it.</p></div>
+<div class="ctl">
+<div><label for="n">Playouts per move: <output id="no"></output></label><input id="n" type="range" min="0" max="5" step="1" value="2"><small>More playouts make search’s answer less noisy.</small></div>
+<div><label for="v">How much of the reason the net can see: <output id="vo"></output></label><input id="v" type="range" min="0" max="100" step="5" value="10"><small>At 0% nothing it sees hints at when B is better.</small></div>
+</div>
+<div class="two">
+<div><h3>The player asks search every time</h3><div class="g" id="gp"></div></div>
+<div><h3>The student learns one answer per group</h3><div class="g" id="gs"></div></div>
+</div>
+<div class="key"><span><u></u>A played, A is right</span><span><u class="r"></u>B played, B is right</span><span><u class="w"></u>B played, but A was right</span><span><u class="m"></u>A played, but B was right</span></div>
+<div class="bar"><span>Player’s gain</span><span><i id="bp" style="--c:var(--teal)"></i><b id="tp"></b></span></div>
+<div class="bar"><span>Student’s gain</span><span><i id="bs" style="--c:var(--claret)"></i><b id="ts"></b></span></div>
+<p class="cap">Share of everything there is to gain in these 100 positions. This is a toy model with made-up positions, set so that search disagrees about as often as ours did (16 to 18% of the decisions it looked at).</p>
+<p class="say" id="say" aria-live="polite"></p>
+<div class="t"><p>Now push the second slider to 100% and the first to 8. The student beats the player, because averaging over 25 answers removes the noise. So noise only makes a teacher slow. What blocks it is a reason the net can’t see.</p></div>
+</section>
+
+<section>
+<h2>Where search’s answer goes</h2>
+<figure>
+<svg class="wide" viewBox="0 0 1100 330" role="img" aria-label="As a player, search answers each position and the move is played there. As a teacher, its answers are averaged into the net's weights, and the net then plays new positions without search.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker></defs>
+<g fill="none" stroke="var(--ink)" stroke-width="2">
+<path d="M190 75H296" marker-end="url(#a)"/><path d="M485 75H591" marker-end="url(#a)"/><path d="M780 75H886" marker-end="url(#a)"/>
+<path d="M190 245H296" marker-end="url(#a)"/><path d="M485 245H591" marker-end="url(#a)"/><path d="M780 245H886" marker-end="url(#a)"/></g>
+<g fill="var(--bg)" stroke="var(--teal)" stroke-width="2.5"><rect x="10" y="40" width="180" height="70"/><rect x="300" y="40" width="185" height="70"/><rect x="595" y="40" width="185" height="70"/><rect x="890" y="40" width="200" height="70"/></g>
+<g fill="var(--bg)" stroke="var(--claret)" stroke-width="2.5"><rect x="10" y="210" width="180" height="70"/><rect x="300" y="210" width="185" height="70"/><rect x="595" y="210" width="185" height="70"/><rect x="890" y="210" width="200" height="70"/></g>
+<g text-anchor="middle"><g font-weight="600"><text x="100" y="80">This position</text><text x="392" y="80">Search</text><text x="687" y="80">Play that move here</text><text x="990" y="80">Forget the answer</text>
+<text x="100" y="250">Many old positions</text><text x="392" y="250">Search</text><text x="687" y="240">Averaged into</text><text x="687" y="259">the net’s weights</text><text x="990" y="240">New position,</text><text x="990" y="259">no search</text></g>
+<text x="242" y="62">asks</text><text x="537" y="62">answers</text><text x="832" y="62">done</text><text x="242" y="232">asks</text><text x="537" y="232">labels</text><text x="832" y="232">habit</text></g>
+<text x="10" y="24" style="font-weight:800;font-size:17px;fill:var(--teal)">As a player</text><text x="10" y="194" style="font-weight:800;font-size:17px;fill:var(--claret)">As a teacher</text>
+<text x="595" y="135" style="fill:var(--teal)">Nothing is lost: the answer is used where it was found</text><text x="595" y="305" style="fill:var(--claret)">The loss is here: reasons the net can’t see are averaged away</text>
+</svg>
+<svg class="tall" viewBox="0 0 360 440" role="img" aria-label="As a player, search answers each position and the move is played there. As a teacher, its answers are averaged into the net's weights, and the net then plays new positions without search.">
+<g fill="none" stroke="var(--ink)" stroke-width="2"><path d="M85 88V124" marker-end="url(#a2)"/><path d="M85 178V214" marker-end="url(#a2)"/><path d="M85 268V304" marker-end="url(#a2)"/><path d="M275 88V124" marker-end="url(#a2)"/><path d="M275 178V214" marker-end="url(#a2)"/><path d="M275 268V304" marker-end="url(#a2)"/></g>
+<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker></defs>
+<g fill="var(--bg)" stroke="var(--teal)" stroke-width="2.5"><rect x="4" y="38" width="162" height="50"/><rect x="4" y="128" width="162" height="50"/><rect x="4" y="218" width="162" height="50"/><rect x="4" y="308" width="162" height="50"/></g>
+<g fill="var(--bg)" stroke="var(--claret)" stroke-width="2.5"><rect x="194" y="38" width="162" height="50"/><rect x="194" y="128" width="162" height="50"/><rect x="194" y="218" width="162" height="50"/><rect x="194" y="308" width="162" height="50"/></g>
+<g text-anchor="middle"><text x="85" y="68">This position</text><text x="85" y="158">Search</text><text x="85" y="248">Play that move here</text><text x="85" y="338">Forget the answer</text><text x="275" y="68">Many old positions</text><text x="275" y="158">Search</text><text x="275" y="239">Averaged into</text><text x="275" y="257">the net’s weights</text><text x="275" y="329">New position,</text><text x="275" y="347">no search</text></g>
+<text x="4" y="24" style="font-weight:800;font-size:16px;fill:var(--teal)">As a player</text><text x="194" y="24" style="font-weight:800;font-size:16px;fill:var(--claret)">As a teacher</text>
+<text x="4" y="385" style="fill:var(--teal)">Used where it</text><text x="4" y="403" style="fill:var(--teal)">was found</text><text x="194" y="385" style="fill:var(--claret)">Reasons the net can’t</text><text x="194" y="403" style="fill:var(--claret)">see are averaged away</text>
+</svg>
+<figcaption class="cap">The search is the same in both rows. Only what happens to its answer differs.</figcaption></figure>
+</section>
+
+<section>
+<h2>The same moves, played and then taught</h2>
+<div class="two"><div class="t"><p>Our cleanest evidence comes from Brass, where we did both with the very same search answers. Playing them was worth almost 4 points a game. Training on them moved the net’s agreement with search from 85.8% to 86.0% on games it hadn’t seen, and its results didn’t change.</p><p>So the answers were good. The net just couldn’t turn them into a habit, at least not from the 400 games we gave it.</p></div>
+<div><h3>Points against three copies of another net</h3>
+<div id="brass"></div><p class="cap">Victory points ahead of (+) or behind (−) the opponents. Four-player Brass, December 11.</p></div></div>
+</section>
+
+<section>
+<h2>Three more things that hurt a teacher more than a player</h2>
+<div class="two">
+<div><h3>Its answers don’t repeat</h3><p>When search disagrees with the net, a second search of the same position often picks something else. A player can live with that, because right and wrong switches still add up to a gain. A student needs many more examples before a pattern shows through.</p>
+<div id="rep"></div><p class="cap">How often a second search made the same change, by playouts. Measured in Brass.</p></div>
+<div><h3>It costs games</h3><p>With the PC on it, 1,000 games of plain self-play took about half a minute, training included. A round with search in 10% of decisions took about 40 minutes. In that time plain self-play learns from about 80,000 games.</p>
+<div class="bar"><span>Plain self-play</span><span><i style="--w:80%;--c:var(--teal)"></i><b>80,000</b></span></div><div class="bar"><span>Search as teacher</span><span><i style="--w:1%;--c:var(--claret)"></i><b>1,000</b></span></div><p class="cap">Games in 40 minutes, rounded.</p>
+<h3 style="margin-top:22px">It knew something the net never sees</h3><p>Our Magic search dealt the opponent’s hidden cards from their real deck list. Some of its good moves rested on that, and a student without the list can’t learn when to make them.</p></div>
+</div>
+</section>
+
+<section>
+<h2>Then why does it work in chess and Go?</h2>
+<div class="t"><p><a href="https://arxiv.org/abs/1712.01815" style="color:var(--teal)">AlphaZero</a> is built on search as a teacher. The difference is in the game, not the idea.</p></div>
+<table class="stack"><thead><tr><th></th><th>Chess and Go</th><th>Our Magic</th></tr></thead><tbody>
+<tr><td>What the net sees</td><td>Everything. The reason for a move is on the board.</td><td>Part of it. Hands and libraries are hidden.</td></tr>
+<tr><td>Luck</td><td>None. The same line always ends the same way.</td><td>Every draw. One playout says little about a move.</td></tr>
+<tr><td>Search per move</td><td>AlphaZero used 800 simulations.</td><td>32 playouts over 4 moves.</td></tr>
+<tr><td>Games to learn from</td><td>Tens of millions.</td><td>About 12,000 in the whole run.</td></tr>
+</tbody></table>
+<div class="t" style="margin-top:16px"><p>In the toy above, chess is both sliders to the right. The student then keeps most of the gain.</p></div>
+</section>
+
+<section>
+<h2>What it means for the model</h2>
+<div class="two t"><div><ul>
+<li><b>Teach with game results.</b> They are noisier than search per decision, but self-play gives so many games that habits which win on average do show up.</li>
+<li><b>Search when it plays.</b> Add it after training, on top of the finished net, without knowledge of the deck list.</li>
+<li><b>Try the teacher again only if its answers change character:</b> a second search agrees most of the time, it knows no more than the net, and the net’s inputs show the reason. The new inputs that say what each option does may help with the last one.</li>
+</ul></div><div><h3>How sure this is</h3><ul>
+<li><b>Measured:</b> every number outside the toy model, apart from the chess column.</li>
+<li><b>My reading:</b> that averaging over look-alike positions is the main cause. It fits the results, but no test of ours isolates it.</li>
+<li><b>Not ruled out:</b> too little training. The first six rounds barely trained, and a gain of 1 or 2 points could hide in the noise. The search also covered only choices with priority, not attacks or blocks.</li>
+</ul></div></div>
+</section>
+<script>
+{
+const $=i=>document.getElementById(i),N=[8,16,32,64,128,256];
+let s=7;const R=()=>{s=(s*48271)%2147483647;return s/2147483647};
+// normal quantiles, so 25 dots stand for a whole group; shuffled, so luck is not tied to value
+const Q=p=>{const t=Math.sqrt(-2*Math.log(Math.min(p,1-p))),x=t-(2.30753+.27061*t)/(1+.99229*t+.04481*t*t);return p<.5?-x:x};
+const mix=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const U=()=>mix([...Array(25)].map((_,k)=>Q((k+.5)/25)));
+// each position keeps its luck, so a slider changes only what it says it does
+const P=[];for(let g=0;g<4;g++){const e=U(),l=U();e.forEach((x,k)=>P.push({g,e:x,l:l[k]}))}
+const G=[-1.27,-.32,.32,1.27];
+const dot=(b,d)=>`<u class="${b?(d>0?'r':'w'):(d>0?'m':'')}"></u>`;
+function draw(){
+ const n=N[+$('n').value],v=+$('v').value/100;$('no').textContent=n;$('vo').textContent=$('v').value+'%';
+ const noise=2.8/Math.sqrt(n);
+ const q=P.map(p=>{const d=-1+Math.sqrt(v)*G[p.g]+Math.sqrt(1-v)*p.e;return{g:p.g,d,b:d+noise*p.l>0}});
+ const all=q.reduce((a,x)=>a+Math.max(0,x.d),0);let gp='',gs='',sum=0,learned=0;
+ for(let g=0;g<4;g++){const x=q.filter(y=>y.g===g),k=x.filter(y=>y.b).length,B=k>12.5;
+  if(B){learned++;sum+=x.reduce((a,y)=>a+y.d,0)}
+  gp+=`<div><div class="dots">${x.map(y=>dot(y.b,y.d)).join('')}</div><small>Switches in ${k} of 25</small></div>`;
+  gs+=`<div><div class="dots">${x.map(y=>dot(B,y.d)).join('')}</div><small>Told B in ${k} of 25, so it plays <b>${B?'B':'A'}</b> in all of them</small></div>`}
+ $('gp').innerHTML=gp;$('gs').innerHTML=gs;
+ const sw=q.filter(x=>x.b),pg=sw.reduce((a,x)=>a+x.d,0)/all*100,sg=sum/all*100,bad=sw.filter(x=>x.d<=0).length;
+ const bar=(b,t,x)=>{$(b).style.setProperty('--w',Math.max(0,Math.min(100,x))*.8+'%');$(t).textContent=(x<0?'−':'')+Math.abs(Math.round(x))+'%'};
+ bar('bp','tp',pg);bar('bs','ts',sg);
+ $('say').textContent=`Search changes the move in ${sw.length} positions and is wrong in ${bad} of them. The player ${pg>0?'still comes out ahead':'ends up worse off'}. `+(learned?`In ${learned===1?'one group':learned+' groups'} B is now the usual answer, so the student learns to play it there.`:'In no group is B the usual answer, so the student keeps playing A and learns nothing.');
+}
+$('n').oninput=draw;$('v').oninput=draw;draw();
+$('brass').innerHTML=[['The net',-.49,'.73'],['Playing search’s moves',3.39,'.64'],['After learning those moves',-.43,'.73']].map(([t,x,e],i)=>`<div class="bar"><span>${t}</span><span style="position:relative;height:30px"><i style="position:absolute;left:${x<0?14+x*13:14}%;width:${Math.abs(x)*13}%;--w:auto;--c:var(${i===1?'--teal':'--claret'})"></i><b style="position:absolute;left:${x<0?16:15.5+x*13}%">${x>0?'+':'−'}${Math.abs(x).toFixed(2)} <small>± 0${e}</small></b></span></div>`).join('');
+$('rep').innerHTML=[[16,34],[64,48],[256,57]].map(([n,p])=>`<div class="bar"><span>${n} playouts</span><span><i style="--w:${p}%;--c:var(--teal)"></i><b>${p}%</b></span></div>`).join('');
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b){e.value=b;for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))}})})</script>
+<script>document.querySelectorAll('.stack td').forEach(c=>{c.dataset.l=c.closest('table').rows[0].cells[c.cellIndex].textContent})</script>
+</body></html>

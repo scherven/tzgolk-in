@@ -1,0 +1,61 @@
+---
+id: 2026-12-22-mtg-model-small-tests
+title: Does the floor help the model learn, and which update suits it (four arms, two seeds)
+area: mtg
+kind: test
+status: planned
+started: 2026-12-22
+ended: 
+machine: pc
+asked_by: user
+recorded: live
+related: [2026-12-22-mtg-floor-responses-speed, 2026-12-22-floor-card-sweep, 2026-12-22-floor-overrule-playouts, 2026-12-21-mtg-play-steps, 2026-12-21-mtg-play-expert]
+---
+
+## Question
+Step 2 of `mtg/MODEL_TRAINING_PLAN.md`. "The model" is a net from random weights that trains and plays on the rules floor. Before the
+long run: does the floor help it learn, or only play? Does learning only from the decisions with the largest advantages pay? Do bigger,
+single-pass updates beat more updates? User, 2026-12-22: "yeah run tests, use the pc if you need". The long run itself still needs their word.
+
+## Setup
+- Code: `mtg/tools/model_tests.py` (job, plan, report), `selfplay/train/ppo.py` (`--adv-keep`, `kinds` and `flags` in the log: 0125139),
+  floor with `MTG_FLOOR_QUICK` (23708d3).
+- Job: on the PC, `python mtg/tools/model_tests.py make mtg/data.nosync/runs/model-tests`, then `trainctl.py start model-tests`. Runs `mt-*`.
+- Arms, two seeds each, from random weights:
+  - A: base recipe on the floor (`--mode 4`). 60 updates of 1,000 games, 3 passes, lr 3e-4 to 3e-5 over the last 40%, clip 0.2, GAE 0.85, entropy
+    0.01, detached dense critic (window 20), 20% of games with one past seat.
+  - B: the same without the floor (`--mode 1`): no bans and no advice in training.
+  - C: A with `--adv-keep 0.25`: only the quarter of decisions with the largest |advantage| steers the policy.
+  - D: A with 4,000 games an update and one pass (critic window 5, so the same number of games).
+- Equal machine time: pilots of 8 updates (A, B) and 2 (D) measure seconds per 1,000 games; `plan` gives B and D as many updates as fit in A's
+  time. C costs what A does. The pilots see early, untrained play, so check the real minutes in `report.json`.
+- Learning rate, averaging (last quarter of a run, not the last 50 updates) and past nets are set as shares of a run.
+- Decks: human FDN decks (`human/fdn-decks.jsonl`), not the old drafter's.
+- Matches, averaged net of the last update, the whole floor (`MTG_FLOOR_QUICK=0`), each deal from both seats:
+  - B, C, D against A of the same seed, 2,000 deals. B plays as trained, without the floor.
+  - `Bfloor`: B's net put on the floor only to play, against A, 2,000 deals. It tells learning from playing.
+  - All four against phase's AI (`bot:phase`, hidden cards resampled) and against the old net i00080 on the floor, 500 deals each.
+- Training looks ahead with `MTG_FLOOR_QUICK=1`: same bans and forced plays in 14,000 decisions, 32 hints differ, about 0.6 of the time.
+
+## Decision rule
+Set before the start.
+- An arm replaces A's setting if it beats A by more than 2 standard errors pooled over the two seeds, and is ahead in both.
+- If B wins by that rule, stop and rethink the floor's place in training before any long run.
+- `Bfloor`, phase's AI and the old net are for information; they decide nothing alone.
+- If an arm's real machine time is more than 25% off A's, say so next to its verdict. If that favours the winner, repeat it before adopting.
+- Parity above 1e-3, or an arm that passes always or never, makes that arm invalid until explained.
+
+## Results
+Not started.
+
+Seen in a two-update smoke test (60 games): parity 5e-7; the kept quarter holds 32 to 35% of attack and block decisions, 22% of priority decisions and
+2% of mulligan decisions. Arm C may therefore learn mulligans slowly.
+
+## Verdict
+
+
+## Next
+After the verdicts: the long run with the settings that won, on the user's word.
+
+## Sources
+
