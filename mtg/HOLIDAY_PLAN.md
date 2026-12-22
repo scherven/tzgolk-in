@@ -78,7 +78,21 @@ Files live in `mtg/data.nosync/holiday/`: `LOG.md` (newest entry first), `report
 - Free disk: `python3.12 mtg/tools/make_room.py --go` (does nothing at 50 GB or more). If it ends with code 4, there is still too little: start nothing on the Mac and put it at the top of the report page. Never delete by hand to make room. Then swap, and the trainctl server on the Mac.
 - `python3.12 selfplay/tools/holiday_status.py sweep` (on hold: "stopped" is expected, see Part 4).
 
-**2. Judge.** For a run that ended: play the matches in MODEL_TRAINING_PLAN.md ("How we'll know") on the Mac with at most 6 threads, on the same paired deals as every run before it. Compare with the rule written in its record. Look at the warning signs and the puzzles, not only at the win rate. For a run still going: read its evals; leave it alone unless a warning sign has lasted for two checks.
+**2. Judge.** For a run that ended: play the matches in MODEL_TRAINING_PLAN.md ("How we'll know") on the Mac with at most 6 threads, on the same paired deals as every run before it. Each opponent has its program: `aky-play` is Antikythera, where the model trains; `mtg-play` is phase, the second opinion.
+
+| Against | Program |
+|---|---|
+| earlier runs and versions of the model, the `floor` agent | `aky-play` |
+| phase's AI (`bot:phase`), the old net | `mtg-play` |
+| the best run so far, once more, fewer deals | `mtg-play`: a gain that isn't there in phase may be a rules error in one engine |
+
+```
+export MTG_FORMAT=set:FDN MTG_FLOOR_QUICK=2 MTG_DECK_MODEL=$PWD/mtg/data.nosync/human/fdn-deck-model.json MTG_HUMAN_DECKS=$PWD/mtg/data.nosync/human/fdn-decks.jsonl
+mtg/target.nosync/release/PROGRAM arena --a net:NET.safetensors^4 --b OPPONENT --deals 2000 --seed SEED --threads 6 --quiet \
+  --results mtg/data.nosync/holiday/matches/hol-NN-vs-X-PROGRAM.jsonl --resume
+```
+
+The two programs deal differently, so the same seed is the same deals only within one program. Never compare or average win rates across them, and say in the record which one played. Compare with the rule written in its record. Look at the warning signs and the puzzles, not only at the win rate. For a run still going: read its evals; leave it alone unless a warning sign has lasted for two checks.
 
 A difference smaller than its 95% range is not a difference. Say "no clear change" and don't build on it.
 
@@ -90,8 +104,11 @@ A difference smaller than its 95% range is not a difference. Say "no clear chang
 Candidates, unless a result points elsewhere: a second seed of the best run (is the gain real?); more games per update with one pass; learning from the decisions that mattered most; the critic seeing the hidden cards; a critic that judges each action (VRPO) if runs stall; then search as a player on top of the best net. Two failures of the same idea end it.
 
 **4. Get code to the PC, if any changed.** Between runs only.
-- Commit on the Mac.
-- `python3.12 selfplay/tools/trainctl.py start pc-update --machine pc`, then wait until its status says "up to date and built" (iteration 2 of 2). If it says anything else, read its `ppo.out` and don't start a run on old code.
+- Commit on the Mac. Three repositories travel: this one, `mtg/phase.nosync` and `mtg/antikythera.nosync` (both on `tzgolk/base`). Only commits do: an edit that isn't committed stays on the Mac.
+- `python3.12 selfplay/tools/trainctl.py start pc-update --machine pc`, then wait until its status note says "up to date at ... and built" (iteration 2 of 2). If it says anything else, read its `ppo.out` and don't start a run on old code. "NOT UPDATED" names the repository it left alone and why; it then built nothing, and the programs from before still work.
+- `python3.12 selfplay/tools/trainctl.py status` must show the same three commits on both computers. A switch is refused otherwise. "its server runs older code: restart it" means that `trainctl.py` changed: restart the Mac's server yourself when nothing is being switched (training goes on without it). The PC's needs someone there: write it in `NEEDS.md`.
+
+*A fix in Antikythera* is taken in between runs only, when it is committed on `tzgolk/base` with a scenario test of its own, all scenario tests pass, and the comparison with phase (`experiments/2026-12-22-mtg-engine-switch`) finds nothing new. Card files are compiled into `aky-play`, so both computers must build again. A run keeps the program it started with; `trainctl.py start` on a stopped run takes the newest build instead and says so.
 
 *Card fixes into the engine:* **on hold with the sweep (Part 4): merge nothing.** Nothing on `tzgolk/cards-a` or `cards-b` was ever tested. When the hold is over: `tzgolk/fix-sweep` holds only fixes that passed the full test run. Before the first merge, check that `tester-log.jsonl` in the sweep folder has an `accepted` entry: what was on the branch before the tester took over is untested. The slow loop tests are not part of that full run, so ask for them first: `python3.12 mtg/tools/card_tester.py loops`. Wait until `card_tester.py status` shows a "last run" later than your request and says "passing" ("last run never, passing" means they have not run). If they fail, or haven't run after 3 hours, leave the merge to a later check-in. Then pause the tester (`trainctl.py stop cards`) and start it again afterwards, even if the merge failed. On a new branch from `tzgolk/base`: merge the commit that `status` calls "good up to" (later cards haven't had the loop tests), run the engine tests through the night queue, compare card support before and after (no card may lose it), rebuild on the Mac, and check that `mtg/tools/engine_check.py` explains every changed game. Only then move `tzgolk/base`. A run keeps the engine it started with, and results across an engine change are compared only by playing both nets on the same engine.
 
@@ -103,11 +120,12 @@ mkdir -p $R && write $R/config.json:
   {"kind": "job", "cmd": ["{py}", "mtg/tools/lab_queue.py", "--lane", "cpu", "--dir", "{run}/queue", "--job", "{run}", "--threads", "{threads}"]}
 python3.12 mtg/tools/lab_queue.py --lane cpu --dir $R/queue --add train --prio 10 --env MTG_FORMAT=... -- \
   {py} mtg/tools/run_step.py {repo}/mtg/data.nosync/runs/hol-NN-main --threads {threads} \
-  --flat-evals 3 --flat-gain 0.01 --flat-after ITER --bin {bin:mtg-play} PPO-ARGS
+  --flat-evals 3 --flat-gain 0.01 --flat-after ITER --bin {bin:aky-play} PPO-ARGS
 python3.12 selfplay/tools/trainctl.py switch hol-NN pc
 ```
 
 - `ITER` is where the learning rate has finished falling, or 60% of the run if it doesn't fall. The run ends by itself when three evals average less than 1 point above the three before.
+- `{bin:aky-play}` trains on Antikythera, `{bin:mtg-play}` on phase. A run never changes engine: the trainer refuses to go on with a run that the other program made, so give every run a new name. Its evals (`--eval-vs`) are played by the same program, so `bot:phase` works only with `mtg-play`.
 - Take the environment variables and PPO arguments from the record of the last run that worked. Paths must be under `{repo}` or `{run}`.
 - Before switching: stop the previous cycle's job on the PC if only its spare experiments are left (`trainctl.py stop hol-MM --machine pc --now`), and check that nothing else trains there.
 - After it: look again 10 minutes later. Iterations must be counting up, and the record must say how long the run should take. Aim for about 9 hours a run, so that each evening and morning has something to judge.
@@ -117,7 +135,7 @@ python3.12 selfplay/tools/trainctl.py switch hol-NN pc
 - The experiment records, then `experiments/exp.py index` and `check`, then commit.
 - The report page, in this order:
   1. By hand: `report/checkins.json` (new row first: when, headline, decision, next), `report/cycles.json` (one row per finished run: run, question, games, phase, phase_ci, old, old_ci as fractions, verdict), `report/sweep.json` from the sweep's record.
-  2. `python3.12 mtg/tools/holiday_report.py puzzles NET.safetensors --name hol-NN` for each run that just finished (its averaged net, on the Mac, about 10 seconds), and `python3.12 mtg/tools/play_habits.py NET.safetensors --name hol-NN` with the same name (400 recorded games, a few minutes): obvious mistakes, instants, attacks and blocks.
+  2. `python3.12 mtg/tools/holiday_report.py puzzles NET.safetensors --name hol-NN` for each run that just finished (its averaged net, on the Mac, about 10 seconds), and `python3.12 mtg/tools/play_habits.py NET.safetensors --name hol-NN` with the same name (400 recorded games, a few minutes): obvious mistakes, instants, attacks and blocks. Both are always played in phase, also for a net from `aky-play`: it reads the same there, and the rows stay comparable.
   3. What only the user can fix goes into `holiday/NEEDS.md` as a line starting with "- ". Take out lines that are done, and the "Before you leave" ones from December 24 on.
   4. `python3.12 mtg/tools/holiday_report.py collect`. It writes `needs`, `run`, `progress`, `signs`, `fixes`, `health` and `decisions`. If it says NO DECISION LOGGED, log what you decided and run it again. A part it calls NOT UPDATED keeps its old content: don't upload that one, so that the page shows its age.
   5. Look at what the net does wrong (`report/examples.json`, `mistakes.json`, `instants.json`) next to the run before it, and say in the check-in's row what got better or worse. It is a reason to try something, not proof: only the matches judge a net.

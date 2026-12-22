@@ -6,7 +6,9 @@ Three nets per format, trained with the repo's selfplay framework (`selfplay/`, 
 |---|---|---|---|
 | draft | `mtg-draft` | one pod draft, every seat a player | S*(pool) from the deck model, per seat |
 | build | `mtg-build` | one pool (from event records) built card by card, then basics | S(D) − S*(P) |
-| play | `mtg-play` | one game between two decks (from event records) | +1 / −1, draw 0 |
+| play | `aky-play` (Antikythera) or `mtg-play` (phase) | one game between two decks (from event records) | +1 / −1, draw 0 |
+
+The two play programs have the same inputs, actions and commands; [ENGINE_SWITCH.md](ENGINE_SWITCH.md) says where they differ. A net goes from one to the other, a run doesn't.
 
 Each layer implements selfplay's `Game` trait in `ai/src/{draft,build,play}.rs`. The encoders are the same code the room's `net:` agent uses (`ai/src/net_agent.rs`), so a net sees the same inputs in training and in the room.
 

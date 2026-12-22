@@ -2,6 +2,8 @@
 
 2026-12-22. "The model" is a new net, from random weights, that trains and plays on the rules floor. The user has agreed to step 2, the small tests (`experiments/2026-12-22-mtg-model-small-tests`). Step 3, the long run, still needs their word.
 
+**The engine changed after this was written.** The model is to train on Antikythera (`aky-play`) as soon as the conditions in `experiments/2026-12-22-mtg-engine-switch` hold, with the same inputs, choices and floor as on phase (`mtg-play`); see [ENGINE_SWITCH.md](ENGINE_SWITCH.md). The arms, the recipe and the rules below stay. Every speed and duration below was measured on phase and has to be measured again: with games this cheap, learning becomes the slow part.
+
 ## Recommendation in short
 
 Train by self-play with PPO, win or loss as the only reward, both seats on the floor, starting from nothing. First make the floor cheaper to run, then spend one night on four small paired tests, then do one long run with the settings that won. Search comes after that, first as a player, and as a teacher only if it proves itself.
@@ -51,6 +53,8 @@ Strength: strong = several independent results or our own large test; moderate =
 | C. Base + top quarter of decisions | does the filter pay for us? |
 | D. Base with 4,000 games an update, one pass | does less noise beat more updates? |
 
+Made with `mtg/tools/model_tests.py make JOB_DIR --engine antikythera --prefix NEW`. The arms train and meet each other in `aky-play`; the matches against phase's AI and the old net are for information and played in `mtg-play`. Its first step checks that both programs read and answer alike. The report names the engine and the share of cut-off games with every result.
+
 Rule, set now: each arm plays A over 2,000 paired deals per seed. Adopt a change if it wins by more than 2 standard errors pooled over seeds and is ahead in both. If B wins, stop and rethink the floor's place in training before the long run.
 
 **Step 3. The long run.** 500,000 games, about 9 hours at 15 games a second. The learning rate falls over the last 40%.
@@ -64,6 +68,7 @@ PPO, 1,000 games an update, 3 passes, learning rate 3e-4 falling to 3e-5, clip 0
 ## How we'll know
 
 - Opponents, always on the same paired deals: phase's AI, the `floor` agent, the old net with the floor (only as a yardstick), and earlier versions of the model.
+- Which program: `mtg-play` for phase's AI and the old net (as in all their earlier results), `aky-play` for the rest. The best net also plays its predecessor once in `mtg-play`, as a second opinion on the rules. Win rates from the two programs are never put into one comparison.
 - Every 50,000 games: 1,000 deals against each. At the end: 2,000 or more.
 - **Worth it:** at least 55% against the old net with the floor, and ahead of phase's AI by more than the old net was (0.54).
 - **Stop early:** two checks in a row with less than 1 point gained after the learning rate has fallen, or a warning sign that lasts.
@@ -71,6 +76,8 @@ PPO, 1,000 games an update, 3 passes, learning rate 3e-4 falling to 3e-5, clip 0
 - Puzzles (floor, flash, easy, medium, hard) at every check. They are never trained on.
 
 ## Time
+
+On phase. On Antikythera the pilots have to show it first.
 
 | Step | Estimate | From |
 |---|---|---|

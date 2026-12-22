@@ -20,7 +20,7 @@ Read `mtg/TRAINING.md`, `mtg/README.md` and `selfplay/tools/trainctl.py` (its to
   - Better: keep code changes to a minimum here, and make portability fixes in small commits.
 - **Don't start training** until the user has reviewed the setup. Smoke tests (1–2 iterations in a scratch run) are fine.
 - **Hold out 17Lands comparison data.** Never train on the held-out split (see TRAINING.md "Human data").
-- **No downloads** beyond what this guide names without asking: toolchains, Python packages, and the phase repo.
+- **No downloads** beyond what this guide names without asking: toolchains, Python packages, and the phase repo. Antikythera comes from the Mac, not from the internet.
 - **No notifications** from jobs. Have results ready for when the user asks.
 - **Long Python jobs** write state to a file and survive Ctrl-C without losing progress.
 - **Engine refusals** get reported, not fixed now.
@@ -28,7 +28,7 @@ Read `mtg/TRAINING.md`, `mtg/README.md` and `selfplay/tools/trainctl.py` (its to
 ## What is already decided
 
 - **Training stack:**
-  - Rust game binaries are under `mtg/` and `selfplay/`, built on the phase-rs engine, which lives at `mtg/phase.nosync` on branch `tzgolk/base`.
+  - Rust game binaries are under `mtg/` and `selfplay/`, built on two rules engines, each a checkout on branch `tzgolk/base`: phase-rs at `mtg/phase.nosync`, and Antikythera at `mtg/antikythera.nosync` (since 2026-12-22, for `aky-play`).
   - Python training is `selfplay/train/ppo.py` and `mtg/train/*`, using torch.
 - **Portability:**
   - Off macOS, net inference uses a built-in matrix kernel. Its output matches the Mac's to 2e-6.
@@ -63,6 +63,8 @@ git clone https://github.com/scherven/tzgolk-in C:\src\tzgolk-in
 git clone https://github.com/phase-rs/phase C:\src\tzgolk-in\mtg\phase.nosync
 ```
 
+Don't clone Antikythera: step 4 brings it, with our commits and the right settings. If a copy from GitHub is already at `mtg\antikythera.nosync`, `sync-code` uses it, unless Git changed its line endings; then it says what to do.
+
 GitHub's tzgolk-in is behind the Mac, which has unpushed commits, and `tzgolk/base` exists only on the Mac. Both arrive in step 4.
 
 ### 3. Pair with the Mac
@@ -85,10 +87,14 @@ py -3.12 selfplay\tools\trainctl.py serve        # leave running (its own termin
 ### 4. Same commits as the Mac, and the data
 
 ```powershell
-py -3.12 selfplay\tools\trainctl.py sync-code mac   # fast-forwards tzgolk-in main and phase tzgolk/base from the Mac
+py -3.12 selfplay\tools\trainctl.py sync-code mac   # fast-forwards tzgolk-in main, phase and Antikythera (both tzgolk/base) from the Mac
 py -3.12 selfplay\tools\trainctl.py sync-data mac   # card data and human data, ~0.4 GB; rerun to resume
 ```
 
+- **`sync-code`** prints a line per repository and ends with code 1 if one is "NOT UPDATED".
+  - It sets `mtg\antikythera.nosync` up when there is none: 33,000 small files, 13 MB to copy. It can be interrupted and run again.
+  - It turns `core.longpaths` on and `core.autocrlf` off there. The longest path is 222 characters below the checkout, 262 from `C:\src\tzgolk-in`; Windows stops at 260 otherwise. The card files are compiled in byte for byte.
+  - **A PC last updated before 2026-12-22, 16:00 runs it twice:** its old `trainctl.py` knows nothing of Antikythera and only brings the new one. After that, new tools take over by themselves.
 - **`sync-data`** copies the following:
   - phase's generated `client/public/card-data.json` and `coverage-data.json`;
   - `mtg/data.nosync/draft-pools.json` and `mtg/data.nosync/cubes/`;
@@ -103,12 +109,14 @@ py -3.12 selfplay\tools\trainctl.py sync-data mac   # card data and human data, 
 ```powershell
 cd C:\src\tzgolk-in\mtg
 $env:CARGO_TARGET_DIR = "target.nosync"
-cargo build --release -p mtg-room -p mtg-ai
+cargo build --release --workspace
 ```
 
 - **Expect:** a long first build (all of phase; the Mac takes about 10 minutes).
 - **For iteration:** use `cargo check`, and `--bin X` for one binary. Release builds have no LTO since 2026-12-22, so they serve for training and iteration alike.
 - **Binaries** end in `.exe`. trainctl and bench.py handle that.
+- **"failed to load manifest" with `antikythera` in it:** the checkout is missing. No program can be built without it, `mtg-play` neither. Run `sync-code` again and read its lines.
+- **From the Mac, any time later:** `py -3.12 selfplay\tools\pc_update.py setup --peer mac` once. Then `trainctl.py start pc-update --machine pc` on the Mac updates all three repositories here and builds.
 - **If phase itself fails to compile on Windows:** report the exact error before patching phase. The fallback is WSL2 (Ubuntu), where everything should work as on Linux, but ask the user before switching.
 
 ### 6. Verify
@@ -120,6 +128,7 @@ cargo build --release -p mtg-room -p mtg-ai
    - Recompute the recorded `logp.f32` in Python with `model.Net`, the same way `mtg/train/pretrain.py`'s `logits()` does.
    - Expect max |diff| ≲ 1e-5.
 3. **Smoke-test each layer** with the env vars from TRAINING.md (`MTG_FORMAT`, `MTG_DECK_MODEL`, `MTG_HUMAN_DECKS`, `MTG_HUMAN_POOLS`). For each of draft (8 players), build (1) and play (2), run:
+   (play also with `aky-play.exe`, in a run folder of its own)
    `py -3.12 selfplay\train\ppo.py --bin mtg\target.nosync\release\mtg-<layer>.exe --run <scratch> --players N --games 8 --iters 1 --threads 4 --device cpu --eval-every 1000`
 4. **Benchmark:** the real benchmark plays actual training iterations. Set the FDN human-data variables first (`MTG_FORMAT=set:FDN`, `MTG_HUMAN_DECKS`, `MTG_HUMAN_POOLS`, `MTG_DECK_MODEL`, all under `mtg\data.nosync\human\`), then run `py -3.12 mtg\tools\bench.py --real --threads <all threads>`. It takes about 3–4 minutes on top of the release build. For a first look before the 7–8 minute release build, `--profile iter` works on the fast build (within about 10% of release). Report iterations/hour per layer next to the Mac's (2026-12-16 evening, GPU, under load: draft ~125, play ~75; build is fast).
 
@@ -144,11 +153,12 @@ Pair training (both computers on one run: the owner trains, the other plays
 part of each iteration's games) needs the same commits and the same card data
 on both. When the Mac says its code is final:
 
-1. `py -3.12 selfplay\tools\trainctl.py sync-code mac` (refuses with local changes: commit them first and say which).
+1. `py -3.12 selfplay\tools\trainctl.py sync-code mac` (leaves a repository with local changes alone: commit them first and say which).
 2. `py -3.12 selfplay\tools\trainctl.py sync-data mac` (card data changes whenever phase's card fixes do).
-3. Rebuild: step 5 (`cargo build --release -p mtg-room -p mtg-ai`).
-4. Check: `trainctl.py status` on the Mac shows both computers on the same `main@` and `phase@` heads, neither marked `*` (dirty).
-5. `bench.py --real --threads <all threads>` (it picks cuda by itself) and report iterations/hour per layer next to the Mac's.
+3. Rebuild: step 5 (`cargo build --release --workspace`).
+4. Restart this PC's server (Ctrl-C in its terminal, then `trainctl.py serve` again) if `status` says "its server runs older code", or shows `antikythera@none` though the checkout is there. Training goes on meanwhile.
+5. Check: `trainctl.py status` on the Mac shows both computers on the same `main@`, `phase@` and `antikythera@` heads, none marked `*` (dirty). A switch is refused otherwise.
+6. `bench.py --real --threads <all threads>` (it picks cuda by itself; `--layers play-aky` for Antikythera) and report iterations/hour per layer next to the Mac's.
 
 ## Report back
 
