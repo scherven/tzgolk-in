@@ -37,7 +37,7 @@ The user's rule: below 50 GB free, pause, clean up, then go on, and never delete
 
 ### Where to look
 
-1. **Report page** (private, on claude.ai, title "Holiday training"): the headline, win rates, each decision, and the state of both computers. The check-ins update it twice a day. If it is more than a day old, the check-ins have stopped, most likely because Claude on the Mac is signed out or the Mac restarted. The run on the PC then goes on to the end of its queue, but nothing new starts.
+1. **Report page** (private, on claude.ai, title "Holiday training"): what needs you, the run in progress, win rates, puzzles, warning signs, each decision, card fixes and the state of both computers. The check-ins update it twice a day. If it is more than a day old, the check-ins have stopped, most likely because Claude on the Mac is signed out or the Mac restarted. The run on the PC then goes on to the end of its queue, but nothing new starts.
 2. The trainctl dashboard, on the home network only.
 
 ### Before leaving
@@ -107,7 +107,13 @@ python3.12 selfplay/tools/trainctl.py switch hol-NN pc
 **6. Report.** In this order, so that a failure late on costs least:
 - `LOG.md`: a new entry on top. Time, what was found, what was decided and why, what runs now and until when, what needs the user.
 - The experiment records, then `experiments/exp.py index` and `check`, then commit.
-- The report page: update `report/checkins.json` (new row first: when, headline, decision, next), `report/cycles.json` (one row per finished run: run, question, games, phase, phase_ci, old, old_ci as fractions, verdict), `report/sweep.json` from the sweep's record, and `holiday_status.py health`. If that prints warnings, put the ones that need the user in the headline row of `checkins.json`. Upload the changed files with `upload_asset`, then `db_write` an `update` of `datasets/<name>` with the new `source.url` and `updated`. Never change the page itself, and never delete an old file.
+- The report page, in this order:
+  1. By hand: `report/checkins.json` (new row first: when, headline, decision, next), `report/cycles.json` (one row per finished run: run, question, games, phase, phase_ci, old, old_ci as fractions, verdict), `report/sweep.json` from the sweep's record.
+  2. `python3.12 mtg/tools/holiday_report.py puzzles NET.safetensors --name hol-NN` for each run that just finished (its averaged net, on the Mac, about 10 seconds).
+  3. What only the user can fix goes into `holiday/NEEDS.md` as a line starting with "- ". Take out lines that are done, and the "Before you leave" ones from December 24 on.
+  4. `python3.12 mtg/tools/holiday_report.py collect`. It writes `needs`, `run`, `progress`, `signs`, `fixes` and `health`. A part it calls NOT UPDATED keeps its old content: don't upload that one, so that the page shows its age.
+  5. Upload the changed files with `upload_asset`, then `db_write` an `update` of `datasets/<name>` with the new `source.url` and `updated`. The names are checkins, cycles, sweep, needs, run, progress, signs, puzzles, fixes and health. Never change the page itself, and never delete an old file.
+- A warning sign that says "look at this" gets a sentence in the check-in's row: what it is and what you did about it.
 - Write for someone reading on a phone who hasn't followed along: whole sentences, no run names in the headline, and say plainly when nothing improved.
 
 **7. Final report,** Jan 4 morning: `mtg/HOLIDAY_REPORT.md`. The best net and how strong it is against each opponent, what each cycle taught, what failed, and what to do next. Its short version goes on top of the page.

@@ -1,0 +1,32 @@
+[
+ {
+  "player": "The old net, with the rules",
+  "kind": "baseline",
+  "floor": 29,
+  "flash": 4,
+  "easy": 20,
+  "medium": 17,
+  "hard": 17,
+  "all": 87
+ },
+ {
+  "player": "The rules alone",
+  "kind": "baseline",
+  "floor": 31,
+  "flash": 4,
+  "easy": 20,
+  "medium": 16,
+  "hard": 16,
+  "all": 87
+ },
+ {
+  "player": "Phase's AI",
+  "kind": "baseline",
+  "floor": 27,
+  "flash": 4,
+  "easy": 11,
+  "medium": 15,
+  "hard": 13,
+  "all": 70
+ }
+]

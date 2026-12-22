@@ -231,15 +231,21 @@ def draw(all_: list) -> str:
     return "\n".join(o) + "\n"
 
 
-def health():
+def health_rows(s: dict) -> list:
     """One row per computer, for the report page the check-ins keep."""
-    s, rows = collect(), []
+    rows = []
     for n, m in s["machines"].items():
         going = [r for r in m.get("runs", []) if r["running"]]
         rows.append({"computer": n, "checked": s["time"], "answers": "yes" if m["answers"] else "no",
                      "running": ", ".join(r["run"] for r in going) or "nothing",
                      "progress": ", ".join(f"{r['iter']} of {r['iters']}" if r["iters"] else str(r["iter"]) for r in going) or "none",
                      "disk_free_gb": s["disk_free_gb"] if n == s["name"] else None})
+    return rows
+
+
+def health():
+    s = collect()
+    rows = health_rows(s)
     out = HOLIDAY / "report" / "health.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(rows, indent=1))
