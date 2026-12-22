@@ -20,6 +20,9 @@ fn main() {
     if args.first().map(String::as_str) == Some("extras") {
         return mtg_ai::extras::main(&args[1..]);
     }
+    if args.first().map(String::as_str) == Some("choices") {
+        return mtg_ai::choices::main(&args[1..]);
+    }
     if args.first().map(String::as_str) == Some("overrule") {
         return mtg_ai::overrule::main(&args[1..]);
     }

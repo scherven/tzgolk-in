@@ -14,12 +14,14 @@
 //! - [`deck_model`]: deck strength S(D), S*(P) for draft and build rewards.
 
 pub mod build;
+pub mod choices;
 pub mod combat;
 pub mod ctx;
 pub mod deck_model;
 pub mod draft;
 pub mod encoder;
 pub mod extras;
+pub mod doom;
 pub mod floor;
 pub mod guess;
 pub mod human;

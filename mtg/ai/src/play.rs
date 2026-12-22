@@ -56,6 +56,7 @@ use selfplay::game::{BotFn, Game, Spec};
 use crate::combat::{self, Declaration, To};
 use crate::ctx::ctx;
 use crate::encoder::{bytes, Encoder};
+use crate::floor::Why;
 
 /// MTG_COMBAT_OBS=1: fill the combat bytes of the dense observation.
 fn combat_obs() -> bool {
@@ -71,7 +72,12 @@ const HIDDEN_SLOT: u32 = 13;
 const LISTED_OBS: usize = 448;
 const LISTED_ACT: usize = 72;
 pub const D_OBS: usize = LISTED_OBS + combat::OBS;
-pub const D_ACT: usize = LISTED_ACT + combat::FACTS;
+/// Per reason of the floor (`floor::Why`, room for more): it advises against
+/// this option. Filled for seats in mode `combat::FLOOR`.
+const ADVICE: usize = 24;
+const _: () = assert!(Why::ALL.len() <= ADVICE);
+const ADVICE_AT: usize = LISTED_ACT + combat::FACTS;
+pub const D_ACT: usize = ADVICE_AT + ADVICE;
 pub const D_HIDDEN: usize = 4;
 pub const MAX_DECISIONS: usize = mtg_room::game::MAX_DECISIONS;
 /// Engine calls slower than this are recorded in the game's notes.
@@ -107,9 +113,9 @@ pub struct PlayDecision {
     /// A world the seat may play forward in (`mtg_room::obs::sample_world`),
     /// for the floor; set where the floor judges.
     pub world: Option<Arc<GameState>>,
-    /// What the floor's advice takes off each candidate's log-odds
-    /// (`floor::apply`; empty: nothing).
-    pub lean: Vec<f32>,
+    /// Per candidate, the floor's reason against it, if it only advises
+    /// (`floor::Verdict::leans`; empty: none, or the floor isn't on).
+    pub advice: Vec<Option<Why>>,
 }
 
 pub(crate) fn kw_head(k: &impl std::fmt::Debug) -> String {
@@ -131,7 +137,7 @@ impl PlayDecision {
         hidden_opp_hand: Vec<String>,
     ) -> PlayDecision {
         let heuristic = mtg_room::heuristic::score_actions(&view, me, &candidates);
-        let mut d = PlayDecision { view: Arc::new(view), me, candidates, ids: Vec::new(), deck, opp_seen, hidden_opp_hand, heuristic, mode: combat::LISTED, step: None, world: None, lean: Vec::new() };
+        let mut d = PlayDecision { view: Arc::new(view), me, candidates, ids: Vec::new(), deck, opp_seen, hidden_opp_hand, heuristic, mode: combat::LISTED, step: None, world: None, advice: Vec::new() };
         d.ids = d.assign_ids();
         d
     }
@@ -145,7 +151,7 @@ impl PlayDecision {
         self.heuristic.iter_mut().for_each(|h| *h -= without);
         self.step = Some(d);
         self.ids = self.assign_ids();
-        self.lean.clear();
+        self.advice.clear();
     }
 
     /// A decision with one candidate left: no view or scores (it is applied
@@ -155,7 +161,7 @@ impl PlayDecision {
         static EMPTY: std::sync::OnceLock<Arc<GameState>> = std::sync::OnceLock::new();
         let n = candidates.len();
         PlayDecision { view: Arc::clone(EMPTY.get_or_init(Default::default)), me, candidates, ids: (0..n as u16).collect(), deck, opp_seen: Vec::new(),
-            hidden_opp_hand: Vec::new(), heuristic: vec![0.0; n], mode: combat::LISTED, step: None, world: None, lean: Vec::new() }
+            hidden_opp_hand: Vec::new(), heuristic: vec![0.0; n], mode: combat::LISTED, step: None, world: None, advice: Vec::new() }
     }
 
     fn obj(&self, id: ObjectId) -> Option<&GameObject> {
@@ -221,6 +227,11 @@ impl PlayDecision {
             ids.push(id.unwrap_or(u16::MAX));
         }
         ids
+    }
+
+    /// Options that got no action id: more of them than there are places.
+    pub(crate) fn unnamed(&self) -> usize {
+        self.assign_ids().iter().filter(|&&x| x == u16::MAX).count()
     }
 
     pub fn index_of(&self, id: u16) -> Option<usize> {
@@ -399,7 +410,7 @@ impl Encoder for PlayDecision {
         }
         action_scale[66] = 1.0 / 16.0;
         obs_scale[LISTED_OBS..].copy_from_slice(&combat::encode_scale());
-        action_scale[LISTED_ACT..].copy_from_slice(&combat::facts_scale());
+        action_scale[LISTED_ACT..ADVICE_AT].copy_from_slice(&combat::facts_scale());
         Spec {
             game: format!("mtg-play:{}", ctx().format.spec.label()),
             rules_version: 1,
@@ -551,12 +562,12 @@ impl Encoder for PlayDecision {
             let primary = match &steps {
                 None => {
                     if combat::in_steps(self.mode) {
-                        row[LISTED_ACT..].copy_from_slice(&combat::other_facts(&self.view, action));
+                        row[LISTED_ACT..ADVICE_AT].copy_from_slice(&combat::other_facts(&self.view, action));
                     }
                     self.primary(action)
                 }
                 Some((d, to)) => {
-                    row[LISTED_ACT..].copy_from_slice(&d.facts(to[i]));
+                    row[LISTED_ACT..ADVICE_AT].copy_from_slice(&d.facts(to[i]));
                     d.asked().filter(|_| to[i] != To::Stay)
                 }
             };
@@ -603,6 +614,9 @@ impl Encoder for PlayDecision {
                     }
                 }
                 None => {}
+            }
+            if let (combat::FLOOR, Some(why)) = (self.mode, self.advice.get(i).copied().flatten()) {
+                row[ADVICE_AT + why as usize] = 1;
             }
             row[66] = ((self.heuristic.get(i).copied().unwrap_or(0.0) + 8.0) * 4.0).clamp(0.0, 255.0) as u8;
             row[67] = bytes(self.lands_in_hand());
@@ -778,9 +792,9 @@ impl PlayGame {
     }
 
     /// For a seat in mode `combat::FLOOR`: strike what the floor strikes from
-    /// the pending decision, or everything but what it plays. Its advice
-    /// (`Verdict::leans`) isn't applied here: a net would have to see it to
-    /// train with it.
+    /// the pending decision, or everything but what it plays. Its advice is
+    /// written on the options (`PlayDecision::advice`): an input of the net,
+    /// which is free to go against it.
     fn floor_check(&mut self) {
         let Some(p) = self.pending.as_mut() else { return };
         let seat = p.actor.0.min(1) as usize;
@@ -794,6 +808,7 @@ impl PlayGame {
         }
         let world = mtg_room::obs::sample_world(&self.full, d.me);
         let v = crate::floor::judge(&world, d.me, &d.candidates, d.step.as_ref());
+        d.advice = v.advice(d.candidates.len());
         let c = &mut self.floor[seat];
         c.judged += 1;
         if let Some((i, why)) = v.forced {

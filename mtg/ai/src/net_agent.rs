@@ -100,14 +100,17 @@ impl NetAgent {
                 _ => return Err(format!("net agent: unknown key '{k}' (pick, build, play, temp, combat, timing, noeffect)")),
             }
         }
+        // A net trained on the floor always plays on it.
+        agent.floor |= agent.play.as_ref().is_some_and(|n| n.mode == combat::FLOOR);
         Ok(agent)
     }
 }
 
-/// The floor's advice per action id of this decision.
+/// What the floor's advice takes off each action id's log-odds; nothing for a
+/// net trained on the floor, which has the advice as an input.
 fn leans(d: &PlayDecision) -> impl Fn(u16) -> f32 {
-    let (ids, lean) = (d.ids.clone(), d.lean.clone());
-    move |id| ids.iter().position(|x| *x == id).and_then(|i| lean.get(i)).copied().unwrap_or(0.0)
+    let (ids, advice) = (d.ids.clone(), if d.mode == combat::FLOOR { Vec::new() } else { d.advice.clone() });
+    move |id| ids.iter().position(|x| *x == id).and_then(|i| advice.get(i).copied().flatten()).map_or(0.0, |why| why.lean())
 }
 
 /// Evaluate one decision: (legal ids, probabilities, chosen position).

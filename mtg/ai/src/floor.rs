@@ -8,12 +8,15 @@
 //! right. Each has a reason ([`Why`]). A net in the room (`+floor`) can't
 //! choose what is struck; what is leaned against loses [`Why::lean`] from its
 //! log-odds, so a net that is sure enough overrules it. The `floor` agent,
-//! with no net to be sure, follows the advice. A seat in selfplay
-//! (`combat::FLOOR`) gets the facts only: a lean isn't an input of the net
-//! yet, so it can't be trained with.
+//! with no net to be sure, follows the advice. The model trained on the floor
+//! (mode `combat::FLOOR`) gets the facts as here, and the advice as an input
+//! per option (`play.rs`, `ADVICE_AT`), with nothing taken off: it learns
+//! what each piece of advice is worth.
 //!
-//! The rules (facts: wins now, does nothing, lethal attack, and survive when
-//! the seat holds nothing else that could save it; the others lean):
+//! The rules. Facts: does nothing; loses now; and wins now, lethal attack and survive
+//! while nobody can answer (no card with mana for it, no ability, no rule of its
+//! own on a permanent: [`can_answer`], [`by_numbers`]), else they lean, as all
+//! the others do:
 //! - **Start**: play first (CR 103.1); keep a 7-card hand with 2 to 5 lands,
 //!   any hand that will be 5 cards or fewer, else mulligan (CR 103.5: 7 are
 //!   drawn each time, and one put back per mulligan taken).
@@ -53,6 +56,11 @@
 //! - **Survive**: a block step option after which no blocks can keep the seat
 //!   alive is struck while one exists that can.
 //!
+//! - **Loses now**: an option (passing, most often) after which every line
+//!   loses, even against an opponent who only passes from here, is struck
+//!   while another may not ([`crate::doom`]). It also makes a fact of
+//!   **survive** where the numbers alone can't.
+//!
 //! Hidden information is not modelled: the rules read the board the seat sees.
 
 use std::collections::HashMap;
@@ -79,6 +87,7 @@ use rand::Rng;
 use rand_chacha::ChaCha8Rng;
 
 use crate::combat::{Declaration, To};
+use crate::doom::{doomed, Options};
 
 /// Why the floor struck or played a candidate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -97,12 +106,13 @@ pub enum Why {
     Lethal,
     SwingBack,
     Survive,
+    Loses,
 }
 
 impl Why {
-    pub const ALL: [Why; 14] = [
+    pub const ALL: [Why; 15] = [
         Why::First, Why::Mulligan, Why::Keep, Why::Wins, Why::Idle, Why::Land, Why::LandFirst, Why::LandColour, Why::Nothing, Why::Harmful,
-        Why::Unused, Why::Lethal, Why::SwingBack, Why::Survive,
+        Why::Unused, Why::Lethal, Why::SwingBack, Why::Survive, Why::Loses,
     ];
 
     pub fn name(self) -> &'static str {
@@ -121,6 +131,7 @@ impl Why {
             Why::Lethal => "lethal_attack",
             Why::SwingBack => "swing_back",
             Why::Survive => "survive",
+            Why::Loses => "loses_now",
         }
     }
 
@@ -172,6 +183,15 @@ impl Verdict {
             p[i] = why.lean();
         }
         p
+    }
+
+    /// Per candidate, the reason it is advised against.
+    pub fn advice(&self, n: usize) -> Vec<Option<Why>> {
+        let mut out = vec![None; n];
+        for &(i, why) in &self.leans {
+            out[i] = Some(why);
+        }
+        out
     }
 
     /// The candidates left if the advice is followed as well.
@@ -336,10 +356,12 @@ fn differs(a: &serde_json::Value, b: &serde_json::Value, at: u8, skip: &str) -> 
     use serde_json::Value;
     const COUNTS: [&str; 12] =
         ["this_turn", "this_game", "last_", "next_", "lki_", "journal", "stamps", "marks", "tally", "revision", "this_step", "last_turn"];
-    const STATE: [&str; 22] = [
+    // Effects whose names look like counts.
+    const EFFECTS: [&str; 4] = ["combat_phase_skip_next_turn", "pending_next_spell_modifiers", "next_game_chooser", "extra_loyalty_activations_this_turn"];
+    const STATE: [&str; 21] = [
         "waiting_for", "stack", "exile", "battlefield", "pending_cast", "has_pending_cast", "allows_cancel_cast", "activation_reversal", "announced_source_x",
         "rng", "rng_seed", "tracked_object_sets", "chain_tracked_set_id", "tracked_set_publication_generation", "settled_discards_this_way", "priority_player",
-        "priority_passes", "priority_pass_count", "log", "product_knowledge", "command_zone",
+        "priority_passes", "priority_pass_count", "log", "product_knowledge",
         // Prevention: `shields`, which asks for an attack to prevent.
         "pending_damage_replacements",
     ];
@@ -356,7 +378,7 @@ fn differs(a: &serde_json::Value, b: &serde_json::Value, at: u8, skip: &str) -> 
     match (a, b) {
         (Value::Object(x), Value::Object(y)) => {
             let ignored = |k: &str| {
-                (at < 4 && (COUNTS.iter().any(|c| k.contains(c)) || k.starts_with("mana_spent")))
+                (at < 4 && !EFFECTS.contains(&k) && (COUNTS.iter().any(|c| k.contains(c)) || k.starts_with("mana_spent")))
                     || (at == 0 && STATE.contains(&k))
                     || (at == 1 && PLAYER.contains(&k))
                     || (at >= 2 && at < 4 && OBJECT.contains(&k))
@@ -518,7 +540,11 @@ impl Start {
         let Some(b) = &self.before else { return Effect::None };
         let now = Effects::of(s, self.skip);
         let attacked = s.combat.as_ref().is_some_and(|c| !c.attackers.is_empty());
+        // The fingerprint leaves mana sources' tapping out, as it is how costs
+        // are paid; untapping one is an effect.
+        let untaps = self.seen.iter().any(|(id, a)| a.mine && a.tapped && s.objects.get(id).is_some_and(|o| o.zone == Zone::Battlefield && !o.tapped));
         if b.seen != now.seen
+            || untaps
             || (attacked && now.shields > b.shields)
             || b.source.as_ref().zip(now.source.as_ref()).is_some_and(|(b, n)| n.better_than(b))
         {
@@ -872,7 +898,12 @@ fn judge_inner(view: &GameState, me: PlayerId, candidates: &[CandidateAction], s
         return v;
     }
     if let Some(d) = step {
-        combat_step(d, may_act(view, me), &mut v);
+        combat_step(d, by_numbers(view, me, if d.is_block() { me } else { other(me) }), &mut v);
+        if d.is_block() && !v.leans.is_empty() {
+            for (k, _) in doomed(view, me, Options::Step(d)).iter().enumerate().filter(|(_, x)| **x) {
+                v.strike(k, Why::Survive);
+            }
+        }
     } else {
         match &view.waiting_for {
             WaitingFor::ChooseStartingPlayer { .. } => {
@@ -895,6 +926,14 @@ fn judge_inner(view: &GameState, me: PlayerId, candidates: &[CandidateAction], s
                 targets(view, me, candidates, &mut v)
             }
             _ => {}
+        }
+        // An option that loses whatever the opponent holds (they need only
+        // pass) is never right while another may not.
+        if v.forced.is_none() {
+            let actions: Vec<&GameAction> = candidates.iter().map(|c| &c.action).collect();
+            for (k, _) in doomed(view, me, Options::Actions(&actions)).iter().enumerate().filter(|(_, x)| **x) {
+                v.strike(k, Why::Loses);
+            }
         }
     }
     if v.forced.is_none() && v.struck.len() >= candidates.len() {
@@ -951,7 +990,8 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
         }
     }
     if let Some(i) = (0..n).find(|&i| outs[i].is_some_and(|o| o.wins) && wins_anyway(view, me, &candidates[i].action)) {
-        v.force(i, Why::Wins);
+        // Certain only if the opponent can't answer it.
+        if can_answer(view, me, other(me)) { v.prefer(i, n, Why::Wins) } else { v.force(i, Why::Wins) }
         return;
     }
     if let (true, Some(p)) = (idle, pass) {
@@ -1077,7 +1117,8 @@ fn targets(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &m
         eprintln!("floor targets now {now}: {:?}", outs.iter().map(|o| o.map(|o| (o.wins, o.nothing, o.best))).collect::<Vec<_>>());
     }
     if let Some(i) = (0..n).find(|&i| outs[i].is_some_and(|o| o.wins) && wins_anyway(view, me, &candidates[i].action)) {
-        v.force(i, Why::Wins);
+        // Certain only if the opponent can't answer it.
+        if can_answer(view, me, other(me)) { v.prefer(i, n, Why::Wins) } else { v.force(i, Why::Wins) }
         return;
     }
     let ok = |o: &Option<Outcome>| o.is_some_and(|o| !o.harmful(view, now));
@@ -1115,29 +1156,39 @@ fn targets(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &m
     }
 }
 
-/// Whether the seat may have another way out than the one being judged: a card
-/// it can cast at instant speed, or an ability on the board other than for mana.
-fn may_act(view: &GameState, me: PlayerId) -> bool {
+/// Whether `p` may still change what is about to happen, as `me` sees it: cards
+/// and the mana for them (mine: only what works at instant speed), or an
+/// ability on the board other than for mana.
+fn can_answer(view: &GameState, me: PlayerId, p: PlayerId) -> bool {
     use engine::game::mana_abilities::is_mana_source_ability;
-    view.objects.values().any(|o| match o.zone {
-        Zone::Hand => o.owner == me && (has(o, CoreType::Instant) || o.keywords.iter().any(|k| matches!(k, Keyword::Flash))),
-        Zone::Battlefield => o.controller == me && o.abilities.iter().any(|a| !is_mana_source_ability(a)),
-        _ => false,
-    })
+    let instant = |o: &engine::game::game_object::GameObject| has(o, CoreType::Instant) || o.has_keyword(&Keyword::Flash);
+    let hand = view.objects.values().any(|o| o.zone == Zone::Hand && o.owner == p && (p != me || instant(o)));
+    (hand && mana_sources(view, p) > 0)
+        || view.objects.values().any(|o| o.zone == Zone::Battlefield && o.controller == p && o.abilities.iter().any(|a| !is_mana_source_ability(a)))
+}
+
+/// Whether combat damage to `p` is sure to go by the numbers: nobody there can
+/// answer, and none of its permanents has a rule of its own (prevention, "can't
+/// lose the game", "must block"), which [`Declaration`] doesn't read.
+fn by_numbers(view: &GameState, me: PlayerId, p: PlayerId) -> bool {
+    let rules = |o: &engine::game::game_object::GameObject| {
+        o.static_definitions.iter_unchecked().next().is_some() || o.replacement_definitions.iter_unchecked().next().is_some() || o.trigger_definitions.iter_unchecked().next().is_some()
+    };
+    !can_answer(view, me, p) && !view.objects.values().any(|o| o.zone == Zone::Battlefield && o.controller == p && !has(o, CoreType::Land) && rules(o))
 }
 
 /// The floor applied to a net's decision: a forced option leaves only itself,
 /// struck ones are taken off (`u16::MAX`) unless that would leave nothing, and
-/// what it leans against is left in `lean`. Returns true when the floor forced
+/// what it leans against is left in `advice`. Returns true when the floor forced
 /// the play.
 pub fn apply(d: &mut crate::play::PlayDecision) -> bool {
     let live = |ids: &[u16]| ids.iter().filter(|&&x| x != u16::MAX).count();
-    d.lean.clear();
+    d.advice.clear();
     if live(&d.ids) < 2 {
         return false;
     }
     let v = judge(d.world.as_deref().unwrap_or(&d.view), d.me, &d.candidates, d.step.as_ref());
-    d.lean = v.penalties(d.ids.len());
+    d.advice = v.advice(d.ids.len());
     if let Some((i, _)) = v.forced {
         if d.ids[i] != u16::MAX {
             for (k, id) in d.ids.iter_mut().enumerate() {
@@ -1173,22 +1224,23 @@ pub fn lethal_from(d: &Declaration) -> bool {
     }
 }
 
-fn combat_step(d: &Declaration, may_act: bool, v: &mut Verdict) {
+/// `certain`: the damage goes by the numbers ([`by_numbers`]), so that lethal
+/// and sure death are facts; otherwise they are advice.
+fn combat_step(d: &Declaration, certain: bool, v: &mut Verdict) {
     let opts = d.options();
     if d.is_block() {
         // Even the best blocks still to come leave me dead.
         let dead: Vec<bool> = opts.iter().map(|to| d.surely_dead(*to)).collect();
         if dead.iter().any(|x| !x) {
             for (k, _) in dead.iter().enumerate().filter(|(_, x)| **x) {
-                // Certain only if blocks are all I have left.
-                if may_act { v.lean(k, Why::Survive) } else { v.strike(k, Why::Survive) }
+                if certain { v.strike(k, Why::Survive) } else { v.lean(k, Why::Survive) }
             }
         }
         return;
     }
     if let Some(k) = opts.iter().position(|t| matches!(t, To::Attack(AttackTarget::Player(_)))) {
         if lethal_from(d) {
-            v.force(k, Why::Lethal);
+            if certain { v.force(k, Why::Lethal) } else { v.prefer(k, opts.len(), Why::Lethal) }
             return;
         }
     }
@@ -1261,7 +1313,7 @@ fn open_steps(view: &GameState, me: PlayerId, want: impl Fn(ObjectId) -> To) -> 
         let Some(id) = d.asked() else { return open };
         let opts = d.options();
         let mut v = Verdict::default();
-        combat_step(&d, false, &mut v);
+        combat_step(&d, true, &mut v);
         if v.forced.is_none() && opts.len() - v.struck.len() - v.leans.len() >= 2 {
             open += 1;
         }
@@ -1318,7 +1370,7 @@ fn audit_block(view: &GameState, me: PlayerId, blocks: &[(ObjectId, ObjectId)]) 
         let opts = d.options();
         let k = (0..opts.len()).find(|&k| !d.surely_dead(opts[k]))?;
         if !d.choose(k) {
-            return Some(if may_act(view, me) { "against:survive" } else { "broke:survive" }.into());
+            return Some(if by_numbers(view, me, me) { "broke:survive" } else { "against:survive" }.into());
         }
     }
 }
