@@ -110,7 +110,7 @@ def check_model(path, name: str):
     w = json.loads(Path(path).read_text())["model"]["weights"]
     mine = [c for c, v in cards(name).items() if not v.get("basic")]
     have = sum(c in w for c in mine)
-    if have < 0.8 * len(mine):
+    if have < 0.5 * len(mine):  # the same limit as DeckModel::load
         sys.exit(f"{path} has weights for {have} of the {len(mine)} cards of {fmt(name)}: a deck model for another set?")
 
 

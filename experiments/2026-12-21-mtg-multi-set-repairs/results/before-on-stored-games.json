@@ -1,0 +1,44 @@
+{
+ "DSK": {
+  "games": 600,
+  "decisions": 64329,
+  "own cards in hand, as often as shown": 224600,
+  "unknown": [
+   1.21,
+   0.26
+  ],
+  "library wrong": [
+   8.99,
+   1.56
+  ],
+  "games with a wrong library": 27.2
+ },
+ "KTK": {
+  "games": 600,
+  "decisions": 73401,
+  "own cards in hand, as often as shown": 264312,
+  "unknown": [
+   0.0,
+   0.0
+  ],
+  "library wrong": [
+   0.0,
+   0.0
+  ],
+  "games with a wrong library": 0.2
+ },
+ "FDN": {
+  "games": 600,
+  "decisions": 64184,
+  "own cards in hand, as often as shown": 222467,
+  "unknown": [
+   0.0,
+   0.0
+  ],
+  "library wrong": [
+   1.64,
+   0.61
+  ],
+  "games with a wrong library": 10.2
+ }
+}

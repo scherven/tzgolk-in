@@ -1,0 +1,765 @@
+diff --git a/mtg/ai/src/bin/mtg.rs b/mtg/ai/src/bin/mtg.rs
+index c290d85..7c41a07 100644
+--- a/mtg/ai/src/bin/mtg.rs
++++ b/mtg/ai/src/bin/mtg.rs
+@@ -1,5 +1,6 @@
+ //! `mtg`: the `room` command line plus `net:...` agents.
+-//! `--format` also sets MTG_FORMAT, so the nets' vocabulary matches the room's.
++//! `--format` also sets MTG_FORMAT, whatever it was: the nets' vocabulary has
++//! to be the room's.
+ 
+ #[global_allocator]
+ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+@@ -8,9 +9,7 @@ fn main() {
+     let args: Vec<String> = std::env::args().collect();
+     if let Some(i) = args.iter().position(|a| a == "--format") {
+         if let Some(f) = args.get(i + 1) {
+-            if std::env::var("MTG_FORMAT").map_or(true, |v| v.is_empty()) {
+-                std::env::set_var("MTG_FORMAT", f);
+-            }
++            std::env::set_var("MTG_FORMAT", f);
+         }
+     }
+     mtg_room::agent::register_agent_factory(mtg_ai::net_agent::factory);
+diff --git a/mtg/ai/src/combat.rs b/mtg/ai/src/combat.rs
+index 9540c69..846c6cd 100644
+--- a/mtg/ai/src/combat.rs
++++ b/mtg/ai/src/combat.rs
+@@ -618,7 +618,9 @@ pub fn more_splits(state: &GameState) -> Vec<CandidateAction> {
+ /// bytes: a damage split (X the attacker, 12 how many blockers it kills, 24
+ /// damage trampling over, 25 and 27 their size and mana value); a target (A
+ /// the target, X the creature chosen before it, as in a fight, 7 and 8 whether
+-/// each one's power kills the other); 31 which ability of a card (+1).
++/// each one's power kills the other); the cards kept at a surveil or scry (X
++/// the next draw, A the one after it); 31 which ability of a card or door of a
++/// Room (+1).
+ pub fn other_facts(view: &GameState, action: &GameAction) -> [u8; FACTS] {
+     let mut f = [0u8; FACTS];
+     let fighter = |id: &ObjectId| view.objects.get(id).filter(|o| o.card_types.core_types.contains(&CoreType::Creature)).map(Fighter::new);
+@@ -641,6 +643,18 @@ pub fn other_facts(view: &GameState, action: &GameAction) -> [u8; FACTS] {
+             f[31] = bytes(ability_index + 1);
+             return f;
+         }
++        GameAction::UnlockRoomDoor { door, .. } => {
++            f[31] = 1 + *door as u8;
++            return f;
++        }
++        GameAction::SelectCards { cards } => {
++            if matches!(view.waiting_for, WaitingFor::SurveilChoice { .. } | WaitingFor::ScryChoice { .. }) {
++                for (k, x) in cards.iter().take(2).filter_map(|id| view.objects.get(id)).map(Fighter::new).enumerate() {
++                    (f[3 * k], f[3 * k + 1], f[3 * k + 2]) = (signed(x.power, 1), signed(x.left, 1), signed(x.mana, 1));
++                }
++            }
++            return f;
++        }
+         GameAction::ChooseTarget { target: Some(TargetRef::Object(id)) } => id,
+         GameAction::SelectTargets { targets } => match targets.first() {
+             Some(TargetRef::Object(id)) => id,
+diff --git a/mtg/ai/src/deck_model.rs b/mtg/ai/src/deck_model.rs
+index 9f370f4..7050cf9 100644
+--- a/mtg/ai/src/deck_model.rs
++++ b/mtg/ai/src/deck_model.rs
+@@ -90,6 +90,13 @@ impl DeckModel {
+         let m = &v["model"];
+         let w = m["weights"].as_object().ok_or(format!("{path}: no model.weights"))?;
+         let mut weights: HashMap<String, f32> = w.iter().map(|(k, x)| (k.clone(), x.as_f64().unwrap_or(0.0) as f32)).collect();
++        // Weights go by card name and an unknown name weighs nothing, so
++        // another set's model would leave only the deck shapes to score.
++        let cards = || vocab.names.iter().skip(1).filter(|n| !BASICS.contains(&n.as_str()));
++        let (known, all) = (cards().filter(|n| weights.contains_key(*n)).count(), cards().count());
++        if 2 * known < all {
++            return Err(format!("{path}: weights for {known} of this set's {all} cards; a deck model of another set?"));
++        }
+         let lands_weight = weights.remove("#lands").unwrap_or(0.0);
+         let mut colors_weight = [0f32; 6];
+         if let Some(c) = m["colors"].as_object() {
+diff --git a/mtg/ai/src/net_agent.rs b/mtg/ai/src/net_agent.rs
+index 4f1fb8a..9000c8b 100644
+--- a/mtg/ai/src/net_agent.rs
++++ b/mtg/ai/src/net_agent.rs
+@@ -172,11 +172,12 @@ impl Agent for NetAgent {
+     fn act(&mut self, obs: &PlayObs, rng: &mut ChaCha8Rng) -> Decided {
+         let Some(net) = &self.play else { return self.fallback.act(obs, rng) };
+         // As in `PlayGame`: a net trained in steps gets every legal
+-        // declaration and damage split, the others phase's list.
++        // declaration, damage split and surveil answer, the others phase's list.
+         let listed = obs.candidates.len();
+         let mut candidates = obs.candidates.to_vec();
+         if net.mode == combat::STEPS {
+             candidates.extend(combat::more_splits(obs.view()));
++            candidates.extend(mtg_room::keeps::more(obs.view()));
+         }
+         let mut decision = PlayDecision::new(
+             obs.view().clone(),
+@@ -186,7 +187,7 @@ impl Agent for NetAgent {
+             obs.match_memory.opponent_cards_seen.clone(),
+             Vec::new(),
+         );
+-        decision.mode = net.mode;
++        decision.set_mode(net.mode);
+         let on_list = |a: &GameAction| obs.candidates.iter().position(|c| c.action == *a).unwrap_or(0);
+         let declared = match net.mode {
+             combat::STEPS => Declaration::start(obs.view(), obs.seat).map(|mut d| loop {
+@@ -224,7 +225,7 @@ impl Agent for NetAgent {
+                 }
+             }
+         }
+-        // A damage split of our own: phase's stands in if the engine refuses it.
++        // An answer of our own: phase's first one stands in if the engine refuses it.
+         let free = (index >= listed).then(|| all[index].action.clone());
+         Decided { index: if free.is_some() { 0 } else { index }, weights, free }
+     }
+diff --git a/mtg/ai/src/play.rs b/mtg/ai/src/play.rs
+index 1112941..8481db1 100644
+--- a/mtg/ai/src/play.rs
++++ b/mtg/ai/src/play.rs
+@@ -15,13 +15,17 @@
+ //!
+ //! Actions: an action naming one card gets a semantic id, card × kind
+ //! (play land, cast, activate, target mine/theirs, attack with, block with,
+-//! select), so the id head learns per-card values; anything else gets a
++//! select), so the id head learns per-card values ("activate" is also turning
++//! a card face up, opening a Room's door, crewing, saddling and stationing,
++//! and "select" the creature that does the last three); anything else gets a
+ //! positional id (0 = pass, then list order). Action features describe the
+ //! action generically (kind, the card's features, attack/block totals, the
+ //! target) plus the heuristic agent's score for it.
+ //!
+ //! Combat is a choice from phase's short list, or for seats in mode
+-//! `combat::STEPS` one choice per creature (see [`crate::combat`]).
++//! `combat::STEPS` one choice per creature (see [`crate::combat`]). Those
++//! seats also get the damage splits and the surveil and scry answers that
++//! phase's list lacks (`combat::more_splits`, `mtg_room::keeps`).
+ 
+ use std::collections::HashMap;
+ use std::sync::Arc;
+@@ -42,6 +46,7 @@ use engine::types::identifiers::ObjectId;
+ use engine::types::player::PlayerId;
+ use engine::types::zones::Zone;
+ use mtg_room::guard::CastGuard;
++use mtg_room::keeps;
+ use mtg_room::vocab::{card_scale, BASICS, CARD_F};
+ use phase_ai::auto_play::eligible_ai_decision;
+ use phase_ai::config::{create_config, AiConfig, AiDifficulty, Platform};
+@@ -130,6 +135,19 @@ impl PlayDecision {
+         d
+     }
+ 
++    /// Ask the seat the way `mode` does. In steps a surveil or scry has the
++    /// heuristic's score; nets trained on phase's list saw 0 there.
++    pub fn set_mode(&mut self, mode: u8) {
++        self.mode = mode;
++        if mode == combat::STEPS {
++            for (h, c) in self.heuristic.iter_mut().zip(&self.candidates) {
++                if let Some(s) = keeps::score(&self.view, &c.action) {
++                    *h = s;
++                }
++            }
++        }
++    }
++
+     /// Ask about the next creature of declaration `d` instead.
+     pub fn step_to(&mut self, d: Declaration) {
+         self.candidates = d.candidates();
+@@ -174,6 +192,18 @@ impl PlayDecision {
+             GameAction::DeclareAttackers { attacks, .. } if attacks.len() == 1 => self.name(attacks[0].0).map(|n| (n, 5)),
+             GameAction::DeclareBlockers { assignments } if assignments.len() == 1 => self.name(assignments[0].0).map(|n| (n, 6)),
+             GameAction::SelectCards { cards } if cards.len() == 1 => self.name(cards[0]).map(|n| (n, 7)),
++            // The seat's own face-down card has its name in the seat's view (CR 708.5).
++            GameAction::UnlockRoomDoor { object_id, .. } | GameAction::TurnFaceUp { object_id, .. } => self.name(*object_id).map(|n| (n, 2)),
++            // First which vehicle, mount or spacecraft, then with which creatures.
++            GameAction::CrewVehicle { vehicle_id: id, creature_ids } | GameAction::SaddleMount { mount_id: id, creature_ids } => match creature_ids[..] {
++                [] => self.name(*id).map(|n| (n, 2)),
++                [c] => self.name(c).map(|n| (n, 7)),
++                _ => None,
++            },
++            GameAction::ActivateStation { spacecraft_id, creature_id } => match creature_id {
++                None => self.name(*spacecraft_id).map(|n| (n, 2)),
++                Some(c) => self.name(*c).map(|n| (n, 7)),
++            },
+             _ => None,
+         }
+     }
+@@ -338,6 +368,11 @@ impl PlayDecision {
+                 _ => None,
+             }),
+             GameAction::SelectCards { cards } => cards.first().copied(),
++            GameAction::UnlockRoomDoor { object_id, .. } | GameAction::TurnFaceUp { object_id, .. } => Some(*object_id),
++            GameAction::CrewVehicle { vehicle_id: id, creature_ids } | GameAction::SaddleMount { mount_id: id, creature_ids } => {
++                Some(creature_ids.first().copied().unwrap_or(*id))
++            }
++            GameAction::ActivateStation { spacecraft_id, creature_id } => Some(creature_id.unwrap_or(*spacecraft_id)),
+             _ => None,
+         }
+     }
+@@ -467,7 +502,7 @@ impl Encoder for PlayDecision {
+         let vocab = &ctx().vocab;
+         let id = |name: &str, slot: u32| vocab.id(name) * SLOTS + slot;
+         let me = self.me;
+-        let mut mine_outside_library: HashMap<&str, usize> = HashMap::new();
++        let mut mine_outside_library: HashMap<u32, usize> = HashMap::new();
+         if let Some(player) = self.view.players.iter().find(|p| p.id == me) {
+             for oid in &player.hand {
+                 if let Some(o) = self.obj(*oid) {
+@@ -477,7 +512,7 @@ impl Encoder for PlayDecision {
+         }
+         for o in self.view.objects.values() {
+             if o.owner == me && o.zone != Zone::Library && !o.is_token {
+-                *mine_outside_library.entry(o.name.as_str()).or_default() += 1;
++                *mine_outside_library.entry(vocab.id(&o.name)).or_default() += 1;
+             }
+             let mine = o.controller == me;
+             let slot = match o.zone {
+@@ -499,13 +534,14 @@ impl Encoder for PlayDecision {
+             }
+         }
+         // My library by deduction: my decklist minus my cards seen elsewhere.
+-        let mut left: HashMap<&str, usize> = HashMap::new();
++        // By id: a card listed as "A // B" can be called "A" or "B" in play.
++        let mut left: HashMap<u32, usize> = HashMap::new();
+         for c in self.deck.iter() {
+-            *left.entry(c.as_str()).or_default() += 1;
++            *left.entry(vocab.id(c)).or_default() += 1;
+         }
+-        for (name, n) in left {
+-            let k = n.saturating_sub(mine_outside_library.get(name).copied().unwrap_or(0));
+-            out.extend(std::iter::repeat_n(id(name, 11), k));
++        for (card, n) in left {
++            let k = n.saturating_sub(mine_outside_library.get(&card).copied().unwrap_or(0));
++            out.extend(std::iter::repeat_n(card * SLOTS + 11, k));
+         }
+         out.extend(self.opp_seen.iter().map(|c| id(c, 12)));
+     }
+@@ -837,6 +873,7 @@ impl PlayGame {
+             let mut contract = issue(&self.full, owner, actor);
+             if self.modes[actor.0.min(1) as usize] == combat::STEPS && !contract.candidates.is_empty() {
+                 contract.candidates.extend(combat::more_splits(&self.full));
++                contract.candidates.extend(keeps::more(&self.full));
+             }
+             if t.elapsed().as_secs_f64() > SLOW_CALL_SECS {
+                 let waiting = format!("{:.120}", format!("{:?}", self.full.waiting_for));
+@@ -892,7 +929,7 @@ impl PlayGame {
+                 decision.ids[i] = u16::MAX;
+             }
+             // CR 508.1, 509.1: a declaration, the way this seat makes them.
+-            decision.mode = self.modes[actor.0.min(1) as usize];
++            decision.set_mode(self.modes[actor.0.min(1) as usize]);
+             let listed = std::mem::take(&mut self.list_next) || owner != actor;
+             let planned = if decision.mode == combat::PLANNED && !listed { combat::planned(&decision.view, actor) } else { None };
+             if let Some(d) = (decision.mode == combat::STEPS && !listed).then(|| Declaration::start(&decision.view, actor)).flatten() {
+@@ -922,6 +959,7 @@ impl PlayGame {
+         if contract.candidates.is_empty() {
+             return false;
+         }
++        contract.candidates.extend(keeps::halves(&self.full));
+         let t = std::time::Instant::now();
+         let ai = Arc::clone(self.phase.get_or_insert_with(|| Arc::new(PhaseAi::new(&self.full))));
+         let mut rng = ChaCha8Rng::seed_from_u64(self.seed ^ 0xA5A5_0000_0000_0001 ^ (self.steps as u64) << 32);
+@@ -1327,8 +1365,154 @@ fn heuristic_bot(g: &PlayGame, legal: &[u16], _rng: &mut SmallRng) -> usize {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    use engine::game::game_object::RoomDoor;
++    use engine::types::identifiers::CardId;
+     use rand08::SeedableRng as _;
+ 
++    #[test]
++    fn actions_about_one_card_name_it() {
++        let names = ["Unholy Annex", "Abomination of Gudul", "Smuggler's Copter", "Llanowar Elves", "Elvish Archers"];
++        let [room, morph, copter, elf, archer] = [1, 2, 3, 4, 5].map(ObjectId);
++        let mut state = GameState::new_two_player(1);
++        for (id, name) in [room, morph, copter, elf, archer].into_iter().zip(names) {
++            state.objects.insert(id, GameObject::new(id, CardId(id.0), PlayerId(0), name.to_string(), Zone::Battlefield));
++        }
++        let d = PlayDecision { view: Arc::new(state), ..PlayDecision::forced(PlayerId(0), Vec::new(), Arc::default()) };
++        let about = |a: GameAction| (d.primary(&a), d.semantic(&a).map(|(n, kind)| (n.to_string(), kind)));
++        let is = |id: ObjectId, kind: usize| (Some(id), Some((names[id.0 as usize - 1].to_string(), kind)));
++        assert_eq!(about(GameAction::UnlockRoomDoor { object_id: room, door: RoomDoor::Right }), is(room, 2));
++        assert_eq!(about(GameAction::TurnFaceUp { object_id: morph, x: None }), is(morph, 2));
++        let crew = |creature_ids| GameAction::CrewVehicle { vehicle_id: copter, creature_ids };
++        let saddle = |creature_ids| GameAction::SaddleMount { mount_id: copter, creature_ids };
++        let station = |creature_id| GameAction::ActivateStation { spacecraft_id: copter, creature_id };
++        for a in [crew(vec![]), saddle(vec![]), station(None)] {
++            assert_eq!(about(a), is(copter, 2));
++        }
++        for a in [crew(vec![elf]), saddle(vec![elf]), station(Some(elf))] {
++            assert_eq!(about(a), is(elf, 7));
++        }
++        for a in [crew(vec![elf, archer]), saddle(vec![elf, archer])] {
++            assert_eq!(about(a), (Some(elf), None), "two creatures: no id of one card");
++        }
++    }
++
++    /// In play a card is called what one of its halves is. Needs the card data:
++    /// `MTG_FORMAT=set:DSK cargo test -p mtg-ai -- --ignored`
++    #[test]
++    #[ignore]
++    fn both_halves_of_a_card_have_its_id() {
++        let c = ctx();
++        let (mut two, mut missing) = (0, 0);
++        for name in &c.vocab.names[1..] {
++            two += usize::from(name.contains(" // "));
++            for part in name.split(" // ") {
++                match c.cards.db.get_face_by_name(part) {
++                    Some(face) => assert_eq!(c.vocab.id(&face.name), c.vocab.id(name), "{name}: {part}"),
++                    None => missing += 1,
++                }
++            }
++        }
++        println!("{}: {} cards, {two} of them with two names, {missing} names phase doesn't know", c.format.spec.label(), c.vocab.len() - 1);
++        assert!(missing * 20 < c.vocab.len(), "most names have to be checked");
++    }
++
++    /// What a player can deduce of their library has as many cards as the real
++    /// one, also with cards listed as "A // B": by name it was wrong at 9% of
++    /// DSK's decisions. A card that changes another's name is an exception (on
++    /// FDN Witness Protection, 1.6%). Needs the card data and decks, best of DSK.
++    #[test]
++    #[ignore]
++    fn the_deduced_library_has_the_right_size() {
++        let mut rng = SmallRng::seed_from_u64(11);
++        let (mut right, mut all) = (0, 0);
++        for deal in 0..30u64 {
++            let mut g = PlayGame::new(2, deal * 7919 + 3);
++            while let Some(seat) = g.to_move() {
++                let mut sparse = Vec::new();
++                g.encode_sparse(&mut sparse);
++                let library = g.full.players.iter().find(|p| p.id == PlayerId(seat)).unwrap().library.len();
++                right += usize::from(sparse.iter().filter(|&&x| x % SLOTS == 11).count() == library);
++                all += 1;
++                let mut legal = Vec::new();
++                g.legal(&mut legal);
++                let k = heuristic_bot(&g, &legal, &mut rng);
++                g.apply(legal[k]);
++            }
++        }
++        println!("right at {right} of {all} decisions");
++        assert!(right * 100 >= all * 97);
++    }
++
++    /// CR 708.5: only its controller may look at a face-down permanent. Needs
++    /// the card data and decks of any set (MTG_FORMAT, MTG_HUMAN_DECKS).
++    #[test]
++    #[ignore]
++    fn a_face_down_card_is_known_to_its_owner_only() {
++        let deck = |k: u8| Arc::new(ctx().decks[k as usize].clone());
++        // Player 0 manifests the card `at` this place of their library: its
++        // name, then the dense and sparse inputs of either player.
++        let manifest = |at: usize| {
++            let mut g = PlayGame::with_decks([deck(0), deck(1)], 5);
++            let mine = g.full.players.iter_mut().find(|p| p.id == PlayerId(0)).unwrap();
++            let mut library: Vec<ObjectId> = mine.library.iter().copied().collect();
++            library.swap(0, at);
++            let card = library[0];
++            mine.library = library.into_iter().collect();
++            let name = g.full.objects.get(&card).unwrap().name.clone();
++            engine::game::morph::manifest(&mut g.full, PlayerId(0), &mut Vec::new()).unwrap();
++            assert!(g.full.objects.get(&card).is_some_and(|o| o.face_down && o.zone == Zone::Battlefield));
++            let inputs = [0, 1].map(|p| {
++                let pass = CandidateAction { action: GameAction::PassPriority, metadata: ActionMetadata::for_actor(Some(PlayerId(p)), TacticalClass::Pass) };
++                let view = filter_state_for_viewer(&g.full, PlayerId(p));
++                let d = PlayDecision::new(view, PlayerId(p), vec![pass], deck(p), Vec::new(), Vec::new());
++                let (mut dense, mut sparse) = (vec![0; D_OBS], Vec::new());
++                d.encode(&mut dense);
++                d.encode_sparse(&mut sparse);
++                sparse.sort();
++                (dense, sparse)
++            });
++            (name, inputs)
++        };
++        let first = manifest(0);
++        let other = (1..30).map(manifest).find(|m| m.0 != first.0).unwrap();
++        for (name, [mine, _]) in [&first, &other] {
++            assert!(mine.1.contains(&(ctx().vocab.id(name) * SLOTS + 1)), "the owner doesn't see its {name}");
++        }
++        assert_ne!(first.1[0], other.1[0]);
++        assert_eq!(first.1[1], other.1[1], "the opponent can tell the two cards apart");
++    }
++
++    /// Needs the card data and decks, best of a set with many surveils (KTK, DSK).
++    #[test]
++    #[ignore]
++    fn the_engine_takes_every_answer_to_a_surveil_or_scry() {
++        let (mut asked, mut answers) = (0, 0);
++        for deal in 0..60u64 {
++            let mut g = PlayGame::new(2, deal * 7919 + 1);
++            g.set_mode(0, combat::STEPS);
++            g.set_mode(1, combat::STEPS);
++            while g.to_move().is_some() {
++                let mut legal = Vec::new();
++                g.legal(&mut legal);
++                if matches!(g.full.waiting_for, WaitingFor::SurveilChoice { .. } | WaitingFor::ScryChoice { .. }) {
++                    asked += 1;
++                    for &a in &legal {
++                        let mut after = g.clone();
++                        after.apply(a);
++                        assert!(!after.last_refused(), "deal {deal}: {} was refused", g.action_name(a));
++                        answers += 1;
++                    }
++                }
++                let d = g.decision();
++                let score = |a: &u16| d.heuristic[d.index_of(*a).unwrap()];
++                let best = legal.iter().copied().max_by(|a, b| score(a).total_cmp(&score(b))).unwrap();
++                g.apply(best);
++            }
++        }
++        println!("{asked} surveils and scries, {answers} answers taken");
++        assert!(answers > 0, "no surveil or scry in these games");
++    }
++
+     /// Names of `p`'s cards in hand and library, or everywhere else.
+     fn cards(state: &GameState, p: PlayerId, hidden: bool) -> Vec<String> {
+         let mut out: Vec<String> = state
+diff --git a/mtg/room/src/game.rs b/mtg/room/src/game.rs
+index d2d17f3..d276ea2 100644
+--- a/mtg/room/src/game.rs
++++ b/mtg/room/src/game.rs
+@@ -251,6 +251,11 @@ fn play_inner(
+             }
+             break EndReason::Stuck(format!("no candidates at {}", short_debug(&state.waiting_for)));
+         }
++        if agent.privileged() {
++            // Answers phase's AI gives that its list lacks. Recorded as an
++            // action, not an index, so `n` and the indices stay phase's.
++            contract.candidates.extend(crate::keeps::halves(&state));
++        }
+         // phase occasionally offers a candidate it then refuses (e.g. an
+         // exile-from-graveyard cost with a wrong-sized selection). The state is
+         // restored, that candidate is struck, and the agent decides again among
+@@ -265,7 +270,7 @@ fn play_inner(
+                 let Some((action, weights)) = agent.act_privileged(&state, &contract, &mut seat_rngs[p]) else {
+                     break Some(EndReason::Stuck(format!("privileged agent chose nothing at {}", short_debug(&state.waiting_for))));
+                 };
+-                let choice = match contract.candidates.iter().position(|c| c.action == action) {
++                let choice = match contract.candidates[..n].iter().position(|c| c.action == action) {
+                     Some(i) => Choice::Index(i as u16),
+                     None => Choice::Action(Box::new(action.clone())),
+                 };
+diff --git b/mtg/room/src/keeps.rs b/mtg/room/src/keeps.rs
+new file mode 100644
+index 0000000..97a5d12
+--- /dev/null
++++ b/mtg/room/src/keeps.rs
+@@ -0,0 +1,217 @@
++//! Which of the cards looked at to keep on top at a surveil or a scry
++//! (CR 701.25a, 701.22a: any number of them in any order; the others go to
++//! the graveyard or to the bottom).
++//!
++//! phase lists only keeping none, all as they lie, or one card. [`more`] has
++//! the choices that are left, for seats that are asked for every legal move,
++//! and [`score`] a rule of thumb for them. [`halves`] has the answers phase's
++//! own AI may give although its list lacks them.
++
++use engine::ai_support::{ActionMetadata, CandidateAction, TacticalClass};
++use engine::game::game_object::GameObject;
++use engine::types::actions::GameAction;
++use engine::types::card_type::CoreType;
++use engine::types::game_state::{GameState, WaitingFor};
++use engine::types::identifiers::ObjectId;
++use engine::types::player::PlayerId;
++use engine::types::zones::Zone;
++
++/// Who chooses, and the cards looked at, the top one first.
++fn looked_at(state: &GameState) -> Option<(PlayerId, &[ObjectId])> {
++    match &state.waiting_for {
++        WaitingFor::SurveilChoice { player, cards } | WaitingFor::ScryChoice { player, cards } => Some((*player, cards.as_slice())),
++        _ => None,
++    }
++}
++
++/// Keep `set` (positions in `cards`), the first one on top.
++fn keep(player: PlayerId, cards: &[ObjectId], set: &[usize]) -> CandidateAction {
++    CandidateAction {
++        action: GameAction::SelectCards { cards: set.iter().map(|&i| cards[i]).collect() },
++        metadata: ActionMetadata::for_actor(Some(player), TacticalClass::Selection),
++    }
++}
++
++/// Every nonempty set of `of`, each in the order of `of`.
++fn sets(of: &[usize]) -> impl Iterator<Item = Vec<usize>> + '_ {
++    (1..1u32 << of.len()).map(move |mask| of.iter().enumerate().filter(|(i, _)| mask >> i & 1 == 1).map(|(_, &x)| x).collect())
++}
++
++/// Every order of a small set.
++fn orders(set: Vec<usize>) -> Vec<Vec<usize>> {
++    if set.len() < 2 {
++        return vec![set];
++    }
++    let mut out = Vec::new();
++    for i in 0..set.len() {
++        let mut rest = set.clone();
++        let first = rest.remove(i);
++        out.extend(orders(rest).into_iter().map(|o| [vec![first], o].concat()));
++    }
++    out
++}
++
++/// What to offer besides phase's list, for a pile given with the most wanted
++/// card first: up to three cards every order of every set, four every set, up
++/// to seven every set of half of them (what phase's AI keeps), beyond that
++/// only the better half. At most 35, so that all of them fit in a net's 63
++/// positional ids.
++fn others(best: &[usize]) -> Vec<Vec<usize>> {
++    let n = best.len();
++    let mut out: Vec<Vec<usize>> = match n {
++        0..=3 => sets(best).filter(|s| s.len() > 1).flat_map(orders).collect(),
++        4 => sets(best).filter(|s| s.len() > 1).collect(),
++        5..=7 => sets(best).filter(|s| s.len() == n / 2).collect(),
++        _ => vec![best[..n / 2].to_vec()],
++    };
++    out.retain(|s| !s.iter().copied().eq(0..n)); // listed: all, as they lie
++    out
++}
++
++/// Sets to keep that phase's list lacks, at a surveil or scry.
++pub fn more(state: &GameState) -> Vec<CandidateAction> {
++    let Some((player, cards)) = looked_at(state) else { return Vec::new() };
++    let lands = lands(state, player);
++    let value: Vec<f32> = cards.iter().map(|id| state.objects.get(id).map_or(0.0, |o| want(o, lands))).collect();
++    let mut best: Vec<usize> = (0..cards.len()).collect();
++    best.sort_by(|&a, &b| value[b].total_cmp(&value[a]));
++    others(&best).iter().map(|s| keep(player, cards, s)).collect()
++}
++
++/// phase's AI keeps the better half at a surveil. From four cards on its own
++/// list lacks that set, its answer is refused and the game ends ("chose
++/// nothing at SurveilChoice"), so every such set has to be in its contract,
++/// which compares sets and not their order.
++pub fn halves(state: &GameState) -> Vec<CandidateAction> {
++    let WaitingFor::SurveilChoice { player, cards } = &state.waiting_for else { return Vec::new() };
++    if !(4..=12).contains(&cards.len()) {
++        return Vec::new();
++    }
++    let pile: Vec<usize> = (0..cards.len()).collect();
++    sets(&pile).filter(|s| s.len() == cards.len() / 2).map(|s| keep(*player, cards, &s)).collect()
++}
++
++fn is_land(o: &GameObject) -> bool {
++    o.card_types.core_types.contains(&CoreType::Land)
++}
++
++/// A player's lands in play and in hand.
++fn lands(state: &GameState, p: PlayerId) -> f32 {
++    let has = |o: &&GameObject| match o.zone {
++        Zone::Battlefield => o.controller == p,
++        Zone::Hand => o.owner == p,
++        _ => false,
++    };
++    state.objects.values().filter(has).filter(|o| is_land(o)).count() as f32
++}
++
++/// How good a draw the card is for a player with this many lands, from -1 to
++/// 1.5: lands until there are six; spells that can be cast soon, and none
++/// before the third land.
++fn want(o: &GameObject, lands: f32) -> f32 {
++    if is_land(o) {
++        return (5.5 - lands).clamp(-1.0, 1.5);
++    }
++    let mv = o.mana_cost.mana_value() as f32;
++    let late = mv - lands - 1.0;
++    let spell = if late > 0.0 { 0.5 - 0.5 * late } else { 0.5 + 0.1 * mv };
++    (if lands < 3.0 { spell - 1.0 } else { spell }).clamp(-1.0, 1.5)
++}
++
++/// The heuristic's score for an answer to a surveil or scry, on the scale of
++/// its others (`heuristic.rs`); None for any other action. The next draw
++/// counts in full, the one after it half, then a third: the best answer keeps
++/// every wanted card, the best one on top. Keeping none is 0.
++///
++/// `heuristic::score_actions` doesn't know these answers and gives them 0,
++/// which is what the bot and the nets trained on phase's list go by.
++pub fn score(view: &GameState, action: &GameAction) -> Option<f32> {
++    let GameAction::SelectCards { cards } = action else { return None };
++    let (player, _) = looked_at(view)?;
++    let lands = lands(view, player);
++    let of = |id: &ObjectId| view.objects.get(id).map_or(0.0, |o| want(o, lands));
++    Some(cards.iter().enumerate().map(|(k, id)| of(id) / (k + 1) as f32).sum())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use engine::ai_support::AiDecisionContract;
++    use engine::types::identifiers::CardId;
++    use engine::types::mana::ManaCost;
++    use std::collections::HashSet;
++
++    const ME: PlayerId = PlayerId(0);
++
++    /// A surveil of `pile` (a land, or a spell's mana value) with `lands` in play.
++    fn surveil(pile: &[Option<u32>], lands: u64) -> GameState {
++        let mut s = GameState::new_two_player(1);
++        let mut add = |id: u64, zone: Zone, mv: Option<u32>| {
++            let mut o = GameObject::new(ObjectId(id), CardId(id), ME, format!("card {id}"), zone);
++            o.card_types.core_types = vec![if mv.is_none() { CoreType::Land } else { CoreType::Creature }];
++            o.mana_cost = ManaCost::Cost { shards: Vec::new(), generic: mv.unwrap_or(0) };
++            s.objects.insert(ObjectId(id), o);
++        };
++        for i in 0..lands {
++            add(900 + i, Zone::Battlefield, None);
++        }
++        for (i, mv) in pile.iter().enumerate() {
++            add(i as u64, Zone::Library, *mv);
++        }
++        let cards = (0..pile.len() as u64).map(ObjectId).collect();
++        s.waiting_for = WaitingFor::SurveilChoice { player: ME, cards };
++        s
++    }
++
++    fn kept(c: &CandidateAction) -> Vec<u64> {
++        let GameAction::SelectCards { cards } = &c.action else { panic!("{c:?}") };
++        cards.iter().map(|id| id.0).collect()
++    }
++
++    #[test]
++    fn every_order_of_three_cards_and_every_set_of_four() {
++        // With phase's list (none, all, each one) 5, 16 and 16 answers; with
++        // four cards also all of them, best first.
++        for (n, wanted) in [(1usize, 2usize), (2, 5), (3, 16), (4, 17), (5, 17), (6, 28), (7, 44), (8, 11)] {
++            let pile: Vec<Option<u32>> = (0..n as u32).map(|k| Some(k % 4)).collect(); // the last ones are wanted most
++            let s = surveil(&pile, 6);
++            let mut all: Vec<Vec<u64>> = AiDecisionContract::issue(&s, ME).candidates.iter().map(kept).collect();
++            all.extend(more(&s).iter().map(kept));
++            assert_eq!(all.len(), wanted, "{n} cards");
++            assert_eq!(all.iter().collect::<HashSet<_>>().len(), wanted, "{n} cards: an answer is there twice");
++            assert!(all.iter().all(|a| a.iter().collect::<HashSet<_>>().len() == a.len()), "{n} cards: a card is kept twice");
++        }
++        assert!(more(&GameState::new_two_player(1)).is_empty());
++    }
++
++    #[test]
++    fn phases_ai_may_keep_any_half() {
++        let s = surveil(&[Some(1); 5], 4);
++        let mut contract = AiDecisionContract::issue(&s, ME);
++        let answer = GameAction::SelectCards { cards: vec![ObjectId(4), ObjectId(1)] };
++        assert!(!contract.contains_action(&s, &answer), "phase lists it now: `halves` can go");
++        contract.candidates.extend(halves(&s));
++        assert!(contract.contains_action(&s, &answer));
++        assert_eq!(halves(&s).len(), 10);
++        // Up to three cards phase's list is enough.
++        assert!(halves(&surveil(&[Some(1); 3], 4)).is_empty());
++    }
++
++    #[test]
++    fn the_best_answer_keeps_what_is_wanted_best_first() {
++        // The highest score among all answers to this surveil.
++        let best = |pile: &[Option<u32>], lands: u64| {
++            let s = surveil(pile, lands);
++            let mut all = AiDecisionContract::issue(&s, ME).candidates;
++            all.extend(more(&s));
++            let score = |c: &CandidateAction| score(&s, &c.action).unwrap();
++            kept(all.iter().max_by(|a, b| score(a).total_cmp(&score(b))).unwrap())
++        };
++        assert_eq!(best(&[Some(2), None], 2), [1], "short of lands: only the land");
++        assert_eq!(best(&[Some(2), None, Some(4)], 4), [1, 2, 0], "all, the land first");
++        assert_eq!(best(&[None, Some(5)], 8), [1], "enough lands");
++        assert_eq!(best(&[Some(7), Some(3)], 3), [1], "too expensive for now");
++        assert_eq!(best(&[None, None], 9), [] as [u64; 0]);
++        assert!(score(&GameState::new_two_player(1), &GameAction::SelectCards { cards: Vec::new() }).is_none());
++    }
++}
+diff --git a/mtg/room/src/lib.rs b/mtg/room/src/lib.rs
+index 569dbbe..afc6191 100644
+--- a/mtg/room/src/lib.rs
++++ b/mtg/room/src/lib.rs
+@@ -13,6 +13,7 @@ pub mod format;
+ pub mod game;
+ pub mod guard;
+ pub mod heuristic;
++pub mod keeps;
+ pub mod obs;
+ pub mod phase_agent;
+ pub mod record;
+diff --git a/mtg/room/src/vocab.rs b/mtg/room/src/vocab.rs
+index 355e2a4..6609dbb 100644
+--- a/mtg/room/src/vocab.rs
++++ b/mtg/room/src/vocab.rs
+@@ -45,7 +45,7 @@ impl Vocab {
+         names.sort();
+         names.dedup();
+         names.insert(0, String::new());
+-        let index = names.iter().enumerate().skip(1).map(|(i, n)| (n.clone(), i as u32)).collect();
++        let index = index(&names);
+         let features: Vec<[u8; CARD_F]> = names
+             .iter()
+             .map(|n| face(db, n).map_or([0; CARD_F], card_features))
+@@ -92,7 +92,8 @@ impl Vocab {
+         self.names.len() <= 1
+     }
+ 
+-    /// Index of a card name (front face for "A // B"); 0 if not in the format.
++    /// Index of a card name; 0 if not in the format. "A // B" is also found as
++    /// "A" and as "B" (`index`), and a card listed as "A" as "A // B".
+     pub fn id(&self, name: &str) -> u32 {
+         if let Some(&i) = self.index.get(name) {
+             return i;
+@@ -105,6 +106,20 @@ impl Vocab {
+     }
+ }
+ 
++/// Where each name is in `names`. In play a card listed as "A // B" has the
++/// name of the half it is (a Room's open door, an Adventure on the stack), so
++/// it is found by either half as well. A card of its own goes before a half
++/// of the same name.
++fn index(names: &[String]) -> HashMap<String, u32> {
++    let mut index: HashMap<String, u32> = names.iter().enumerate().skip(1).map(|(i, n)| (n.clone(), i as u32)).collect();
++    for (i, n) in names.iter().enumerate().skip(1) {
++        for half in n.split(" // ") {
++            index.entry(half.to_string()).or_insert(i as u32);
++        }
++    }
++    index
++}
++
+ /// Every face of a card, serialized as phase's card data does (front first).
+ pub fn card_faces_json(db: &CardDatabase, name: &str) -> Vec<serde_json::Value> {
+     let front = name.split(" // ").next().unwrap_or(name);
+@@ -224,3 +239,20 @@ pub fn card_scale() -> [f32; CARD_F] {
+     }
+     s
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_two_part_card_is_found_by_either_half() {
++        let names = ["", "Bottomless Pool // Locker Room", "Fear of Lost Teeth", "Locker", "Pool // Locker"].map(String::from);
++        let index = index(&names);
++        assert_eq!(index["Bottomless Pool // Locker Room"], 1);
++        assert_eq!((index["Bottomless Pool"], index["Locker Room"]), (1, 1));
++        assert_eq!(index["Fear of Lost Teeth"], 2);
++        assert_eq!((index["Pool"], index["Locker"]), (4, 3), "a card's own name goes first");
++        assert!(!index.contains_key(""), "no name is unknown");
++        assert_eq!(index.len(), 7);
++    }
++}
+diff --git a/mtg/tools/set_check.py b/mtg/tools/set_check.py
+index a47c364..7cbe066 100644
+--- a/mtg/tools/set_check.py
++++ b/mtg/tools/set_check.py
+@@ -13,8 +13,8 @@ FORMAT is set:CODE or cube:NAME:LIST[:N]. For each one: draft, build and play
+   ms/game     engine time per game (compare only within one call: it depends
+               on the machine's load), decisions with a real choice, turns
+   unknown     cards in play whose name the nets' vocabulary doesn't know: they
+-              reach a net as "unknown card". Face-down cards have no name;
+-              others are two-part cards the vocabulary lists as "A // B".
++              reach a net as "unknown card". A face-down card has no name in
++              these records, but its owner's net does see which card it is.
+ Intervals are 95%, over games. DIR/NAME.jsonl holds the rooms, DIR/NAME.json
+ the summary; formats with a summary are skipped, and a run that was stopped
+ starts its current format again. --files summarises rooms that exist already.
+@@ -46,8 +46,11 @@ def label(fmt: str) -> str:
+ 
+ 
+ def vocabulary(fmt: str, names_bin: str) -> set:
++    """The names a net knows (`Vocab::id`): every card's, and both halves of
++    "A // B" (binaries from before the multi-set repairs don't know those)."""
+     out = subprocess.run([names_bin, "cards"], env={**os.environ, "MTG_FORMAT": fmt}, capture_output=True, text=True, check=True).stdout
+-    return set(json.loads(out))
++    names = set(json.loads(out))
++    return names | {half for n in names for half in n.split(" // ")}
+ 
+ 
+ def mean_ci(x) -> list:
