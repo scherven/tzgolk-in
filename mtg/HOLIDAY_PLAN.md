@@ -5,6 +5,9 @@ Both computers are free for training. The PC trains, the Mac tests and fixes car
 > **HOLD since 2026-12-22, about 15:00: the player is moving from phase to the Antikythera engine** (the user: "yes start the switch", "the switch can run into the holidays, as long as you're still able to start training when it finishes",
 > "Pause anything that's running except tests that everything still works"). Until this paragraph is gone, a check-in starts **no training and no experiment on phase**: it does steps 0, 1 and 6, says how far the switch is
 > (`experiments/2026-12-22-mtg-engine-switch`), and stops. The session doing the switch removes this paragraph when training on the new engine has started.
+>
+> **The long run needs the user's own yes** (2026-12-22: "ask me before the long run"). The small tests may start by themselves once the conditions in that record hold. Nobody starts the long run without that yes, check-ins included;
+> until it comes, say at the top of the report page that it is waiting.
 
 What gets trained is set in [MODEL_TRAINING_PLAN.md](MODEL_TRAINING_PLAN.md) and the experiment records, not here.
 

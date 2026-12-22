@@ -35,6 +35,8 @@ Set before any result. Training starts on the new engine only when all of these 
 6. **It learns:** a short trial beats its own start, and its net keeps its strength when it plays in phase.
 
 
+When they hold, the small tests (`2026-12-22-mtg-model-small-tests`, arms and rule unchanged) start on the new engine. The long run doesn't: the user, 2026-12-22: "ask me before the long run".
+
 ## Results
 Started 2026-12-22, about 15:00.
 
