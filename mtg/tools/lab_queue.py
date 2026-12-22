@@ -28,6 +28,9 @@ DIR/lanes.json ({"cpu": {"threads": 6, "nice": 12}, ...}) is read before each
 step, so the thread count can change while the lane runs. A lane it doesn't
 name gets --threads (trainctl fills in {threads}: this computer's own number).
 
+On a laptop's own battery with less than 40% left the running step is stopped,
+and the lane waits until the computer is plugged in; then the step starts again.
+
 RUN_DIR/STOP: "now" kills the running step's process group; anything else
 stops after it. status.json: iter = steps done, note = the running step.
 """
@@ -81,6 +84,15 @@ def end(c: subprocess.Popen):
     except subprocess.TimeoutExpired:
         os.killpg(c.pid, signal.SIGKILL)
         c.wait()
+
+
+def low_battery(limit: int = 40) -> bool:
+    """A Mac on its own battery with less than `limit` percent left."""
+    if sys.platform != "darwin":
+        return False
+    out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True).stdout
+    m = re.search(r"(\d+)%", out)
+    return "Battery Power" in out and m is not None and int(m[1]) < limit
 
 
 def steps(d: Path):
@@ -146,6 +158,12 @@ def main():
                 last = "idle"
             time.sleep(2)
             continue
+        if low_battery():
+            if last != "battery":
+                status("waiting to be plugged in")
+                last = "battery"
+            time.sleep(20)
+            continue
         p = todo[0]
         s = json.loads(p.read_text())
         lanes = a.dir / "lanes.json"
@@ -158,7 +176,7 @@ def main():
 
         cmd = [fill(c) for c in s["cmd"]]
         status(s["name"])
-        last, t0, rc = s["name"], time.time(), None
+        last, t0, flat = s["name"], time.time(), False
         with open(p.with_suffix(".log"), "a") as lf:
             lf.write(f"# {time.strftime('%F %T')} {' '.join(cmd)}\n")
             lf.flush()
@@ -166,12 +184,18 @@ def main():
                        stdout=lf, stderr=subprocess.STDOUT)
             while c.poll() is None:
                 late = s.get("timeout") and time.time() - t0 > s["timeout"]
-                if late or halt["now"] or (stop.exists() and "now" in stop.read_text()):
+                flat = int(time.time()) % 20 == 0 and low_battery()
+                if late or flat or halt["now"] or (stop.exists() and "now" in stop.read_text()):
                     end(c)
+                    if flat:
+                        lf.write("# stopped: the battery is low\n")
+                        break
                     if not late:
                         return status("paused")
                     lf.write(f"# stopped: over its {s['timeout']} s limit\n")
                 time.sleep(1)
+            if flat:
+                continue
             rc = c.returncode
         row = {"rc": rc, "secs": round(time.time() - t0), "ended": time.strftime("%F %T")}
         tmp = p.with_suffix(".done.tmp")
