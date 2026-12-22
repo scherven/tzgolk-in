@@ -1,16 +1,27 @@
-"""Build mtg-play of one arm (old or new) with the `iter` profile, standard settings. usage: build.py ARM [JOBS]
+"""Build mtg-play of one arm (old or new) with the build setting of setting.json. usage: build.py ARM [JOBS]
+setting.json: {"name": "units16", "profile": "iter", "env": {"CARGO_PROFILE_ITER_CODEGEN_UNITS": "16"}, "args": []}; both arms must use the same.
+Each setting has its own target folder, so a stopped build goes on where it was. Skips an arm that is built with this setting.
 Ends its own compile when swap passes 11 GB or free memory falls under 12%. Copies the program to bin/ARM. Runs again safely."""
-import collections, ctypes, os, re, shutil, signal, subprocess, sys, time
+import collections, ctypes, json, os, re, shutil, signal, subprocess, sys, time
 E = os.path.dirname(os.path.abspath(__file__))
 arm, jobs = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "4"
+if os.path.exists(f"{E}/HOLD-{arm}"):
+    sys.exit(f"{arm}: held, not built (HOLD-{arm})")
+try:
+    SET = json.load(open(f"{E}/setting.json"))
+except OSError:
+    sys.exit("setting.json is missing: choose the build setting first")
+TARGET, NOTE = f"{E}/target-{SET['name']}.nosync", f"{E}/bin/{arm}.setting"
+if os.path.exists(f"{E}/bin/{arm}") and os.path.exists(NOTE) and json.load(open(NOTE)) == SET:
+    sys.exit(print(f"{arm}: already built with {SET['name']}"))
 lib = ctypes.CDLL("/usr/lib/libproc.dylib")
 def footprint(pid):
     b = (ctypes.c_uint64 * 32)()
     return b[9] if lib.proc_pid_rusage(pid, 0, ctypes.byref(b)) == 0 else 0
 def ctl(k): return subprocess.run(["sysctl", "-n", k], capture_output=True, text=True).stdout
 log = open(f"{E}/build-{arm}.log", "w")
-env = {k: v for k, v in os.environ.items() if k not in ("RUSTFLAGS", "CARGO_INCREMENTAL")}
-cmd = ["cargo", "build", "--offline", "-j", jobs, "--profile", "iter", "--bin", "mtg-play", "--target-dir", f"{E}/target.nosync"]
+env = {k: v for k, v in os.environ.items() if k not in ("RUSTFLAGS", "CARGO_INCREMENTAL") and not k.startswith("CARGO_PROFILE_")} | SET["env"]
+cmd = ["cargo", "build", "--offline", "-j", jobs, "--profile", SET["profile"], "--bin", "mtg-play", "--target-dir", TARGET] + SET.get("args", [])
 p = subprocess.Popen(cmd, cwd=f"{E}/{arm}/mtg", env={**env, "CARGO_TERM_COLOR": "never"}, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
 stop = lambda *_: os.killpg(p.pid, signal.SIGTERM)
 signal.signal(signal.SIGINT, stop); signal.signal(signal.SIGTERM, stop)
@@ -27,7 +38,7 @@ while p.poll() is None:
     time.sleep(2)
 print(f"{arm}: exit code {p.returncode}, {time.time() - t0:.0f} s, biggest process {peak / 1e9:.1f} GB, highest swap {topswap / 1024:.1f} GB, lowest free {minfree}% {why}")
 if p.returncode == 0:
-    shutil.copy2(f"{E}/target.nosync/iter/mtg-play", f"{E}/bin/{arm}.tmp"); os.replace(f"{E}/bin/{arm}.tmp", f"{E}/bin/{arm}")
+    shutil.copy2(f"{TARGET}/{SET['profile']}/mtg-play", f"{E}/bin/{arm}.tmp"); os.replace(f"{E}/bin/{arm}.tmp", f"{E}/bin/{arm}"); json.dump(SET, open(NOTE, "w"))
 else:
     print(open(f"{E}/build-{arm}.log").read()[-1500:])
 sys.exit(p.returncode if p.returncode >= 0 else 1)

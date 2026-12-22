@@ -32,6 +32,8 @@ related: [2026-12-21-infra-selfplay-runner-speedups, 2026-12-21-mtg-play-steps, 
   - the hooks' making: `port_hooks3.py`, `port.py`, `portable.py`, then `port_a2af269.py` for the new player
   - the Mac's drivers: `identity.py`, `hashes.py`, `build.sh`, `check.sh`, `guard.py`, `typecheck.sh`, then `build.py` for 0.149
   - reading upstream's changes: `callees.py` and `callees2.py`, `moved.py`, `fn.py`, `typedef.py`, `fields.py`, `updiff.py` and `updiff_gap.py`, `tapped_statics.py` and `tapped_sets.py`
+  - `job.py` and `job-config.json`: tonight's order as one trainctl job, `mtg/data.nosync/runs/engine-check`; `speed_extra.py`: search timing and games per second on 10 threads
+  - where the machine code comes from: `crates.py`, `stage.py`, `unused.py`, `modules.py`, `dups.py`, `serde.py`, `features.py`, `dropped.py`, `est16.py`. `dups.py` compares names without their hashes, so its counts of repeated serde code are too high.
   - `standin.py`, a small program in `mtg-play`'s place, for testing the flow of `engine_check.py`
 
 ## Decision rule
@@ -50,8 +52,12 @@ Amended 2026-12-22 00:40, with nothing run on 0.149 yet:
 - Both arms moved from phase 0.146 to 0.149, and from the PC to the Mac: the user wants nothing started on the PC tonight. So rule 2 uses cycles again.
 - The other rules stand, for 0.149.
 
+Amended 2026-12-22 01:00, still before any changed engine had played a game:
+- Both arms are built with one setting, the winner of `2026-12-22-infra-compile-time`. The first NEW build (`iter`, 256 units) is kept as `bin/new-iter256` and is not used for the verdict.
+- Added, reported only: search-like work on one thread, and games per second on 10 threads (`speed_extra.py`). The verdict stays with cycles per game in mode 1.
+
 ## Results
-The merged code is type-checked only. It has never run. On the side:
+The merged engine compiles (2026-12-22 00:50, 993 s, 15.0 GB at most, `results/crates-new.json`). **It has not played a game yet,** so neither its speed nor identical play is shown. On the side:
 
 **Our own code: a deck's cards kept between games** (`mtg/research/bridge2/patches/room-keep-deck-cards.patch`, `mtg/room` only). Measured, no gain visible, not landed; worth one more look only on a quiet machine. The coordinator built and ran it on 0.146 (`mtg-play13` against `mtg-play13-keep`; runs in `mtg/data.nosync/lab/perfws/keep/`):
 
@@ -63,6 +69,11 @@ The merged code is type-checked only. It has never run. On the side:
 | The same as the mean of the six pairs, with 95% interval (mine, from `speed.jsonl`) | instructions 1.000 ± 0.004, cycles 0.98 ± 0.13 |
 
 I had expected 5% of the cycles. The noise is larger than that, so it can't be ruled out either. It was never part of the 38% to 45% above.
+
+**Compile time, from this build** (details and decision in `2026-12-22-infra-compile-time`):
+- The seven crates hold 239 MB of machine code. The engine crate has 138.7 MB, of which 69.2 MB is one copy of everything. The rest is repeats, mostly derived `clone`, comparisons and drop code: `Effect::clone` was compiled 313 times.
+- At 16 code units the engine crate would hold about 77 MB. That is an estimate: function sizes of this build times the copies counted in a 16-unit release library.
+- No part that can be left out safely reaches 10% of the engine's one-copy code. The parser and `analysis/` are reached during play, and cancelling a spell needs the state's JSON decoders.
 
 ## Verdict
 
