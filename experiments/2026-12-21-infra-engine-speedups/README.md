@@ -3,9 +3,9 @@ id: 2026-12-21-infra-engine-speedups
 title: Making phase (the Magic engine) faster without changing a game
 area: infra
 kind: test
-status: running
+status: done
 started: 2026-12-21 18:20
-ended:
+ended: 2026-12-22 11:15
 machine: mac
 asked_by: user
 recorded: live
@@ -124,6 +124,30 @@ Games per second on 10 threads (FDN, mode 1): 55.7 and 121.5, a factor of 2.18 Â
 
 **Profiles of both on 0.149** (`code/prof.py`, `code/hot.py`, `results/profile-old-new.txt`; without the looping game, NEW needs 37% of OLD's time). Points of OLD's time saved: pay 16.5, object map 12.7, keywords 6.9, type names 4.1, land mana 3.2, costs 3.0, undisplayed 2.8, turn ledgers 1.5, trigger sources 1.2, activations 1.2, spread over the rest 10.2. The guess of 38 was low: more of each hot spot went than I had assumed, two commits weren't in the sum, and the last 10 points weren't foreseen. OLD isn't slowed by the test: its engine differs from b0bbee8ebc only by the keyword fix, and the hooks take 0.0% of its samples.
 
+**phase's own tests** (`results/phase-tests.txt`):
+
+| Run | Commit | Result |
+|---|---|---|
+| Chosen tests (`code/phase_tests.sh`), 08:40 to 08:57 | 67ed02534a | `--lib` part: 6,061 passed, 2 failed (OLD 6,057, none). `integration_4` part 13 and `phase-ai` part 30 passed, like OLD |
+| All tests of `phase-engine` and `phase-ai` (`code/phase_tests_full.sh`), 08:57 to 10:05 | 9da982dc5a | 10 failed: 2 that fail on the base too, 8 explained in the amendment of 10:15 |
+| `--lib` and `integration_2` in full (`code/phase_tests_repairs.sh`), 10:11 to 10:28 | 67b16c33ba | 16,542 and 5,200 passed, none failed |
+
+The other test programs didn't run again after the last repairs.
+
+**Final check, 10:28 to 11:15 with both builds: PASS** (`results/check-last-summary.txt`), NEW at 67b16c33ba, OLD at 14c2535128 with the keyword-order fix, sets FDN, DSK, KTK, ORI:
+
+| Step | Games | Decisions | Result |
+|---|---|---|---|
+| A, self-play, all record files | 2,400 | 258,761 | equal |
+| B, replays: moves, inputs, results | 4,800 | 2,081,453 | equal |
+| C, payment shortcuts against the long way | 2,800 | 1,453,017 | equal |
+| D, whole state and view, sampled worlds | 1,280 | 1,000,982 | equal |
+
+4,800 different games. No program ended with an error. Both sources were compared with their commits after the run. Speed wasn't timed on this base. Elapsed time of the replays in step B, start-up included and with other runs beside them: NEW 0.44 of OLD (geometric mean of 48 pairs, 0.36 to 0.70), a rough number.
+
+**After the merge, 11:19 to 11:30** (`code/merge-rebuild.sh`; the user said yes at about 11:18). `tzgolk/base` fast-forwarded to 67b16c33ba, `play-undisplayed.patch` committed as a8cf1ac, programs rebuilt (6 min 8 s). All mtg-room and mtg-ai tests pass. Old programs against new, from the same player sources (the play session's uncommitted floor work included): rooms equal (heuristic and `phase:hard`), 200 of 200 net games equal (FDN, mode 1, no floor, seed 777). Processor time for those games 63.1 s and 34.1 s, one run each, start-up included, other work on the machine. The queue step ended with rc 1 because the script lacked `MTG_FORMAT` and called `mtg-play` instead of `mtg` for the net games; both are repaired in the script, and that part was run by hand.
+A trap: `phase_commit` in a game log is read from the `phase.nosync` folder at run time, so the old programs' logs name 67b16c33ba too.
+
 On the side:
 
 **Our own code: a deck's cards kept between games** (`mtg/research/bridge2/patches/room-keep-deck-cards.patch`, `mtg/room` only). Measured, no gain visible, not landed; worth one more look only on a quiet machine. The coordinator built and ran it on 0.146 (`mtg-play13` against `mtg-play13-keep`; runs in `mtg/data.nosync/lab/perfws/keep/`):
@@ -143,10 +167,12 @@ I had expected 5% of the cycles. The noise is larger than that, so it can't be r
 - No part that can be left out safely reaches 10% of the engine's one-copy code. The parser and `analysis/` are reached during play, and cancelling a spell needs the state's JSON decoders.
 
 ## Verdict
-
+**Yes: about 2.5 times as fast on one thread and 2.2 times on ten, with no game changed in the sets tested.** Both rules are met: A to D found no difference on the final commit, and self-play in mode 1 needs 0.41 Â± 0.13 of the cycles (the rule asked for less than 0.95). The timing is from before the last base change and the last repairs. Not covered: other sets, four players, the PC.
 
 ## Next
-
+- Done on 2026-12-22: merged into `tzgolk/base` with the keyword-order fix, and the player's change made.
+- Before the next large run: time OLD and NEW once more on the merged base, and on the PC.
+- The next place to look for speed is applying actions (48% of NEW's time).
 
 ## Sources
 Report, with what each change should save and what is still open: `mtg/research/bridge2/08-engine.md`.

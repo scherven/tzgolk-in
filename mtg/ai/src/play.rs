@@ -27,7 +27,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use engine::ai_support::{
-    ai_decision_state, apply_ai_action_proposal, candidate_actions, ActionMetadata, AiDecisionContract, AiProposalApplication, BasicLegalityFilter,
+    ai_decision_state, apply_ai_action_proposal_undisplayed, candidate_actions, ActionMetadata, AiDecisionContract, AiProposalApplication, BasicLegalityFilter,
     CandidateAction, CandidateFilter, TacticalClass,
 };
 use engine::game::combat::AttackTarget;
@@ -107,6 +107,9 @@ pub struct PlayDecision {
     /// A world the seat may play forward in (`mtg_room::obs::sample_world`),
     /// for the floor; set where the floor judges.
     pub world: Option<Arc<GameState>>,
+    /// What the floor's advice takes off each candidate's log-odds
+    /// (`floor::apply`; empty: nothing).
+    pub lean: Vec<f32>,
 }
 
 pub(crate) fn kw_head(k: &impl std::fmt::Debug) -> String {
@@ -128,7 +131,7 @@ impl PlayDecision {
         hidden_opp_hand: Vec<String>,
     ) -> PlayDecision {
         let heuristic = mtg_room::heuristic::score_actions(&view, me, &candidates);
-        let mut d = PlayDecision { view: Arc::new(view), me, candidates, ids: Vec::new(), deck, opp_seen, hidden_opp_hand, heuristic, mode: combat::LISTED, step: None, world: None };
+        let mut d = PlayDecision { view: Arc::new(view), me, candidates, ids: Vec::new(), deck, opp_seen, hidden_opp_hand, heuristic, mode: combat::LISTED, step: None, world: None, lean: Vec::new() };
         d.ids = d.assign_ids();
         d
     }
@@ -142,6 +145,7 @@ impl PlayDecision {
         self.heuristic.iter_mut().for_each(|h| *h -= without);
         self.step = Some(d);
         self.ids = self.assign_ids();
+        self.lean.clear();
     }
 
     /// A decision with one candidate left: no view or scores (it is applied
@@ -151,7 +155,7 @@ impl PlayDecision {
         static EMPTY: std::sync::OnceLock<Arc<GameState>> = std::sync::OnceLock::new();
         let n = candidates.len();
         PlayDecision { view: Arc::clone(EMPTY.get_or_init(Default::default)), me, candidates, ids: (0..n as u16).collect(), deck, opp_seen: Vec::new(),
-            hidden_opp_hand: Vec::new(), heuristic: vec![0.0; n], mode: combat::LISTED, step: None, world: None }
+            hidden_opp_hand: Vec::new(), heuristic: vec![0.0; n], mode: combat::LISTED, step: None, world: None, lean: Vec::new() }
     }
 
     fn obj(&self, id: ObjectId) -> Option<&GameObject> {
@@ -774,7 +778,9 @@ impl PlayGame {
     }
 
     /// For a seat in mode `combat::FLOOR`: strike what the floor strikes from
-    /// the pending decision, or everything but what it plays.
+    /// the pending decision, or everything but what it plays. Its advice
+    /// (`Verdict::leans`) isn't applied here: a net would have to see it to
+    /// train with it.
     fn floor_check(&mut self) {
         let Some(p) = self.pending.as_mut() else { return };
         let seat = p.actor.0.min(1) as usize;
@@ -816,6 +822,12 @@ impl PlayGame {
         if live(&d.ids) >= 2 {
             c.open += 1;
         }
+    }
+
+    /// What the floor would do at the pending decision, whatever the seat's mode.
+    pub(crate) fn verdict(&self) -> crate::floor::Verdict {
+        let d = self.decision();
+        crate::floor::judge(&mtg_room::obs::sample_world(&self.full, d.me), d.me, &d.candidates, d.step.as_ref())
     }
 
     /// Stop the game (scored as a draw unless it is over by the rules).
@@ -1050,7 +1062,7 @@ impl PlayGame {
         let site = Site::of(&self.full);
         self.steps += 1;
         let t = std::time::Instant::now();
-        let applied = apply_ai_action_proposal(&mut self.full, &p.contract, p.actor, action.clone(), 0);
+        let applied = apply_ai_action_proposal_undisplayed(&mut self.full, &p.contract, p.actor, action.clone(), 0);
         self.note_slow("apply", t, site, None, Some(&action));
         match applied {
             AiProposalApplication::AppliedAction { .. } | AiProposalApplication::AppliedStackPass { .. } => {

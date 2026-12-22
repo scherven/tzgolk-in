@@ -104,13 +104,25 @@ impl NetAgent {
     }
 }
 
+/// The floor's advice per action id of this decision.
+fn leans(d: &PlayDecision) -> impl Fn(u16) -> f32 {
+    let (ids, lean) = (d.ids.clone(), d.lean.clone());
+    move |id| ids.iter().position(|x| *x == id).and_then(|i| lean.get(i)).copied().unwrap_or(0.0)
+}
+
 /// Evaluate one decision: (legal ids, probabilities, chosen position).
 fn choose<E: Encoder>(net: &Net, sc: &mut Scratch, e: E, temp: f32, rng: &mut ChaCha8Rng) -> (Vec<u16>, Vec<f32>, usize) {
+    choose_leaning(net, sc, e, |_| 0.0, temp, rng)
+}
+
+/// [`choose`] with `lean(id)` taken off each option's log-odds first.
+fn choose_leaning<E: Encoder>(net: &Net, sc: &mut Scratch, e: E, lean: impl Fn(u16) -> f32, temp: f32, rng: &mut ChaCha8Rng) -> (Vec<u16>, Vec<f32>, usize) {
     let g = Detached(e);
     let mut legal = Vec::new();
     g.0.legal(&mut legal);
     let (mut logits, mut value, mut probs) = (Vec::new(), Vec::new(), Vec::new());
     net.evaluate(&[&g], &[&legal], sc, &mut logits, &mut value);
+    logits.iter_mut().zip(&legal).for_each(|(x, id)| *x -= lean(*id));
     softmax(&logits, temp.max(1e-3), &mut probs);
     let pick = if temp <= 0.0 {
         (0..probs.len()).max_by(|&a, &b| probs[a].total_cmp(&probs[b]).then(b.cmp(&a))).unwrap_or(0)
@@ -207,7 +219,7 @@ impl Agent for NetAgent {
                 if self.floor {
                     crate::floor::apply(&mut decision);
                 }
-                let (legal, _, k) = choose(net, &mut self.sc, decision.clone(), self.temp, rng);
+                let (legal, _, k) = choose_leaning(net, &mut self.sc, decision.clone(), leans(&decision), self.temp, rng);
                 if !d.choose(decision.index_of(legal[k]).unwrap_or(0)) {
                     break d.finish(obs.view());
                 }
@@ -227,7 +239,8 @@ impl Agent for NetAgent {
         }
         let verdict = self.timing.as_mut().map(|t| t.judge(obs.view(), obs.seat, obs.candidates));
         let all = decision.candidates.clone();
-        let (legal, probs, k) = choose(net, &mut self.sc, decision, self.temp, rng);
+        let lean = leans(&decision);
+        let (legal, probs, k) = choose_leaning(net, &mut self.sc, decision, lean, self.temp, rng);
         let weights: Vec<f32> = ids.iter().map(|id| legal.iter().position(|l| l == id).map_or(0.0, |j| probs[j])).collect();
         let mut index = ids.iter().position(|&id| id == legal[k]).unwrap_or(0);
         if let Some(v) = verdict {

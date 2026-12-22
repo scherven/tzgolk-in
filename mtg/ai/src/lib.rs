@@ -24,4 +24,6 @@ pub mod floor;
 pub mod guess;
 pub mod human;
 pub mod net_agent;
+pub mod overrule;
 pub mod play;
+pub mod sweep;

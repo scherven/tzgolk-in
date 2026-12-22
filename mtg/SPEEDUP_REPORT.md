@@ -1,12 +1,12 @@
 # Speedups: compiling and the rules engine
 
-Night of 2026-12-21 to 22, on the Mac only. State: 09:26. All timings are in; they were taken before the card fixes. Two last checks of the faster engine, combined with the card fixes, are still OPEN: all of phase's engine and AI tests (running), and the check for identical games (next).
+Night of 2026-12-21 to 22, on the Mac only. State: 11:35. Both parts are done. The faster engine was merged on your OK and our programs are rebuilt with it. The exact timings were taken before the card fixes and not repeated.
 
 ## Short answer
 
 1. **Compiling: done.** All seven programs from nothing take **5.6 minutes instead of 40**. A change in our own code takes 10 seconds instead of 8.5 minutes. The games are the same, and play is about 2.5% slower. It is the default on main now.
-2. **Rules engine: about 2.2 times the games per hour** on the Mac with 10 threads (122 games per second instead of 56). Counted in processor time it needs 38% of the old engine (95% interval 33% to 43%); we had expected 60%. In a check of 8,460 games it played like the old one, move for move; what that check leaves out is listed below.
-3. **Your decision:** merge the faster engine, and with it a small fix for a random order inside phase. My advice: yes, once the two last checks have passed.
+2. **Rules engine: about 2.2 times the games per hour** on the Mac with 10 threads (122 games per second instead of 56). Counted in processor time it needs 38% of the old engine (95% interval 33% to 43%); we had expected 60%. In a check of 3,600 different games, and again in 4,800 with the card fixes in, it played like the old one, move for move; what the check leaves out is listed below. (Earlier versions of this report said 8,460 and 11,280; that counted games again for each part of the check.)
+3. **Merged at 11:19**, with a small fix for a random order inside phase. The rebuilt programs pass our tests and play the same rooms and the same 200 network games as the ones before.
 
 ## Compiling
 
@@ -87,8 +87,11 @@ First check, 05:31: self-play 1,800 of 1,800 games equal. Of the replays, five D
 **Second check, 06:30: everything equal.** 1,800 games of self-play, 3,600 replays, 2,100 games with the mana shortcuts against the long way, 960 games with the whole state and view. Both engines had the fix for the random order, and the check ignores the two screen values inside undo lists.
 
 **With the card fixes (from 07:30).** `tzgolk/base` moved to 14c2535128, and the faster engine was combined with it.
-- **Phase's tests of the parts we changed:** 6,061 passed, 2 failed; the old engine passed the same two. One was the order in a debug printout, the other an internal performance counter. Both are fixed; the fixed version is being tested now.
-- **OPEN:** all engine and AI tests on the fixed version, then the check for identical games with FDN, DSK, KTK and ORI. Other sets are not covered.
+- **Phase's own tests found faults that our check of games had not:** two in a first selection, five more in the full engine and AI tests on 9da982dc5a. By reading, none could have changed a game: a debug printout, a counter, an unregistered type (two tests), a test that expected the copies we save, mana sources gathered for nothing, and a write in moved code. Three more failures came from old card data in the test folder. All are repaired.
+- **After the repairs (67b16c33ba):** the two test programs that held the last eight failures pass whole, 21,742 tests. The other test programs were not run again; before the repairs their only failures were two in phase's AI that the old engine has as well. One test, `game_state_stack_budget`, is left out because it crashes on the old engine too.
+- **Check for identical games on 67b16c33ba: PASS**, with FDN, DSK, KTK and ORI: 2,400 games of self-play, 4,800 replayed, 2,800 with the payment shortcuts against the long way, 1,280 with the whole state. The parts share games: 4,800 different ones, 2.1 million decisions. ORI was played with FDN's nets. Phase's own AI as an opponent, drafts, games with four players and other sets are not covered.
+
+**After the merge (11:19 to 11:30).** `tzgolk/base` is at 67b16c33ba, our player uses the call that skips what only a screen reads (a8cf1ac), and the programs are rebuilt in 6.1 minutes. Old and new programs: rooms with the simple bot and with phase's AI equal, 200 of 200 network games equal. Those 200 games took 34 s of processor time instead of 63 s, start-up included and with other work on the machine, so a rough number. The old programs are kept in `mtg/target.nosync/before-engine-merge`.
 
 ## Measured or estimated?
 - **Measured:** all build times (one build each), all speeds, equal games.

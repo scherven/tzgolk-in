@@ -1,16 +1,16 @@
 # MTG bug ledger
 
-Known rules-engine bugs that we have not fixed. One entry per bug, not per card. When one is fixed, set its status to fixed with the commit; don't delete it.
+Known rules-engine bugs, open and fixed. One entry per bug, not per card. When one is fixed, set its status to fixed with the commit; don't delete it.
 
 | ID | Cards | What goes wrong | Harm | Status |
 |---|---|---|---|---|
-| MTG-1 | Midnight Snack (70 cards share the shape) | Ability offered when the only opponent has hexproof, then refused | Low: a dead option, the game is unaffected | open, cause found |
+| MTG-1 | Midnight Snack (70 cards share the shape) | Ability offered when the only opponent has hexproof, then refused | Low: a dead option, the game is unaffected | fixed in phase f6c3104456 on `tzgolk/fix-sweep`; not in `tzgolk/base` yet, so the programs in use still have it |
 | MTG-2 | Cat Collector, Vanguard Seraph | "First time you gain life" is treated as "once per turn" | Low to medium: wrong rule, and silent | open, deferred by the user 2026-12-22 |
 
 ## MTG-1: "target opponent" abilities offered against a hexproof player
 - **Seen:** FDN play check, 72 refusals in 1 game of 600 (opponent had Crystal Barricade).
 - **Cause:** the shortcut `has_legal_target_with_context` (`crates/engine/src/game/targeting.rs:813`) counts the opponent's permanents as targets for a player-only filter. The full target list doesn't. The bug is in upstream phase too.
-- **Fix:** when `filter.denotes_player_target()` holds, skip the battlefield loop.
+- **Fix (f6c3104456):** for a filter that can only mean players, the shortcut now asks the full target list. Test: `midnight_snack_is_not_offered_against_a_hexproof_opponent`, which fails without the fix and passes with it.
 - **Record:** `experiments/2026-12-22-midnight-snack-trace`.
 
 ## MTG-2: first life gain each turn

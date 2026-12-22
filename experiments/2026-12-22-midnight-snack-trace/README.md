@@ -38,13 +38,19 @@ none set
 - The shortcut came from upstream (d5f2f9690f, 2026-06-30, #4677), so this is an upstream bug, not one of ours.
 - Reach: 70 cards in the card data have an activated ability with this target shape (counting top-level effects only). In the FDN, ORI and DSK draft pools it is only Midnight Snack. It needs an opponent who can't be targeted and who controls a permanent that can.
 
-## Verdict
-Found: a wrong offer, not a wrong rule. The refused move changes nothing in the game, and the room strikes it and asks the agent again. The cost is a dead option shown to the agent.
+**The fix** (phase f6c3104456 on `tzgolk/fix-sweep`; `code/fix-test.sh`, queue batch `306-cardfix-16b`, run on f6a4f78466, the sweep branch with the faster engine merged in):
+- New test: Snack is neither offered nor accepted against Crystal Barricade, and is both against a plain Defender creature.
+- Without the fix the test fails: offered but refused, `(true, false)` where `(false, false)` is right. With the fix it passes.
+- All phase-engine tests matching draft_cards, hexproof, shroud, protection or target were run (except `game_state_stack_budget`, a known stack overflow): 4,903 passed, 1 failed, so the batch ended with rc 101. The failure is `a_divided_override_announces_its_own_targets`, a sweep test that also failed in batch 15, before this fix.
+- The batch was paused once for another compile and started over; both runs failed the same way without the fix.
 
-The earlier test missed it because it had no hexproof opponent. The cause is read from the code and fits the game and the control; no fix has been written or tested.
+## Verdict
+Found and fixed: a wrong offer, not a wrong rule. The refused move changes nothing in the game, and the room strikes it and asks the agent again. The cost is a dead option shown to the agent.
+
+The earlier test missed it because it had no hexproof opponent. The cause was read from the code; the new test failing without the fix and passing with it confirms it. The recorded game itself was not replayed with the fix.
 
 ## Next
-- Fix: in `has_legal_target_with_context`, when `filter.denotes_player_target()` holds, skip the battlefield loop and use the full list. Test: Midnight Snack against an opponent with Crystal Barricade must not be offered, and must be offered without it.
+- The fix reaches the programs in use when `tzgolk/fix-sweep` is merged into `tzgolk/base` and they are rebuilt.
 - Logged in `mtg/BUGS.md` as MTG-1.
 
 ## Sources

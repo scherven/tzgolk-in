@@ -1,15 +1,19 @@
-//! The floor: the plays a competent player never gets wrong, and the moves a
-//! competent player never makes. Everything else is a real decision, left to
-//! whoever plays the seat (a net, search, or a simple default).
+//! The floor: what follows from the rules of the game alone (**facts**), and
+//! advice a competent player would give (**leans**). Everything else is a real
+//! decision, left to whoever plays the seat (a net, search, or a simple default).
 //!
 //! At each decision [`judge`] looks at what the seat sees and returns a
-//! [`Verdict`]: candidates it strikes, or one it plays outright, each with a
-//! reason ([`Why`]). What it neither strikes nor plays is open. A seat played
-//! with the floor (`combat::FLOOR` in selfplay, `floor` in the room) is asked
-//! only when two or more options are open, and only those decisions become
-//! training data.
+//! [`Verdict`]: candidates it strikes, or one it plays outright, for facts;
+//! candidates it leans against, for everything that is only nearly always
+//! right. Each has a reason ([`Why`]). A net in the room (`+floor`) can't
+//! choose what is struck; what is leaned against loses [`Why::lean`] from its
+//! log-odds, so a net that is sure enough overrules it. The `floor` agent,
+//! with no net to be sure, follows the advice. A seat in selfplay
+//! (`combat::FLOOR`) gets the facts only: a lean isn't an input of the net
+//! yet, so it can't be trained with.
 //!
-//! The rules:
+//! The rules (facts: wins now, does nothing, lethal attack, and survive when
+//! the seat holds nothing else that could save it; the others lean):
 //! - **Start**: play first (CR 103.1); keep a 7-card hand with 2 to 5 lands,
 //!   any hand that will be 5 cards or fewer, else mulligan (CR 103.5: 7 are
 //!   drawn each time, and one put back per mulligan taken).
@@ -21,23 +25,26 @@
 //!   there that can't be done better later).
 //! - **Land**: in the seat's own main phase with an empty stack and a land
 //!   drop left, play a land first (CR 305.2). If the lands in hand differ, which
-//!   one is still the seat's decision.
+//!   one is still the seat's decision; so is a land's other use in hand
+//!   (cycling), and playing the land on the back of a spell is never forced.
 //! - **Does nothing**: a spell or ability that, every way it can resolve,
 //!   changes nothing but its cost is struck (`timing.rs` fingerprint, and what
 //!   that leaves out: see [`Start::effect`]).
 //! - **Harmful**: one whose best outcome leaves the seat worse off than
 //!   passing (by [`Start::score`]: creatures' power and toughness left, other
-//!   permanents, life, and cards and lands gained) is struck, if every way it
-//!   can go was looked at; so is a target that leaves the seat worse
-//!   off than doing nothing while another target doesn't.
+//!   permanents, life, and cards and lands gained) with nothing gained for it,
+//!   or a trade that loses more than [`TRADE`] outside a fight, is struck, if
+//!   every way it can go was looked at; so is such a target or answer to an
+//!   offer while another isn't.
 //! - **LandColour**: of two different lands, one that leaves fewer different
 //!   spells castable this turn is struck.
-//! - **Cancel**: cancelling a cast, at any prompt of it, is struck while
-//!   anything else is offered. Modes, X, optional costs and optional
-//!   effects (up to 12 options) are judged as targets are.
+//!   Modes, X, optional costs and optional effects (up to 12 options) are
+//!   judged as targets are. Cancelling a cast is always the seat's to do:
+//!   `CastGuard` stops the loop of casting and cancelling.
 //! - **Unused mana**: in the seat's own second main phase with an empty stack,
-//!   passing is struck while a sorcery-speed spell is castable and the seat has
-//!   nothing it could do at instant speed instead.
+//!   passing is struck while a sorcery-speed permanent that adds to
+//!   the board is castable and the seat has nothing it could do at instant
+//!   speed instead.
 //! - **Lethal attack**: if every creature that can attack the player doing so
 //!   is lethal however the defender blocks (lifelink blockers included), each
 //!   attacks the player.
@@ -48,6 +55,7 @@
 //!
 //! Hidden information is not modelled: the rules read the board the seat sees.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use engine::ai_support::{legal_actions, CandidateAction};
@@ -85,7 +93,6 @@ pub enum Why {
     LandColour,
     Nothing,
     Harmful,
-    Cancel,
     Unused,
     Lethal,
     SwingBack,
@@ -93,9 +100,9 @@ pub enum Why {
 }
 
 impl Why {
-    pub const ALL: [Why; 15] = [
+    pub const ALL: [Why; 14] = [
         Why::First, Why::Mulligan, Why::Keep, Why::Wins, Why::Idle, Why::Land, Why::LandFirst, Why::LandColour, Why::Nothing, Why::Harmful,
-        Why::Cancel, Why::Unused, Why::Lethal, Why::SwingBack, Why::Survive,
+        Why::Unused, Why::Lethal, Why::SwingBack, Why::Survive,
     ];
 
     pub fn name(self) -> &'static str {
@@ -110,12 +117,18 @@ impl Why {
             Why::LandColour => "land_colour",
             Why::Nothing => "does_nothing",
             Why::Harmful => "harmful",
-            Why::Cancel => "cancel",
             Why::Unused => "unused_mana",
             Why::Lethal => "lethal_attack",
             Why::SwingBack => "swing_back",
             Why::Survive => "survive",
         }
+    }
+
+    /// What an option leaned against loses in log-odds: 3 is "unless you are
+    /// 20 times surer". Mana may well be kept for a reason, so that is 1. From
+    /// experiments/2026-12-22-floor-overrule-playouts.
+    pub fn lean(self) -> f32 {
+        if self == Why::Unused { 1.0 } else { 3.0 }
     }
 }
 
@@ -126,6 +139,8 @@ pub struct Verdict {
     pub struck: Vec<(usize, Why)>,
     /// The candidate the floor plays.
     pub forced: Option<(usize, Why)>,
+    /// Candidates advised against, which the seat may still choose.
+    pub leans: Vec<(usize, Why)>,
 }
 
 impl Verdict {
@@ -137,6 +152,33 @@ impl Verdict {
 
     fn force(&mut self, i: usize, why: Why) {
         self.forced = Some((i, why));
+    }
+
+    fn lean(&mut self, i: usize, why: Why) {
+        if !self.leans.iter().any(|s| s.0 == i) {
+            self.leans.push((i, why));
+        }
+    }
+
+    /// Lean against everything but `i`.
+    fn prefer(&mut self, i: usize, n: usize, why: Why) {
+        (0..n).filter(|k| *k != i).for_each(|k| self.lean(k, why));
+    }
+
+    /// Per candidate, what to take off its log-odds.
+    pub fn penalties(&self, n: usize) -> Vec<f32> {
+        let mut p = vec![0.0; n];
+        for &(i, why) in &self.leans {
+            p[i] = why.lean();
+        }
+        p
+    }
+
+    /// The candidates left if the advice is followed as well.
+    pub fn follow(&self, n: usize) -> Vec<usize> {
+        let allowed = self.allowed(n);
+        let free: Vec<usize> = allowed.iter().copied().filter(|i| !self.leans.iter().any(|l| l.0 == *i)).collect();
+        if free.is_empty() { allowed } else { free }
     }
 
     pub fn is_struck(&self, i: usize) -> bool {
@@ -151,12 +193,12 @@ impl Verdict {
         }
     }
 
-    /// Why candidate `i` is not open, if it isn't.
+    /// What the floor has against candidate `i` (or for it, if it plays it).
     pub fn why(&self, i: usize) -> Option<(bool, Why)> {
         if let Some((f, w)) = self.forced {
             return Some((f == i, w));
         }
-        self.struck.iter().find(|s| s.0 == i).map(|s| (false, s.1))
+        self.struck.iter().chain(&self.leans).find(|s| s.0 == i).map(|s| (false, s.1))
     }
 }
 
@@ -219,14 +261,145 @@ struct Start {
     held: [Vec<ObjectId>; 2],
     lands: usize,
     trinkets: usize,
+    /// For `gains`: every permanent, and the counts of the things that are no permanents.
+    seen: HashMap<ObjectId, Seen>,
+    life: [i32; 2],
+    poison: [u32; 2],
+    waiting: usize,
+    lasting: usize,
+    permits: usize,
+    /// For `paid`: my untapped mana sources, and my graveyard.
+    mana: usize,
+    grave: usize,
     /// For `effect`, when the stack was empty.
     before: Option<Effects>,
+    /// The whole state as `effect` compares it, made when first needed.
+    whole: std::cell::OnceCell<Option<serde_json::Value>>,
+    view: GameState,
+}
+
+/// A permanent as `gains` compares it.
+#[derive(Clone, Copy, PartialEq)]
+struct Seen {
+    mine: bool,
+    tapped: bool,
+    size: i32,
+    counters: u32,
+    keywords: usize,
+    attached: usize,
+}
+
+impl Seen {
+    fn all(s: &GameState, me: PlayerId) -> HashMap<ObjectId, Seen> {
+        let of = |o: &engine::game::game_object::GameObject| Seen {
+            mine: o.controller == me,
+            tapped: o.tapped,
+            size: o.power(Reader::Outside).unwrap_or(0) + o.toughness(Reader::Outside).unwrap_or(0) - o.damage_marked(Reader::Outside) as i32
+                + o.loyalty(Reader::Outside).unwrap_or(0) as i32,
+            counters: o.counters(Reader::Outside).values().sum(),
+            keywords: o.keywords.len(),
+            attached: o.attachments.len(),
+        };
+        s.objects.values().filter(|o| o.zone == Zone::Battlefield).map(|o| (o.id, of(o))).collect()
+    }
+}
+
+fn permits(s: &GameState) -> usize {
+    s.objects.values().filter(|o| o.zone == Zone::Exile).map(|o| o.casting_permissions.len()).sum()
+}
+
+fn mana_sources(s: &GameState, me: PlayerId) -> usize {
+    use engine::game::mana_abilities::is_mana_source_ability;
+    mine_of(s, me, |o| !o.tapped && (has(o, CoreType::Land) || o.abilities.iter().any(is_mana_source_ability)))
+}
+
+fn of_player<T>(s: &GameState, p: PlayerId, get: impl Fn(&engine::types::player::Player) -> T) -> Option<T> {
+    s.players.iter().find(|x| x.id == p).map(get)
+}
+
+/// The state serialised with the fields a screen reads worked out afresh.
+/// Self-play leaves those stale (`apply_ai_action_proposal_undisplayed`), so
+/// otherwise every action would seem to change them.
+fn as_shown(s: &GameState) -> Option<serde_json::Value> {
+    let mut s = s.clone();
+    s.public_state_dirty = engine::types::game_state::PublicStateDirty::all_dirty();
+    engine::game::public_state::finalize_display_state(&mut s);
+    serde_json::to_value(&s).ok()
+}
+
+/// Whether two serialised states differ in more than costs and bookkeeping.
+/// What the engine tracks grows with every set (class levels, plotted cards,
+/// energy, extra phases, "the next spell you cast"), so any difference not
+/// known to be a cost counts. `at`: 0 the state, 1 a player, 2 an object, 3
+/// the card or ability source itself, 4 below.
+fn differs(a: &serde_json::Value, b: &serde_json::Value, at: u8, skip: &str) -> bool {
+    use serde_json::Value;
+    const COUNTS: [&str; 12] =
+        ["this_turn", "this_game", "last_", "next_", "lki_", "journal", "stamps", "marks", "tally", "revision", "this_step", "last_turn"];
+    const STATE: [&str; 22] = [
+        "waiting_for", "stack", "exile", "battlefield", "pending_cast", "has_pending_cast", "allows_cancel_cast", "activation_reversal", "announced_source_x",
+        "rng", "rng_seed", "tracked_object_sets", "chain_tracked_set_id", "tracked_set_publication_generation", "settled_discards_this_way", "priority_player",
+        "priority_passes", "priority_pass_count", "log", "product_knowledge", "command_zone",
+        // Prevention: `shields`, which asks for an attack to prevent.
+        "pending_damage_replacements",
+    ];
+    const PLAYER: [&str; 5] = ["hand", "library", "graveyard", "opponent_spells_cast_since_own_last_turn", "life"];
+    // Tapping, moving and counters are the fingerprint's and `better_than`'s.
+    const OBJECT: [&str; 14] = [
+        "tapped", "zone", "incarnation", "mana_ability_index", "has_mana_ability", "cast_controller", "cast_from_zone", "cast_spell_keywords", "colors_spent_to_cast",
+        "exiled_by", "trigger_base_set_instance", "trigger_definitions", "timestamp", "controller",
+    ];
+    const SOURCE: [&str; 12] = [
+        "counters", "power", "toughness", "loyalty", "damage_marked", "keywords", "abilities", "attachments", "attached_to", "back_face", "static_definitions",
+        "replacement_definitions",
+    ];
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            let ignored = |k: &str| {
+                (at < 4 && (COUNTS.iter().any(|c| k.contains(c)) || k.starts_with("mana_spent")))
+                    || (at == 0 && STATE.contains(&k))
+                    || (at == 1 && PLAYER.contains(&k))
+                    || (at >= 2 && at < 4 && OBJECT.contains(&k))
+                    || (at == 3 && SOURCE.contains(&k))
+            };
+            x.keys().chain(y.keys().filter(|k| !x.contains_key(*k))).any(|k| {
+                if ignored(k) {
+                    return false;
+                }
+                let none = Value::Null;
+                let (p, q) = (x.get(k).unwrap_or(&none), y.get(k).unwrap_or(&none));
+                if p == q {
+                    return false;
+                }
+                match (at, k.as_str()) {
+                    // Object by object; one that came or went shows elsewhere.
+                    (0, "objects") => match (p.as_object(), q.as_object()) {
+                        (Some(p), Some(q)) => p.iter().any(|(id, o)| q.get(id).is_some_and(|n| o != n && differs(o, n, if id == skip { 3 } else { 2 }, skip))),
+                        _ => true,
+                    },
+                    (0, "players") => match (p.as_array(), q.as_array()) {
+                        (Some(p), Some(q)) => p.iter().zip(q).any(|(o, n)| o != n && differs(o, n, 1, skip)),
+                        _ => true,
+                    },
+                    // Mana left over counts; the pool's own numbering doesn't.
+                    (1, "mana_pool") => {
+                        let n = |v: &Value| v.get("mana").and_then(Value::as_array).map_or(0, Vec::len);
+                        n(q) > n(p)
+                    }
+                    _ => true,
+                }
+            })
+        }
+        _ => a != b,
+    }
 }
 
 /// How much an action was seen to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Effect {
     None,
+    /// Damage prevented (or changed) later this turn, with no attack yet.
+    Shield,
     Hidden,
     Seen,
 }
@@ -302,6 +475,16 @@ impl Start {
             held,
             lands: mine_of(s, me, |o| has(o, CoreType::Land)),
             trinkets: mine_of(s, me, trinket),
+            seen: Seen::all(s, me),
+            life: [me, other(me)].map(|p| of_player(s, p, |x| x.life).unwrap_or(0)),
+            poison: [me, other(me)].map(|p| of_player(s, p, |x| x.poison_counters).unwrap_or(0)),
+            waiting: s.delayed_triggers.len(),
+            lasting: s.transient_continuous_effects.len(),
+            permits: permits(s),
+            mana: mana_sources(s, me),
+            grave: of_player(s, me, |x| x.graveyard.len()).unwrap_or(0),
+            whole: Default::default(),
+            view: s.clone(),
             before: s.stack.is_empty().then(|| Effects::of(s, skip)),
         }
     }
@@ -321,7 +504,9 @@ impl Start {
     fn score(&self, s: &GameState) -> f32 {
         let lands = mine_of(s, self.me, |o| has(o, CoreType::Land)).saturating_sub(self.lands);
         let used = self.trinkets.saturating_sub(mine_of(s, self.me, trinket));
-        value(s, self.me) + CARD * self.cards(s, 0) as f32 - 1.5 * self.cards(s, 1) as f32 + lands as f32 + 2.0 * used as f32
+        // A card I may play from exile (plot, "you may play it this turn") is a card.
+        let cards = self.cards(s, 0) + permits(s).saturating_sub(self.permits);
+        value(s, self.me) + CARD * cards as f32 - 1.5 * self.cards(s, 1) as f32 + lands as f32 + 2.0 * used as f32
     }
 
     /// What changed besides the cost. Seen: the fingerprint, damage prevention
@@ -340,9 +525,79 @@ impl Start {
             Effect::Seen
         } else if b.libraries != now.libraries {
             Effect::Hidden
+        } else if self.differs(s) {
+            // Seen to do something, but not that it helps.
+            Effect::Hidden
+        } else if now.shields > b.shields {
+            Effect::Shield
         } else {
             Effect::None
         }
+    }
+
+    fn differs(&self, s: &GameState) -> bool {
+        let Some(a) = self.whole.get_or_init(|| as_shown(&self.view)) else { return true };
+        as_shown(s).is_none_or(|b| differs(a, &b, 0, &self.skip.0.to_string()))
+    }
+
+    /// Whether anything at all changed for the better for the seat: then a
+    /// lower score is the price of a trade, not a plain loss. What can't be
+    /// read as better or worse (a trigger to come, an effect that lasts but
+    /// shows on no permanent) counts as better.
+    fn gains(&self, s: &GameState) -> bool {
+        let (me, opp) = (self.me, other(self.me));
+        let life = |p| of_player(s, p, |x| x.life).unwrap_or(0);
+        let poison = |p| of_player(s, p, |x| x.poison_counters).unwrap_or(0);
+        let hand = of_player(s, opp, |x| x.hand.len()).unwrap_or(0);
+        // A search or a look at a library: what it was worth isn't in the score.
+        let library = |x: &GameState| [me, opp].map(|p| of_player(x, p, |y| y.library.iter().copied().collect::<Vec<_>>()));
+        if s.delayed_triggers.len() > self.waiting
+            || library(s) != library(&self.view)
+            || permits(s) > self.permits
+            || self.cards(s, 0) > 0
+            || hand < self.hand[1].len()
+            || life(me) > self.life[0]
+            || life(opp) < self.life[1]
+            || poison(opp) > self.poison[1]
+        {
+            return true;
+        }
+        let now = Seen::all(s, me);
+        let mut shows = false;
+        for (id, a) in &self.seen {
+            let Some(b) = now.get(id) else {
+                if !a.mine {
+                    return true;
+                }
+                shows = true;
+                continue;
+            };
+            if a == b {
+                continue;
+            }
+            let up = b.size > a.size || b.counters > a.counters || b.keywords > a.keywords || (a.tapped && !b.tapped);
+            let down = b.size < a.size || b.keywords < a.keywords || (b.tapped && !a.tapped) || (b.attached > a.attached && b.size <= a.size);
+            if (b.mine && !a.mine) || (a.mine && b.mine && *id != self.skip && up) || (!a.mine && !b.mine && down) {
+                return true;
+            }
+            // Tapping my own is how costs are paid.
+            shows |= up || (down && !(a.mine && b.tapped && b.size == a.size && b.keywords == a.keywords));
+        }
+        // An Aura is worth what it does to the creature it is on.
+        let loose = |id: &ObjectId| s.objects.get(id).is_some_and(|o| o.attached_to.is_none());
+        if now.iter().any(|(id, b)| b.mine && !self.seen.contains_key(id) && loose(id)) {
+            return true;
+        }
+        s.transient_continuous_effects.len() > self.lasting && !shows
+    }
+
+    /// Whether it cost something the score doesn't show: mana, cards from hand
+    /// or graveyard, counters.
+    fn paid(&self, s: &GameState) -> bool {
+        let hand = of_player(s, self.me, |p| self.hand[0].iter().any(|id| !p.hand.contains(id))).unwrap_or(false);
+        let now = Seen::all(s, self.me);
+        let counters = self.seen.iter().any(|(id, a)| a.mine && now.get(id).is_some_and(|b| b.counters < a.counters));
+        hand || counters || mana_sources(s, self.me) < self.mana || of_player(s, self.me, |p| p.graveyard.len()).unwrap_or(0) < self.grave
     }
 }
 
@@ -351,7 +606,8 @@ impl Start {
 pub struct Outcome {
     /// Some branch wins the game for the seat.
     pub wins: bool,
-    /// Every branch resolved and changed nothing but the cost.
+    /// Every branch resolved and changed nothing but the cost (a fact only if
+    /// `effect` is None).
     pub nothing: bool,
     /// The most any branch did.
     pub effect: Effect,
@@ -362,8 +618,25 @@ pub struct Outcome {
     /// life. Such a trade is the seat's to make or leave: never struck for its
     /// price alone, never the reason to strike not making it.
     pub board: f32,
+    /// Something got better for the seat ([`Start::gains`]) in some branch.
+    pub gains: bool,
+    /// It cost more than the board shows ([`Start::paid`]).
+    pub paid: bool,
     /// Every branch was played out, so nothing better was missed.
     pub complete: bool,
+}
+
+/// A trade is struck only if it loses more than this, and only while nothing
+/// else is going on: with a fight or a stack, what is given up may be lost
+/// anyway (a blocked creature sacrificed, a spell countered at a price).
+const TRADE: f32 = 3.0;
+
+impl Outcome {
+    /// Clearly worse for the seat than `base`: a plain loss, or a bad trade.
+    fn harmful(&self, view: &GameState, base: f32) -> bool {
+        let quiet = view.stack.is_empty() && view.combat.as_ref().is_none_or(|c| c.attackers.is_empty());
+        self.complete && self.best < base - if self.gains { if quiet { TRADE } else { return false } } else { 0.5 }
+    }
 }
 
 /// Where a line of play ends up.
@@ -372,6 +645,7 @@ struct End {
     score: f32,
     board: f32,
     wins: bool,
+    paid: bool,
 }
 
 struct Explorer<'a> {
@@ -381,6 +655,7 @@ struct Explorer<'a> {
     cast: bool,
     budget: usize,
     effect: Effect,
+    gains: bool,
     unknown: bool,
     end: Option<End>,
 }
@@ -399,7 +674,10 @@ impl Explorer<'_> {
     /// None when nothing could be resolved. `clean`: no response of the
     /// seat's own on this line; only such lines say what the action did.
     fn node(&mut self, mut s: GameState, depth: u32, responses: u32, clean: bool) -> Option<End> {
-        let end = |e: &Self, s: &GameState, wins| Some(End { score: e.start.score(s), board: value(s, e.me), wins });
+        let end = |e: &mut Self, s: &GameState, wins| {
+            e.gains |= e.start.gains(s);
+            Some(End { score: e.start.score(s), board: value(s, e.me), wins, paid: e.start.paid(s) })
+        };
         for _ in 0..48 {
             match &s.waiting_for {
                 WaitingFor::GameOver { winner } => {
@@ -434,7 +712,11 @@ impl Explorer<'_> {
                         self.unknown = true;
                         return None;
                     }
-                    let options = legal(&s);
+                    let mut options = legal(&s);
+                    // Backing out is no way for the spell to turn out.
+                    if options.iter().any(|a| !matches!(a, GameAction::CancelCast)) {
+                        options.retain(|a| !matches!(a, GameAction::CancelCast));
+                    }
                     if options.is_empty() {
                         self.unknown = true;
                         return None;
@@ -541,16 +823,29 @@ fn explore_inner(view: &GameState, me: PlayerId, action: &GameAction, skip: Obje
     let mut copy = copy(view);
     NODES.with(|n| n.set(n.get() + 1));
     sim_apply(&mut copy, action.clone()).ok()?;
-    let mut e = Explorer { me, start: &start, cast, budget, effect: Effect::None, unknown: false, end: None };
+    let mut e = Explorer { me, start: &start, cast, budget, effect: Effect::None, gains: false, unknown: false, end: None };
     e.run(copy, 0);
     let end = e.end?;
     Some(Outcome {
         wins: end.wins,
-        nothing: e.effect == Effect::None && !e.unknown && !end.wins && view.stack.is_empty(),
+        nothing: e.effect <= Effect::Shield && !e.unknown && !end.wins && view.stack.is_empty(),
         effect: e.effect,
         best: end.score,
         board: end.board,
+        gains: e.gains,
+        paid: end.paid,
         complete: !e.unknown,
+    })
+}
+
+/// Whether a win seen in this world comes in others too: it may hang on cards
+/// the seat can't see (the top of a library, the opponent's hand).
+fn wins_anyway(view: &GameState, me: PlayerId, action: &GameAction) -> bool {
+    let (id, cast) = subject(action).unwrap_or((ObjectId(u64::MAX), false));
+    let mut world = view.clone();
+    (0..3).all(|_| {
+        world = mtg_room::obs::sample_world(&world, me);
+        explore(&world, me, action, id, cast, BUDGET).is_some_and(|o| o.wins)
     })
 }
 
@@ -632,6 +927,7 @@ pub fn judge(view: &GameState, me: PlayerId, candidates: &[CandidateAction], ste
     if !off.is_empty() {
         v.forced = v.forced.filter(|(_, w)| !off.contains(w));
         v.struck.retain(|(_, w)| !off.contains(w));
+        v.leans.retain(|(_, w)| !off.contains(w));
     }
     v
 }
@@ -713,34 +1009,17 @@ fn rules_off() -> &'static [Why] {
 }
 
 fn judge_inner(view: &GameState, me: PlayerId, candidates: &[CandidateAction], step: Option<&Declaration>) -> Verdict {
-    let mut v = judge_rules(view, me, candidates, step);
-    // A cast once begun is finished: cancelling at any prompt of it (costs,
-    // targets, modes, X) is struck while something else is offered. The
-    // choice to cast was made at priority; cancelling there only loops
-    // (cast, cancel, cast again: seen with a free-cast offer and a
-    // sacrifice cost).
-    if v.forced.is_none() && candidates.len() >= 2 {
-        if let Some(c) = candidates.iter().position(|c| matches!(c.action, GameAction::CancelCast)) {
-            if !v.is_struck(c) {
-                v.strike(c, Why::Cancel);
-            }
-        }
-    }
-    v
-}
-
-fn judge_rules(view: &GameState, me: PlayerId, candidates: &[CandidateAction], step: Option<&Declaration>) -> Verdict {
     let mut v = Verdict::default();
     if candidates.len() < 2 {
         return v;
     }
     if let Some(d) = step {
-        combat_step(d, &mut v);
+        combat_step(d, may_act(view, me), &mut v);
     } else {
         match &view.waiting_for {
             WaitingFor::ChooseStartingPlayer { .. } => {
                 if let Some(i) = candidates.iter().position(|c| matches!(c.action, GameAction::ChooseStartingPlayer { player } if player == me)) {
-                    v.force(i, Why::First);
+                    v.prefer(i, candidates.len(), Why::First);
                 }
             }
             WaitingFor::MulliganDecision { .. } => mulligan(view, me, candidates, &mut v),
@@ -787,9 +1066,9 @@ fn mulligan(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
     };
     let lands = p.hand.iter().filter_map(|id| view.objects.get(id)).filter(|o| has(o, CoreType::Land)).count();
     if keeps(seen, taken, lands) {
-        v.force(keep, Why::Keep);
+        v.prefer(keep, candidates.len(), Why::Keep);
     } else {
-        v.force(again, Why::Mulligan);
+        v.prefer(again, candidates.len(), Why::Mulligan);
     }
 }
 
@@ -800,7 +1079,10 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
     let pass = candidates.iter().position(|c| matches!(c.action, GameAction::PassPriority));
     let main = matches!(view.phase, Phase::PreCombatMain | Phase::PostCombatMain);
     let idle = empty && (matches!(view.phase, Phase::Upkeep | Phase::Draw) || (my_turn && matches!(view.phase, Phase::End | Phase::Cleanup)));
-    let lands: Vec<usize> = (0..n).filter(|&i| matches!(candidates[i].action, GameAction::PlayLand { .. })).collect();
+    // Cards that are lands and nothing else: a spell with a land on its back
+    // (CR 712.8) is not a land drop missed.
+    let is_land = |id: &ObjectId| view.objects.get(id).is_some_and(|o| has(o, CoreType::Land));
+    let lands: Vec<usize> = (0..n).filter(|&i| matches!(&candidates[i].action, GameAction::PlayLand { object_id, .. } if is_land(object_id))).collect();
     let land_now = my_turn && empty && main && !lands.is_empty();
 
     // What each spell and ability would do. In an idle step only a win
@@ -817,15 +1099,12 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
             outs[i] = explore(view, me, &c.action, id, cast, BUDGET);
         }
     }
-    if let Some(i) = outs.iter().position(|o| o.is_some_and(|o| o.wins)) {
+    if let Some(i) = (0..n).find(|&i| outs[i].is_some_and(|o| o.wins) && wins_anyway(view, me, &candidates[i].action)) {
         v.force(i, Why::Wins);
         return;
     }
-    if idle {
-        if let Some(p) = pass {
-            v.force(p, Why::Idle);
-            return;
-        }
+    if let (true, Some(p)) = (idle, pass) {
+        v.prefer(p, n, Why::Idle);
     }
     if land_now {
         let name = |i: usize| match &candidates[i].action {
@@ -833,11 +1112,18 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
             _ => None,
         };
         let first = name(lands[0]);
-        if lands.iter().all(|&i| name(i) == first) {
-            v.force(lands[0], Why::Land);
+        // Other land drops, and other uses of a land in hand (cycling,
+        // channel), stay open beside it.
+        let other_use = |i: usize| match &candidates[i].action {
+            GameAction::PlayLand { .. } => true,
+            a => subject(a).is_some_and(|(id, _)| is_land(&id) && view.objects.get(&id).is_some_and(|o| o.zone == Zone::Hand)),
+        };
+        let others: Vec<usize> = (0..n).filter(|i| !lands.contains(i) && other_use(*i)).collect();
+        if others.is_empty() && lands.iter().all(|&i| name(i) == first) {
+            v.prefer(lands[0], n, Why::Land);
         } else {
-            for i in (0..n).filter(|i| !lands.contains(i)) {
-                v.strike(i, Why::LandFirst);
+            for i in (0..n).filter(|i| !lands.contains(i) && !others.contains(i)) {
+                v.lean(i, Why::LandFirst);
             }
             // A land that leaves fewer different spells castable this turn
             // than another land would is struck.
@@ -845,11 +1131,10 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
             let most = casts.iter().flatten().copied().max().unwrap_or(0);
             for (k, &i) in lands.iter().enumerate() {
                 if casts[k].is_some_and(|c| c < most) {
-                    v.strike(i, Why::LandColour);
+                    v.lean(i, Why::LandColour);
                 }
             }
         }
-        return;
     }
     // Passing is the baseline a spell or ability must not fall below.
     let base = if empty {
@@ -859,29 +1144,42 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
             let mut copy = copy(view);
             sim_apply(&mut copy, candidates[p].action.clone()).ok()?;
             let start = Start::of(view, me, ObjectId(u64::MAX));
-            let mut e = Explorer { me, start: &start, cast: false, budget: BUDGET, effect: Effect::None, unknown: false, end: None };
+            let mut e = Explorer { me, start: &start, cast: false, budget: BUDGET, effect: Effect::None, gains: false, unknown: false, end: None };
             e.run(copy, 0);
             e.end.map(|e| e.score)
         })
     };
     for (i, o) in outs.iter().enumerate() {
         let Some(o) = o else { continue };
-        if o.nothing {
+        if o.nothing && o.effect == Effect::None {
             v.strike(i, Why::Nothing);
-        } else if o.complete && base.is_some_and(|b| o.best < b - 0.5) {
-            v.strike(i, Why::Harmful);
+        } else if o.nothing {
+            v.lean(i, Why::Nothing);
+        } else if base.is_some_and(|b| o.harmful(view, b)) {
+            v.lean(i, Why::Harmful);
         }
     }
     if let Some(p) = pass {
-        if my_turn && empty && view.phase == Phase::PostCombatMain {
-            let open = |i: &usize| !v.is_struck(*i);
-            // One paid for with board or life isn't what mana is wasted without.
+        if my_turn && empty && !land_now && view.phase == Phase::PostCombatMain {
+            let open = |i: &usize| v.why(*i).is_none();
+            // Only a permanent that adds to the board: a removal spell, a
+            // sweeper or a borrowed creature may be worth keeping, and a second
+            // copy of a legend adds nothing. An Aura has to add more than
+            // itself, i.e. make a creature bigger or theirs smaller.
             let now = value(view, me);
-            let free = |i: usize| outs[i].is_none_or(|o| o.board >= now - 0.5);
-            let sorcery = (0..n).filter(open).any(|i| matches!(candidates[i].action, GameAction::CastSpell { .. }) && !instant_speed(view, &candidates[i].action) && free(i));
+            let adds = |i: usize| match &candidates[i].action {
+                GameAction::CastSpell { object_id, .. } => {
+                    let o = view.objects.get(object_id);
+                    let aura = o.is_some_and(|o| o.card_types.subtypes.iter().any(|t| t == "Aura"));
+                    o.is_some_and(|o| !has(o, CoreType::Sorcery) && !has(o, CoreType::Instant))
+                        && outs[i].is_some_and(|o| o.board >= now + if aura { 2.5 } else { 0.5 })
+                }
+                _ => false,
+            };
+            let sorcery = (0..n).filter(open).any(|i| !instant_speed(view, &candidates[i].action) && adds(i));
             let hold = (0..n).filter(open).any(|i| instant_speed(view, &candidates[i].action));
             if sorcery && !hold {
-                v.strike(p, Why::Unused);
+                v.lean(p, Why::Unused);
             }
         }
     }
@@ -927,17 +1225,17 @@ fn targets(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &m
     if std::env::var_os("MTG_FLOOR_DEBUG").is_some() {
         eprintln!("floor targets now {now}: {:?}", outs.iter().map(|o| o.map(|o| (o.wins, o.nothing, o.best))).collect::<Vec<_>>());
     }
-    if let Some(i) = outs.iter().position(|o| o.is_some_and(|o| o.wins)) {
+    if let Some(i) = (0..n).find(|&i| outs[i].is_some_and(|o| o.wins) && wins_anyway(view, me, &candidates[i].action)) {
         v.force(i, Why::Wins);
         return;
     }
-    let ok = |o: &Option<Outcome>| o.is_some_and(|o| o.best >= now - 0.5);
+    let ok = |o: &Option<Outcome>| o.is_some_and(|o| !o.harmful(view, now));
     if !outs.iter().any(ok) {
         return;
     }
     for (i, o) in outs.iter().enumerate() {
-        if o.is_some_and(|o| o.complete) && !ok(o) {
-            v.strike(i, Why::Harmful);
+        if o.is_some() && !ok(o) {
+            v.lean(i, Why::Harmful);
         }
     }
     // A choice that makes the spell do nothing (X=0, a target it can't
@@ -946,7 +1244,9 @@ fn targets(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &m
     // spell already on the stack there is no "before" to compare with, so a
     // target or X that leaves the board's value where it is counts as nothing
     // when another one raises it.
-    let free = |o: &Outcome| o.board >= now - 0.01;
+    // An offer that costs mana, cards or counters is the seat's to refuse.
+    let offer = matches!(view.waiting_for, WaitingFor::OptionalEffectChoice { .. } | WaitingFor::OptionalCostChoice { .. });
+    let free = |o: &Outcome| o.board >= now - 0.01 && !(offer && o.paid);
     let does = |o: &Option<Outcome>| ok(o) && o.is_some_and(|o| o.effect == Effect::Seen && free(&o));
     let plain = matches!(
         view.waiting_for,
@@ -955,26 +1255,38 @@ fn targets(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &m
     let raises = plain && outs.iter().any(|o| o.is_some_and(|o| o.best >= now + 0.5 && free(&o)));
     if outs.iter().any(does) || raises {
         for (i, o) in outs.iter().enumerate() {
-            if o.is_some_and(|o| o.nothing || (raises && (o.best - now).abs() < 0.01)) {
+            if o.is_some_and(|o| o.nothing && o.effect == Effect::None) {
                 v.strike(i, Why::Nothing);
+            } else if o.is_some_and(|o| o.nothing || raises && (o.best - now).abs() < 0.01) {
+                v.lean(i, Why::Nothing);
             }
         }
     }
-    if let Some(c) = cancel {
-        v.strike(c, Why::Cancel);
-    }
 }
 
-/// The floor applied to a net's decision, as `PlayGame` applies it in
-/// FLOOR mode: a forced option leaves only itself, struck ones are taken off
-/// (`u16::MAX`) unless that would leave nothing. Returns true when the floor
-/// forced the play.
+/// Whether the seat may have another way out than the one being judged: a card
+/// it can cast at instant speed, or an ability on the board other than for mana.
+fn may_act(view: &GameState, me: PlayerId) -> bool {
+    use engine::game::mana_abilities::is_mana_source_ability;
+    view.objects.values().any(|o| match o.zone {
+        Zone::Hand => o.owner == me && (has(o, CoreType::Instant) || o.keywords.iter().any(|k| matches!(k, Keyword::Flash))),
+        Zone::Battlefield => o.controller == me && o.abilities.iter().any(|a| !is_mana_source_ability(a)),
+        _ => false,
+    })
+}
+
+/// The floor applied to a net's decision: a forced option leaves only itself,
+/// struck ones are taken off (`u16::MAX`) unless that would leave nothing, and
+/// what it leans against is left in `lean`. Returns true when the floor forced
+/// the play.
 pub fn apply(d: &mut crate::play::PlayDecision) -> bool {
     let live = |ids: &[u16]| ids.iter().filter(|&&x| x != u16::MAX).count();
+    d.lean.clear();
     if live(&d.ids) < 2 {
         return false;
     }
     let v = judge(d.world.as_deref().unwrap_or(&d.view), d.me, &d.candidates, d.step.as_ref());
+    d.lean = v.penalties(d.ids.len());
     if let Some((i, _)) = v.forced {
         if d.ids[i] != u16::MAX {
             for (k, id) in d.ids.iter_mut().enumerate() {
@@ -1010,14 +1322,15 @@ pub fn lethal_from(d: &Declaration) -> bool {
     }
 }
 
-fn combat_step(d: &Declaration, v: &mut Verdict) {
+fn combat_step(d: &Declaration, may_act: bool, v: &mut Verdict) {
     let opts = d.options();
     if d.is_block() {
         // Even the best blocks still to come leave me dead.
         let dead: Vec<bool> = opts.iter().map(|to| d.surely_dead(*to)).collect();
         if dead.iter().any(|x| !x) {
             for (k, _) in dead.iter().enumerate().filter(|(_, x)| **x) {
-                v.strike(k, Why::Survive);
+                // Certain only if blocks are all I have left.
+                if may_act { v.lean(k, Why::Survive) } else { v.strike(k, Why::Survive) }
             }
         }
         return;
@@ -1032,16 +1345,16 @@ fn combat_step(d: &Declaration, v: &mut Verdict) {
     if !d.swing_back_kills(To::Stay) {
         for (k, to) in opts.iter().enumerate().skip(1) {
             if d.swing_back_kills(*to) {
-                v.strike(k, Why::SwingBack);
+                v.lean(k, Why::SwingBack);
             }
         }
     }
 }
 
-/// Pick among what the verdict leaves: the floor's own play, else the best
-/// by `scores` (the heuristic's), or uniformly at random.
+/// Pick among what the verdict and its advice leave: the floor's own play,
+/// else the best by `scores` (the heuristic's), or uniformly at random.
 pub fn pick(v: &Verdict, n: usize, scores: &[f32], random: Option<&mut ChaCha8Rng>) -> usize {
-    let allowed = v.allowed(n);
+    let allowed = v.follow(n);
     if allowed.len() == 1 {
         return allowed[0];
     }
@@ -1059,6 +1372,7 @@ pub fn pick(v: &Verdict, n: usize, scores: &[f32], random: Option<&mut ChaCha8Rn
 /// The floor's opinion of a choice already made, for traced games (see
 /// `mtg_room::game::set_auditor`): "missed:REASON" when the floor would have
 /// played something else, "broke:REASON" when the choice is one it strikes,
+/// "against:REASON" when it is one it advises against,
 /// "floor:REASON" when the choice is the one it plays, None otherwise.
 /// Attacks and blocks are judged whole, from the declaration chosen.
 pub fn audit(view: &GameState, me: PlayerId, candidates: &[CandidateAction], chosen: &GameAction) -> Option<String> {
@@ -1076,8 +1390,10 @@ fn audit_inner(view: &GameState, me: PlayerId, candidates: &[CandidateAction], c
     match v.why(i) {
         Some((true, w)) => Some(format!("floor:{}", w.name())),
         Some((false, w)) if v.forced.is_some() => Some(format!("missed:{}", w.name())),
-        Some((false, w)) => Some(format!("broke:{}", w.name())),
-        // A decision the floor leaves to the player: what a net trains on.
+        Some((false, w)) if v.is_struck(i) => Some(format!("broke:{}", w.name())),
+        Some((false, w)) => Some(format!("against:{}", w.name())),
+        // A decision the floor has nothing to say about (open: the options it
+        // neither strikes nor leans against).
         None => {
             let open = (0..candidates.len()).filter(|&k| v.why(k).is_none()).count();
             (open >= 2).then(|| format!("open:{open}"))
@@ -1085,7 +1401,8 @@ fn audit_inner(view: &GameState, me: PlayerId, candidates: &[CandidateAction], c
     }
 }
 
-/// Steps of this declaration where the floor leaves two or more options.
+/// Steps of this declaration where the floor has nothing against two or more
+/// options.
 fn open_steps(view: &GameState, me: PlayerId, want: impl Fn(ObjectId) -> To) -> usize {
     let Some(mut d) = Declaration::start(view, me) else { return 0 };
     let mut open = 0;
@@ -1093,8 +1410,8 @@ fn open_steps(view: &GameState, me: PlayerId, want: impl Fn(ObjectId) -> To) -> 
         let Some(id) = d.asked() else { return open };
         let opts = d.options();
         let mut v = Verdict::default();
-        combat_step(&d, &mut v);
-        if v.forced.is_none() && opts.len() - v.struck.len() >= 2 {
+        combat_step(&d, false, &mut v);
+        if v.forced.is_none() && opts.len() - v.struck.len() - v.leans.len() >= 2 {
             open += 1;
         }
         let k = opts.iter().position(|t| *t == want(id)).unwrap_or(0);
@@ -1132,7 +1449,7 @@ fn audit_attack(view: &GameState, me: PlayerId, attacks: &[(ObjectId, AttackTarg
     }
     let (_, home, stay) = walk(view, me, |_| To::Stay)?;
     if last.swing_back_kills(to) && !home.swing_back_kills(stay) {
-        return Some("broke:swing_back".into());
+        return Some("against:swing_back".into());
     }
     let open = open_steps(view, me, |id| attacks.iter().find(|a| a.0 == id).map_or(To::Stay, |a| To::Attack(a.1)));
     (open > 0).then(|| format!("open:attack:{open}"))
@@ -1150,7 +1467,7 @@ fn audit_block(view: &GameState, me: PlayerId, blocks: &[(ObjectId, ObjectId)]) 
         let opts = d.options();
         let k = (0..opts.len()).find(|&k| !d.surely_dead(opts[k]))?;
         if !d.choose(k) {
-            return Some("broke:survive".into());
+            return Some(if may_act(view, me) { "against:survive" } else { "broke:survive" }.into());
         }
     }
 }
@@ -1284,5 +1601,23 @@ mod tests {
         }
         // After two, whatever comes.
         assert!((0..=7).all(|lands| keeps(7, 2, lands) && keeps(7, 3, lands)));
+    }
+
+    #[test]
+    fn advice_can_be_overruled_and_facts_cannot() {
+        let mut v = Verdict::default();
+        v.strike(0, Why::Nothing);
+        v.lean(1, Why::Unused);
+        v.lean(2, Why::Harmful);
+        // A net chooses among 1 to 3, at a price; without one the advice is followed.
+        assert_eq!(v.allowed(4), vec![1, 2, 3]);
+        assert_eq!(v.penalties(4), vec![0.0, 1.0, 3.0, 0.0]);
+        assert_eq!(v.follow(4), vec![3]);
+        // Advice against everything left is no advice.
+        assert_eq!(v.follow(3), vec![1, 2]);
+        // Leaning towards one option leaves the others open.
+        let mut v = Verdict::default();
+        v.prefer(1, 3, Why::Keep);
+        assert_eq!((v.allowed(3), v.follow(3)), (vec![0, 1, 2], vec![1]));
     }
 }

@@ -94,6 +94,10 @@ struct Fighter {
     defender: bool,
     menace: bool,
     lifelink: bool,
+    /// Its damage to a player is poison, not life (CR 702.90b).
+    infect: bool,
+    /// It has an ability that triggers on attacking or on dealing damage.
+    triggers: bool,
     tapped: bool,
 }
 
@@ -114,6 +118,8 @@ impl Fighter {
             defender: has(Keyword::Defender),
             menace: has(Keyword::Menace),
             lifelink: has(Keyword::Lifelink),
+            infect: has(Keyword::Infect),
+            triggers: o.trigger_definitions.iter_unchecked().any(|t| { let m = format!("{:?}", t.definition.mode); m.contains("Attack") || m.contains("Damage") }),
             tapped: o.tapped,
         }
     }
@@ -476,7 +482,8 @@ impl Declaration {
         (home, least_through(back, home))
     }
 
-    // What the floor asks. `facts` leaves out lifelink and creatures that
+    // What the floor asks. None of it is claimed with infect about: the life
+    // totals here don't count poison. `facts` leaves out lifelink and creatures that
     // can't attack; nets are trained on those bytes, so they stay as they are.
 
     /// With option `to` the attack kills however they block, also counting the
@@ -488,7 +495,8 @@ impl Declaration {
         let after = self.with(to);
         let blocks = |k: usize| after.attacks.iter().filter_map(|a| p.mine.iter().position(|m| m.id == a.0)).any(|i| p.stops_mine[i] >> k & 1 == 1);
         let gain: i32 = p.theirs.iter().take(128).enumerate().filter(|(k, b)| b.lifelink && !b.tapped && blocks(*k)).map(|(_, b)| b.hits()).sum();
-        f[19] == 1 && i32::from(f[15]) >= p.their_life + gain
+        let infect = p.mine.iter().any(|m| m.infect && after.attacks.iter().any(|a| a.0 == m.id));
+        !infect && f[19] == 1 && i32::from(f[15]) >= p.their_life + gain
     }
 
     /// With option `to` no blocks still to come keep me alive, also counting
@@ -499,15 +507,21 @@ impl Declaration {
         let after = self.with(to);
         let may_block = |id: ObjectId| after.blocks.iter().any(|b| b.0 == id) || self.later().iter().any(|l| l.0 == id);
         let gain: i32 = p.mine.iter().filter(|m| m.lifelink && may_block(m.id)).map(Fighter::hits).sum();
-        f[19] == 1 && i32::from(f[15]) >= p.my_life + gain
+        let infect = p.theirs.iter().any(|t| t.infect && p.attackers.contains(&t.id));
+        !infect && f[19] == 1 && i32::from(f[15]) >= p.my_life + gain
     }
 
     /// With option `to` the counter-attack kills me: by creatures that can
-    /// attack, and after the life my attackers gain.
+    /// attack, and after the life my creatures gain, attacking or blocking.
+    /// Not said of an attack with triggers of its own (it makes blockers,
+    /// kills theirs, drains): what those do isn't looked at.
     pub fn swing_back_kills(&self, to: To) -> bool {
         let p = &*self.prompt;
         let after = self.with(to);
-        let gain: i32 = p.mine.iter().filter(|m| m.lifelink && after.attacks.iter().any(|a| a.0 == m.id)).map(Fighter::hits).sum();
+        if p.theirs.iter().any(|t| t.infect) || p.mine.iter().any(|m| m.triggers && after.attacks.iter().any(|a| a.0 == m.id)) {
+            return false;
+        }
+        let gain: i32 = p.mine.iter().filter(|m| m.lifelink).map(Fighter::hits).sum();
         after.counter_attack(&p.pinned).1 >= p.my_life + gain
     }
 
@@ -874,7 +888,7 @@ mod tests {
     use super::*;
 
     fn creature(power: i32, left: i32) -> Fighter {
-        Fighter { id: ObjectId(0), power, left, mana: 0, first: false, double: false, deathtouch: false, trample: false, indestructible: false, vigilance: false, defender: false, menace: false, lifelink: false, tapped: false }
+        Fighter { id: ObjectId(0), power, left, mana: 0, first: false, double: false, deathtouch: false, trample: false, indestructible: false, vigilance: false, defender: false, menace: false, lifelink: false, infect: false, triggers: false, tapped: false }
     }
 
     #[test]

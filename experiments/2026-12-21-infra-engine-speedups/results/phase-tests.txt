@@ -1,0 +1,103 @@
+# 2026-12-22 08:40:53 bash /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/perfws/e149/phase_tests.sh
+new-lib: exit code 101; test result: FAILED. 6061 passed; 2 failed; 2 ignored; 0 measured; 10483 filtered out; finished in 15.58s
+test ai_support::tests::offer_side_auto_payment_phase_accounting_has_exact_clone_ownership ... FAILED
+test types::object_map::tests::debug_output_matches_bare_im_map ... FAILED
+test result: FAILED. 6061 passed; 2 failed; 2 ignored; 0 measured; 10483 filtered out; finished in 15.58s
+error: test failed, to rerun pass `-p phase-engine --lib`
+old-lib: exit code 0; test result: ok. 6057 passed; 0 failed; 2 ignored; 0 measured; 10483 filtered out; finished in 15.43s
+new-i4: exit code 0; test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 5385 filtered out; finished in 0.13s
+old-i4: exit code 0; test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 5385 filtered out; finished in 0.13s
+new-ai: exit code 0; test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 3478 filtered out; finished in 0.08s
+old-ai: exit code 0; test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 3478 filtered out; finished in 0.08s
+== tests that end differently
+lib: only in or different in NEW (<) / OLD (>)
+< test ai_support::tests::offer_side_auto_payment_phase_accounting_has_exact_clone_ownership ... FAILED
+> test ai_support::tests::offer_side_auto_payment_phase_accounting_has_exact_clone_ownership ... ok
+< test game::casting_costs::tests::a_static_that_reads_tapped_status_turns_payment_plans_off ... ok
+< test types::object_map::tests::debug_output_matches_bare_im_map ... FAILED
+> test types::object_map::tests::debug_output_matches_bare_im_map ... ok
+< test types::object_map::tests::hidden_form_is_shared_until_the_object_is_written ... ok
+< test types::object_map::tests::hide_blanks_like_hiding_a_private_copy ... ok
+< test types::object_map::tests::mark_visible_sets_the_flag_like_a_full_sweep ... ok
+< test types::shared_rows::tests::only_written_rows_are_copied ... ok
+< test types::shared_rows::tests::reads_like_the_plain_list ... ok
+i4: only in or different in NEW (<) / OLD (>)
+ai: only in or different in NEW (<) / OLD (>)
+
+# 2026-12-22 08:57:17 bash /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/perfws/e149/phase_tests_full.sh
+9da982dc5a payment plans: don't count a payment's own source list as a shared cache build
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/perfws/e149/phase_tests_full.sh: child setpgid (95590 to 95590): Operation not permitted
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/perfws/e149/phase_tests_full.sh: child setpgid (97842 to 97842): Operation not permitted
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/perfws/e149/phase_tests_full.sh: child setpgid (22319 to 22319): Operation not permitted
+exit code 101
+   1 error: 3 targets failed:
+   1 error: test failed, to rerun pass `-p phase-ai --lib`
+   1 error: test failed, to rerun pass `-p phase-engine --lib`
+   1 error: test failed, to rerun pass `-p phase-engine --test integration_2`
+   1 test result: FAILED. 16538 passed; 3 failed; 7 ignored; 0 measured; 0 filtered out; finished in 42.04s
+   1 test result: FAILED. 3496 passed; 2 failed; 10 ignored; 0 measured; 0 filtered out; finished in 30.19s
+   1 test result: FAILED. 5195 passed; 5 failed; 10 ignored; 0 measured; 0 filtered out; finished in 56.91s
+   3 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   2 test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   3 test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   1 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   1 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+   1 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+   1 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.43s
+   1 test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   1 test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.20s
+   1 test result: ok. 1 passed; 0 failed; 12 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   1 test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.58s
+   1 test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+   1 test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+   1 test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+   1 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+   2 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+   1 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+   1 test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+   1 test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   1 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   1 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+   1 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.61s
+   1 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.72s
+   1 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+   1 test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.38s
+   1 test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.67s
+   1 test result: ok. 4824 passed; 0 failed; 13 ignored; 0 measured; 0 filtered out; finished in 479.34s
+   1 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   1 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+   1 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.19s
+   1 test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+   1 test result: ok. 5335 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 59.01s
+   1 test result: ok. 5397 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2776.00s
+test tactical_gate::tests::all_futile_affordable_x_counter_domain_is_rejected_before_fallback ... FAILED
+test tactical_gate::tests::concrete_x_activation_uses_selected_index_and_its_pay_cost_carrier ... FAILED
+test result: FAILED. 3496 passed; 2 failed; 10 ignored; 0 measured; 0 filtered out; finished in 30.19s
+test database::card_db::tests::canonical_name_is_a_fixed_point_on_every_printed_name ... FAILED
+test analysis::repetition_delta::tests::every_hand_written_debug_impl_is_classified ... FAILED
+test analysis::repetition_delta::tests::the_census_walk_assigns_each_compared_field_its_mechanism ... FAILED
+test result: FAILED. 16538 passed; 3 failed; 7 ignored; 0 measured; 0 filtered out; finished in 42.04s
+test ability_block_display_clone_gate::a_mana_cost_reaches_the_dry_run_on_both_paths ... FAILED
+test confirmed_misparse_coverage::confirmed_misparse_default_schemes_full_export ... FAILED
+test confirmed_misparse_coverage::confirmed_misparse_full_export_population_and_unlisted_invariance ... FAILED
+test cost_reduction_order_election::a_generic_only_board_does_not_pay_for_the_ordering_snapshot ... FAILED
+test cr733_resolved_commands_p0::cr733_authority_matrix_covers_the_fresh_write_census ... FAILED
+test result: FAILED. 5195 passed; 5 failed; 10 ignored; 0 measured; 0 filtered out; finished in 56.91s
+
+# 2026-12-22 10:11:45 bash /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/perfws/e149/phase_tests_repairs.sh
+67b16c33ba shared rows: register the type for the loop detection's comparison
+new-lib2: exit code 0; test result: ok. 16542 passed; 0 failed; 7 ignored; 0 measured; 0 filtered out; finished in 135.78s
+new-i2: exit code 0; test result: ok. 5200 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 307.48s
+== by name
+test database::card_db::tests::canonical_name_is_a_fixed_point_on_every_printed_name ... ok
+test confirmed_misparse_coverage::confirmed_misparse_default_schemes_full_export ... ok
+test confirmed_misparse_coverage::confirmed_misparse_full_export_population_and_unlisted_invariance ... ok
+test analysis::repetition_delta::tests::every_hand_written_debug_impl_is_classified ... ok
+test analysis::repetition_delta::tests::the_census_walk_assigns_each_compared_field_its_mechanism ... ok
+test ability_block_display_clone_gate::a_mana_cost_reaches_the_dry_run_on_both_paths ... ok
+test cost_reduction_order_election::a_generic_only_board_does_not_pay_for_the_ordering_snapshot ... ok
+test cr733_resolved_commands_p0::cr733_authority_matrix_covers_the_fresh_write_census ... ok
+test types::shared_rows::tests::compares_like_the_plain_list ... ok
+test types::object_map::tests::debug_output_matches_bare_im_map ... ok
+test ai_support::tests::offer_side_auto_payment_phase_accounting_has_exact_clone_ownership ... ok
+
