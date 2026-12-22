@@ -286,7 +286,7 @@ pub fn main(args: &[String]) {
     let failed = AtomicUsize::new(0);
     std::thread::scope(|sc| {
         for _ in 0..threads.min(todo.len()) {
-            sc.spawn(|| loop {
+            std::thread::Builder::new().stack_size(selfplay::cli::STACK).spawn_scoped(sc, || loop {
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 let Some(&k) = todo.get(i) else { break };
                 match shard(&dir, k) {
@@ -296,7 +296,7 @@ pub fn main(args: &[String]) {
                         failed.fetch_add(1, Ordering::Relaxed);
                     }
                 }
-            });
+            }).expect("spawn");
         }
     });
     if failed.into_inner() > 0 {

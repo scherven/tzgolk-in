@@ -54,6 +54,14 @@ Set before the start.
 Started on the PC on 2026-12-22, about 13:35 (job `model-tests`), reported by the PC's session. Before it, a miniature of the whole job (`mtdry`, 16 games an
 update) ran all 38 steps there without an error in about 10 minutes. Its plan, too small to use as a speed: 308 s per 1,000 games for A, 186 for B, 145 for D.
 
+**13:41, the first pilot crashed on its second update:** `thread has overflowed its stack` (Windows code 3221225725). Threads that play games had Rust's default
+2 MB stack; the room and the sweeps already asked for 256 MB. On the Mac the same program always overflows with 1 MB, so common positions need close to 2 MB.
+The job was stopped, the stack is now 256 MB in `selfplay/src/cli.rs`, `bank.rs` and two tools (120 games with the same seed are identical before and after),
+and the job resumes from the update that failed. The miniature was too small to meet such a position.
+
+**Speed on the PC, first update of A:** 1,000 games in 126 s (8 a second, untrained play, 156 decisions a game) and 4 s of learning. That makes one floor arm
+about 2.2 hours and the whole job about 20, not the 6 to 10 first estimated.
+
 Seen in a two-update smoke test (60 games): parity 5e-7; the kept quarter holds 32 to 35% of attack and block decisions, 22% of priority decisions and
 2% of mulligan decisions. Arm C may therefore learn mulligans slowly.
 

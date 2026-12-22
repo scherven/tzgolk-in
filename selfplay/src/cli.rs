@@ -82,6 +82,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
+/// Stack of every thread that plays games. MTG's engine recurses deeply, more
+/// so inside a look-ahead: the default 2 MB overflowed in training on Windows.
+pub const STACK: usize = 256 << 20;
+
 pub struct Args {
     kv: HashMap<String, String>,
     flags: Vec<String>,
@@ -260,10 +264,10 @@ pub fn run_parallel<G: Game>(
     std::thread::scope(|sc| {
         for t in 0..threads {
             let pool = &pool;
-            sc.spawn(move || {
+            std::thread::Builder::new().stack_size(STACK).spawn_scoped(sc, move || {
                 let pols: Vec<Policy<G>> = agents.iter().map(|a| a.policy()).collect();
                 play(spec, &pols, pool, lanes, |r| done(t, r), &|| false);
-            });
+            }).expect("spawn");
         }
     });
 }
@@ -699,7 +703,7 @@ fn stats<G: Game>(a: &Args) {
     let next = AtomicU64::new(0);
     std::thread::scope(|sc| {
         for _ in 0..threads.min(picked.len().max(1)) {
-            sc.spawn(|| loop {
+            std::thread::Builder::new().stack_size(STACK).spawn_scoped(sc, || loop {
                 let k = next.fetch_add(1, Ordering::Relaxed) as usize;
                 if k >= picked.len() {
                     break;
@@ -707,7 +711,7 @@ fn stats<G: Game>(a: &Args) {
                 let i = picked[k];
                 let line = serde_json::to_string(&game_stats::<G>(i, &games[i])).unwrap();
                 *out[k].lock().unwrap() = Some(line);
-            });
+            }).expect("spawn");
         }
     });
     use std::io::Write;

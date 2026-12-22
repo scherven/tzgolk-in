@@ -169,7 +169,7 @@ pub fn main<G: Game>(a: &Args) {
     let next = AtomicUsize::new(0);
     std::thread::scope(|sc| {
         for _ in 0..threads {
-            sc.spawn(|| {
+            std::thread::Builder::new().stack_size(crate::cli::STACK).spawn_scoped(sc, || {
                 let mut scratch = Scratch::default();
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
@@ -184,7 +184,7 @@ pub fn main<G: Game>(a: &Args) {
                     let mut f = file.lock().unwrap();
                     f.write_all(lines.as_bytes()).and_then(|_| f.flush()).unwrap_or_else(|e| die(&e.to_string()));
                 }
-            });
+            }).expect("spawn");
         }
     });
 }

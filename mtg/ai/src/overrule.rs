@@ -230,7 +230,7 @@ pub fn main(args: &[String]) {
     let next = AtomicUsize::new(0);
     std::thread::scope(|scope| {
         for _ in 0..threads {
-            scope.spawn(|| {
+            std::thread::Builder::new().stack_size(selfplay::cli::STACK).spawn_scoped(scope, || {
                 let mut sc = Scratch::default();
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
@@ -244,7 +244,7 @@ pub fn main(args: &[String]) {
                     let mut f = file.lock().unwrap();
                     f.write_all(lines.as_bytes()).and_then(|_| f.flush()).unwrap_or_else(|e| die(&e.to_string()));
                 }
-            });
+            }).expect("spawn");
         }
     });
 }
