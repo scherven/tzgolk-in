@@ -1,16 +1,24 @@
 //! Tables over the engine's cards, made once when the program starts: names as
 //! the inputs use them, and per ability what the reader and the floor ask. No
 //! text is touched after that.
+//!
+//! `tests/tables.rs` compares what they say of every card of the format with phase's
+//! own objects.
 
 use std::sync::{Arc, OnceLock};
 
-use antikythera_core::card::{AbilityId, CardPool, CardRef};
+use antikythera_core::card::{AbilityDef, AbilityId, CardDef, CardPool, CardRef, Effect, GrantedWay, Keyword, KeywordSet, Layout, NameId, TriggerSpec};
+use antikythera_core::card::{WATCH_ATTACK, WATCH_DAMAGE};
+use antikythera_core::state::Characteristics;
 
-use crate::names::Name;
+use crate::names::{name, Name};
 
 /// What is asked of one ability (floor.md 8.9).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AbilityInfo {
+    /// It counts in phase's list of a card's abilities (`ability_index`): activated
+    /// ones, loyalty and mana abilities too.
+    pub listed: bool,
     /// `Activated`, loyalty abilities too, and no `mana_source`: it makes
     /// `Obj::activates` (floor.md 4.7).
     pub activates: bool,
@@ -18,9 +26,10 @@ pub struct AbilityInfo {
     /// or a plain tap for mana). Such options are never shown and never looked at in
     /// the look-ahead (floor.md 8.5). phase's `is_mana_ability`.
     pub mana: bool,
-    /// What it does first is add mana, mana ability or not: Chandra's +2 is one, and
-    /// yet an option. phase's `is_mana_source_ability`, which its floor asks for
-    /// where it means "nothing to answer with", and where it counts untapped mana.
+    /// A mana ability that adds mana first of all: no loyalty ability (Chandra's +2
+    /// is none: CR 605.1a), nor one that moves a card from a library. phase's
+    /// `is_mana_source_ability`, which its floor asks for where it means "nothing to
+    /// answer with", and where it counts untapped mana.
     pub mana_source: bool,
     /// Of a mana ability: it costs more than tapping (a creature sacrificed).
     /// Only doom keeps those: leaving one out could call a live seat dead.
@@ -30,8 +39,8 @@ pub struct AbilityInfo {
     pub rule: bool,
     /// Of those: triggered or a replacement, which don't count on a land.
     pub rule_not_on_land: bool,
-    /// Triggered, on attacking or on dealing damage: its `TriggerSpec` variant
-    /// has "Attack" or "Damage" in its name (the test phase's side makes).
+    /// Triggered, on attacking or on dealing damage: phase's trigger mode has
+    /// "Attack" or "Damage" in its name.
     pub fight_trigger: bool,
     /// Used from the hand, the graveyard or exile.
     pub elsewhere: bool,
@@ -51,6 +60,8 @@ pub struct CardInfo {
     pub usable_there: bool,
     /// Bits as `Obj::basics` from the printed name and types.
     pub basics: u8,
+    /// `CardDef::mana_cost`'s mana value: X counts 0, a back face has its own.
+    pub mana_value: u32,
 }
 
 pub struct Cards {
@@ -59,7 +70,7 @@ pub struct Cards {
     pub cards: Vec<CardInfo>,
     /// By `AbilityId`.
     pub abilities: Vec<AbilityInfo>,
-    /// Names by `NameId` (after copying and renaming effects).
+    /// Names by `NameId` (after copying and renaming effects), from id 1.
     pub names: Vec<Name>,
 }
 
@@ -71,8 +82,15 @@ pub fn cards() -> &'static Cards {
 
 impl Cards {
     pub fn new(pool: Arc<CardPool>) -> Cards {
-        let _ = pool;
-        todo!("W1: fill the tables")
+        let cards = pool.iter().map(|(_, d)| CardInfo::new(&pool, d)).collect();
+        let abilities = pool.ability_ids().map(|a| AbilityInfo::new(pool.ability(a))).collect();
+        // The pool says no number of names: past the last one the text is empty.
+        // (A Room with no door open has the empty name, so the first empty one is
+        // not yet the end.)
+        let text = |n: u16| pool.name_text(NameId(std::num::NonZeroU16::new(n).expect("from 1")));
+        let last = (1..u16::MAX).rev().find(|&n| !text(n).is_empty()).unwrap_or(0);
+        let names = (1..=last).map(|n| name(text(n))).collect();
+        Cards { pool, cards, abilities, names }
     }
 
     pub fn card(&self, c: CardRef) -> &CardInfo {
@@ -83,13 +101,97 @@ impl Cards {
         self.abilities[a.0 as usize]
     }
 
+    /// The name an effect gave, or a definition's (`Characteristics::name`).
+    pub fn name(&self, n: NameId) -> Name {
+        self.names[usize::from(n.0.get()) - 1]
+    }
+
     /// A deck list as the engine wants it. `Err`: the names it has no card for,
     /// each once. A two-part card is found by its whole name or its front.
     pub fn deck(&self, names: &[String]) -> Result<Vec<CardRef>, Vec<String>> {
-        let _ = names;
-        todo!("W1")
+        let mut missing: Vec<String> = Vec::new();
+        let mut out = Vec::with_capacity(names.len());
+        for n in names {
+            // A token or an emblem is no card.
+            let card = |n: &str| self.pool.lookup(n).filter(|&r| !self.pool.get(r).token && !self.pool.get(r).emblem);
+            match card(n).or_else(|| card(n.split(" // ").next().expect("a first part"))) {
+                Some(c) => out.push(c),
+                None if missing.contains(n) => {}
+                None => missing.push(n.clone()),
+            }
+        }
+        if missing.is_empty() { Ok(out) } else { Err(missing) }
     }
 }
+
+impl CardInfo {
+    fn new(pool: &CardPool, d: &CardDef) -> CardInfo {
+        let full = name(&d.name);
+        let front = match (d.layout, d.faces.first()) {
+            (Layout::Split, Some(&half)) => name(&pool.get(half).name),
+            _ => full,
+        };
+        let basics = d.printed.as_ref().map_or(0, |c| basic_types(c)) | full.basic;
+        CardInfo { name: front, full, usable_there: usable_there(d), basics, mana_value: d.mana_cost.mana_value() }
+    }
+}
+
+/// Bit k: it has the k-th basic land type (WUBRG).
+pub fn basic_types(c: &Characteristics) -> u8 {
+    c.subtypes.iter().filter(|s| s.0 < 5).map(|s| 1u8 << s.0).fold(0, |a, b| a | b)
+}
+
+/// phase's keywords Flashback, Escape, JumpStart, Aftermath, Disturb, Retrace,
+/// Harmonize, Mayhem, Plot and Foretell (`floor::can_answer`). Embalm, Eternalize,
+/// Unearth, Encore and Scavenge are abilities here (`AbilityInfo::elsewhere`).
+fn usable_there(d: &CardDef) -> bool {
+    d.flashback.is_some() || d.escape.is_some() || d.disturb.is_some() || d.retrace || d.harmonize.is_some() || d.mayhem.is_some() || d.plot.is_some() || d.foretell.is_some()
+        || d.keywords.contains(Keyword::Aftermath)
+}
+
+/// The ways an effect gives a card (`CardGrant`) that phase knows as such a keyword.
+pub fn grants_way(w: &GrantedWay) -> bool {
+    matches!(w, GrantedWay::Flashback(_) | GrantedWay::Mayhem(_) | GrantedWay::Escape(_) | GrantedWay::Retrace | GrantedWay::JumpStart | GrantedWay::Foretell | GrantedWay::Ability(_))
+}
+
+impl AbilityInfo {
+    fn new(a: &AbilityDef) -> AbilityInfo {
+        let none = AbilityInfo::default();
+        match a {
+            AbilityDef::Activated(a) => {
+                let mana = a.is_mana_ability();
+                let mana_source = mana && a.effects.first().is_some_and(Effect::adds_mana);
+                // {T}, and mana to filter through, is all that a harmless one costs.
+                let costly_mana = mana && a.cost != antikythera_core::card::Cost { tap: a.cost.tap, mana: a.cost.mana.clone(), ..Default::default() };
+                AbilityInfo { listed: true, activates: !mana_source, mana, mana_source, costly_mana, elsewhere: a.from_hand || a.from_graveyard || a.from_exile, ..none }
+            }
+            AbilityDef::TapForMana(_) | AbilityDef::RestrictedMana { .. } => AbilityInfo { listed: true, mana: true, mana_source: true, ..none },
+            AbilityDef::SacForMana(_) => AbilityInfo { listed: true, mana: true, mana_source: true, costly_mana: true, ..none },
+            AbilityDef::Enchant(_) | AbilityDef::Spell { .. } | AbilityDef::Modal(_) => none,
+            AbilityDef::Triggered(t) => AbilityInfo { rule: true, rule_not_on_land: true, fight_trigger: in_a_fight(&t.trigger), ..none },
+            AbilityDef::Replacement(_) | AbilityDef::ManaTrigger { .. } | AbilityDef::AsEntersChoose(_) | AbilityDef::EntersAsCopy(..) => {
+                AbilityInfo { rule: true, rule_not_on_land: true, ..none }
+            }
+            // Everything else is a static ability.
+            _ => AbilityInfo { rule: true, ..none },
+        }
+    }
+}
+
+/// phase's test, whether the name of the trigger's mode has "Attack" or "Damage" in it
+/// (combat.md 2.2): attacks, damage dealt or taken, and an attacker blocked or not.
+fn in_a_fight(t: &TriggerSpec) -> bool {
+    match t {
+        TriggerSpec::BecomesBlocked(_) | TriggerSpec::AttacksUnblocked(_) | TriggerSpec::AttacksPlayerUnblocked(_) | TriggerSpec::BlockedBy(_) => true,
+        TriggerSpec::Either(pair) => in_a_fight(&pair.0) || in_a_fight(&pair.1),
+        TriggerSpec::Next(t) | TriggerSpec::Batch(t) | TriggerSpec::Each(t) | TriggerSpec::OnNextTurn(t) | TriggerSpec::YourTurn(t) => in_a_fight(t),
+        t => t.watch_mask() & (WATCH_ATTACK | WATCH_DAMAGE) != 0,
+    }
+}
+
+/// Keywords that are rules phase writes as a static ability of the permanent, so they make
+/// `Obj::rule` ("can't be blocked").
+pub const STATIC_KEYS: KeywordSet = KeywordSet::NONE;
 
 /// phase's `ability_index` of an ability: its place among the `Activated`
 /// abilities (mana abilities counted, those granted last) that the object has
@@ -97,6 +199,6 @@ impl Cards {
 /// from the hand or graveyard W1 checks the number against phase card by card
 /// (test `ability_numbers`) and lists here what differs.
 pub fn ability_index(abilities: &[AbilityId], ability: AbilityId) -> u32 {
-    let _ = (abilities, ability);
-    todo!("W1")
+    let table = cards();
+    abilities.iter().take_while(|a| **a != ability).filter(|a| table.ability(**a).listed).count() as u32
 }
