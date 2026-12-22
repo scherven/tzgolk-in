@@ -8,7 +8,7 @@ For each variant, in a target folder of its own (removed at the end; the binarie
   edit-ours    after a one-function change in mtg/ai/src/play.rs
   edit-engine  after a one-function change in the engine's src/game/combat.rs
 Per step: wall seconds, CPU seconds of everything, the largest rustc's memory, the most swap used.
-A guard ends the build above 12 GB of swap. OUT/STOP or Ctrl-C ends it; the next start repeats the step that was cut.
+A guard ends the build above 11.5 GB of swap (before the queue's own limit of 12); that step is then tried once more with half the jobs. OUT/STOP or Ctrl-C ends it; the next start repeats the step that was cut.
 """
 import argparse, json, os, re, shutil, signal, subprocess, sys, time
 from pathlib import Path
@@ -79,8 +79,8 @@ def step(ws, name, kind, profile, env, more, jobs, n):
                 if int(g) == c.pid and comm.endswith("rustc"):
                     rss = max(rss, int(r) / 1048576)
             sw = max(sw, swap())
-            if sw > 12 or (OUT / "STOP").exists():
-                why = "swap above 12 GB" if sw > 12 else "stopped"
+            if sw > 11.5 or (OUT / "STOP").exists():
+                why = "swap above 11.5 GB" if sw > 11.5 else "stopped"
                 os.killpg(c.pid, signal.SIGTERM)
                 c.wait()
             time.sleep(1)
@@ -108,7 +108,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "STOP").unlink(missing_ok=True)
     res = OUT / "steps.jsonl"
-    done = {(r["variant"], r["step"]) for r in map(json.loads, open(res))} if res.exists() else set()
+    done = {(r["variant"], r["step"]) for r in map(json.loads, open(res)) if r["rc"] == 0} if res.exists() else set()
     ws = workspace(a.engine.resolve())
     for v in a.variants.split(","):
         profile, env, more = (*VARIANTS[v], [])[:3]
@@ -124,6 +124,18 @@ def main():
                 sys.exit("stopped")
             print(r, flush=True)
             open(res, "a").write(json.dumps(r) + "\n")
+            if r["rc"] and r["why"]:   # out of memory: once more, with half the jobs (cargo keeps the finished crates, so a cold build starts over)
+                if kind == "cold":
+                    shutil.rmtree(OUT / f"target-{name}", ignore_errors=True)
+                for _ in range(60):
+                    if swap() < 9:
+                        break
+                    time.sleep(5)
+                r = step(ws, name, kind, profile, env, more, a.jobs // 2, n)
+                if r["why"] == "stopped":
+                    sys.exit("stopped")
+                print(r, flush=True)
+                open(res, "a").write(json.dumps(r) + "\n")
             if r["rc"]:
                 break
             if kind == "cold":
