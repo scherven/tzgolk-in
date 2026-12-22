@@ -9,7 +9,7 @@
 |---|---|
 | Can it go faster? | Yes. A quarter of the CPU per game is already gone. Ten changes to the rules engine are written and should cut its CPU by about 40%. They still need a compile and a check. |
 | What worked in the bridge run? | The first 6 hours of play training (+70 Elo) and the first 3 hours of draft training (66% against the start drafter). |
-| What didn't? | Almost everything after that. The draft loop took 22 more hours and gained nothing. |
+| What didn't? | Almost everything after that. The draft loop took 22 more hours, and its decks ended up slightly worse. |
 | Is it smart to train all three together? | Let them use each other's newest decks and games, yes. Make them wait for each other in a loop, no. |
 | How do we keep the feedback flowing? | Use the play run's own games as the feedback for everything. They are free, and as good as the games we played for labels. |
 | How extensible is it? | The engine runs 172 of 179 sets today. One net for all sets is possible, after about half a day of repairs. |
@@ -60,7 +60,7 @@ Where the time goes: 41% is listing legal moves and 42% is applying them. The ne
 | Play training, first 600 iterations | 6.3 | **+70 Elo** [56, 81] |
 | Play training, next 1,366 iterations | 11.4 | +27 Elo |
 | Draft training, first cycle | 3.3 | **beats the start drafter in 66% of games** |
-| Draft training, cycles 1 to 8 | 8.2 | nothing: 49.96% ±0.6 per cycle |
+| Draft training, cycles 1 to 8 | 8.2 | nothing: 49.96% ±0.6 per cycle, and the last decks lose to those after the first cycle, **47.2% ±1.3** |
 | Label games for the deck scorer | 12.6 | nothing we couldn't have had for free |
 
 The last three findings explain why it stopped:
@@ -68,6 +68,9 @@ The last three findings explain why it stopped:
 - **Play training was mostly noise by then.** One update improves results on its own 1,000 games by 38 points, and on other games by −0.2 ±0.2.
   The average of the last 91 nets beats the final net by **2.5 points ±1.2**, for free.
 - **The drafter learned the scorer's mistakes.** After each refit the scorer promised +1.4 to +3.6 points. The games showed none, and twice a loss.
+  In 30,000 games the final decks lost to those of the first cycle, 47.2% ±1.3. The last scorer had called them even (49.4%). A scorer fitted
+  on free play-training games had predicted 46.1%. It also builds better decks from the same cards: 51.3% ±1.1. (The two groups of decks
+  also differ in packs and builder; built by that better scorer, the final drafter's decks still lose, 48.5% ±1.2.)
 - **Play never saw the new decks.** The file it read was never updated, in 1,966 iterations. Nothing in the logs said so.
 
 ## Together or in stages?
@@ -88,7 +91,7 @@ The last three findings explain why it stopped:
 
 | Path | In the last run | Next run |
 |---|---|---|
-| Play → scorer | separate label games, 82 minutes a cycle | the play run's own training games. A scorer fitted on them predicts as well as the best one of the last run |
+| Play → scorer | separate label games, 82 minutes a cycle | the play run's own training games. A scorer fitted on them predicts as well as the best one of the last run, sees the drafter's losses that one missed, and builds better decks (+1.3 points ±1.1) |
 | Scorer → drafter | refits on 150,000 games; the drafter chased their luck | 500,000 games behind every refit, and a second scorer fitted on other games as the judge |
 | Drafter → play | broken: the deck file never changed | half of the decks from the newest drafter, half ordinary. The trainer now logs a fingerprint of the file in every iteration, and can stop when the file goes stale (`--fresh`) |
 | Gate → drafter | a rejected drafter stayed in training | go back to the accepted one |
@@ -144,7 +147,7 @@ Same three parts, in stages. Each stage starts when the one before it has earned
 |---|---|---|---|
 | 1. Play, full combat | `play-steps`, from the old final net. Hot until the running average stops gaining, then cool to a tenth of the learning rate (running) | the average beats the old net with 55% or more over 2,000 deals, and is no worse against phase's AI | below 52%: full combat doesn't pay in training, keep the old net |
 | 2. What are cards worth now? | replay the 6,400 test decks with the new net (48,000 games), and fit a scorer on stage 1's own 700,000 games, in two halves | always | deck strengths agree 0.9 or better with the old ones: keep the old drafter, skip stage 3 |
-| 3. Draft | 150 iterations on half A of the scorer, judged by half B, then one gate of 16,000 games, all different | the gate shows a gain of 1 point or more | below that: go back to the old drafter and spend the time on play |
+| 3. Draft | first the first-cycle and the final drafter on the same packs with the same builder: the better one is the start. Then 150 iterations on half A of the scorer, judged by half B, then one gate of 16,000 games, all different | the gate shows a gain of 1 point or more | below that: go back to the old drafter and spend the time on play |
 | 4. Play on the new decks | half new decks, half ordinary ones, with the deck file's fingerprint in the log | 10 Elo or more in 4 hours | less than that twice in a row |
 | 5. Round again from 2 | only after 50 Elo of play, or a rule change | | |
 | Every stage | phase's AI and the heuristic as fixed opponents, plus Duskmourn with no extra training | | |
@@ -153,9 +156,9 @@ What it needs from the PC: stages 1 and 4 at about 40 games a second, 7 hours pe
 
 ## Running tonight
 
-One job, `night`, works through these in order on the Mac, one at a time. A second one, `lab-gpu`, trains small nets on the graphics chip
-meanwhile. Together they use at most 14 threads. Both show on the dashboard. They pause by themselves while something big is being compiled, and when
-the Mac is on battery with less than 40% left, so **leave it plugged in**. To stop them (nothing is lost):
+On the Mac, the job `night` works through its tests in order, one at a time. A second one, `lab-gpu`, trains small nets on the graphics chip
+meanwhile. On the PC, `play-steps` trains and `play-steps-verdict` then plays its deciding games. All of them show on the dashboard. They don't
+pause for the battery, so **leave the Mac plugged in and open**. To stop the Mac's (nothing is lost):
 
 ```bash
 python3.12 selfplay/tools/trainctl.py stop night --now; python3.12 selfplay/tools/trainctl.py stop lab-gpu --now
@@ -163,30 +166,21 @@ python3.12 selfplay/tools/trainctl.py stop night --now; python3.12 selfplay/tool
 
 | Step | About | What it settles |
 |---|---|---|
-| Deck games for the scorer study | 15 min | does the scorer fitted on free games build better decks? Did the drafter go backwards after its first cycle? |
+| Deck games for the scorer study | done 00:20 | yes, it builds better decks; and yes, the drafter went backwards (see above) |
 | Two drafters, `draft-F` and `draft-L`, then 40,000 games between their decks | 1.5 h | does the new feedback path (free games as the reward) get the drafter moving again? |
 | Six small nets that copy the final play net, then their games on Foundations and Duskmourn | 1 h, next to the others | can a net play cards it never saw from their rules text alone? Can it do without the heuristic's score? |
-| `play-steps` | 5 h | does training with full combat give a stronger player? |
+| `play-steps`, on the PC | until about 05:30 | does training with full combat give a stronger player? |
 | Search arenas | 4 h | is search worth having when it doesn't know the opponent's deck? |
 
 ## Decisions for you
 
-1. **May this work use the PC?** It has been free since 21:33 and is the better place for all of it: it can compile the engine, and it plays
-   faster. It needs three steps from you there, listed below. After that I can build, check the engine speedups and move `play-steps` from here.
+1. **The PC** is set up and trains `play-steps` since 23:59. After its deciding games it is the place to check the faster engine. Nothing to decide.
 2. **The faster rules engine.** It changes 26 files of our copy of phase, which will collide with some later updates. I'd merge it if the checks
    pass and it saves at least a quarter of the CPU, and otherwise keep only the three biggest changes.
 3. **The next run's plan above.** Nothing after stage 1 starts without your OK.
 4. **`phase0`'s last piece** (search with 128 playouts): I'd drop it. That search knows the opponent's deck, so its result can't be used.
 5. **Your shell profile** starts a new `ssh-agent` in every shell (`~/.bash_profile`, line 271). Thousands of them piled up today and hit the
    limit on processes. I haven't touched the file.
-
-Steps for the PC, in PowerShell, in `C:\src\tzgolk-in`:
-
-```powershell
-py -3.12 selfplay\tools\trainctl.py sync-code mac
-py -3.12 selfplay\tools\trainctl.py sync-data mac
-cd mtg; $env:CARGO_TARGET_DIR="target.nosync"; cargo build --release -p mtg-room -p mtg-ai
-```
 
 ## What I couldn't settle
 

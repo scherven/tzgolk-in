@@ -3,9 +3,9 @@ id: 2026-12-21-mtg-lab-scorer-arms
 title: How good is the draft reward (linear deck scorer)? bridge2 study 02 and its four-arm deck test
 area: mtg
 kind: analysis
-status: running
+status: done
 started: 2026-12-21 18:20
-ended:
+ended: 2026-12-22 00:20
 machine: mac
 asked_by: user
 recorded: reconstructed (mtg/research/bridge2/02-scorer.md draft, lab queue step files; see Sources)
@@ -46,14 +46,33 @@ From existing data (draft report, 95% intervals):
 - Trained drafter's own decks: true spread 6.2 points [5.2, 7.1] vs 10.2 for ordinary decks; ceiling gain 0.0158 nats.
   On them: 17Lands 0.0040 (r 0.50), s0 0.0088 (r 0.73), last refit 0.0128 (r 0.87).
 - Free scorer from the play layer's own games predicts as well as the label-game scorer; saves 82 of 250 minutes per cycle.
-- The four-arm game test: not run yet (all six pieces queued).
+- The four-arm game test (30,000 games, 29,995 decided, ended 2026-12-22 00:20; `code/arms4_an.py`, `results/arms4_an.out`):
+
+| Comparison | Real games | Free labels said | Last refit said | By the rule |
+|---|---|---|---|---|
+| A vs C: final drafter vs the drafter after cycle 0 | **0.472 ±0.013** | 0.461 | 0.494 | at 0.48 or less, interval below 0.49: **the drafter went backwards** |
+| D vs A: A's pools, built by the free-label scorer | **0.513 ±0.011** | 0.520 | 0.490 | +1 or more, interval above 0: **use the free-label scorer** |
+| B vs A: one more basic land | 0.511 ±0.011 | 0.524 | 0.490 | below +1.5: open |
+| D vs C (no rule set) | 0.485 ±0.012 | 0.481 | 0.484 | the better builder wins back about half |
+
+  - Lands, split after the fact: 16 to 17 lands +0.1 ±1.9 points, 17 to 18 lands +1.8 ±1.5.
+  - Decks from the same packs (final drafter): true spread 4.4 points [3.2, 5.4]. Correlation with it: last refit 0.95 [0.81, 1.21], free labels
+    0.86 [0.73, 1.12], s0 0.83, 17Lands 0.52. All of our scorers are above the 0.8 mark, but the intervals reach below it, except the last refit's.
+  - So inside one drafter's decks the last refit ranks well. It misses the shared error: it said the final decks were level with cycle 0's.
+- Limits: A and C have different packs and builders (A the last refit, C the scorer of its time), so A vs C compares drafter and builder
+  together. C are drafts from the label games. All games are the cut-down combat, played by c08.
+- The gates question stays open: its step was dropped before it ran.
 
 ## Verdict
 The linear scorer is good enough on ordinary decks; the error that hurts is shared across a cycle and exploited by the drafter.
-Label games were not needed. Arm verdicts pending.
+Label games were not needed.
+
+By the rules: the final drafter's decks are 2.8 points worse than those of the drafter after cycle 0, and the thin refits steered it there without
+noticing. The free-label scorer saw it, and it builds better decks from the same pools (+1.3 points). One more land: open.
 
 ## Next
-Queued: `045-scorer-arms4-1..6`. Fill A/B/C/D results into this record when `mtg/research/bridge2/02-scorer.md` section 4 is final.
+Use the free-label scorer in the next run. Before its draft stage, let the cycle-0 drafter and the final one draft the same packs with the same
+builder: the better one is the start. `2026-12-21-mtg-draft-free-labels` tests the free-label scorer as a reward.
 
 ## Sources
 - Certain: step JSON in `mtg/data.nosync/lab/queue/cpu/045-scorer-*` (copied before `045-scorer-0-chase.json` was removed).

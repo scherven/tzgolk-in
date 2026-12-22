@@ -1,0 +1,34 @@
+games 30000 draws 5
+decided games 29995 | decks per policy {'D1': 1024, 'D': 128} | games per deck 13.0
+A vs C: real 0.4717 +-0.0125   predicted 17Lands 0.508  s0 0.449  s-c01 0.445  last refit 0.494  free 0.461  pooled 0.462
+D vs A: real 0.5132 +-0.0113   predicted 17Lands 0.497  s0 0.516  s-c01 0.519  last refit 0.490  free 0.520  pooled 0.519
+B vs A: real 0.5114 +-0.0113   predicted 17Lands 0.490  s0 0.506  s-c01 0.511  last refit 0.490  free 0.524  pooled 0.524
+D vs C: real 0.4849 +-0.0116   predicted 17Lands 0.505  s0 0.465  s-c01 0.464  last refit 0.484  free 0.481  pooled 0.481
+B vs C: real 0.4831 +-0.0114   predicted 17Lands 0.498  s0 0.455  s-c01 0.456  last refit 0.484  free 0.484  pooled 0.486
+   16 lands -> 17: +0.05 +-1.85 points
+   17 lands -> 18: +1.80 +-1.48 points
+   D vs A, A had 16 lands: +1.96 +-2.04 points
+   D vs A, A had 17 lands: +0.90 +-1.44 points
+   A17 vs C: -4.04 +-1.35 points
+   A16 vs C: -0.86 +-1.78 points
+   B17 vs C: -2.24 +-1.35 points
+   by policy: {'A sampled vs C': '0.4747+-0.0179', 'A best move vs C': '0.4678+-0.0368'}
+games of arm A, 12.8 per deck; true variance over sampled final decks: all 0.00407 [0.00203,0.00630] = sd 6.4 [4.5,7.9] points; between packs/seats 0.00125 [0.00023,0.00238] = sd 3.5 [1.5,4.9] points; same packs 0.00282 [0.00077,0.00515] = sd 5.3 [2.8,7.2] points
+games of arm A+B+D, 38.8 per deck; true variance over sampled final decks: all 0.00303 [0.00193,0.00411] = sd 5.5 [4.4,6.4] points; between packs/seats 0.00111 [0.00056,0.00167] = sd 3.3 [2.4,4.1] points; same packs 0.00192 [0.00104,0.00293] = sd 4.4 [3.2,5.4] points
+cycle-0 decks: true variance 0.00539 [0.00334,0.00747] = sd 7.3 points
+ceiling between two sampled final decks: gain 0.0123 auc 0.588 acc 0.563
+scorer        r all decks           r same packs          slope(points per point predicted) all / same packs
+17Lands      0.51 [0.38,0.61]   0.52 [0.43,0.67]   0.73 [0.49,0.96] / 0.76 [0.55,0.97]   sd of its predictions 3.8 / 3.0 points
+s0           0.80 [0.72,0.90]   0.83 [0.72,1.06]   0.69 [0.57,0.80] / 0.73 [0.61,0.85]   sd of its predictions 6.5 / 5.0 points
+s-c01        0.82 [0.74,0.90]   0.83 [0.72,1.06]   0.70 [0.59,0.79] / 0.75 [0.61,0.86]   sd of its predictions 6.4 / 4.9 points
+last refit   0.92 [0.82,1.05]   0.95 [0.81,1.21]   0.93 [0.82,1.05] / 0.99 [0.85,1.14]   sd of its predictions 5.5 / 4.2 points
+free         0.86 [0.79,0.95]   0.86 [0.73,1.12]   0.77 [0.67,0.89] / 0.80 [0.67,0.93]   sd of its predictions 6.2 / 4.7 points
+pooled       0.87 [0.80,0.97]   0.87 [0.74,1.14]   0.78 [0.68,0.89] / 0.81 [0.68,0.96]   sd of its predictions 6.1 / 4.7 points
+value head   0.35 [0.17,0.53]   0.30 [0.16,0.49]   0.15 [0.07,0.21] / 0.12 [0.07,0.18]   sd of its predictions 13.3 / 10.5 points
+games among A, B, D n 16831:  17Lands 0.0029+-0.0011 auc 0.544  s0 0.0074+-0.0018 auc 0.569  s-c01 0.0080+-0.0019 auc 0.572  last refit 0.0096+-0.0020 auc 0.578  free 0.0096+-0.0020 auc 0.579  pooled 0.0098+-0.0021 auc 0.580
+C-C n 1889:  17Lands 0.0068+-0.0051 auc 0.566  s0 0.0211+-0.0085 auc 0.609  s-c01 0.0222+-0.0086 auc 0.612  last refit 0.0253+-0.0092 auc 0.620  free 0.0262+-0.0094 auc 0.626  pooled 0.0259+-0.0093 auc 0.624
+all games n 29995:  17Lands 0.0031+-0.0009 auc 0.545  s0 0.0093+-0.0015 auc 0.577  s-c01 0.0098+-0.0015 auc 0.580  last refit 0.0123+-0.0017 auc 0.588  free 0.0122+-0.0017 auc 0.588  pooled 0.0123+-0.0017 auc 0.589
+best of K drafts of the same packs, gain in points (perfect = e_K x true sd)
+  K=2  perfect 2.5 | 17Lands +1.2+-0.5 | s0 +2.2+-0.5 | s-c01 +2.1+-0.5 | last refit +2.1+-0.7 | free +2.1+-0.5 | pooled +2.1+-0.5 | value head +1.0+-0.5
+  K=4  perfect 4.5 | 17Lands +2.9+-1.0 | s0 +3.7+-0.7 | s-c01 +3.8+-0.9 | last refit +4.1+-1.0 | free +3.9+-0.8 | pooled +3.8+-0.9 | value head +1.9+-0.8
+  K=8  perfect 6.2 | 17Lands +3.3+-1.3 | s0 +4.6+-1.3 | s-c01 +4.4+-1.0 | last refit +5.1+-1.2 | free +4.6+-1.4 | pooled +4.6+-1.5 | value head +1.9+-1.3
