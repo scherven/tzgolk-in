@@ -1,0 +1,23 @@
+# MTG bug ledger
+
+Known rules-engine bugs that we have not fixed. One entry per bug, not per card. When one is fixed, set its status to fixed with the commit; don't delete it.
+
+| ID | Cards | What goes wrong | Harm | Status |
+|---|---|---|---|---|
+| MTG-1 | Midnight Snack (70 cards share the shape) | Ability offered when the only opponent has hexproof, then refused | Low: a dead option, the game is unaffected | open, cause found |
+| MTG-2 | Cat Collector, Vanguard Seraph | "First time you gain life" is treated as "once per turn" | Low to medium: wrong rule, and silent | open, deferred by the user 2026-12-22 |
+
+## MTG-1: "target opponent" abilities offered against a hexproof player
+- **Seen:** FDN play check, 72 refusals in 1 game of 600 (opponent had Crystal Barricade).
+- **Cause:** the shortcut `has_legal_target_with_context` (`crates/engine/src/game/targeting.rs:813`) counts the opponent's permanents as targets for a player-only filter. The full target list doesn't. The bug is in upstream phase too.
+- **Fix:** when `filter.denotes_player_target()` holds, skip the battlefield loop.
+- **Record:** `experiments/2026-12-22-midnight-snack-trace`.
+
+## MTG-2: first life gain each turn
+- **Text:** Cat Collector: "Whenever you gain life for the first time during each of your turns, create a 1/1 white Cat." Vanguard Seraph: "Whenever you gain life for the first time each turn, surveil 1."
+- **Wrong when:** you gained life earlier in the turn, before the card was in play. The next gain still triggers it; under the rules it shouldn't.
+- **Right when:** the card was already in play for the turn's first life gain.
+- **Cause:** the text becomes a once-per-turn limit that counts the trigger's own firings, not life-gain events.
+- **Fix:** number each player's life-gain events per turn and trigger only on the first. About 160 places build those events.
+- **Keep:** the test that Cat Collector and Dazzling Angel don't loop.
+- **Record:** `mtg/FDN_AUDIT.md`, `experiments/2026-12-22-phase-merge-and-card-fixes`.
