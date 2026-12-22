@@ -102,6 +102,9 @@ The last three findings explain why it stopped:
 - **Play carries over in part.** The final net was trained on Foundations only. On Duskmourn it still wins 0.669 ±0.029 against the heuristic bot
   (0.771 at home). Most of that is general play, not card knowledge.
 - **Drafting and card values don't carry over,** but they are cheap: about an hour per set.
+- **The play net leans on our own bot's judgement.** Every move comes with the heuristic bot's score for it as an input. Take that away and the
+  final net drops from 77% to 48% against that bot. So each new kind of move needs a sensible score, or the net has to learn without one. A test of
+  the second way is in tonight's queue.
 - **What ties a net to one set** is its list of cards. The way out is one list for all training sets, the rules text of every card, and games of
   several sets in every iteration. The tools for that exist (`multi_set.py`, `net_to_set.py`).
 - **Fix first:** six repairs are written and wait for their checks. The worst error: on Duskmourn the net is told a wrong library in 9% of its
@@ -150,13 +153,19 @@ What it needs from the PC: stages 1 and 4 at about 40 games a second, 7 hours pe
 
 ## Running tonight
 
-One job, `night`, works through these in order on the Mac, one at a time, with at most 14 threads. All of it shows on the dashboard. To stop
-everything: `python3.12 selfplay/tools/trainctl.py stop night --now`. Nothing is lost by stopping.
+One job, `night`, works through these in order on the Mac, one at a time. A second one, `lab-gpu`, trains small nets on the graphics chip
+meanwhile. Together they use at most 14 threads. Both show on the dashboard. They pause by themselves while something big is being compiled, and when
+the Mac is on battery with less than 40% left, so **leave it plugged in**. To stop them (nothing is lost):
+
+```bash
+python3.12 selfplay/tools/trainctl.py stop night --now; python3.12 selfplay/tools/trainctl.py stop lab-gpu --now
+```
 
 | Step | About | What it settles |
 |---|---|---|
 | Deck games for the scorer study | 15 min | does the scorer fitted on free games build better decks? Did the drafter go backwards after its first cycle? |
 | Two drafters, `draft-F` and `draft-L`, then 40,000 games between their decks | 1.5 h | does the new feedback path (free games as the reward) get the drafter moving again? |
+| Six small nets that copy the final play net, then their games on Foundations and Duskmourn | 1 h, next to the others | can a net play cards it never saw from their rules text alone? Can it do without the heuristic's score? |
 | `play-steps` | 5 h | does training with full combat give a stronger player? |
 | Search arenas | 4 h | is search worth having when it doesn't know the opponent's deck? |
 
