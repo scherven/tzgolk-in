@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Fit a deck scorer on our own games (scorer_gen.py batches) and compare it
-with the 17Lands deck model on held-out games.
+with the 17Lands deck model on held-out games, for a set that has one.
 
-usage: python3.12 mtg/tools/scorer_fit.py GEN_DIR [GEN_DIR...] [--out MODEL.json]
-       [--report REPORT.json] [--C 1.0]
+usage: python3.12 mtg/tools/scorer_fit.py GEN_DIR [GEN_DIR...] [--set FDN]
+       [--out MODEL.json] [--report REPORT.json] [--C 1.0]
 
 The scorer has the deck model's form, so mtg-ai loads it unchanged
 (MTG_DECK_MODEL): s(D) = sum of card weights + colour-count weight + shape
 weights (creatures / cheap / expensive / lands bins). It is fitted as
 Bradley-Terry on games: P(deck a beats deck b) = sigma(s_a - s_b + c),
-L2-regularised logistic regression on feature differences.
+L2-regularised logistic regression on feature differences. The deck shapes the
+builder may use (`support`) come from these same decks (deck_shapes.py).
 
 Held out: every 10th batch (its decks and games are never fitted). Reported
 on the held-out games, for the fitted scorer at 10/30/100% of the training
@@ -23,10 +24,11 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import log_loss, roc_auc_score
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "mtg/train"))
+sys.path[:0] = [str(REPO / "mtg/tools"), str(REPO / "mtg/train")]
+import set_files  # noqa: E402
+from deck_shapes import allowed  # noqa: E402
 from human_deck_strength import SHAPE, bins  # noqa: E402
 
-H = REPO / "mtg/data.nosync/human"
 BASICS = ("Plains", "Island", "Swamp", "Mountain", "Forest")
 
 
@@ -95,25 +97,30 @@ def score(p, y):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("dirs", nargs="+")
+    ap.add_argument("--set", default="FDN", help="set code, or a format as MTG_FORMAT writes it")
     ap.add_argument("--out", default=None)
     ap.add_argument("--report", default=None)
     ap.add_argument("--C", type=float, default=1.0)
-    ap.add_argument("--holdout-every", type=int, default=10, help="batch b is held out if b % N == N - 1")
+    ap.add_argument("--holdout-every", type=int, default=10, help="batch b is held out if b %% N == N - 1")
     a = ap.parse_args()
-    cards = json.loads((H / "fdn-cards.json").read_text())
-    human = json.loads((H / "fdn-deck-model.json").read_text())
+    cards = set_files.cards(a.set)
+    human = set_files.human(a.set, "deck-model.json")
     pools, G = load(a.dirs)
+    strange = {c for q in pools for c in q["deck"]} - set(cards)
+    if strange:
+        sys.exit(f"{len(strange)} cards of these decks are not in {set_files.fmt(a.set)} ({', '.join(sorted(strange)[:3])}, ...): another --set?")
     X, names, groups = features(pools, cards)
     hold = G[:, 3] % a.holdout_every == a.holdout_every - 1
     tr, te = G[~hold], G[hold]
     print(f"{len(pools)} decks, {len(G)} decided games ({len(tr)} fit, {len(te)} held out)", flush=True)
     rep = {"decks": len(pools), "games_fit": int(len(tr)), "games_heldout": int(len(te))}
     D = lambda g: X[g[:, 0]] - X[g[:, 1]]
-    # 17Lands deck model: its s difference, one scale (and the seat term) fitted on the fit games.
-    hs = human_s(X, names, groups, human)
-    hd = lambda g: (hs[g[:, 0]] - hs[g[:, 1]])[:, None]
-    lr = LogisticRegression(C=1e6).fit(hd(tr), tr[:, 2])
-    rep["17lands_model"] = {**score(lr.predict_proba(hd(te))[:, 1], te[:, 2]), "scale": float(lr.coef_[0, 0])}
+    if human:
+        # 17Lands deck model: its s difference, one scale (and the seat term) fitted on the fit games.
+        hs = human_s(X, names, groups, json.loads(human.read_text()))
+        hd = lambda g: (hs[g[:, 0]] - hs[g[:, 1]])[:, None]
+        lr = LogisticRegression(C=1e6).fit(hd(tr), tr[:, 2])
+        rep["17lands_model"] = {**score(lr.predict_proba(hd(te))[:, 1], te[:, 2]), "scale": float(lr.coef_[0, 0])}
     seat = LogisticRegression(C=1e6).fit(np.zeros((len(tr), 1)), tr[:, 2])
     rep["seat_only"] = score(np.full(len(te), seat.predict_proba(np.zeros((1, 1)))[0, 1]), te[:, 2])
     batches = np.unique(tr[:, 3])
@@ -132,7 +139,7 @@ def main():
             "games_fit": int(len(t)), "fit_gain_vs_coin": fit["gain_vs_coin"], "fit_auc": fit["auc"]}
         print(frac, rep["fitted"][f"{frac:.1f}"], flush=True)
         final = m
-    print("17lands", rep["17lands_model"], "seat", rep["seat_only"], flush=True)
+    print("17lands", rep.get("17lands_model", "none for this set"), "seat", rep["seat_only"], flush=True)
     if a.report:
         Path(a.report).write_text(json.dumps(rep, indent=1))
     if a.out:
@@ -143,10 +150,10 @@ def main():
             shape.append({"feature": f, "upper": u, "w": [float(x) for x in w[o:o + len(u) + 1]]}); o += len(u) + 1
         s = X @ w
         field = s[rng.permutation(len(s))[:3000]]
-        out = {"source": {"kind": "scorer_fit", "dirs": a.dirs, "C": a.C, "games_fit": int(len(tr))},
+        out = {"source": {"kind": "scorer_fit", "format": set_files.fmt(a.set), "dirs": a.dirs, "C": a.C, "games_fit": int(len(tr))},
                "model": {"weights": {n: float(w[i]) for i, n in enumerate(names)},
                          "colors": {str(k): float(w[nC + k]) for k in range(6)},
-                         "shape": shape, "support": human["model"].get("support"), "intercept": float(final.intercept_[0])},
+                         "shape": shape, "support": allowed((q["deck"] for q in pools), cards), "intercept": float(final.intercept_[0])},
                "diagnostics": rep,
                "decks": {str(i): {"s": float(v)} for i, v in enumerate(field)}}
         Path(a.out).write_text(json.dumps(out))

@@ -46,6 +46,7 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "mtg/tools"))
+from deck_shapes import allowed  # noqa: E402
 from scorer_models import SHAPE, BASICS, auc, base_features, ceiling, ext_features, fit_bt, gain, sigma_of  # noqa: E402
 
 
@@ -215,8 +216,7 @@ def main():
     for f_, u in SHAPE:
         shape.append({"feature": f_, "upper": u, "w": [float(x) for x in w[o:o + len(u) + 1]]})
         o += len(u) + 1
-    support = json.loads(Path(a.prior).read_text())["model"].get("support") if a.prior else {
-        "creatures": [10, 19], "cheap": [6, 15], "expensive": [0, 7], "lands": [16, 17], "spells": [23, 25]}  # the bridge run's build limits
+    support = allowed((json.loads(l)["deck"] for l in open(a.decks)), cards)
     field = s[np.random.default_rng(0).permutation(len(s))[:3000]]
     out = {"source": {"kind": "scorer_free", "run": str(a.run), "decks": str(a.decks), "games_fit": len(G), "half": a.half, "C": a.C, "prior": a.prior, "prior_games": a.prior_games},
            "model": {"weights": {x: float(w[i]) for i, x in enumerate(nb)}, "colors": {str(j): float(w[len(nb) + j]) for j in range(6)}, "shape": shape, "support": support, "intercept": float(c)},
