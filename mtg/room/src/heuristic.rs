@@ -215,7 +215,7 @@ impl Agent for HeuristicAgent {
                 }
             })
             .collect();
-        Decided { index: argmax(&weights), weights }
+        Decided::weighted(argmax(&weights), weights)
     }
 
     fn build(&mut self, obs: &BuildObs, _rng: &mut ChaCha8Rng) -> Built {
@@ -283,13 +283,13 @@ impl Agent for HeuristicAgent {
         if let Some(t) = self.timing.as_mut() {
             let v = t.judge(view, me, obs.candidates);
             if let Some(i) = v.forced {
-                return Decided { index: i, weights };
+                return Decided::weighted(i, weights);
             }
             for i in v.struck {
                 weights[i] = -1.0e6;
             }
         }
-        Decided { index: argmax(&weights), weights }
+        Decided::weighted(argmax(&weights), weights)
     }
 }
 

@@ -20,9 +20,10 @@ use std::sync::Arc;
 use engine::ai_support::{ActionMetadata, CandidateAction, TacticalClass};
 use engine::game::combat::{can_block_pair, complete_attacker_proposals, complete_blocker_proposals, AttackTarget, CombatTaxPosture};
 use engine::game::game_object::GameObject;
+use engine::types::ability::TargetRef;
 use engine::types::actions::GameAction;
 use engine::types::card_type::CoreType;
-use engine::types::game_state::{GameState, WaitingFor};
+use engine::types::game_state::{DamageSlot, GameState, WaitingFor};
 use engine::types::identifiers::ObjectId;
 use engine::types::keywords::Keyword;
 use engine::types::player::PlayerId;
@@ -426,6 +427,8 @@ impl Declaration {
     /// | 27, 28 | mana value this fight kills, loses (+1) | 28: X's, if a blocker kills it (+1) |
     /// | 29 | the attack kills if nothing more is blocked | same, without X |
     /// | 30 | | possible blockers that kill X and live |
+    ///
+    /// [`other_facts`] uses some of the same bytes for other decisions.
     pub fn facts(&self, to: To) -> [u8; FACTS] {
         let mut f = self.facts_of(to);
         let without = if to == To::Stay { f } else { self.facts_of(To::Stay) };
@@ -559,10 +562,107 @@ impl Declaration {
     }
 }
 
+/// The blockers an attacker's damage could kill instead of the ones the
+/// engine's split does: it goes through them in one fixed order (CR 510.1c lets
+/// the attacker's controller choose). One split per other set of blockers that
+/// can't be enlarged; what is left over goes to the next one.
+fn other_kills(total: u32, slots: &[DamageSlot]) -> Vec<Vec<(ObjectId, u32)>> {
+    let n = slots.len().min(8);
+    let cost = |set: u32| (0..n).filter(|i| set >> i & 1 == 1).map(|i| slots[i].lethal_minimum).sum::<u32>();
+    if slots.len() < 2 || cost((1 << n) - 1) <= total {
+        return Vec::new();
+    }
+    let (mut left, mut fixed) = (total, 0u32);
+    for (i, s) in slots.iter().enumerate().take(n) {
+        if s.lethal_minimum <= left {
+            fixed |= 1 << i;
+        }
+        left -= left.min(s.lethal_minimum);
+    }
+    let full = |set: &u32| cost(*set) <= total && (0..n).all(|i| set >> i & 1 == 1 || cost(*set | 1 << i) > total);
+    (1..1u32 << n)
+        .filter(full)
+        .filter(|set| *set != fixed)
+        .take(8)
+        .map(|set| {
+            let mut left = total - cost(set);
+            let mut amount = |(i, s): (usize, &DamageSlot)| {
+                if i < n && set >> i & 1 == 1 {
+                    return (s.blocker_id, s.lethal_minimum);
+                }
+                let rest = left.min(s.lethal_minimum);
+                left -= rest;
+                (s.blocker_id, rest)
+            };
+            slots.iter().enumerate().map(&mut amount).collect()
+        })
+        .collect()
+}
+
+/// Damage splits to offer besides phase's own at this prompt.
+pub fn more_splits(state: &GameState) -> Vec<CandidateAction> {
+    let WaitingFor::AssignCombatDamage { player, total_damage, blockers, .. } = &state.waiting_for else { return Vec::new() };
+    other_kills(*total_damage, blockers)
+        .into_iter()
+        .map(|assignments| CandidateAction {
+            action: GameAction::AssignCombatDamage { mode: Default::default(), assignments, trample_damage: 0, controller_damage: 0 },
+            metadata: ActionMetadata::for_actor(Some(*player), TacticalClass::Selection),
+        })
+        .collect()
+}
+
+/// `Declaration::facts` for decisions that aren't declarations, in the same
+/// bytes: a damage split (X the attacker, 12 how many blockers it kills, 24
+/// damage trampling over, 25 and 27 their size and mana value); a target (A
+/// the target, X the creature chosen before it, as in a fight, 7 and 8 whether
+/// each one's power kills the other); 31 which ability of a card (+1).
+pub fn other_facts(view: &GameState, action: &GameAction) -> [u8; FACTS] {
+    let mut f = [0u8; FACTS];
+    let fighter = |id: &ObjectId| view.objects.get(id).filter(|o| o.card_types.core_types.contains(&CoreType::Creature)).map(Fighter::new);
+    let kills = |a: &Fighter, b: &Fighter| !b.indestructible && a.power > 0 && (a.deathtouch || a.power >= b.left);
+    let target = match action {
+        GameAction::AssignCombatDamage { assignments, trample_damage, .. } => {
+            let WaitingFor::AssignCombatDamage { attacker_id, blockers, .. } = &view.waiting_for else { return f };
+            if let Some(x) = fighter(attacker_id) {
+                (f[0], f[1], f[2]) = (signed(x.power, 1), signed(x.left, 1), signed(x.mana, 1));
+            }
+            let dies = |id: &ObjectId, n: u32| blockers.iter().any(|b| b.blocker_id == *id && n >= b.lethal_minimum);
+            let dead: Vec<Fighter> = assignments.iter().filter(|(id, n)| dies(id, *n)).filter_map(|(id, _)| fighter(id)).filter(|b| !b.indestructible).collect();
+            f[12] = bytes(dead.len());
+            f[24] = bytes(*trample_damage as usize);
+            f[25] = signed(dead.iter().map(|b| b.power + b.left.max(0)).sum(), 0);
+            f[27] = signed(dead.iter().map(|b| b.mana + 1).sum(), 0);
+            return f;
+        }
+        GameAction::ActivateAbility { ability_index, .. } => {
+            f[31] = bytes(ability_index + 1);
+            return f;
+        }
+        GameAction::ChooseTarget { target: Some(TargetRef::Object(id)) } => id,
+        GameAction::SelectTargets { targets } => match targets.first() {
+            Some(TargetRef::Object(id)) => id,
+            _ => return f,
+        },
+        _ => return f,
+    };
+    let Some(a) = fighter(target) else { return f };
+    (f[3], f[4], f[5]) = (signed(a.power, 1), signed(a.left, 1), signed(a.mana, 1));
+    let WaitingFor::TargetSelection { selection, .. } = &view.waiting_for else { return f };
+    let before = selection.selected_slots.iter().flatten().filter_map(|t| match t {
+        TargetRef::Object(id) => fighter(id),
+        _ => None,
+    });
+    if let Some(x) = before.last() {
+        (f[0], f[1], f[2]) = (signed(x.power, 1), signed(x.left, 1), signed(x.mana, 1));
+        (f[7], f[8]) = (u8::from(kills(&a, &x)), u8::from(kills(&x, &a)));
+    }
+    f
+}
+
 /// Factors for the bytes of `facts`.
 pub fn facts_scale() -> [f32; FACTS] {
     let mut s = [1.0; FACTS];
-    for k in [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 20, 21, 25, 26, 27, 28, 30] {
+    for k in [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 20, 21, 25, 26, 27, 28, 30, 31] {
         s[k] = 1.0 / 6.0;
     }
     (s[14], s[15], s[24]) = (0.1, 0.1, 0.1);
@@ -751,6 +851,23 @@ mod tests {
         assert_eq!(least_through(vec![Threat { needs: 2, ..t(4, 0b1) }], 0b1), 4);
         assert_eq!(least_through(vec![Threat { blocked: 3, ..t(5, 0b1) }], 0b1), 3);
         assert_eq!(least_through(vec![], 0b1), 0);
+    }
+
+    #[test]
+    fn damage_can_go_to_any_set_of_blockers_it_kills() {
+        let slots = |need: &[u32]| -> Vec<DamageSlot> { need.iter().enumerate().map(|(i, n)| DamageSlot { blocker_id: ObjectId(i as u64), lethal_minimum: *n }).collect() };
+        let kills = |total, need: &[u32]| -> Vec<Vec<u32>> { other_kills(total, &slots(need)).into_iter().map(|s| s.into_iter().map(|x| x.1).collect()).collect() };
+        // Enough for all, or only one blocker: nothing to choose.
+        assert!(kills(5, &[2, 3]).is_empty() && kills(1, &[3]).is_empty());
+        // The engine kills the first; the second is the other choice.
+        assert_eq!(kills(3, &[2, 3]), vec![vec![0, 3]]);
+        assert_eq!(kills(4, &[2, 3]), vec![vec![1, 3]]);
+        // Two of three small ones, or the big one.
+        assert_eq!(kills(4, &[2, 2, 4]), vec![vec![0, 0, 4]]);
+        assert_eq!(kills(4, &[2, 2, 2]), vec![vec![2, 0, 2], vec![0, 2, 2]]);
+        // Can't kill any: phase's split is as good.
+        assert!(kills(1, &[2, 3]).is_empty());
+        assert!(other_kills(4, &slots(&[2, 2, 2])).iter().all(|s| s.iter().map(|x| x.1).sum::<u32>() == 4));
     }
 
     #[test]

@@ -268,7 +268,7 @@ impl Agent for PhaseAgent {
             .collect();
         // phase takes the max with `max_by` (ties: the last); keep that.
         let index = (0..weights.len()).fold(0, |b, i| if weights[i] >= weights[b] { i } else { b });
-        Decided { index, weights }
+        Decided::weighted(index, weights)
     }
 
     fn build(&mut self, obs: &BuildObs, rng: &mut ChaCha8Rng) -> Built {

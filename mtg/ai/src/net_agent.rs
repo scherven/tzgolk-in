@@ -1,6 +1,6 @@
 //! `net:...`: a room agent driven by trained nets (selfplay safetensors).
 //!
-//!   net:pick=PATH,build=PATH,play=PATH[,temp=T][,timing][,noeffect]
+//!   net:pick=PATH,build=PATH,play=PATH[,temp=T][,combat=MODE][,timing][,noeffect]
 //!
 //! On a command line (`room run --agents`, which splits seats on commas)
 //! separate the parts with `+` instead: `net:pick=A+play=B*1,heuristic*7`.
@@ -8,6 +8,10 @@
 //! Any phase without a net falls back to the heuristic agent. `temp` 0
 //! (default) plays the argmax; above 0 it samples at that temperature. Every
 //! decision reports the net's probabilities as its weights (the viewer's bars).
+//!
+//! `combat` overrides how the play net declares attacks and blocks (0 from
+//! phase's list, 1 one creature at a time, 2 as phase's AI would; default: as
+//! it was trained; see `combat`). It has to follow `play`.
 //!
 //! `timing` / `noeffect` put the room's timing rules (`mtg_room::timing`)
 //! over the play net: a forced cast is played, and a struck candidate is
@@ -18,6 +22,7 @@
 
 use std::sync::Arc;
 
+use engine::types::actions::GameAction;
 use mtg_room::agent::{Agent, Built, Decided};
 use mtg_room::cards::CardPool;
 use mtg_room::heuristic::HeuristicAgent;
@@ -27,6 +32,7 @@ use rand_chacha::ChaCha8Rng;
 use selfplay::nn::{softmax, Net, Scratch};
 
 use crate::build::BuildView;
+use crate::combat::{self, Declaration};
 use crate::draft::PickView;
 use crate::encoder::{Detached, Encoder};
 use crate::play::PlayDecision;
@@ -76,8 +82,12 @@ impl NetAgent {
                 "pick" => agent.pick = Some(Net::load_for::<Detached<PickView>>(v, &PickView::spec()).map_err(err)?),
                 "build" => agent.build = Some(Net::load_for::<Detached<BuildView>>(v, &BuildView::spec()).map_err(err)?),
                 "play" => agent.play = Some(Net::load_for::<Detached<PlayDecision>>(v, &PlayDecision::spec()).map_err(err)?),
+                "combat" => match &mut agent.play {
+                    Some(n) => n.mode = v.parse().map_err(|_| format!("net agent: bad combat mode '{v}'"))?,
+                    None => return Err("net agent: combat=MODE goes after play=PATH".into()),
+                },
                 "temp" => agent.temp = v.parse().map_err(|_| format!("net agent: bad temp '{v}'"))?,
-                _ => return Err(format!("net agent: unknown key '{k}' (pick, build, play, temp, timing, noeffect)")),
+                _ => return Err(format!("net agent: unknown key '{k}' (pick, build, play, temp, combat, timing, noeffect)")),
             }
         }
         Ok(agent)
@@ -125,7 +135,7 @@ impl Agent for NetAgent {
             .map(|c| legal.iter().position(|&id| id == vocab.id(&c.name) as u16).map_or(0.0, |j| probs[j]))
             .collect();
         let j = ids.iter().position(|&id| id == legal[k]).unwrap_or(0);
-        Decided { index: index_of[j], weights }
+        Decided::weighted(index_of[j], weights)
     }
 
     fn build(&mut self, obs: &BuildObs, rng: &mut ChaCha8Rng) -> Built {
@@ -161,25 +171,49 @@ impl Agent for NetAgent {
 
     fn act(&mut self, obs: &PlayObs, rng: &mut ChaCha8Rng) -> Decided {
         let Some(net) = &self.play else { return self.fallback.act(obs, rng) };
-        let decision = PlayDecision::new(
+        // As in `PlayGame`: a net trained in steps gets every legal
+        // declaration and damage split, the others phase's list.
+        let listed = obs.candidates.len();
+        let mut candidates = obs.candidates.to_vec();
+        if net.mode == combat::STEPS {
+            candidates.extend(combat::more_splits(obs.view()));
+        }
+        let mut decision = PlayDecision::new(
             obs.view().clone(),
             obs.seat,
-            obs.candidates.to_vec(),
+            candidates,
             Arc::new(obs.deck.to_vec()),
             obs.match_memory.opponent_cards_seen.clone(),
             Vec::new(),
         );
+        decision.mode = net.mode;
+        let on_list = |a: &GameAction| obs.candidates.iter().position(|c| c.action == *a).unwrap_or(0);
+        let declared = match net.mode {
+            combat::STEPS => Declaration::start(obs.view(), obs.seat).map(|mut d| loop {
+                decision.step_to(d.clone());
+                let (legal, _, k) = choose(net, &mut self.sc, decision.clone(), self.temp, rng);
+                if !d.choose(decision.index_of(legal[k]).unwrap_or(0)) {
+                    break d.finish(obs.view());
+                }
+            }),
+            combat::PLANNED => combat::planned(obs.view(), obs.seat),
+            _ => None,
+        };
+        if let Some(action) = declared.filter(|_| listed > 1) {
+            return Decided { index: on_list(&action), weights: Vec::new(), free: Some(action) };
+        }
         let ids = decision.ids.clone();
         if ids.iter().filter(|&&x| x != u16::MAX).count() <= 1 {
             return Decided::bare(ids.iter().position(|&x| x != u16::MAX).unwrap_or(0));
         }
         let verdict = self.timing.as_mut().map(|t| t.judge(obs.view(), obs.seat, obs.candidates));
+        let all = decision.candidates.clone();
         let (legal, probs, k) = choose(net, &mut self.sc, decision, self.temp, rng);
         let weights: Vec<f32> = ids.iter().map(|id| legal.iter().position(|l| l == id).map_or(0.0, |j| probs[j])).collect();
         let mut index = ids.iter().position(|&id| id == legal[k]).unwrap_or(0);
         if let Some(v) = verdict {
             if let Some(i) = v.forced {
-                return Decided { index: i, weights };
+                return Decided::weighted(i, weights);
             }
             if v.struck.contains(&index) {
                 if let Some(i) = (0..ids.len())
@@ -190,6 +224,8 @@ impl Agent for NetAgent {
                 }
             }
         }
-        Decided { index, weights }
+        // A damage split of our own: phase's stands in if the engine refuses it.
+        let free = (index >= listed).then(|| all[index].action.clone());
+        Decided { index: if free.is_some() { 0 } else { index }, weights, free }
     }
 }

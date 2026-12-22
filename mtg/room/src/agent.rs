@@ -33,11 +33,19 @@ use crate::obs::{BuildObs, PickObs, PlayObs};
 pub struct Decided {
     pub index: usize,
     pub weights: Vec<f32>,
+    /// Play decisions only: an answer that need not be on the list, e.g. any
+    /// legal declaration of attackers or blockers (phase's list holds few of
+    /// them). The engine checks it; if it refuses, `index` is used instead.
+    pub free: Option<GameAction>,
 }
 
 impl Decided {
     pub fn bare(index: usize) -> Self {
-        Self { index, weights: Vec::new() }
+        Self::weighted(index, Vec::new())
+    }
+
+    pub fn weighted(index: usize, weights: Vec<f32>) -> Self {
+        Self { index, weights, free: None }
     }
 }
 
@@ -115,7 +123,7 @@ impl Agent for RandomAgent {
 
     fn pick(&mut self, obs: &PickObs, rng: &mut ChaCha8Rng) -> Decided {
         let n = obs.pack.len();
-        Decided { index: rng.random_range(0..n), weights: vec![1.0 / n as f32; n] }
+        Decided::weighted(rng.random_range(0..n), vec![1.0 / n as f32; n])
     }
 
     fn build(&mut self, obs: &BuildObs, rng: &mut ChaCha8Rng) -> Built {
@@ -128,7 +136,7 @@ impl Agent for RandomAgent {
 
     fn act(&mut self, obs: &PlayObs, rng: &mut ChaCha8Rng) -> Decided {
         let n = obs.candidates.len();
-        Decided { index: rng.random_range(0..n), weights: vec![1.0 / n as f32; n] }
+        Decided::weighted(rng.random_range(0..n), vec![1.0 / n as f32; n])
     }
 }
 

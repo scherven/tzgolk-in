@@ -538,7 +538,12 @@ impl Encoder for PlayDecision {
             let action = &self.candidates[i].action;
             row[Self::group(action)] = 1;
             let primary = match &steps {
-                None => self.primary(action),
+                None => {
+                    if self.mode == combat::STEPS {
+                        row[LISTED_ACT..].copy_from_slice(&combat::other_facts(&self.view, action));
+                    }
+                    self.primary(action)
+                }
                 Some((d, to)) => {
                     row[LISTED_ACT..].copy_from_slice(&d.facts(to[i]));
                     d.asked().filter(|_| to[i] != To::Stay)
@@ -559,7 +564,17 @@ impl Encoder for PlayDecision {
                     row[56] = bytes(assignments.len());
                     row[59] = bytes(assignments.len());
                 }
-                GameAction::SelectCards { cards } => row[56] = bytes(cards.len()),
+                GameAction::SelectCards { cards } => {
+                    row[56] = bytes(cards.len());
+                    if self.mode == combat::STEPS && cards.len() > 1 {
+                        // Describe the whole set, not its first card.
+                        let feats: Vec<&[u8; CARD_F]> = cards.iter().filter_map(|c| self.name(*c)).map(|n| vocab.feat(n)).collect();
+                        for (k, r) in row[16..16 + CARD_F].iter_mut().enumerate() {
+                            let sum: usize = feats.iter().map(|f| f[k] as usize).sum();
+                            *r = bytes((sum + feats.len() / 2) / feats.len().max(1));
+                        }
+                    }
+                }
                 _ => {}
             }
             let target = match action {
@@ -788,7 +803,10 @@ impl PlayGame {
                 return None;
             };
             let t = std::time::Instant::now();
-            let contract = issue(&self.full, owner, actor);
+            let mut contract = issue(&self.full, owner, actor);
+            if self.modes[actor.0.min(1) as usize] == combat::STEPS && !contract.candidates.is_empty() {
+                contract.candidates.extend(combat::more_splits(&self.full));
+            }
             if t.elapsed().as_secs_f64() > SLOW_CALL_SECS {
                 let waiting = format!("{:.120}", format!("{:?}", self.full.waiting_for));
                 self.note_slow("issue", t, Site::of(&self.full), Some(waiting), None);

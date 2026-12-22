@@ -8,7 +8,7 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::Instant;
 
-use engine::ai_support::{apply_ai_action_proposal, AiDecisionContract, AiProposalApplication, CandidateAction};
+use engine::ai_support::{apply_ai_action_proposal, ActionMetadata, AiDecisionContract, AiProposalApplication, CandidateAction, TacticalClass};
 use engine::database::ComboTable;
 use engine::game::deck_loading::{load_and_hydrate_decks, resolve_deck_list, DeckList, PlayerDeckList};
 use engine::types::actions::GameAction;
@@ -258,6 +258,8 @@ fn play_inner(
         // Casts cancelled at this very point are not offered again (see guard.rs).
         let guarded = if agent.privileged() { Vec::new() } else { guard.strikes(&state, &contract.candidates) };
         let mut struck: Vec<usize> = guarded.clone();
+        // An answer of its own (`Decided::free`) was refused: hold it to the list.
+        let mut list_only = false;
         let failed = loop {
             let (action, choice, weights) = if agent.privileged() {
                 let Some((action, weights)) = agent.act_privileged(&state, &contract, &mut seat_rngs[p]) else {
@@ -289,8 +291,18 @@ fn play_inner(
                     }
                     w
                 };
-                (contract.candidates[i].action.clone(), Choice::Index(i as u16), weights)
+                match decided.free.filter(|_| !list_only) {
+                    Some(action) => match contract.candidates.iter().position(|c| c.action == action) {
+                        Some(i) => (action, Choice::Index(i as u16), weights),
+                        None => (action.clone(), Choice::Action(Box::new(action)), weights),
+                    },
+                    None => (contract.candidates[i].action.clone(), Choice::Index(i as u16), weights),
+                }
             };
+            // An answer that isn't on the list is checked by the engine alone.
+            if let Choice::Action(_) = &choice {
+                contract.candidates.push(CandidateAction { action: action.clone(), metadata: ActionMetadata::for_actor(Some(actor), TacticalClass::Utility) });
+            }
             // The engine restores the state itself when it refuses an action.
             let before = crate::guard::CastGuard::needs_before(&state, &action).then(|| std::sync::Arc::new(state.clone()));
             let forced = !agent.privileged() && n - struck.len() == 1;
@@ -314,8 +326,9 @@ fn play_inner(
                     contract.state_revision = state.state_revision;
                     refusals.push(crate::refusal::Refusal::new("room", setup.seed, &state, &action, short_debug(&rejection)));
                     match choice {
-                        Choice::Index(i) if !agent.privileged() => struck.push(i as usize),
-                        _ => break Some(EndReason::Rejected(short_debug(&rejection))),
+                        _ if agent.privileged() => break Some(EndReason::Rejected(short_debug(&rejection))),
+                        Choice::Index(i) => struck.push(i as usize),
+                        Choice::Action(_) => list_only = true,
                     }
                 }
             }
