@@ -36,7 +36,7 @@ shared. A new game is one crate, `<game>/ai/`, next to its engine.
 
 ## Optional inputs
 
-Both are off by default (0 in the spec). They are tested by the toy game.
+All are off by default (0 in the spec). The first two are tested by the toy game.
 
 - **Sparse ids** (`n_sparse`, `encode_sparse`, `encode_hidden_sparse`). These are for
   large card pools. Each state lists any number of ids below `n_sparse`, for example
@@ -52,7 +52,17 @@ Both are off by default (0 in the spec). They are tested by the toy game.
   - Tzolk'in: the "Take" bundles would use this, with an id for each position and
     its 96 candidate features.
 
-Shards store both as variable-length rows (CSR). The trainer pads them per minibatch
+- **Modes** (`set_mode`). A game can put the same decision to a seat in more than one
+  way, e.g. a declaration from a short list or one creature at a time (MTG, see
+  `mtg/ai/src/combat.rs`). A net's file names its mode (`ppo.py --mode`), game logs keep
+  each seat's, and search asks every seat in the searching net's.
+  - Appending inputs for a new mode is safe: older nets load with zero weights on them
+    and play exactly as before. Changing or removing inputs is not.
+  - Before a long run, **check that the options offered cover the game's legal moves.**
+    The first MTG nets trained for 2,000 iterations on a list that cut most attacks and
+    blocks.
+
+Shards store ids and features as variable-length rows (CSR). The trainer pads them per minibatch
 only, so thousands of options per decision cost memory only for the minibatch at
 hand.
 

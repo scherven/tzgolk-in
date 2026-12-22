@@ -75,7 +75,7 @@ def main():
         penv = dict(env, MTG_HUMAN_DECKS=str(decks_file)); penv.pop("MTG_HUMAN_POOLS", None)
         judge = a.judge if re.match(r"(net|bot|search):|random$", a.judge) else f"net:{a.judge}"
         r = subprocess.run([a.play_bin, "arena", "--a", judge, "--b", judge, "--deals", str(a.play_deals),
-                            "--players", "2", "--threads", str(a.threads), "--seed", "9", "--quiet", "--results", str(res)],
+                            "--players", "2", "--threads", str(a.threads), "--seed", "9", "--quiet", "--once", "--results", str(res)],
                            capture_output=True, text=True, env=penv)
         if r.returncode:
             sys.exit(r.stderr)

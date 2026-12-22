@@ -164,12 +164,12 @@ def loop(a, out, pairs, env, cards, run_child, stop_state, done_batches, elapsed
         deck_file = d / "decks.jsonl"
         deck_file.write_text("".join(json.dumps({"deck": q["deck"]}) + "\n" for q in pools))
         penv = dict(env, MTG_HUMAN_DECKS=str(deck_file)); penv.pop("MTG_HUMAN_POOLS", None)
-        # The arena plays every deal twice (each policy in seat 0); with one net
-        # on both sides the two games are the same, so only a_seat 0 is kept.
+        # With one net on both sides the arena's two seatings of a deal are the
+        # same game: play one (--once; older binaries play both, so filter too).
         deals = max(1, a.games_per_deck * n // 2)
         res = d / "results.jsonl"
         run_child([a.play_bin, "arena", "--a", f"net:{a.play_net}", "--b", f"net:{a.play_net}", "--deals", str(deals),
-                   "--players", "2", "--threads", str(a.threads), "--seed", str(seed), "--quiet", "--results", str(res)], penv)
+                   "--players", "2", "--threads", str(a.threads), "--seed", str(seed), "--quiet", "--once", "--results", str(res)], penv)
         games = []
         for line in res.read_text().splitlines():
             j = json.loads(line)

@@ -82,7 +82,7 @@ def main():
             df, rf = Path(td) / "d.jsonl", Path(td) / "r.jsonl"
             df.write_text(json.dumps({"deck": t["cards"]}) + "\n" + json.dumps({"deck": pool[t["opp"]]}) + "\n")
             p = subprocess.run([a.play_bin, "arena", "--a", f"net:{NET}", "--b", f"net:{NET}", "--deals", str(a.deals), "--players", "2",
-                                "--threads", str(a.threads), "--seed", str(t["seed"]), "--quiet", "--results", str(rf)],
+                                "--threads", str(a.threads), "--seed", str(t["seed"]), "--quiet", "--once", "--results", str(rf)],
                                env=dict(env, MTG_HUMAN_DECKS=str(df)), capture_output=True, text=True)
             if p.returncode != 0:
                 raise RuntimeError(p.stderr[-400:])

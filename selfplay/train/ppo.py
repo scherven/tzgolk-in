@@ -1221,6 +1221,13 @@ def main():
         if parity > 1e-3:
             say(f"WARNING: Rust and PyTorch disagree on log-probs by {parity:.2e}", log)
 
+        # Drop this iteration's arrays before the next games are played: a Mac's
+        # GPU buffers come out of the memory the games need.
+        obs = hid = base = act = present = t_score = t_aux = t_adv = old_lp = None
+        legal_d = afeat_d = sp_d = hsp_d = legal_r = afeat_r = sp_r = hsp_r = tgt_r = hastgt = b = None
+        if dev.type == "mps":
+            torch.mps.empty_cache()
+
         # Before this iteration's eval exports the net: a reset changes it.
         if life:
             why = life.due(it)

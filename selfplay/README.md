@@ -23,8 +23,10 @@ Wingspan would fit.
   - `runner.rs` plays many games per thread with batched net calls.
   - `records.rs` holds the formats: temporary training shards, and kept game logs of
     about 2 bytes per decision that replay exactly.
-  - `cli.rs` has `spec`, `collect`, `arena` (paired deals with a 95% CI) and
-    `replay-check`.
+  - `cli.rs` has `spec`, `collect`, `arena` (paired deals with a 95% CI; `--results FILE`
+    keeps every game's result) and `replay-check`.
+  - `bank.rs` plays out the options of sampled decisions in shared worlds, to measure what
+    search could gain at any budget (`<bin> bank`).
   - `search.rs` is Gumbel root search.
   - `chance.rs` has the deal-seeded shuffles and dice that make replay and paired deals
     work.
@@ -41,7 +43,11 @@ Wingspan would fit.
 Policy specs for the arena:
 - `net:PATH`, the argmax policy;
 - `net:PATH@T`, sampling at temperature T;
-- `search:PATH@SIMS[,K]`, Gumbel root search;
+- `net:PATH^M`, the net asked in the game's mode M (`Game::set_mode`) instead of the one
+  its file names;
+- `search:PATH@SIMS[,K]` or `search:PATH@key=v,...`, Gumbel root search (keys in
+  `SearchCfg`; e.g. `ahead=4` stops a playout 4 game phases later and lets the value head
+  judge);
 - `bot:NAME`, a scripted bot from the layer;
 - `random`.
 

@@ -28,6 +28,9 @@
 //!             [--seed 7] [--out FILE.json] [--log GAMES.bin.zst] [--quiet]
 //!             [--a-until PHASE --a-then SPEC]   (A's seat is played by the
 //!             --a-then agent from game phase PHASE on: `Game::phase`)
+//!             [--results FILE.jsonl]   (every game's deal, seat of A, scores)
+//!             [--once]   (each deal once, A in seat 0: for an agent against
+//!             itself, whose other seatings repeat the same game)
 //! <bin> bank --net NET --out FILE.jsonl --games N ... (see `bank`)
 //! <bin> replay-check --log GAMES.bin.zst [--players 2]
 //! <bin> stats --log GAMES.bin.zst [--max N] [--every K] [--threads 1]
@@ -35,7 +38,9 @@
 //!
 //! Policy SPEC: `net:PATH` (argmax), `net:PATH@T` (sample at temperature T),
 //! `net:PATH~K` plays the net's style slot K (with @T after it if wanted),
-//! either with `#GROUP=MULT,...` appended to scale the odds of the game's
+//! `net:PATH^M` asks the net in the game's mode M instead of the one it was
+//! trained in (`Game::set_mode`; after ~K, before @T),
+//! each with `#GROUP=MULT,...` appended to scale the odds of the game's
 //! action groups (`spec.action_groups`; MULT 0 removes them),
 //! `search:PATH@SIMS[,K]` or `search:PATH@key=v,...` (Gumbel root search;
 //! keys in `SearchCfg::parse`),
@@ -515,8 +520,9 @@ pub fn arena<G: Game>(a: &Args) -> serde_json::Value {
     let mut rng = SmallRng::seed_from_u64(seed);
     let deal_seeds: Vec<u64> = (0..deals).map(|_| rng.gen()).collect();
     let mut setups = Vec::new();
+    let seatings = if a.flag("once") { 1 } else { n as usize };
     for (d, &deal) in deal_seeds.iter().enumerate() {
-        for rot in 0..n as usize {
+        for rot in 0..seatings {
             let mut seat_policy = vec![1u8; n as usize];
             seat_policy[rot] = 0;
             let mut switch = vec![None; n as usize];

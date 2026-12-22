@@ -77,6 +77,10 @@ pub struct SearchCfg {
     /// Without `to_end`: stop at the mover's `turns`-th next turn-level
     /// decision (1 = the very next) and use the value head there.
     pub turns: u32,
+    /// `ahead=N` (> 0): stop at the mover's first decision at least N phases of
+    /// the game later (`Game::phase`; MTG: game turns) and use the value head
+    /// there. Overrides `turns` and `end`.
+    pub ahead: u32,
     /// Search every decision, not just turn-level ones (kind 0). Sub-decisions
     /// are otherwise played by the net's argmax.
     pub all_kinds: bool,
@@ -99,13 +103,13 @@ pub struct SearchCfg {
 
 impl Default for SearchCfg {
     fn default() -> Self {
-        SearchCfg { sims: 16, k: 4, c_visit: 50.0, c_scale: 1.0, max_depth: 1000, norm_scale: 0.0, same_worlds: false, to_end: false, turns: 10, all_kinds: false, play_net: false, frac: 1.0, pick: 0, seed: 0 }
+        SearchCfg { sims: 16, k: 4, c_visit: 50.0, c_scale: 1.0, max_depth: 1000, norm_scale: 0.0, same_worlds: false, to_end: false, turns: 10, ahead: 0, all_kinds: false, play_net: false, frac: 1.0, pick: 0, seed: 0 }
     }
 }
 
 impl SearchCfg {
     /// Parse `SIMS[,K]` or `key=value,...` (keys: sims, k, cv, cs, norm,
-    /// same, end), on top of the defaults.
+    /// same, end, turns, ahead...), on top of the defaults.
     pub fn parse(s: &str) -> Result<SearchCfg, String> {
         let mut c = SearchCfg::default();
         for (i, part) in s.split(',').filter(|p| !p.is_empty()).enumerate() {
@@ -123,6 +127,7 @@ impl SearchCfg {
                 "same" => c.same_worlds = v == "1",
                 "end" => c.to_end = v == "1",
                 "turns" => c.turns = v.parse().map_err(|_| bad())?,
+                "ahead" => c.ahead = v.parse().map_err(|_| bad())?,
                 "all" => c.all_kinds = v == "1",
                 "play" => c.play_net = match v { "net" => true, "search" => false, _ => return Err(bad()) },
                 "pick" => c.pick = match v { "search" => 0, "target" => 1, "visited" => 2, _ => return Err(bad()) },
@@ -159,6 +164,7 @@ struct Root {
     visits: Vec<u32>,
     root_value: f32,
     score_scale: f32,
+    phase: u32,
 }
 
 fn margin(v: &[f32], n: usize) -> f32 {
@@ -252,7 +258,7 @@ pub fn search_seeded<G: Game>(
             order.truncate(cfg.k.min(l.len()));
             let p = g.mover().expect("search needs a game at a decision");
             let rv = value_margin(net, *g, &value[i * spec.max_players..(i + 1) * spec.max_players]);
-            Root { p, qsum: vec![0.0; l.len()], visits: vec![0; l.len()], legal: l, logits: lg, gumbel, cands: order, root_value: rv, score_scale: spec.score_scale }
+            Root { p, qsum: vec![0.0; l.len()], visits: vec![0; l.len()], legal: l, logits: lg, gumbel, cands: order, root_value: rv, score_scale: spec.score_scale, phase: g.phase() }
         })
         .collect();
 
@@ -409,7 +415,11 @@ fn run_sims<G: Game>(
                     if m == p && g.decision_kind() == 0 {
                         turns[i] += 1;
                     }
-                    let leaf = (!cfg.to_end && turns[i] >= cfg.turns.max(1)) || depth[i] >= cfg.max_depth;
+                    let there = match cfg.ahead {
+                        0 => !cfg.to_end && turns[i] >= cfg.turns.max(1),
+                        n => m == p && g.phase() >= roots[*ri].phase + n,
+                    };
+                    let leaf = there || depth[i] >= cfg.max_depth;
                     need.push((i, leaf));
                 }
             }
