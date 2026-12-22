@@ -4,8 +4,9 @@
 usage: bank_study.py BANK.jsonl... [--kinds 0=priority,1=attack,...] [--boot 400]
 
 A root is one decision with up to K moves, each played out in the same W
-sampled worlds (selfplay/src/bank.rs). The margin z is +-1 plus nothing else in
-MTG (win = +1, loss = -1), so a gap of 0.02 is one point of win rate.
+sampled worlds (selfplay/src/bank.rs). The margin z is own score minus the
+opponent's: +2 for a win and -2 for a loss in MTG, so a gap of 0.04 is one point
+of win rate (PTS; until 2026-12-21 21:35 this read 0.02, which doubled every gain).
 
 Everything that picks a move and then scores it does so on different worlds
 (cross-fitting: pick on some worlds, score on the others), because the best of
@@ -27,6 +28,9 @@ import json
 import math
 
 import numpy as np
+
+
+PTS = 25  # points of win rate per unit of margin
 
 
 def load(paths):
@@ -124,7 +128,7 @@ def main():
         raw = z.var(1, ddof=1).mean()
         rows.append((true, s2, raw, k))
     rows = np.array(rows)
-    print("\n1. how far apart the moves are (margin units; 0.02 = 1 point of win rate)")
+    print("\n1. how far apart the moves are (margin units; 0.04 = 1 point of win rate)")
     print(f"{'kind':>10} {'roots':>6} {'share':>6} {'moves':>5} {'real SD':>8} {'noise SD/world':>15} {'raw SD':>7} {'worlds for SNR 1':>17}")
     for nm, m in masks:
         if m.sum() < 5:
@@ -147,12 +151,12 @@ def main():
             continue
         cells = []
         for n in ns:
-            g, h = ci(gains[n] * 50, m)
+            g, h = ci(gains[n] * PTS, m)
             cells.append(f"{g:+6.2f} ±{h:4.2f}")
             report[nm][f"gain_n{n}"] = [g, h]
         mp = m & played
         samp = np.array([r["z"][0].mean() - r["z"][r["played"]].mean() if r["played"] is not None else 0 for r in roots])
-        g, h = ci(samp * 50, mp)
+        g, h = ci(samp * PTS, mp)
         print(f"{nm:>10} " + " ".join(f"{c:>13}" for c in cells) + f"   {g:+6.2f} ±{h:4.2f}")
 
     # 3. Truncated playouts with the value net.
@@ -166,10 +170,10 @@ def main():
             continue
         cells = []
         for d in range(H):
-            g, h = ci(tg[d] * 50, m)
+            g, h = ci(tg[d] * PTS, m)
             cells.append(f"{g:+6.2f} ±{h:4.2f}")
             report[nm][f"trunc_d{d + 1}"] = [g, h]
-        g, h = ci(gains[n] * 50, m)
+        g, h = ci(gains[n] * PTS, m)
         print(f"{nm:>10} " + " ".join(f"{c:>13}" for c in cells) + f" {f'{g:+6.2f} ±{h:4.2f}':>13}")
 
     # How good the value net is at judging moves: correlation of a truncated
@@ -200,7 +204,7 @@ def main():
         m = (p1 >= lo) & (p1 < hi)
         if m.sum() < 5:
             continue
-        g, h = ci(gains[ns[-1]] * 50, m)
+        g, h = ci(gains[ns[-1]] * PTS, m)
         print(f"   {lo:.2f}-{min(hi, 1):.2f}: {weight[m].sum() / weight.sum():6.1%} of decisions, gain {g:+.2f} ±{h:.2f}")
     if a.json:
         json.dump(report, open(a.json, "w"), indent=1)

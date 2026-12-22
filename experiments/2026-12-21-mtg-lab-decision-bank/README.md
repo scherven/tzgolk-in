@@ -30,20 +30,27 @@ question (c33f5133, 18:06 local).
 none set (found in the sources).
 
 ## Results
-Piece 1 of 4: 155 roots, 64 worlds, up to 6 moves, 49 decisions per playout. Full output: `results/bank_study-c08-1.txt`.
-- Real SD between moves 0.27 margin units vs noise 0.82 per world: ~9 worlds for SNR 1 overall (blocks 5, priority 22).
-- Best of K vs the net's likeliest move, all kinds: n=2 +0.38 +-0.66, n=8 +1.97 +-1.88, n=32 **+2.86 +-2.46** points at that decision.
-- Truncated at the mover's d-th next turn and scored by the value net (n=32): d=1 +0.09 +-2.52, d=4 +3.76 +-2.67, to the end
-  +2.86 +-2.37. One world's noise SD 0.28 (d=1) to 1.14 (end); correlation with the true difference peaks ~0.86 at d=6.
-- The net's likeliest move vs the move sampled for the game: -0.54 +-0.88 (no difference).
+Piece 1 of 4: 155 roots, 64 worlds, up to 6 moves, 49 decisions per playout. Full output: `results/bank_study-c08-1.txt`
+(rerun 2026-12-21 21:27).
+
+**Correction:** until 21:35 on 2026-12-21 `bank_study.py` counted a win as +1 instead of +2 margin, so every gain it printed, and the
+first version of this record, was twice too big. The numbers below are right; ratios (noise, worlds needed, correlations) never changed.
+
+- Real SD between moves 0.27 margin units (a win is +2, a loss -2) vs noise 0.82 per world: ~9 worlds for SNR 1 overall (blocks 5,
+  priority 22).
+- Best of K vs the net's likeliest move, all kinds, points of win rate at that decision: n=2 +0.19 +-0.33, n=8 +0.98 +-0.94, n=32
+  **+1.43 +-1.23**.
+- Stopped at the mover's d-th next turn and scored by the value net (n=32): d=1 +0.04 +-1.26, d=4 **+1.88 +-1.33**, to the end +1.43
+  +-1.18. One world's noise SD 0.28 (d=1), 0.50 (d=4), 1.14 (end); correlation with the true difference peaks ~0.86 at d=6.
+- The net's likeliest move vs the move sampled for the game: -0.27 +-0.44 (no difference).
 
 ## Verdict
-Preliminary (155 roots): search over c08's top 6 moves could gain a few points per decision, but intervals are as wide as the
-effects; at least ~10-20 worlds per decision are needed and playouts truncated 4-6 turns ahead look as good as playing to the end
-for less cost. Not enough roots yet to act on.
+Preliminary (155 roots): search over c08's top 6 moves gains 1-2 points per decision, with intervals nearly as wide as the effect; at least
+~10-20 worlds per decision are needed when playing to the end. Playouts that stop 4-6 turns ahead look as good for about a fifth of the
+noise and less time. Not enough roots yet to act on.
 
 ## Next
-Queued at pause (~20:33 local): `cpu/046-bank-c08-2`, `052-bank-c08-3`, `055-bank-c08-4` (same settings). Rerun `bank_study.py`
+Queued: `cpu/043-bank-c08-2` to `-4` (moved forward 21:30) (same settings). Rerun `bank_study.py`
 over all four files.
 
 ## Sources
