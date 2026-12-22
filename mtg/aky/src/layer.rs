@@ -204,10 +204,9 @@ impl Layer {
         todo!("W3")
     }
 
-    /// A copy to play on in, cheaper to step (`eng::look_ahead`). `counts` start
-    /// at 0.
+    /// A copy to play on in. `counts` start at 0.
     pub fn look_ahead(&self) -> Layer {
-        Layer { engine: crate::eng::look_ahead(&self.engine), memory: self.memory.clone(), counts: Counts::default() }
+        Layer { engine: self.engine.clone(), memory: self.memory.clone(), counts: Counts::default() }
     }
 }
 
