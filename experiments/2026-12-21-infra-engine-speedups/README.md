@@ -6,7 +6,7 @@ kind: test
 status: running
 started: 2026-12-21 18:20
 ended:
-machine: both
+machine: mac
 asked_by: user
 recorded: live
 related: [2026-12-21-infra-selfplay-runner-speedups, 2026-12-21-mtg-play-steps, 2026-12-16-infra-build-profile-iter, 2026-12-21-mtg-next-bridge-phase0]
@@ -16,14 +16,23 @@ related: [2026-12-21-infra-selfplay-runner-speedups, 2026-12-21-mtg-play-steps, 
 "is it possible to speed up any more parts of the process?" (user, 2026-12-21, as quoted in `2026-12-21-infra-selfplay-runner-speedups`). Self-play and search spend nearly all their time inside phase: 41% listing legal plays and 42% applying actions, against 3% for the net. Can phase be made faster without changing any game? If so, every later run, search and test gets more games from the same machine.
 
 ## Setup
-- **Code:** phase at 996879e820 (0.146.0). Ten commits on branch `tzgolk/perf` (HEAD 7d0f60c181), worktree `mtg/phase-wt.nosync/perf`, one per change, never pushed. Player: commit 9d5e774.
-- **Old arm:** that player on the unmodified engine, with my measuring hooks (`code/harness-old.patch`). On the Mac: `mtg/data.nosync/lab/perfws/bin/base-harness`, and without hooks `lab/bin/mtg-play11`.
+- **Base:** phase at b0bbee8ebc (0.149.0, `tzgolk/base`). The work began on 996879e820 (0.146.0) and was moved on 2026-12-21 between 22:30 and midnight, before any changed engine had run.
+- **Code:** ten commits, one per change, and the merge onto the new base, on branch `tzgolk/perf` (HEAD e7c298832d), worktree `mtg/phase-wt.nosync/perf`, never pushed. The state before the merge is `tzgolk/perf-0146` (7d0f60c181).
+- **Player:** commit a2af269, which reads 0.149's getters.
+- **Old arm:** that player on b0bbee8ebc, with my measuring hooks (`code/harness-old.patch`).
 - **New arm:** the same player and hooks on the changed engine (`code/harness-new.patch`). The player calls `apply_ai_action_proposal_undisplayed`, a one-line change.
-- **Build:** profile `iter` with its standard settings for both arms (opt-level 3, no link-time optimisation, 256 code units, incremental files). Two compiles of the changed engine on the Mac, with incremental files off, were stopped by my watchdog at 10 GB (after 219 s) and at 14 GB (after 1,167 s). The changed engine passed the type check there, but no binary of it exists yet. Both arms are now to be built on the PC.
-- **Checks:** `mtg/tools/engine_check.py`, on the PC. Steps A to D ask whether play is identical, step E times it. Its header has the steps, the build commands, and the 39 input files with their SHA-1s (384 MB; `--pack` gathers them).
-- **Data:** self-play and logged games of FDN, DSK and KTK, with the c08 nets (mode 0) and the `steps` nets (mode 1: combat one creature at a time). About 3,700 logged games.
-- **Control, on the Mac:** the old engine against itself. 1,800 self-play games (18 runs of 100) and the fingerprints of 1,701 replays (184 of them with sampled worlds) were all equal. Cycles of two runs differed by a factor of 0.88 to 1.06, instructions by 0.995 to 1.004.
-- **Scratch scripts:** in `code/`: profile readers (`rest*.py`, `tree.py`, `split.py`, `names.py`, `replays.py`), the commit stack (`stack.py`, `commit_stack.py`), the hooks' making (`port_hooks3.py`, `port.py`, `portable.py`), the Mac's drivers (`identity.py`, `hashes.py`, `build.sh`, `guard.py`).
+- **Build:** profile `iter` with its standard settings for both arms (opt-level 3, no link-time optimisation, 256 code units, incremental files). Two compiles of the changed engine on the Mac (0.146), with incremental files off, were stopped by my watchdog at 10 GB (after 219 s) and at 14 GB (after 1,167 s). Tonight's builds are made on the Mac from exported sources, `code/build.py`. The merged engine passes the compiler's type check with `phase-ai`, `draft-core` and our player, under both sets of hooks (2026-12-22 00:24 to 00:32, 6.5 GB at most).
+- **Checks:** `mtg/tools/engine_check.py`. Steps A to D ask whether play is identical, step E times it. Its header has the steps, the build commands and the 9 nets and decks with their SHA-1s. Fresh logs: the old arm plays 3,600 games (FDN, DSK, KTK; mode 0 and 1; seeds 1 to 6), and both arms replay them. Logs from 0.146 are not used.
+- **Card files:** not pinned, because each engine needs its own. The script writes down their SHA-1s, points both arms at the same files, and stops if one changes. On 2026-12-21 at 23:16 they were card-data.json 50fd732722 and coverage-data.json 6485145ac6 (both made by b0bbee8ebc at 23:02, by another session) and draft-pools.json c4f87d6a77 (from 16 December).
+- **Nets:** the c08 nets (mode 0) and the `steps` nets (mode 1: combat one creature at a time).
+- **Control, on the Mac with 0.146:** the old engine against itself. 1,800 self-play games (18 runs of 100) and the fingerprints of 1,701 replays (184 of them with sampled worlds) were all equal. Cycles of two runs differed by a factor of 0.88 to 1.06, instructions by 0.995 to 1.004.
+- **Scratch scripts,** in `code/`:
+  - profile readers: `rest*.py`, `tree.py`, `split.py`, `names.py`, `replays.py`
+  - the commit stack: `stack.py`, `commit_stack.py`
+  - the hooks' making: `port_hooks3.py`, `port.py`, `portable.py`, then `port_a2af269.py` for the new player
+  - the Mac's drivers: `identity.py`, `hashes.py`, `build.sh`, `check.sh`, `guard.py`, `typecheck.sh`, then `build.py` for 0.149
+  - reading upstream's changes: `callees.py` and `callees2.py`, `moved.py`, `fn.py`, `typedef.py`, `fields.py`, `updiff.py` and `updiff_gap.py`, `tapped_statics.py` and `tapped_sets.py`
+  - `standin.py`, a small program in `mtg-play`'s place, for testing the flow of `engine_check.py`
 
 ## Decision rule
 Written 2026-12-21 21:32, before any changed engine had been built.
@@ -32,12 +41,28 @@ Written 2026-12-21 21:32, before any changed engine had been built.
 3. **Per change.** A change whose hot spots shrink by less than 1% of the old engine's time is named as small, and the coordinator decides whether to keep it.
 4. **Build options** (profile-guided optimisation, `target-cpu=native`) are measured and reported only. Worth proposing from 5% fewer cycles on top.
 
-What was known by then: a profile of the unmodified engine, and from it a guess of 38% to 45% less time.
+What was known by then: a profile of the unmodified engine (0.146), and from it a guess of 38% to 45% less time.
 
 Amended 2026-12-21 22:20, still before any changed engine had run: Windows counts no cycles, so on the PC rule 2 uses CPU seconds, with the same limit of 0.95.
 
-## Results
+Amended 2026-12-22 00:40, with nothing run on 0.149 yet:
+- "Every logged game must replay" now means the games that the old arm plays for this check. A game that replays on neither side is counted, and more than one in a hundred of a log fails the step.
+- Both arms moved from phase 0.146 to 0.149, and from the PC to the Mac: the user wants nothing started on the PC tonight. So rule 2 uses cycles again.
+- The other rules stand, for 0.149.
 
+## Results
+The merged code is type-checked only. It has never run. On the side:
+
+**Our own code: a deck's cards kept between games** (`mtg/research/bridge2/patches/room-keep-deck-cards.patch`, `mtg/room` only). Measured, no gain visible, not landed; worth one more look only on a quiet machine. The coordinator built and ran it on 0.146 (`mtg-play13` against `mtg-play13-keep`; runs in `mtg/data.nosync/lab/perfws/keep/`):
+
+| Question | Result |
+|---|---|
+| Same games? c08, 60 games, 5,147 decisions; steps-start, 60 games, 6,580 decisions | equal |
+| Instructions, new over old (60 games, seeds 1 and 2, 3 repeats) | x0.999; two runs of the old build x0.998 |
+| Cycles, new over old | x0.997, single runs from 0.80 to 1.09; two runs of the old build 0.96 to 1.01 |
+| The same as the mean of the six pairs, with 95% interval (mine, from `speed.jsonl`) | instructions 1.000 ± 0.004, cycles 0.98 ± 0.13 |
+
+I had expected 5% of the cycles. The noise is larger than that, so it can't be ruled out either. It was never part of the 38% to 45% above.
 
 ## Verdict
 

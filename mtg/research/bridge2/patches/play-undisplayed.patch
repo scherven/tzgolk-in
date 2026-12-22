@@ -1,6 +1,7 @@
 Self-play and search apply actions without working out the fields only a screen reads.
 Needs the engine branch tzgolk/perf (commit a8696ef75f). Apply once that is merged into tzgolk/base:
 git apply mtg/research/bridge2/patches/play-undisplayed.patch
+Made against mtg/ai at a2af269.
 
 --- a/mtg/ai/src/play.rs
 +++ b/mtg/ai/src/play.rs
@@ -8,12 +9,12 @@ git apply mtg/research/bridge2/patches/play-undisplayed.patch
  use std::sync::Arc;
  
  use engine::ai_support::{
--    ai_decision_state, apply_ai_action_proposal, candidate_actions, AiDecisionContract, AiProposalApplication, BasicLegalityFilter, CandidateAction,
-+    ai_decision_state, apply_ai_action_proposal_undisplayed, candidate_actions, AiDecisionContract, AiProposalApplication, BasicLegalityFilter, CandidateAction,
-     CandidateFilter,
+-    ai_decision_state, apply_ai_action_proposal, candidate_actions, ActionMetadata, AiDecisionContract, AiProposalApplication, BasicLegalityFilter,
++    ai_decision_state, apply_ai_action_proposal_undisplayed, candidate_actions, ActionMetadata, AiDecisionContract, AiProposalApplication, BasicLegalityFilter,
+     CandidateAction, CandidateFilter, TacticalClass,
  };
  use engine::game::combat::AttackTarget;
-@@ -930,7 +930,7 @@
+@@ -987,7 +987,7 @@
          let site = Site::of(&self.full);
          self.steps += 1;
          let t = std::time::Instant::now();

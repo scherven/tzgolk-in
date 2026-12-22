@@ -1,5 +1,3 @@
-diff --git a/mtg/ai/src/bin/mtg-play.rs b/mtg/ai/src/bin/mtg-play.rs
-index a414879..5ad7c49 100644
 --- a/mtg/ai/src/bin/mtg-play.rs
 +++ b/mtg/ai/src/bin/mtg-play.rs
 @@ -1,15 +1,238 @@
@@ -242,7 +240,7 @@ index a414879..5ad7c49 100644
          std::env::set_var("MTG_MAX_GAME_SECS", "1e9");
      }
      let _ = mtg_ai::ctx::ctx();
-@@ -17,5 +240,8 @@ fn main() {
+@@ -17,5 +240,8 @@
      if args.first().map(String::as_str) == Some("extras") {
          return mtg_ai::extras::main(&args[1..]);
      }
@@ -251,22 +249,20 @@ index a414879..5ad7c49 100644
 +    }
      selfplay::cli::main::<mtg_ai::play::PlayGame>();
  }
-diff --git a/mtg/ai/src/play.rs b/mtg/ai/src/play.rs
-index 5b27384..f4dbb81 100644
 --- a/mtg/ai/src/play.rs
 +++ b/mtg/ai/src/play.rs
-@@ -27,7 +27,7 @@ use std::collections::HashMap;
+@@ -27,7 +27,7 @@
  use std::sync::Arc;
  
  use engine::ai_support::{
--    ai_decision_state, apply_ai_action_proposal, candidate_actions, AiDecisionContract, AiProposalApplication, BasicLegalityFilter, CandidateAction,
-+    ai_decision_state, apply_ai_action_proposal, apply_ai_action_proposal_undisplayed, candidate_actions, AiDecisionContract, AiProposalApplication, BasicLegalityFilter, CandidateAction,
-     CandidateFilter,
+-    ai_decision_state, apply_ai_action_proposal, candidate_actions, ActionMetadata, AiDecisionContract, AiProposalApplication, BasicLegalityFilter,
++    ai_decision_state, apply_ai_action_proposal, apply_ai_action_proposal_undisplayed, candidate_actions, ActionMetadata, AiDecisionContract, AiProposalApplication, BasicLegalityFilter,
+     CandidateAction, CandidateFilter, TacticalClass,
  };
  use engine::game::combat::AttackTarget;
-@@ -803,7 +803,9 @@ impl PlayGame {
-                 return None;
-             };
+@@ -834,7 +834,9 @@
+                 continue;
+             }
              let t = std::time::Instant::now();
 +            let m0 = meter::now();
              let mut contract = issue(&self.full, owner, actor);
@@ -274,7 +270,7 @@ index 5b27384..f4dbb81 100644
              if self.modes[actor.0.min(1) as usize] == combat::STEPS && !contract.candidates.is_empty() {
                  contract.candidates.extend(combat::more_splits(&self.full));
              }
-@@ -811,6 +813,7 @@ impl PlayGame {
+@@ -842,6 +844,7 @@
                  let waiting = format!("{:.120}", format!("{:?}", self.full.waiting_for));
                  self.note_slow("issue", t, Site::of(&self.full), Some(waiting), None);
              }
@@ -282,7 +278,7 @@ index 5b27384..f4dbb81 100644
              if contract.candidates.is_empty() {
                  // As in the room: cancel a pending cast nothing can complete.
                  if let Some(next) = self.guard.host_cancel(&self.full) {
-@@ -847,7 +850,10 @@ impl PlayGame {
+@@ -878,7 +881,10 @@
                  }
                  continue;
              }
@@ -293,7 +289,7 @@ index 5b27384..f4dbb81 100644
              let opp = PlayerId(1 - actor.0.min(1));
              let hidden: Vec<String> = self
                  .full
-@@ -930,7 +936,11 @@ impl PlayGame {
+@@ -987,7 +993,11 @@
          let site = Site::of(&self.full);
          self.steps += 1;
          let t = std::time::Instant::now();
@@ -306,9 +302,9 @@ index 5b27384..f4dbb81 100644
          self.note_slow("apply", t, site, None, Some(&action));
          match applied {
              AiProposalApplication::AppliedAction { .. } | AiProposalApplication::AppliedStackPass { .. } => {
-@@ -1240,3 +1250,302 @@ fn heuristic_bot(g: &PlayGame, legal: &[u16], _rng: &mut SmallRng) -> usize {
-         })
-         .unwrap_or(0)
+@@ -1391,3 +1401,302 @@
+         assert!(worlds > 100);
+     }
  }
 +
 +/// Perf harness (scratch copy only): fingerprints of everything a game shows,

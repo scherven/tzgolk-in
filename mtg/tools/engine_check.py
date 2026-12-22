@@ -1,11 +1,13 @@
 #!/usr/bin/env python3.12
 r"""Does a changed phase engine play exactly the same games as the old one, and how much less CPU does it need?
 Runs on Windows and on the Mac with Python 3.12 and numpy. It starts OLD and NEW and nothing else (no shell).
+OLD is phase b0bbee8ebc (tzgolk/base, 0.149), NEW is tzgolk/perf at e7c298832d, both under our player of a2af269.
 
   py -3.12 mtg/tools/engine_check.py --old OLD --new NEW --data PACK --out DIR --threads 14
       --steps A,B       only these steps (default A,B,C,D,E)
+      --cards PHASE     take the card files from PHASE/client/public (default: PACK/phase, or mtg/phase.nosync)
       --procs 8         at most 8 processes at once (default: one per thread; each needs 0.8 GB).
-                        B, C and D then give each process more threads; A always uses one thread per process.
+                        B, C and D then give each process more threads; self-play always uses one thread per process.
       --reps 2          rounds of step E
       --tiny            one or two games of everything: does it run here at all?
   py -3.12 mtg/tools/engine_check.py --pack DIR                                      collect the input files (Mac)
@@ -17,47 +19,77 @@ THE STEPS. A to D end in PASS or FAIL. OLD and NEW are `mtg-play` with my measur
      at a time). Every record file must be equal. Two things differ even between two runs of one build, because the
      encoder walks a randomly ordered map: the order of a decision's sparse ids (compared as sorted lists), and with it
      the last digits of logp (up to 1.3e-4 seen in 1,800 games; compared to 1e-3).
-  B  About 3,700 logged games replayed by both. At every decision the legal moves and the net's inputs must be equal,
-     and at the end the result and the whole state. Every game must also replay on OLD, or B proves little (the logs
-     come from the Mac). One failure is known and allowed: fdn-01, game 68.
-  C  About 2,000 of these games, and sampled worlds, again on NEW with PHASE_PAYMENT_PLAN_AUDIT=1: the engine also works
-     out the answer of every payment shortcut the long way and stops on a difference. Must be equal to the runs without.
-  D  The whole state and the seat's view at every decision, forced ones included, for the first 30 games of six logs;
-     and sampled worlds played on by the heuristic, as a search would (positions the logs never reach). NEW runs twice:
-     as in training, where what only a screen shows is left out of the comparison, and with MTG_DISPLAYED=1, where
-     everything must be equal.
+  B  3,600 games replayed by both: those that OLD played in step A, and as many that it plays only for this (seeds 4-6).
+     Logs from before phase 0.149 aren't used, since other rules may not replay them. At every decision the legal moves
+     and the net's inputs must be equal, and at the end the result and the whole state. In seed 6 the player has the
+     engine try out every target first (MTG_CHECK_TARGETS=1), as it did until 2026-12-22. Games that replay on neither
+     side are counted; more than one in a hundred of a log is a FAIL, because B then proves little.
+  C  The 1,800 games of seeds 4-6, and sampled worlds, again on NEW with PHASE_PAYMENT_PLAN_AUDIT=1: the engine also
+     works out the answer of every payment shortcut the long way and stops on a difference. Must be equal to the runs
+     without.
+  D  The whole state and the seat's view at every decision, forced ones included, for the first 30 games of the six logs
+     of seed 1; and sampled worlds from seed 4 played on by the heuristic, as a search would (positions the logs never
+     reach). NEW runs twice: as in training, where what only a screen shows is left out of the comparison, and with
+     MTG_DISPLAYED=1, where everything must be equal.
   E  CPU seconds, alone on the machine: old, new, old again, order reversed every other round. The start-up (measured
      with `spec`) is taken off. On the Mac also instructions and cycles.
-Cost, estimated from the Mac's timings of the old build: A to D about 2 hours of CPU together, E half an hour alone.
+Cost, an estimate from the Mac's timings of phase 0.146 (0.5 s for a game of self-play): in hours of CPU, A 0.5, B 1, C 0.5,
+D 1; so 15 to 30 minutes on 14 threads. E takes 40 minutes, alone on the machine.
+Not covered: phase's own AI as an opponent (it plays by the clock, so two runs of one build differ too), drafts, and
+formats other than two-player games of these three sets.
 
 STOP AND RESUME. Ctrl-C, SIGTERM or a file DIR/STOP end it; the same command goes on where it was. Every finished run is
-written to DIR at once. DIR belongs to one pair of binaries. At the end: DIR/summary.json and DIR/summary.txt, over all
-steps that DIR has results of. Exit code 0: nothing failed, 1: a FAIL, 130: stopped.
+written to DIR at once. DIR belongs to one pair of binaries and one set of card files. At the end: DIR/summary.json and
+DIR/summary.txt, over all steps that DIR has results of. Exit code 0: nothing failed, 1: a FAIL, 130: stopped.
 
-WHAT MUST BE ON DISK. The 39 files of the table below (cards, nets, decks, game logs), with these SHA-1s; they are checked
-first. On the Mac they lie at the paths in the last column. For another machine, --pack copies them into one folder (384
-MB, with a manifest.json) and --data names that folder there. No human data is among them.
+WHAT MUST BE ON DISK. The 9 files of the table below (nets and decks, 163 MB), with these SHA-1s; they are checked first.
+On the Mac they lie at the paths in the last column. And the card files: card-data.json, coverage-data.json and
+draft-pools.json. They are made anew for each engine, so any will do, but both builds are pointed at the same ones: their
+SHA-1s go into DIR/run.json and the summary, and the check stops if one of them changes while it runs or before it goes
+on. It says so when phase's note beside them (card-data-meta.json) names another commit than OLD's. For another machine,
+--pack copies everything into one folder (about 385 MB, with a manifest.json) and --data names that folder there. No
+human data is among them.
 
-BUILD STEPS FOR THE PC (PowerShell; C:\b is any short folder, PACK the packed folder)
-  0. On the Mac, once: the engine branch isn't pushed anywhere, so it travels as a bundle.
-       git -C mtg/phase-wt.nosync/perf bundle create PACK/perf.bundle 996879e820..tzgolk/perf
-  1. In C:\src\tzgolk-in. The repo must hold this script and commit 9d5e774, phase must hold 996879e820. If not:
-     `py -3.12 selfplay\tools\trainctl.py sync-code mac`.
-       git -C mtg\phase.nosync fetch PACK\perf.bundle tzgolk/perf:tzgolk/perf
-       git -C mtg\phase.nosync worktree add --detach C:\b\phase-old 996879e820
-       git -C mtg\phase.nosync worktree add C:\b\phase-new tzgolk/perf          (HEAD 7d0f60c181)
-  2. The player's sources at 9d5e774, with the hooks, and with mtg/Cargo.toml's `phase.nosync/` paths pointed at that
-     engine (what lab/build/sync.sh does on the Mac):
+ON THE PC. Nothing here touches the PC's own checkouts of this repo or of phase, or their target folders: git only gets new
+objects and two new branches, and everything is checked out and built under C:\b. Don't use `trainctl.py sync-code` for it:
+that one does move both checkouts.
+  1. On the Mac, in the repo's root. A folder with a config.json under runs/ is mirrored to the PC by trainctl within a few
+     minutes (385 MB), so config.json comes last:
+       R=mtg/data.nosync/runs/engine-check
+       python3.12 mtg/tools/engine_check.py --pack $R/pack
+       git bundle create $R/pack/main.bundle a2af269..main
+       git -C mtg/phase-wt.nosync/perf bundle create "$PWD/$R/pack/perf.bundle" b0bbee8ebc..tzgolk/perf
+       printf mac > $R/OWNER; echo '{"kind": "job", "cmd": ["{py}", "-c", "pass"]}' > $R/config.json
+  2. On the PC (PowerShell). The repo there must know a2af269 and phase b0bbee8ebc; if one is missing, `git fetch` says so
+     and does nothing. (Phase was at b0bbee8ebc on 2026-12-22.)
+       $P = "C:\src\tzgolk-in\mtg\data.nosync\runs\engine-check\pack"
+       cd C:\src\tzgolk-in
+       git fetch $P\main.bundle main:engine-check
+       git -c core.autocrlf=false worktree add --detach C:\b\main engine-check
+       git -C mtg\phase.nosync fetch $P\perf.bundle tzgolk/perf:tzgolk/perf
+       git -C mtg\phase.nosync -c core.autocrlf=false worktree add --detach C:\b\phase-old b0bbee8ebc
+       git -C mtg\phase.nosync -c core.autocrlf=false worktree add --detach C:\b\phase-new tzgolk/perf   # e7c298832d
+  3. The player's sources at a2af269, with the hooks, and with mtg/Cargo.toml pointed at that engine:
+       cd C:\b\main
        py -3.12 mtg\tools\engine_check.py --workspace C:\b\old --engine C:\b\phase-old --variant old
        py -3.12 mtg\tools\engine_check.py --workspace C:\b\new --engine C:\b\phase-new --variant new
-  3. The toolchain is nightly-2026-11-19 (each workspace has the rust-toolchain.toml). No RUSTFLAGS, no other settings:
+  4. Build. The toolchain is nightly-2026-11-19 (each workspace has its rust-toolchain.toml). No RUSTFLAGS or other settings:
        cd C:\b\old\mtg; cargo build --profile iter --bin mtg-play --target-dir C:\b\target
        copy C:\b\target\iter\mtg-play.exe C:\b\old.exe
        cd C:\b\new\mtg; cargo build --profile iter --bin mtg-play --target-dir C:\b\target
        copy C:\b\target\iter\mtg-play.exe C:\b\new.exe
      The engine crate is the big one: allow 8 to 10 GB for its compiler process (a guess; 14 GB with other settings).
-  4. First `--tiny`, then the real run.
-The hooks are patches on 9d5e774, in experiments/2026-12-21-infra-engine-speedups/code/: harness-old.patch and
+  5. Run. The last one needs the machine for itself; the others only need its processor time:
+       cd C:\b\main
+       $A = "--old","C:\b\old.exe","--new","C:\b\new.exe","--data",$P
+       py -3.12 mtg\tools\engine_check.py $A --out C:\b\tiny --threads 4 --tiny
+       py -3.12 mtg\tools\engine_check.py $A --out C:\b\check --threads 14 --steps "A,B,C,D"
+       py -3.12 mtg\tools\engine_check.py $A --out C:\b\check --threads 14 --steps E
+     (Without the quotes PowerShell splits the list.) The verdict is in C:\b\check\summary.txt. Never give --out a folder
+     under runs\: the mirror deletes what the Mac doesn't have.
+  6. Afterwards, if the space is wanted: `git worktree remove` for the three checkouts, and the rest of C:\b by hand.
+Never tried on the PC so far: steps 1 to 5 are written from trainctl's code and mtg/WINDOWS_SETUP.md.
+The hooks are patches on a2af269, in experiments/2026-12-21-infra-engine-speedups/code/: harness-old.patch and
 harness-new.patch. They differ in one thing: NEW applies actions with apply_ai_action_proposal_undisplayed. On systems
 other than the Mac their instruction counters are zeros.
 
@@ -69,13 +101,10 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
 PATCHES = REPO / "experiments/2026-12-21-infra-engine-speedups/code"
-PLAYER, ENGINE = "9d5e774", {"old": "996879e820", "new": "7d0f60c181"}
+PLAYER, ENGINE = "a2af269", {"old": "b0bbee8ebc", "new": "e7c298832d"}
 WIN = os.name == "nt"
 LAB = "mtg/data.nosync/lab/"
 TABLE = """
-bc473d5000ab07cd6f980b3d793ab51ef2170e93 101919131 phase/client/public/card-data.json     LAB/perfws/phase-data/client/public/card-data.json
-fcfce92bcdc5d028dbf025bf38e7a27533e1b976  69216493 phase/client/public/coverage-data.json LAB/perfws/phase-data/client/public/coverage-data.json
-c4f87d6a776171669f9ba2f755070633d0179b1b  49840723 phase/client/public/draft-pools.json   mtg/data.nosync/draft-pools.json
 6a8325be735584882c3da9f47dede2090e97d236  20136888 nets/FDN-0.safetensors   mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors
 b56be415616b733b18e57686c1caff9944a8b643  20284448 nets/FDN-1.safetensors   LAB/nets/steps-start.safetensors
 0f3f1512aba47dfe6c41f45e67ad128f76a847f6  20136936 nets/DSK-0.safetensors   LAB/perfws/logs/in/c08-dsk-near.safetensors
@@ -85,42 +114,17 @@ a30b189e8432582abcdec79fc4a8a39fa38b028e  19415016 nets/KTK-0.safetensors   LAB/
 ec798c96de4a034f6d1ee1e37dd03c157bfa5933  32521900 decks/FDN.jsonl          mtg/data.nosync/runs/bridge/decks/current.jsonl
 19ca69397b5204d5cfa594eb2955ac98f377eabc   5317495 decks/DSK.jsonl          LAB/perfws/logs/in/heur-DSK.jsonl
 2d1aaa2fb1dba5a25def7d1acdd783920aa48cf2   4900168 decks/KTK.jsonl          LAB/perfws/logs/in/heur-KTK.jsonl
-e439067d63d6771136879be78cde1331a269e4f3     17294 logs/fdn-00.bin.zst      LAB/sp-c08/c000/games-00.bin.zst
-119b8fe736c26a926f43e48d3ac322f5eb457956     16225 logs/fdn-01.bin.zst      LAB/sp-c08/c000/games-01.bin.zst
-38c2bab0b2e25515ca6d4c5dac031f29d1ac9998     15695 logs/fdn-02.bin.zst      LAB/sp-c08/c000/games-02.bin.zst
-63dbd5cf9e6091bf3900ee74c6744e96bd7806e7     16486 logs/fdn-03.bin.zst      LAB/sp-c08/c000/games-03.bin.zst
-96c36e43fe794ad767ac72726a23c21ea28572f2     16851 logs/fdn-04.bin.zst      LAB/sp-c08/c000/games-04.bin.zst
-a16b3ba7c1192a1eb01a7bde2c532cc82bba6331     16357 logs/fdn-05.bin.zst      LAB/sp-c08/c000/games-05.bin.zst
-28da256dba3da1f6bc819920031b3cac58ecb690     16471 logs/fdn-06.bin.zst      LAB/sp-c08/c001/games-00.bin.zst
-8db5f22ff6efa4879f917723b21176b18e10f4ab     16252 logs/fdn-07.bin.zst      LAB/sp-c08/c001/games-01.bin.zst
-be59deefc360ccebb6b7af090580c632b3d4ab2e     16211 logs/fdn-08.bin.zst      LAB/sp-c08/c001/games-02.bin.zst
-ae94a6e781bfeac9781792f1d095746d0111deb8     16581 logs/fdn-09.bin.zst      LAB/sp-c08/c001/games-03.bin.zst
-26292f84dc5a30006ec92d819f8a0fc95f0875a7     16142 logs/fdn-10.bin.zst      LAB/sp-c08/c001/games-04.bin.zst
-fa74267a18d0f6203786e6d7958ca5a32d33f268     16336 logs/fdn-11.bin.zst      LAB/sp-c08/c001/games-05.bin.zst
-5c4006329dac448dbd59019813b9d241a649b1fa      5449 logs/dsk-a0.bin.zst      LAB/perfws/logs/dsk-a/games-00.bin.zst
-77caaa34ae8f4b5c37712a0d71f4a30fd658a705      5141 logs/dsk-a1.bin.zst      LAB/perfws/logs/dsk-a/games-01.bin.zst
-a65a5d5f7564b41b7dd49cb0cab731a83c2b645e     31359 logs/dsk-b.bin.zst       LAB/perfws/logs/dsk-b/games-00.bin.zst
-90a20671c4aca2474f0502f6dca328eff8b188b1      5874 logs/ktk-a0.bin.zst      LAB/perfws/logs/ktk-a/games-00.bin.zst
-e1bcf7260f12daa6524af0b901a781b577460f29      6022 logs/ktk-a1.bin.zst      LAB/perfws/logs/ktk-a/games-01.bin.zst
-a67604de0b6d5906a7bbfec103e3cee2708d131c     33007 logs/ktk-b.bin.zst       LAB/perfws/logs/ktk-b/games-00.bin.zst
-53f2674a3ae5a03eb3f9c68a71a1eaa0361cc2ac     13283 logs/fdn-steps1.bin.zst  LAB/perfws/ab/same/FDN-steps-start-1-100-old-mtg-play11/games-00.bin.zst
-d323fefcff47e0704ece0e9c6f3107b30828c583     12901 logs/fdn-steps2.bin.zst  LAB/perfws/ab/same/FDN-steps-start-2-100-old-mtg-play11/games-00.bin.zst
-80830ece86ae864b2d9f309a54a7486cb6865871     13942 logs/fdn-steps3.bin.zst  LAB/perfws/ab/same/FDN-steps-start-3-100-old-mtg-play11/games-00.bin.zst
-0e8c609e3685f342a2ff7e7228544a5a5c187d69     14886 logs/dsk-steps1.bin.zst  LAB/perfws/ab/same/DSK-steps-dsk-near-1-100-old-mtg-play11/games-00.bin.zst
-37117dd6eb39c5e89c172e7d4a1024fc04e051b2     14586 logs/dsk-steps2.bin.zst  LAB/perfws/ab/same/DSK-steps-dsk-near-2-100-old-mtg-play11/games-00.bin.zst
-57f272afa25084ea042dd6d2c9d15cf7efd59a1e     15327 logs/dsk-steps3.bin.zst  LAB/perfws/ab/same/DSK-steps-dsk-near-3-100-old-mtg-play11/games-00.bin.zst
-e94435453a4f2b6ceef1564726eaac239dceb21c     15245 logs/ktk-steps1.bin.zst  LAB/perfws/ab/same/KTK-steps-ktk-near-1-100-old-mtg-play11/games-00.bin.zst
-98264f868926284df075853ae84430904daf1b82     13731 logs/ktk-steps2.bin.zst  LAB/perfws/ab/same/KTK-steps-ktk-near-2-100-old-mtg-play11/games-00.bin.zst
-5e10dc80f053af4f635350415907c0fa7b9c577a     15473 logs/ktk-steps3.bin.zst  LAB/perfws/ab/same/KTK-steps-ktk-near-3-100-old-mtg-play11/games-00.bin.zst
 """  # SHA-1, bytes, name in the packed folder, place in the repo on the Mac
 FILES = {n: (h, int(b), src.replace("LAB/", LAB)) for h, b, n, src in map(str.split, TABLE.strip().splitlines())}
-SETS = ("FDN", "DSK", "KTK")
-LOGS = [n[5:-8] for n in FILES if n.startswith("logs/")]
-STEPS = [l for l in LOGS if "-steps" in l]  # mode 1
-AUDITED = ["fdn-00", "fdn-01", "fdn-02", "dsk-b", "ktk-b", *STEPS]
-DEEP = ["fdn-00", "dsk-a0", "ktk-a0", "fdn-steps1", "dsk-steps1", "ktk-steps1"]
-ROLL = ["fdn-02", "dsk-a0", "ktk-a0", "fdn-steps2", "dsk-steps2", "ktk-steps2"]
-KNOWN = {("fdn-01", "68")}  # the unmodified engine can't replay this game either
+CARDS = ("card-data.json", "coverage-data.json", "draft-pools.json")  # not pinned: they are made anew for each engine
+SETS, MODES = ("FDN", "DSK", "KTK"), (0, 1)
+# A log is a run of 100 games that OLD played: (set, combat mode, seed). Step A plays seeds 1 to 3 on both builds.
+LOGS = [(s, m, k) for k in (1, 2, 3, 4, 5, 6) for s in SETS for m in MODES]
+TRIED = 6  # in this seed's games the player has the engine try out every target first, as it did until 2026-12-22
+AUDITED = [l for l in LOGS if l[2] > 3]
+DEEP = [l for l in LOGS if l[2] == 1]
+ROLL = [l for l in LOGS if l[2] == 4]
+TIMED = [("FDN", 0, 1), ("FDN", 0, 2), ("DSK", 1, 1), ("KTK", 1, 1)]
 SCREEN = ("state", "view", "final")  # fingerprints that include what only a screen shows
 
 
@@ -153,9 +157,29 @@ def save(p, value):
     move(t, Path(p))
 
 
-def pack(d):
-    """Copy the files of FILES into one folder, with a manifest."""
-    d, rows = at(d), []
+def card_files(a):
+    """-> the folder for MTG_PHASE, and the card files: --cards, else the packed folder, else phase's checkout in this repo."""
+    root = at(a.cards) if a.cards else at(a.data) / "phase" if a.data else REPO / "mtg/phase.nosync"
+    files = {n: root / "client/public" / n for n in CARDS}
+    if not files["draft-pools.json"].is_file():
+        files["draft-pools.json"] = REPO / "mtg/data/draft-pools.json"
+    for f in files.values():
+        if not f.is_file():
+            sys.exit(f"{f} is missing")
+    return root, files
+
+
+def made_by(root):
+    """The phase commit that made the card data, as phase's own note beside it says."""
+    try:
+        return json.loads((root / "client/public/card-data-meta.json").read_text(encoding="utf-8"))["commit"]
+    except (OSError, ValueError, KeyError):
+        return "unknown"
+
+
+def pack(a):
+    """Copy the files of FILES and the card files into one folder, with a manifest."""
+    d, rows, (root, cards) = at(a.pack), [], card_files(a)
     for name, (h, size, src) in FILES.items():
         s, t = REPO / src, d / name
         if not s.is_file() or s.stat().st_size != size or sha1(s) != h:
@@ -163,8 +187,14 @@ def pack(d):
         t.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(s, t)
         rows.append({"file": name, "bytes": size, "sha1": h, "from": src})
+    (d / "phase/client/public").mkdir(parents=True, exist_ok=True)
+    for name, s in [*cards.items(), ("card-data-meta.json", root / "client/public/card-data-meta.json")]:
+        if s.is_file():
+            t = d / "phase/client/public" / name
+            shutil.copyfile(s, t)
+            rows.append({"file": f"phase/client/public/{name}", "bytes": t.stat().st_size, "sha1": sha1(t), "from": str(s)})
     total = sum(r["bytes"] for r in rows)
-    save(d / "manifest.json", {"files": rows, "bytes": total})
+    save(d / "manifest.json", {"files": rows, "bytes": total, "cards made by phase": made_by(root)})
     print(f"{len(rows)} files, {total / 1e6:.0f} MB in {d}")
 
 
@@ -188,6 +218,10 @@ def workspace(d, engine, variant):
     if text.count('path = "phase.nosync/') != 3:
         sys.exit("mtg/Cargo.toml names the engine in another way than expected")
     toml.write_text(text.replace('path = "phase.nosync/', f'path = "{engine.as_posix()}/'), encoding="utf-8", newline="\n")
+    # mtg-room compiles one source file of phase's straight from `phase.nosync/` beside it (room/src/phase_agent.rs).
+    suggest = "crates/draft-wasm/src/suggest.rs"
+    (d / "mtg/phase.nosync" / suggest).parent.mkdir(parents=True)
+    shutil.copyfile(engine / suggest, d / "mtg/phase.nosync" / suggest)
     patch = (PATCHES / f"harness-{variant}.patch").read_bytes().replace(b"\r\n", b"\n")
     # The ceiling keeps git from taking a repository around `d` for the one to patch (it would then skip every file).
     subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--whitespace=nowarn", "-"], cwd=d, input=patch, check=True,
@@ -215,16 +249,17 @@ def equal(a, b):
     return False
 
 
-def compare_records(a, b, games):
+def compare_records(a, b):
     """-> (what differs, facts) of two self-play folders."""
     names = [sorted(p.relative_to(d).as_posix() for p in d.rglob("*") if p.suffix in (".u8", ".u16", ".u32", ".f32", ".zst")) for d in (a, b)]
     bad = sorted(set(names[0]) ^ set(names[1])) + [n for n in names[0] if n in names[1] and not equal(a / n, b / n)]
     acts = sum(p.stat().st_size // 2 for p in a.rglob("act.u16"))
-    return ([] if acts else ["no decisions recorded"]) + bad, {"games": games, "decisions": acts, "files": len(names[0])}
+    return ([] if acts else ["no decisions recorded"]) + bad, {"games": json.loads((a / "done").read_text(encoding="utf-8"))["games"], "decisions": acts, "files": len(names[0])}
 
 
-def compare_prints(a, b, skip, log):
-    """-> (what differs, facts) of two fingerprint files (one line per game of `log`), leaving out the fields `skip`."""
+def compare_prints(a, b, skip):
+    """-> (what differs, facts) of two fingerprint files (one line per game of a log), leaving out the fields `skip`.
+    A game that replays on neither side shows nothing; more than one in a hundred of them is a failure too."""
     x, y = (p.read_text(encoding="utf-8").splitlines() for p in (a, b))
     field = lambda l, k: (re.search(rf" {k} ([0-9a-f]+)", l) or [0, ""])[1]
     clean = lambda l: re.sub(rf" (?:{'|'.join(skip)}) [0-9a-f]{{16}}", "", l) if skip else l
@@ -234,8 +269,8 @@ def compare_prints(a, b, skip, log):
             keys = [k for k in ("cand", "inputs", "bare", "vbare", "fbare", *SCREEN, "issued", "offered", "refused") if k not in skip and field(l, k) != field(m, k)]
             bad.append(f"{l.split()[0]}: {', '.join(keys) or 'result'} (first ...{l[-45:]} | second ...{m[-45:]})")
     broken = [l for l, m in zip(x, y) if " ok " not in l and " ok " not in m]
-    bad += [f"{l.split()[0]} doesn't replay on either side: {l[-60:]}" for l in broken if (log, l.split()[0].split("#")[1]) not in KNOWN]
-    return bad, {"games": len(x), "decisions": sum(int(field(l, "issued") or 0) for l in x), "known to fail": len(broken) if not bad else 0}
+    bad += [f"{l.split()[0]} doesn't replay on either side: {l[-60:]}" for l in broken] if len(broken) * 100 > len(x) else []
+    return bad, {"games": len(x), "decisions": sum(int(field(l, "issued") or 0) for l in x), "that replay on neither side": len(broken)}
 
 
 class Check:
@@ -243,8 +278,9 @@ class Check:
         self.a, self.out, self.running, self.t0 = a, at(a.out), {}, time.time()
         self.bin = {k: at(v) for k, v in (("old", a.old), ("new", a.new))}
         self.data = at(a.data) if a.data else None
+        self.phase, self.cards = card_files(a)
         self.procs = min(a.procs or a.threads, a.threads)
-        self.runs, self.checks = {}, []  # name -> (command, environment, threads); (step, name, runs, compare)
+        self.runs, self.checks = {}, []  # name -> (command, environment, threads, the run it reads); (step, name, runs, compare)
         for d in ("runs", "checks"):
             (self.out / d).mkdir(parents=True, exist_ok=True)
 
@@ -252,78 +288,99 @@ class Check:
         return self.data / name if self.data else REPO / FILES[name][2]
 
     def ready(self):
-        """Are all input files the right ones, and does DIR belong to these two binaries?"""
-        for name, (h, size, _) in FILES.items():
-            p = self.file(name)
+        """Are all input files there, and does DIR belong to these two binaries and these card files?"""
+        inputs = [*self.bin.values(), *self.cards.values(), *map(self.file, FILES)]
+        for p in inputs:
             if not p.is_file():
                 sys.exit(f"{p} is missing")
-            if p.stat().st_size != size or sha1(p) != h:
-                sys.exit(f"{p} is not the file this check was written for (SHA-1 {h})")
-        me = {**{k: {"path": str(p), "sha1": sha1(p)} for k, p in self.bin.items()}, "tiny": self.a.tiny}
-        f = self.out / "run.json"
+        self.seen = {p: (p.stat().st_size, p.stat().st_mtime_ns) for p in inputs}  # before the hashing, see `unchanged`
+        for name, (h, size, _) in FILES.items():
+            if self.seen[self.file(name)][0] != size or sha1(self.file(name)) != h:
+                sys.exit(f"{self.file(name)} is not the file this check was written for (SHA-1 {h})")
+        about = lambda p: {"path": str(p), "sha1": sha1(p)}
+        me = {**{k: about(p) for k, p in self.bin.items()}, "tiny": self.a.tiny, "cards": {n: about(p) for n, p in self.cards.items()},
+              "cards made by phase": made_by(self.phase)}
+        if not me["cards made by phase"].startswith(ENGINE["old"]):
+            print(f"note: the card data were made by phase {me['cards made by phase'][:10]}, not by {ENGINE['old']}")
+        f, key = self.out / "run.json", lambda m: [m["old"]["sha1"], m["new"]["sha1"], m["tiny"], *(m["cards"][n]["sha1"] for n in CARDS)]
         if f.exists():
-            was = json.loads(f.read_text(encoding="utf-8"))
-            if [was[k]["sha1"] for k in ("old", "new")] + [was["tiny"]] != [me[k]["sha1"] for k in ("old", "new")] + [me["tiny"]]:
-                sys.exit(f"{self.out} holds the results of other binaries or of --tiny; choose another --out")
-        for k, b in self.bin.items() if not f.exists() else []:  # without a log, `perf` only complains, but in its own words
-            r = subprocess.run([str(b), "perf"], env=self.env("FDN", "0"), capture_output=True, text=True, encoding="utf-8", errors="replace")
-            if "--log" not in r.stderr:
-                sys.exit(f"--{k} {b} doesn't start here, or was built without the measuring hooks (exit code {r.returncode}):\n{(r.stderr + r.stdout)[-800:]}")
+            if key(json.loads(f.read_text(encoding="utf-8"))) != key(me):
+                sys.exit(f"{self.out} holds the results of other binaries, of other card data or of --tiny; choose another --out")
+        else:
+            said = {}
+            for k, b in self.bin.items():
+                # without a log, `perf` only complains, but in its own words; `spec` loads the cards and describes the game
+                for args, sign in (["perf"], "--log"), (["spec"], "{"):
+                    r = subprocess.run([str(b), *args], env=self.env("FDN", 1), capture_output=True, text=True, encoding="utf-8", errors="replace")
+                    if sign not in (r.stderr if args == ["perf"] else r.stdout):
+                        sys.exit(f"--{k} {b} doesn't start here, was built without the measuring hooks, or can't read these cards "
+                                 f"(`{args[0]}`, exit code {r.returncode}):\n{(r.stderr + r.stdout)[-800:]}")
+                said[k] = r.stdout
+            if said["old"] != said["new"]:
+                sys.exit("the two builds describe the game differently (`spec`)")
         save(f, me)
         self.me = me
 
-    def env(self, set_, check_targets, extra=None):
-        """Only our own MTG_* settings, whatever the shell has set."""
+    def unchanged(self):
+        """Both builds must have read the same files, so a file that changes while we run ends the check."""
+        for p, was in self.seen.items():
+            now = p.stat() if p.is_file() else None
+            if not now or (now.st_size, now.st_mtime_ns) != was:
+                sys.exit(f"{p} changed while the check was running. What is done stays valid if the file comes back; else choose another --out.")
+
+    def env(self, set_, seed, extra=None):
+        """Only our own MTG_* settings, whatever the shell has set; the same files for both builds."""
         e = {k: v for k, v in os.environ.items() if not k.startswith(("MTG_", "PHASE_"))}
-        cards = self.file("phase/client/public/card-data.json")
-        return {**e, "MTG_PHASE": str(cards.parents[2]), "MTG_DRAFT_POOLS": str(self.file("phase/client/public/draft-pools.json")),
-                "MTG_FORMAT": f"set:{set_}", "MTG_HUMAN_DECKS": str(self.file(f"decks/{set_}.jsonl")), "MTG_CHECK_TARGETS": check_targets,
+        return {**e, "MTG_PHASE": str(self.phase), "MTG_DRAFT_POOLS": str(self.cards["draft-pools.json"]),
+                "MTG_FORMAT": f"set:{set_}", "MTG_HUMAN_DECKS": str(self.file(f"decks/{set_}.jsonl")), "MTG_CHECK_TARGETS": str(int(seed == TRIED)),
                 "MTG_MAX_GAME_SECS": "1000",  # no game may end by the clock: the faster build would play on
                 "RUST_MIN_STACK": str(64 << 20), **(extra or {})}
 
-    def log_env(self, log, extra=None):
-        # logs of older players were recorded with every target tried out first
-        return self.env(log[:3].upper(), "1" if re.fullmatch(r"fdn-\d\d|...-a\d", log) else "0", extra)
-
-    def collect(self, build, set_, mode, seed, games, out):
+    def collect(self, build, set_, mode, seed, out):
         return [str(self.bin[build]), "collect", "--net", str(self.file(f"nets/{set_}-{mode}.safetensors")), "--out", str(out),
-                "--games", str(games), "--threads", "1", "--lanes", "16", "--seed", str(seed)]
+                "--games", str(2 if self.a.tiny else 100), "--threads", "1", "--lanes", "16", "--seed", str(seed)]
+
+    def play(self, build, set_, mode, seed):
+        """A run of self-play; returns its name. The games that OLD plays are the logs of B to E."""
+        name = f"play-{set_}-{mode}-{seed}-{build}"
+        self.runs[name] = (self.collect(build, set_, mode, seed, self.out / f"runs/{name}.part"), self.env(set_, seed), 1, None)
+        return name
+
+    def log(self, log):
+        return self.out / f"runs/{self.play('old', *log)}.out/games-00.bin.zst"
 
     def prints(self, build, log, level, most=0, roll=False, audit=False, shown=False):
         """A run that fingerprints a log's games; returns its name."""
-        name = f"{log}-{'roll' if roll else f'level{level}'}-{build}{'-audit' * audit}{'-shown' * shown}"
+        name = f"{'-'.join(map(str, log))}-{'roll' if roll else f'level{level}'}-{build}{'-audit' * audit}{'-shown' * shown}"
         t = -(-self.a.threads // self.procs)  # rounded up: then fewer processes run at once
-        cmd = [str(self.bin[build]), "perf", "--log", self.file(f"logs/{log}.bin.zst").as_posix(), "--hash", str(level), "--threads", str(t),
+        cmd = [str(self.bin[build]), "perf", "--log", self.log(log).as_posix(), "--hash", str(level), "--threads", str(t),
                "--out", str(self.out / f"runs/{name}.part")]
         if most or self.a.tiny:
             cmd += ["--max", str(1 if self.a.tiny else most)]
         if roll:
             cmd += ["--mode", "rollout", "--every", "2", "--at", "16", "--worlds", "1", "--depth", "20"]
         extra = {**({"PHASE_PAYMENT_PLAN_AUDIT": "1"} if audit else {}), **({"MTG_DISPLAYED": "1"} if shown else {})}
-        self.runs[name] = (cmd, self.log_env(log, extra), t)
+        self.runs[name] = (cmd, self.env(log[0], log[2], extra), t, self.play("old", *log))
         return name
 
     def plan(self):
         """All runs and checks of A to D."""
-        tiny = self.a.tiny
-        for s, mode, seed in [("FDN", 1, 1)] if tiny else [(s, m, k) for k in (1, 2, 3) for s in SETS for m in (0, 1)]:
-            names = []
-            for b in ("old", "new"):
-                names.append(f"A-{s}-mode{mode}-seed{seed}-{b}")
-                self.runs[names[-1]] = (self.collect(b, s, mode, seed, 2 if tiny else 100, self.out / f"runs/{names[-1]}.part"), self.env(s, "0"), 1)
-            self.checks.append(("A", f"A-{s}-mode{mode}-seed{seed}", names, lambda x, y: compare_records(x, y, 2 if tiny else 100)))
-        pair = lambda step, name, runs, skip: self.checks.append((step, f"{step}-{name}", runs, lambda x, y: compare_prints(x, y, skip, re.sub("-(roll|shown)", "", name))))
-        for l in STEPS[:1] if tiny else LOGS:
-            pair("B", l, [self.prints("old", l, 1), self.prints("new", l, 1)], SCREEN)
-        for l in STEPS[:1] if tiny else AUDITED:
-            pair("C", l, [self.prints("new", l, 1), self.prints("new", l, 1, audit=True)], ())
-        for l in ROLL[3:4] if tiny else ROLL:
-            pair("C", f"{l}-roll", [self.prints("new", l, 1, roll=True), self.prints("new", l, 1, roll=True, audit=True)], ())
-        for l, roll in [(l, r) for r, ls in ((False, DEEP), (True, ROLL)) for l in ([x for x in ls if x.startswith("fdn-steps")] if tiny else ls)]:
+        few = lambda logs: [("FDN", 1, 1)] if self.a.tiny else logs
+        name = lambda step, log: f"{step}-{'-'.join(map(str, log))}"
+        for l in few([l for l in LOGS if l[2] <= 3]):
+            self.checks.append(("A", name("A", l), [self.play("old", *l), self.play("new", *l)], compare_records))
+        pair = lambda step, name, runs, skip: self.checks.append((step, name, runs, lambda x, y: compare_prints(x, y, skip)))
+        for l in few(LOGS):
+            pair("B", name("B", l), [self.prints("old", l, 1), self.prints("new", l, 1)], SCREEN)
+        for l in few(AUDITED):
+            pair("C", name("C", l), [self.prints("new", l, 1), self.prints("new", l, 1, audit=True)], ())
+        for l in few(ROLL):
+            pair("C", name("C", l) + "-roll", [self.prints("new", l, 1, roll=True), self.prints("new", l, 1, roll=True, audit=True)], ())
+        for l, roll in [(l, False) for l in few(DEEP)] + [(l, True) for l in few(ROLL)]:
             k = dict(roll=True) if roll else dict(most=30)
             old = self.prints("old", l, 1 if roll else 2, **k)
-            pair("D", f"{l}{'-roll' * roll}", [old, self.prints("new", l, 1 if roll else 2, **k)], SCREEN)
-            pair("D", f"{l}{'-roll' * roll}-shown", [old, self.prints("new", l, 1 if roll else 2, shown=True, **k)], ())
+            pair("D", name("D", l) + "-roll" * roll, [old, self.prints("new", l, 1 if roll else 2, **k)], SCREEN)
+            pair("D", name("D", l) + "-roll" * roll + "-shown", [old, self.prints("new", l, 1 if roll else 2, shown=True, **k)], ())
 
     def say(self, text):
         print(f"[{time.time() - self.t0:5.0f}s] {text}", flush=True)
@@ -355,19 +412,27 @@ class Check:
         if p.returncode == 0 and part.exists():
             move(part, self.out / f"runs/{name}.out")
             save(self.out / f"runs/{name}.json", {"rc": 0, "seconds": round(t, 1)})
+            if name.startswith("play-") and not any(name in runs for _, _, runs, _ in self.checks):
+                self.games_only(name)
             return ""
         tail = log.read_text(encoding="utf-8", errors="replace").strip()[-600:]
         return f"exit code {p.returncode}: {tail or 'no output'}"
+
+    def games_only(self, name):
+        """A run of self-play has served; its games stay as a log, its record files go."""
+        for s in self.result(name).glob("s[0-9]*"):
+            shutil.rmtree(s, ignore_errors=True)
 
     def before(self):
         """The checks that DIR already has the verdict of."""
         return {f.stem: json.loads(f.read_text(encoding="utf-8")) for f in (self.out / "checks").glob("*.json")}
 
-    def go(self, steps, verdict):
-        """Do all runs that aren't done, and every check of `steps` as soon as its runs are there; adds to `verdict`."""
+    def go(self, steps, verdict, more=()):
+        """Do all runs that aren't done, `more` included, and every check of `steps` as soon as its runs are there; adds to `verdict`."""
         failed, checks = {}, [c for c in self.checks if c[0] in steps]
-        need = [r for _, n, runs, _ in checks if n not in verdict for r in runs]
-        todo = [r for r in dict.fromkeys(need) if not self.result(r)]
+        need = [r for r in [*more, *(r for _, n, runs, _ in checks if n not in verdict for r in runs)] if not self.result(r)]
+        logs = [self.runs[r][3] for r in need if self.runs[r][3] and not self.result(self.runs[r][3])]
+        todo = list(dict.fromkeys(logs + need))
         total, done = len(todo), 0
         self.say(f"{len(checks)} checks, {sum(n in verdict for _, n, _, _ in checks)} done before; {total} runs to do, up to {self.procs} at a time")
         while True:
@@ -380,26 +445,32 @@ class Check:
                 if not broken:  # a run that broke is tried again next time
                     save(self.out / f"checks/{name}.json", verdict[name])
                 self.say(f"{name}: " + ("equal, " + ", ".join(f"{v:,} {k}" for k, v in facts.items() if v) if not bad else f"DIFFERENT ({len(bad)}): {bad[0]}"))
-                if step == "A" and not bad:  # the records have served; only the games stay
+                if step == "A" and not bad:
                     for r in runs:
-                        for s in self.result(r).glob("s[0-9]*"):
-                            shutil.rmtree(s, ignore_errors=True)
+                        self.games_only(r)
             if not todo and not self.running:
                 return
             self.stop_asked()
-            used = sum(self.runs[n][2] for n in self.running)
-            while todo and len(self.running) < self.procs and used + self.runs[todo[0]][2] <= self.a.threads:
-                name = todo.pop(0)
-                cmd, env, t = self.runs[name]
+            for name in [n for n in todo if self.runs[n][3] in failed]:
+                todo.remove(name)
+                failed[name] = "the games to replay could not be played"
+            self.unchanged()
+            while len(self.running) < self.procs:
+                used = sum(self.runs[n][2] for n in self.running)
+                name = next((n for n in todo if used + self.runs[n][2] <= self.a.threads and (not self.runs[n][3] or self.result(self.runs[n][3]))), None)
+                if not name:
+                    break
+                todo.remove(name)
+                cmd, env, t, _ = self.runs[name]
                 part = self.out / f"runs/{name}.part"
                 shutil.rmtree(part, ignore_errors=True) if part.is_dir() else part.unlink(missing_ok=True)
                 self.running[name] = (self.start(cmd, env, self.out / f"runs/{name}.log"), time.time())
-                used += t
             time.sleep(0.2)
             for name, (p, t) in list(self.running.items()):
                 if p.poll() is not None:
                     del self.running[name]
                     done += 1
+                    self.unchanged()
                     problem = self.finish(name, p, time.time() - t)
                     if problem:
                         failed[name] = problem
@@ -435,9 +506,10 @@ class Check:
     def timing(self, run):
         """Step E, or with `run` false only what an earlier one found."""
         tiny, f, part = self.a.tiny, self.out / "E.jsonl", self.out / "runs/E.part"
-        work = [] if tiny else [("replay", l, None) for l in ("fdn-00", "fdn-02", "dsk-steps1", "ktk-steps1")]
+        work = [] if tiny else [("replay", "-".join(map(str, l)), l) for l in TIMED]
         work += [("self-play, mode 1", "FDN", 1)] + ([] if tiny else [("self-play, mode 1", "FDN", 2), ("self-play, mode 1", "DSK", 1),
                  ("self-play, mode 1", "KTK", 1), ("self-play, mode 0", "FDN", 1)])
+        label = lambda w: f"{w[0]}: {w[1]}" + (f" seed {w[2]}" if w[0] != "replay" else "")
         arms, rounds = ("old", "new", "old again"), 1 if tiny else self.a.reps
         done = {}
         for l in f.read_text(encoding="utf-8").splitlines() if f.exists() else []:
@@ -446,20 +518,22 @@ class Check:
         jobs = [(arm, "start-up", i) for i in range(1 if tiny else 3) for arm in arms[:2]]
         jobs += [(arm, w, i) for i in range(rounds) for k, w in enumerate(work) for arm in (arms if (i + k) % 2 == 0 else arms[::-1])]
         for arm, w, i in jobs:
-            key = (arm, w if w == "start-up" else f"{w[0]}: {w[1]} {w[2] or ''}".strip(), i)
+            key = (arm, w if w == "start-up" else label(w), i)
             if key in done:
                 continue
             if not run:
                 return {}
             b = arm.split()[0]
             if w == "start-up":
-                cmd, env = [str(self.bin[b]), "spec"], self.env("FDN", "0")
+                cmd, env = [str(self.bin[b]), "spec"], self.env("FDN", 1)
             elif w[0] == "replay":
-                cmd, env = [str(self.bin[b]), "replay-check", "--log", str(self.file(f"logs/{w[1]}.bin.zst"))], self.log_env(w[1])
+                cmd, env = [str(self.bin[b]), "replay-check", "--log", self.log(w[2]).as_posix()], self.env(w[2][0], w[2][2])
             else:
-                cmd, env = self.collect(b, w[1], int(w[0][-1]), w[2], 2 if tiny else 100, part), self.env(w[1], "0")
+                cmd, env = self.collect(b, w[1], int(w[0][-1]), w[2], part), self.env(w[1], w[2])
             shutil.rmtree(part, ignore_errors=True)
+            self.unchanged()
             r = {"arm": arm, "work": key[1], "round": i, **self.measure(cmd, env)}
+            self.unchanged()
             done[key] = r
             with open(f, "a", encoding="utf-8") as g:
                 g.write(json.dumps(r) + "\n")
@@ -470,7 +544,7 @@ class Check:
             first = {b: statistics.median(r[unit] for (arm, w, _), r in done.items() if w == "start-up" and arm == b) for b in arms[:2]}
             net = lambda arm, key, i: done[arm, key, i][unit] - first[arm.split()[0]]
             rows = [(kind, net("new", key, i), net("old", key, i), net("old again", key, i)) for i in range(rounds)
-                    for kind, key in ((w[0], f"{w[0]}: {w[1]} {w[2] or ''}".strip()) for w in work)]
+                    for kind, key in ((w[0], label(w)) for w in work)]
             out[unit] = {k: {"new/old": interval([n / ((o + p) / 2) for q, n, o, p in rows if k in (q, "all")]),
                              "old again/old": interval([p / o for q, _, o, p in rows if k in (q, "all")])} for k in dict.fromkeys(["all", *(r[0] for r in rows)])}
         return out
@@ -483,20 +557,21 @@ def interval(x):
     return [statistics.fmean(x), t[min(n - 1, 19)] * statistics.stdev(x) / math.sqrt(n) if n > 1 else None, n]
 
 
-ABOUT = {"A": "self-play, all record files", "B": "logged games replayed: moves, inputs, results", "C": "payment shortcuts against the long way",
+ABOUT = {"A": "self-play, all record files", "B": "OLD's games replayed: moves, inputs, results", "C": "payment shortcuts against the long way",
          "D": "whole state and view; sampled worlds"}
 
 
 def summary(c, verdict, times, stopped):
-    s = {"old": c.me["old"], "new": c.me["new"], "tiny": c.a.tiny, "machine": f"{platform.platform()}, {platform.processor()}, {os.cpu_count()} threads",
+    s = {**c.me, "machine": f"{platform.platform()}, {platform.processor()}, {os.cpu_count()} threads",
          "written": time.strftime("%Y-%m-%d %H:%M"), "stopped": stopped, "steps": {}}
     lines = [f"engine_check {s['written']}{'  --tiny: proves nothing about the engine' if c.a.tiny else ''}", f"old {s['old']['path']}  {s['old']['sha1'][:10]}",
-             f"new {s['new']['path']}  {s['new']['sha1'][:10]}", s["machine"], ""]
+             f"new {s['new']['path']}  {s['new']['sha1'][:10]}", "cards " + ", ".join(f"{n} {x['sha1'][:10]}" for n, x in c.me["cards"].items()),
+             f"      made by phase {c.me['cards made by phase'][:10]}, in {c.phase}", s["machine"], ""]
     for k in ABOUT:
         names = [n for st, n, _, _ in c.checks if st == k]
         v = [verdict[n] for n in names if n in verdict]
         word = "FAIL" if any(not x["pass"] for x in v) else "PASS" if len(v) == len(names) else "not finished" if v else "not run"
-        add = {f: sum(x.get(f, 0) for x in v) for f in ("games", "decisions", "known to fail")}
+        add = {f: sum(x.get(f, 0) for x in v) for f in ("games", "decisions", "that replay on neither side")}
         s["steps"][k] = {"verdict": word, "checks": len(names), "done": len(v), **add, "failed": {n: verdict[n]["different"] for n in names if n in verdict and not verdict[n]["pass"]}}
         lines.append(f"{k}  {word:<12} {f'{sum(x['pass'] for x in v)} of {len(names)} equal' if v else '':<17} {ABOUT[k]}" + "".join(f", {n:,} {f}" for f, n in add.items() if n))
         lines += [f"     {n}: {d[0][:200]}" for n, d in list(s["steps"][k]["failed"].items())[:6]]
@@ -526,6 +601,7 @@ def main():
     p.add_argument("--steps", default="A,B,C,D,E")
     p.add_argument("--out")
     p.add_argument("--data", help="the packed folder (default: the files' places in this repo, on the Mac)")
+    p.add_argument("--cards", metavar="PHASE", help="folder whose client/public holds the card files (default: PACK/phase, or mtg/phase.nosync)")
     p.add_argument("--reps", type=int, default=2)
     p.add_argument("--tiny", action="store_true")
     p.add_argument("--pack", metavar="DIR")
@@ -534,7 +610,7 @@ def main():
     p.add_argument("--variant", choices=("old", "new"))
     a = p.parse_args()
     if a.pack:
-        return pack(a.pack)
+        return pack(a)
     if a.workspace:
         if not a.engine or not a.variant:
             p.error("--workspace needs --engine and --variant")
@@ -552,8 +628,7 @@ def main():
     c.plan()
     verdict, times, stopped = c.before(), {}, False
     try:
-        if steps != ["E"]:
-            c.go(steps, verdict)
+        c.go(steps, verdict, [c.play("old", *l) for l in TIMED] if "E" in steps and not a.tiny else [])
         times = c.timing("E" in steps)
     except KeyboardInterrupt:
         stopped = True
