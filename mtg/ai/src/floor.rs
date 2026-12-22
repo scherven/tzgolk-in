@@ -49,7 +49,7 @@ use std::sync::Arc;
 
 use engine::ai_support::{legal_actions, CandidateAction};
 use engine::game::combat::AttackTarget;
-use engine::game::engine::apply_as_current;
+use engine::game::engine::apply_as_current_for_simulation;
 use engine::game::object_reads::Reader;
 use engine::types::actions::{GameAction, MulliganChoice};
 use engine::types::card_type::CoreType;
@@ -233,7 +233,7 @@ impl Explorer {
     /// worst for the seat (best for the opponent): `best` and `wins` are what
     /// the seat can count on.
     fn run(&mut self, s: GameState, depth: u32) {
-        if let Some((v, w)) = self.node(s, depth) {
+        if let Some((v, w)) = self.node(s, depth, 0, true) {
             self.best = v;
             self.wins = w;
         }
@@ -241,22 +241,32 @@ impl Explorer {
 
     /// The value for the seat of playing `s` on, and whether it wins
     /// whatever the opponent chooses; None when nothing could be resolved.
-    fn node(&mut self, mut s: GameState, depth: u32) -> Option<(f32, bool)> {
+    /// `clean`: no response of the seat's own on this line; only such lines
+    /// say whether the action changed anything.
+    fn node(&mut self, mut s: GameState, depth: u32, responses: u32, clean: bool) -> Option<(f32, bool)> {
         for _ in 0..48 {
             match &s.waiting_for {
                 WaitingFor::GameOver { winner } => {
-                    self.changed = true;
+                    self.changed |= clean;
                     return Some((value(&s, self.me), *winner == Some(self.me)));
                 }
                 WaitingFor::Priority { .. } if s.stack.is_empty() => {
                     let entered = self.cast && s.objects.get(&self.skip).is_some_and(|o| o.zone == Zone::Battlefield);
-                    if entered || self.before.as_ref().is_some_and(|b| *b != fingerprint(&s, self.skip)) {
+                    if clean && (entered || self.before.as_ref().is_some_and(|b| *b != fingerprint(&s, self.skip))) {
                         self.changed = true;
                     }
                     return Some((value(&s, self.me), false));
                 }
                 WaitingFor::Priority { .. } => {
-                    if apply_as_current(&mut s, GameAction::PassPriority).is_err() {
+                    // Something on the stack: whoever has priority may
+                    // respond (an instant, an ability) as well as pass.
+                    if responses < max_responses() && self.budget > 0 {
+                        let answers = respond_options(&s);
+                        if !answers.is_empty() {
+                            return self.choose(s, depth, responses, clean, answers);
+                        }
+                    }
+                    if sim_apply(&mut s, GameAction::PassPriority).is_err() {
                         self.unknown = true;
                         return None;
                     }
@@ -266,57 +276,78 @@ impl Explorer {
                         self.unknown = true;
                         return None;
                     }
-                    let options = legal_actions(&s);
+                    let options = legal(&s);
                     if options.is_empty() {
                         self.unknown = true;
                         return None;
                     }
-                    // A choice no one player makes alone counts as the
-                    // opponent's: the seat can't count on it.
-                    let mine = s.waiting_for.acting_player() == Some(self.me);
-                    let total = options.len();
-                    let mut got: Option<(f32, bool)> = None;
-                    let mut seen = 0;
-                    for a in options {
-                        if self.budget == 0 {
-                            self.unknown = true;
-                            break;
-                        }
-                        self.budget -= 1;
-                        let mut branch = s.clone();
-                        if apply_as_current(&mut branch, a).is_err() {
-                            seen += 1;
-                            continue;
-                        }
-                        let Some((v, w)) = self.node(branch, depth + 1) else {
-                            if !mine {
-                                // The opponent may take the option we couldn't read.
-                                self.unknown = true;
-                            }
-                            seen += 1;
-                            continue;
-                        };
-                        seen += 1;
-                        got = Some(match got {
-                            None => (v, w),
-                            Some((bv, bw)) if mine => (bv.max(v), bw || w),
-                            Some((bv, bw)) => (bv.min(v), bw && w),
-                        });
-                        if mine && w {
-                            break;
-                        }
-                    }
-                    // A win the opponent could still avoid on an option not
-                    // looked at isn't one.
-                    if !mine && seen < total {
-                        got = got.map(|(v, _)| (v, false));
-                    }
-                    return got;
+                    return self.choose(s, depth, responses, clean, options).or_else(|| {
+                        self.unknown = true;
+                        None
+                    });
                 }
             }
         }
         self.unknown = true;
         None
+    }
+
+    /// A choice among `options` at `s`: the seat's own at its best for the
+    /// seat, anyone else's at its worst for the seat. A response (anything but
+    /// passing priority) counts toward `max_responses()`.
+    fn choose(&mut self, s: GameState, depth: u32, responses: u32, clean: bool, options: Vec<GameAction>) -> Option<(f32, bool)> {
+        // A choice no one player makes alone counts as the opponent's: the
+        // seat can't count on it.
+        let mine = s.waiting_for.acting_player() == Some(self.me);
+        let at_priority = matches!(s.waiting_for, WaitingFor::Priority { .. });
+        let total = options.len();
+        let mut got: Option<(f32, bool)> = None;
+        let mut seen = 0;
+        for a in options {
+            let passing = matches!(a, GameAction::PassPriority);
+            // Passing on a stack costs no budget: it is the line explored anyway.
+            if !passing || !at_priority {
+                if self.budget == 0 {
+                    // Out of budget among responses: the line read so far
+                    // stands, but no win is certified (`seen < total`).
+                    if !at_priority {
+                        self.unknown = true;
+                    }
+                    break;
+                }
+                self.budget -= 1;
+            }
+            let mut branch = copy(&s);
+            NODES.with(|n| n.set(n.get() + 1));
+            if sim_apply(&mut branch, a).is_err() {
+                seen += 1;
+                continue;
+            }
+            let respond = at_priority && !passing;
+            let more = responses + u32::from(respond);
+            seen += 1;
+            let Some((v, w)) = self.node(branch, depth + 1, more, clean && !(respond && mine)) else {
+                if !mine && !at_priority {
+                    // The opponent may take the option we couldn't read.
+                    self.unknown = true;
+                }
+                continue;
+            };
+            got = Some(match got {
+                None => (v, w),
+                Some((bv, bw)) if mine => (bv.max(v), bw || w),
+                Some((bv, bw)) => (bv.min(v), bw && w),
+            });
+            if mine && w {
+                break;
+            }
+        }
+        // A win the opponent could still avoid on an option not looked at
+        // isn't one.
+        if !mine && seen < total {
+            got = got.map(|(v, _)| (v, false));
+        }
+        got
     }
 }
 
@@ -346,8 +377,9 @@ pub fn explore(view: &GameState, me: PlayerId, action: &GameAction, skip: Object
 
 fn explore_inner(view: &GameState, me: PlayerId, action: &GameAction, skip: ObjectId, cast: bool, budget: usize) -> Option<Outcome> {
     let before = view.stack.is_empty().then(|| fingerprint(view, skip));
-    let mut copy = view.clone();
-    apply_as_current(&mut copy, action.clone()).ok()?;
+    let mut copy = copy(view);
+    NODES.with(|n| n.set(n.get() + 1));
+    sim_apply(&mut copy, action.clone()).ok()?;
     let mut e = Explorer { me, skip, cast, before, budget, wins: false, changed: false, unknown: false, best: f32::MIN };
     e.run(copy, 0);
     if e.best == f32::MIN {
@@ -367,6 +399,40 @@ fn subject(action: &GameAction) -> Option<(ObjectId, bool)> {
 
 const BUDGET: usize = 48;
 
+/// Responses (instants, abilities) along one line of a look-ahead: 2, or
+/// MTG_FLOOR_RESPONSES.
+fn max_responses() -> u32 {
+    static N: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *N.get_or_init(|| std::env::var("MTG_FLOOR_RESPONSES").ok().and_then(|v| v.parse().ok()).unwrap_or(2))
+}
+
+/// What the player with priority could do with something on the stack
+/// besides letting it resolve: pass first, then casts and non-mana
+/// abilities. Empty when there is nothing but passing.
+fn respond_options(s: &GameState) -> Vec<GameAction> {
+    // Listing legal actions is a large share of the look-ahead's cost: skip it
+    // when the player holds no instant or flash card and controls no
+    // permanent with a non-mana activated ability (a card castable from
+    // another zone, say with flashback, is missed).
+    if let Some(p) = s.waiting_for.acting_player() {
+        let quick = |id: &ObjectId| s.objects.get(id).is_some_and(|o| has(o, CoreType::Instant) || o.has_keyword(&Keyword::Flash));
+        let hand = s.players.iter().find(|q| q.id == p).is_some_and(|q| q.hand.iter().any(quick));
+        let able = s.battlefield.iter().filter_map(|id| s.objects.get(id)).any(|o| {
+            o.controller == p
+                && o.abilities.iter().any(|a| matches!(a.kind, engine::types::ability::AbilityKind::Activated) && !engine::game::mana_abilities::is_mana_ability(a))
+        });
+        if !hand && !able {
+            return Vec::new();
+        }
+    }
+    let mut out = vec![GameAction::PassPriority];
+    out.extend(legal(s).into_iter().filter(|a| matches!(a, GameAction::CastSpell { .. } | GameAction::ActivateAbility { .. })));
+    if out.len() == 1 {
+        out.clear();
+    }
+    out
+}
+
 fn instant_speed(view: &GameState, action: &GameAction) -> bool {
     match action {
         GameAction::CastSpell { object_id, .. } => view
@@ -385,13 +451,88 @@ fn instant_speed(view: &GameState, action: &GameAction) -> bool {
 /// options `candidates` are.
 pub fn judge(view: &GameState, me: PlayerId, candidates: &[CandidateAction], step: Option<&Declaration>) -> Verdict {
     // A panic anywhere in judging means no verdict, never a lost game.
+    let t = std::time::Instant::now();
+    let n0 = NODES.with(|n| n.get());
     let mut v = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| judge_inner(view, me, candidates, step))).unwrap_or_default();
+    if prof_on() {
+        let mut kind = if step.is_some() { "combat-step".to_string() } else { format!("{:?}", view.waiting_for).split([' ', '{', '(']).next().unwrap_or("").to_string() };
+        if kind == "Priority" {
+            let subjects = candidates.iter().filter(|c| subject(&c.action).is_some()).count();
+            kind = format!("P:{}:{:?}:{}:{}", if view.active_player == me { "mine" } else { "opp" }, view.phase, if view.stack.is_empty() { "empty" } else { "stack" }, subjects.min(3));
+        }
+        prof(&kind, t.elapsed().as_secs_f64(), NODES.with(|n| n.get()) - n0);
+    }
     let off = rules_off();
     if !off.is_empty() {
         v.forced = v.forced.filter(|(_, w)| !off.contains(w));
         v.struck.retain(|(_, w)| !off.contains(w));
     }
     v
+}
+
+thread_local! {
+    /// Seconds by piece of the look-ahead on this thread (for `prof`).
+    static PIECES: std::cell::RefCell<[f64; 4]> = const { std::cell::RefCell::new([0.0; 4]) };
+}
+
+fn timed<T>(k: usize, f: impl FnOnce() -> T) -> T {
+    if !prof_on() {
+        return f();
+    }
+    let t = std::time::Instant::now();
+    let out = f();
+    PIECES.with(|p| p.borrow_mut()[k] += t.elapsed().as_secs_f64());
+    out
+}
+
+fn sim_apply(s: &mut GameState, a: GameAction) -> Result<engine::types::game_state::ActionResult, engine::game::EngineError> {
+    timed(0, || apply_as_current_for_simulation(s, a))
+}
+
+fn legal(s: &GameState) -> Vec<GameAction> {
+    timed(1, || legal_actions(s))
+}
+
+fn copy(s: &GameState) -> GameState {
+    timed(2, || s.clone())
+}
+
+thread_local! {
+    /// Engine actions applied by look-aheads on this thread (for `prof`).
+    static NODES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+fn prof_every() -> u64 {
+    static N: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *N.get_or_init(|| std::env::var("MTG_FLOOR_PROF").ok().and_then(|v| v.parse().ok()).filter(|&n| n > 1).unwrap_or(20000))
+}
+
+fn prof_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("MTG_FLOOR_PROF").is_some())
+}
+
+/// MTG_FLOOR_PROF=N: time spent judging, by decision kind, printed to stderr
+/// every N calls (20000 for N=1; calls, seconds, look-ahead actions).
+pub fn prof(kind: &str, secs: f64, nodes: u64) {
+    if !prof_on() {
+        return;
+    }
+    static P: std::sync::Mutex<Option<(u64, std::collections::BTreeMap<String, (u64, f64, u64)>)>> = std::sync::Mutex::new(None);
+    let mut g = P.lock().unwrap();
+    let (calls, m) = g.get_or_insert_with(Default::default);
+    let e = m.entry(kind.to_string()).or_default();
+    e.0 += 1;
+    e.1 += secs;
+    e.2 += nodes;
+    *calls += 1;
+    if *calls % prof_every() == 0 {
+        let mut rows: Vec<_> = m.iter().collect();
+        rows.sort_by(|a, b| b.1 .1.total_cmp(&a.1 .1));
+        let line: Vec<String> = rows.iter().take(25).map(|(k, (c, t, n))| format!("{k} {c} {t:.2}s {n}")).collect();
+        eprintln!("FLOORPROF {calls}: {}", line.join(" | "));
+        PIECES.with(|p| eprintln!("FLOORPIECES (this thread) apply {:.2}s legal {:.2}s clone {:.2}s", p.borrow()[0], p.borrow()[1], p.borrow()[2]));
+    }
 }
 
 /// MTG_FLOOR_OFF=name,name: rules (`Why::name`) the floor doesn't apply, for
@@ -483,9 +624,16 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
     let lands: Vec<usize> = (0..n).filter(|&i| matches!(candidates[i].action, GameAction::PlayLand { .. })).collect();
     let land_now = my_turn && empty && main && !lands.is_empty();
 
-    // What each spell and ability would do.
+    // What each spell and ability would do. In an idle step only a win
+    // could change the floor's play (it passes there), so it looks ahead
+    // only while the opponent is at 10 life or less.
+    let opp_life = view.players.iter().filter(|p| p.id != me).map(|p| p.life).min().unwrap_or(i32::MAX);
+    let look = !idle || pass.is_none() || opp_life <= 10;
     let mut outs: Vec<Option<Outcome>> = vec![None; n];
     for (i, c) in candidates.iter().enumerate() {
+        if !look {
+            break;
+        }
         if let Some((id, cast)) = subject(&c.action) {
             outs[i] = explore(view, me, &c.action, id, cast, BUDGET);
         }
@@ -529,8 +677,8 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
         Some(value(view, me))
     } else {
         pass.and_then(|p| {
-            let mut copy = view.clone();
-            apply_as_current(&mut copy, candidates[p].action.clone()).ok()?;
+            let mut copy = copy(view);
+            sim_apply(&mut copy, candidates[p].action.clone()).ok()?;
             let mut e = Explorer { me, skip: ObjectId(u64::MAX), cast: false, before: None, budget: BUDGET, wins: false, changed: false, unknown: false, best: f32::MIN };
             e.run(copy, 0);
             (e.best > f32::MIN).then_some(e.best)
@@ -558,14 +706,14 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
 
 /// How many different cards I could cast right after this land.
 fn castable_after(view: &GameState, me: PlayerId, land: &GameAction) -> usize {
-    let mut copy = view.clone();
-    if apply_as_current(&mut copy, land.clone()).is_err() {
+    let mut copy = copy(view);
+    if sim_apply(&mut copy, land.clone()).is_err() {
         return 0;
     }
     if !matches!(copy.waiting_for, WaitingFor::Priority { player } if player == me) {
         return 0;
     }
-    let mut ids: Vec<ObjectId> = legal_actions(&copy)
+    let mut ids: Vec<ObjectId> = legal(&copy)
         .into_iter()
         .filter_map(|c| match c {
             GameAction::CastSpell { object_id, .. } => Some(object_id),
