@@ -3,13 +3,13 @@ id: 2026-12-22-mtg-credit-estimators
 title: Which advantage estimate carries the most real signal (per-turn decay, a critic that sees coming draws)
 area: mtg
 kind: probe
-status: running
+status: done
 started: 2026-12-22 15:30
-ended: 
+ended: 2026-12-22 15:55
 machine: pc
 asked_by: user
 recorded: live
-related: []
+related: [2026-12-21-mtg-lab-ppo-noise, 2026-12-22-mtg-credit-lambda-ab, 2026-12-22-mtg-value-race-features]
 ---
 
 ## Question
@@ -50,9 +50,64 @@ several pass, the A/B takes the largest and the cheapest to build. If none passe
 and the next test is the value estimate's inputs.
 
 ## Results
+20,000 games (2.19 million decisions), 400 groups of 50. Files: `results/stats-*.txt`, `results/worth-*.txt`. Parity: recomputed
+log-probabilities match the recorded ones to 1.4e-4; the random-sign control has no signal (z -1.7). The run's critic explains 0.36 to
+0.39 of the result on these games.
+
+**How little of the result reaches a decision today** (chunk 0; a seat makes 54.5 decisions a game, 4.0 per game turn it acts in).
+Weight of the final result in a decision's advantage at lambda 0.85 per decision: game turns 1-4 mean 0.011 (median 0.0005), 5-8
+0.020, 9-12 0.076, 13-16 0.163, 17+ 0.242. With 0.85 per game turn it would be 0.20, 0.30, 0.45, 0.59, 0.68.
+
+**Run's own critic** (`worth-base.txt`; real gain = win-rate gain of an Adam step along the variant's true gradient, judged by the
+unbiased lambda 1 gradient, relative to the base; critical batch in Adam units):
+
+| advantage | critical batch, games | real share of its signal | real gain / base (95%) |
+|---|---|---|---|
+| lambda 0.85 per decision (base) | 13,500 | 0.70 | 1.00 |
+| 0.8 | 10,300 | 0.63 | 1.09 ± 0.02 |
+| 0.5 | 4,600 | 0.43 | 1.33 ± 0.13 |
+| 0.0 | 3,000 | 0.31 | 1.41 ± 0.21 |
+| 0.95 | 36,900 | 0.89 | 0.67 ± 0.05 |
+| 1.0 | 153,000 | 1.00 | 0.36 ± 0.08 |
+| per turn 0.5 | 21,100 | 0.76 | 0.82 ± 0.05 |
+| per turn 0.7 | 32,700 | 0.86 | 0.70 ± 0.05 |
+| per turn 0.85 | 58,100 | 0.97 | 0.55 ± 0.06 |
+| per turn 0.7 and 0.95 per decision | 18,800 | 0.76 | 0.88 ± 0.03 |
+| per turn 0.85 and 0.95 per decision | 24,900 | 0.82 | 0.79 ± 0.04 |
+| the result alone, no critic | 223,000 | 0.90 | 0.33 ± 0.08 |
+
+**Other critics** (5 folds, each game judged by a critic that never saw it; real gain against the base row above):
+
+| critic | explains of the result | lambda 0.85 | 0.5 | 0.0 | per turn 0.5 |
+|---|---|---|---|---|---|
+| run's dense critic | 0.36-0.39 | 1.00 | 1.33 ± 0.13 | 1.41 ± 0.21 | 0.82 ± 0.05 |
+| `ents` (reads the cards, sees the hidden hand) | 0.397 | 1.08 ± 0.10 | 1.55 ± 0.18 | 1.71 ± 0.24 | 0.91 ± 0.13 |
+| `ents` + the next 12 cards of both libraries | 0.417 | 1.05 ± 0.11 | 1.45 ± 0.17 | 1.53 ± 0.22 | 0.92 ± 0.14 |
 
 ## Verdict
+By the rule (1.22 times the base, interval clear of 1):
+- **Decay per turn: fails, in the wrong direction.** Every per-turn arm is worse than the base (0.55 to 0.88). Letting more of the
+  result through adds more noise than it removes bias. My proposal was wrong for this net.
+- **A critic that sees the coming draws: fails.** It explains only 0.02 more of the result than the same critic without them, and
+  its updates are no better (1.05 against 1.08 at lambda 0.85). Luck of the draw, as far as a critic fitted on 15,000 games can read
+  it from the next 12 cards, is not what makes the return noisy.
+- **A better critic at the same lambda: no clear gain** (1.08 ± 0.10).
+- **Lower lambda passes:** 0.5 gives 1.33 ± 0.13 with the run's critic and 1.55 ± 0.18 with the `ents` critic; 0 gives 1.41 and
+  1.71. The same direction as `2026-12-17-mtg-play-ab3-dense-gae08` (0.8 beat 0.95).
+
+Caution on the last point: at lambda 0.5 more than half of the step follows the critic, not the result (real share 0.43). This
+measure is first-order at one trained net; errors of the critic that repeat from update to update don't average out the way noise
+does. Only training can say whether the gain holds: `2026-12-22-mtg-credit-lambda-ab`.
+
+Limits: one net (play-steps i00080, no floor), its critic taken from the run's iteration 88, FDN, bridge decks.
 
 ## Next
+- `2026-12-22-mtg-credit-lambda-ab`: lambda 0.5 against 0.85 from random weights, two seeds.
+- Not worth building: per-turn decay, luck subtraction through a draws-aware critic.
+- Open: where the signal sits by kind of decision, and whether keeping the top quarter of decisions (arm C of the model tests)
+  shows up in this measure.
 
 ## Sources
+- `mtg/data.nosync/lab/sp-steps80` (games and extras), `mtg/data.nosync/lab/credit/{base,crit-ents,crit-oracle,g-ents,g-oracle}`.
+- Job `credit-lab`, steps 010 to 024 (`mtg/data.nosync/runs/credit-lab/queue/cpu`).
+- `experiments/2026-12-21-mtg-lab-ppo-noise` (method and the c08 numbers).
