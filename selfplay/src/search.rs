@@ -177,7 +177,7 @@ fn value_margin<G: Game>(net: &Net, g: &G, row: &[f32]) -> f32 {
     if net.residual {
         let mut base = vec![0.0f32; n];
         g.baseline(&mut base);
-        let p = g.clone().to_move().unwrap_or(0) as usize;
+        let p = g.mover().unwrap_or(0) as usize;
         for r in 0..n {
             v[r] += base[(p + r) % n];
         }
@@ -206,14 +206,26 @@ pub fn search_batch<G: Game>(
     rng: &mut SmallRng,
     sc: &mut Scratch,
 ) -> Vec<SearchResult> {
-    let mut own;
-    let rng = if cfg.seed > 0 {
-        // One draw per call, however much the search itself uses.
-        own = <SmallRng as rand::SeedableRng>::seed_from_u64(rng.gen::<u64>() ^ cfg.seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
-        &mut own
-    } else {
-        rng
-    };
+    let seeds: Vec<u64> = games.iter().map(|_| rng.gen()).collect();
+    search_seeded(spec, net, games, legal, cfg, &seeds, sc)
+}
+
+/// `search_batch` with one random seed per root: what a search finds then
+/// doesn't depend on which other roots share its batch.
+pub fn search_seeded<G: Game>(
+    spec: &Spec,
+    net: &Net,
+    games: &[&G],
+    legal: &[&[u16]],
+    cfg: &SearchCfg,
+    seeds: &[u64],
+    sc: &mut Scratch,
+) -> Vec<SearchResult> {
+    assert_eq!(seeds.len(), games.len());
+    let mut rngs: Vec<SmallRng> = seeds
+        .iter()
+        .map(|&s| <SmallRng as rand::SeedableRng>::seed_from_u64(s ^ cfg.seed.wrapping_mul(0x9e37_79b9_7f4a_7c15)))
+        .collect();
     let (mut logits, mut value) = (Vec::new(), Vec::new());
     net.evaluate(games, legal, sc, &mut logits, &mut value);
     let mut off = 0;
@@ -224,13 +236,12 @@ pub fn search_batch<G: Game>(
             let l = legal[i].to_vec();
             let lg: Vec<f32> = logits[off..off + l.len()].to_vec();
             off += l.len();
-            let gumbel: Vec<f32> = (0..l.len()).map(|_| -(-(rng.gen::<f32>().max(1e-20)).ln()).ln()).collect();
+            let gumbel: Vec<f32> = (0..l.len()).map(|_| -(-(rngs[i].gen::<f32>().max(1e-20)).ln()).ln()).collect();
             let mut order: Vec<usize> = (0..l.len()).collect();
             order.sort_by(|&x, &y| (gumbel[y] + lg[y]).partial_cmp(&(gumbel[x] + lg[x])).unwrap());
             order.truncate(cfg.k.min(l.len()));
-            let p = (*g).clone().to_move().unwrap();
+            let p = g.mover().expect("search needs a game at a decision");
             let rv = value_margin(net, *g, &value[i * spec.max_players..(i + 1) * spec.max_players]);
-            let _ = p;
             Root { p, qsum: vec![0.0; l.len()], visits: vec![0; l.len()], legal: l, logits: lg, gumbel, cands: order, root_value: rv, score_scale: spec.score_scale }
         })
         .collect();
@@ -244,6 +255,7 @@ pub fn search_batch<G: Game>(
                 continue;
             }
             let per = (cfg.sims / (phases * r.cands.len().max(1))).max(1);
+            let rng = &mut rngs[ri];
             let worlds: Vec<G> = if cfg.same_worlds { (0..per).map(|_| games[ri].determinize(r.p, rng)).collect() } else { vec![] };
             for &c in &r.cands {
                 for j in 0..per {
@@ -254,7 +266,7 @@ pub fn search_batch<G: Game>(
                 }
             }
         }
-        run_sims(spec, net, &mut sims, &mut roots, cfg, rng, sc);
+        run_sims(spec, net, &mut sims, &mut roots, cfg, sc);
         // Keep the better half.
         for r in roots.iter_mut() {
             if r.cands.len() <= 1 {
@@ -361,7 +373,6 @@ fn run_sims<G: Game>(
     sims: &mut Vec<(usize, usize, G)>,
     roots: &mut [Root],
     cfg: &SearchCfg,
-    _rng: &mut SmallRng,
     sc: &mut Scratch,
 ) {
     let mut depth = vec![0usize; sims.len()];
@@ -413,7 +424,7 @@ fn run_sims<G: Game>(
             let (ri, c, g) = &mut sims[i];
             if leaf {
                 let p = roots[*ri].p;
-                let mover = g.clone().to_move().unwrap();
+                let mover = g.mover().expect("a leaf is a decision");
                 let row = &value[r * spec.max_players..(r + 1) * spec.max_players];
                 // The leaf is p's own decision unless the depth cap hit.
                 let m = if mover == p { value_margin(net, &*g, row) } else { -value_margin(net, &*g, row) / ((g.n_players() - 1).max(1) as f32) };

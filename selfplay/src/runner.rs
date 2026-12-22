@@ -4,9 +4,11 @@
 
 use crate::game::{BotFn, Game, Spec};
 use crate::nn::{softmax, Net, Scratch};
-use crate::search::{search_batch, SearchCfg};
+use crate::search::{search_seeded, SearchCfg, SearchResult};
 use rand::rngs::SmallRng;
-use rand::Rng;
+use rand::{Rng, SeedableRng};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Mutex;
 
 /// Something that chooses actions.
 pub enum Policy<'a, G: Game> {
@@ -103,41 +105,118 @@ struct Lane<G: Game> {
     legal: Vec<u16>,
     mover: u8,
     forced: u32,
+    /// The game's own random streams, seeded from the run's seed and the
+    /// game's deal and tag, so a game doesn't depend on the threads, the lanes
+    /// or the other games. `rng` samples the policies' moves; `side` drives
+    /// bots and search, so search settings never change which moves are sampled.
+    rng: SmallRng,
+    side: SmallRng,
 }
 
-/// Play every setup to the end with at most `lanes` games in flight, calling
-/// `done` as each finishes. `stop` is polled between steps; when it returns
-/// true no new games start and games in flight are dropped.
-pub fn play<G: Game, R: Rng>(
+/// The games of one run, shared by its threads: setups not started yet, and
+/// games in progress that busy threads hand over once those run out (one long
+/// game after another would otherwise leave threads idle at the end).
+pub struct Pool<G: Game> {
+    todo: Mutex<std::vec::IntoIter<Setup>>,
+    spare: Mutex<Vec<Lane<G>>>,
+    /// Games not finished yet, started or not.
+    left: AtomicUsize,
+    /// Threads waiting for a game.
+    hungry: AtomicUsize,
+    /// A thread died (a game panicked) and took its games with it, so waiting
+    /// for `left` to reach 0 would never end.
+    lost: AtomicBool,
+    seed: u64,
+}
+
+/// Marks the pool when its thread unwinds.
+struct Watch<'a>(&'a AtomicBool);
+
+impl Drop for Watch<'_> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.0.store(true, Ordering::Release);
+        }
+    }
+}
+
+impl<G: Game> Pool<G> {
+    pub fn new(setups: Vec<Setup>, seed: u64) -> Pool<G> {
+        Pool { left: AtomicUsize::new(setups.len()), todo: Mutex::new(setups.into_iter()), spare: Mutex::new(Vec::new()), hungry: AtomicUsize::new(0), lost: AtomicBool::new(false), seed }
+    }
+
+    fn take(&self) -> Option<Lane<G>> {
+        if let Some(l) = self.spare.lock().unwrap().pop() {
+            return Some(l);
+        }
+        let setup = self.todo.lock().unwrap().next()?;
+        Some(start_lane(setup, self.seed))
+    }
+
+    /// Block until a game is handed over; None once every game is finished.
+    fn wait(&self, stop: &dyn Fn() -> bool) -> Option<Lane<G>> {
+        self.hungry.fetch_add(1, Ordering::Relaxed);
+        let got = loop {
+            if let Some(l) = self.take() {
+                break Some(l);
+            }
+            if self.left.load(Ordering::Acquire) == 0 || self.lost.load(Ordering::Acquire) || stop() {
+                break None;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        };
+        self.hungry.fetch_sub(1, Ordering::Relaxed);
+        got
+    }
+
+    /// Hand games to waiting threads, one each, keeping at least one.
+    fn share(&self, live: &mut Vec<Lane<G>>) {
+        let want = self.hungry.load(Ordering::Relaxed);
+        if want == 0 || live.len() < 2 {
+            return;
+        }
+        let mut spare = self.spare.lock().unwrap();
+        while live.len() > 1 && spare.len() < want {
+            spare.push(live.pop().unwrap());
+        }
+    }
+}
+
+/// Play every setup of `pool` to the end with at most `lanes` games in flight
+/// on this thread, calling `done` as each finishes. Several threads may work
+/// on one pool. `stop` is polled between steps; when it returns true no new
+/// games start and games in flight are dropped.
+pub fn play<G: Game>(
     spec: &Spec,
     policies: &[Policy<G>],
-    setups: impl IntoIterator<Item = Setup>,
+    pool: &Pool<G>,
     lanes: usize,
-    rng: &mut R,
     mut done: impl FnMut(GameResult),
     stop: &dyn Fn() -> bool,
-) where
-    R: rand::RngCore,
-{
-    let mut todo = setups.into_iter();
+) {
+    let lanes = lanes.max(1);
+    let _watch = Watch(&pool.lost);
     let mut live: Vec<Lane<G>> = Vec::new();
     let mut sc = Scratch::default();
     let (mut logits, mut value, mut probs) = (Vec::new(), Vec::new(), Vec::new());
-    let mut bot_rng = <SmallRng as rand::SeedableRng>::seed_from_u64(rng.gen());
     loop {
         if stop() {
             return;
         }
         // Refill lanes and advance every lane to its next decision.
         while live.len() < lanes {
-            match todo.next() {
-                Some(setup) => live.push(start_lane(setup)),
+            match pool.take() {
+                Some(lane) => live.push(lane),
                 None => break,
             }
         }
         if live.is_empty() {
-            return;
+            match pool.wait(stop) {
+                Some(lane) => live.push(lane),
+                None => return,
+            }
         }
+        pool.share(&mut live);
         let mut i = 0;
         while i < live.len() {
             match live[i].g.to_move() {
@@ -158,8 +237,9 @@ pub fn play<G: Game, R: Rng>(
                         l.g.aux(s as u8, a);
                     }
                     done(GameResult { scores: l.g.scores(), aux, setup: l.setup, actions: l.actions, records: l.records, forced: l.forced, notes });
-                    if let Some(setup) = todo.next() {
-                        live.push(start_lane(setup));
+                    pool.left.fetch_sub(1, Ordering::Release);
+                    if let Some(lane) = pool.take() {
+                        live.push(lane);
                     }
                 }
             }
@@ -182,7 +262,7 @@ pub fn play<G: Game, R: Rng>(
         for k in 0..live.len() {
             if wild[k].is_some_and(|t| !t.is_finite() || !policies_net(policies, seat_policy_now(&live[k]))) {
                 let n = live[k].legal.len();
-                choice[k] = (rng.gen_range(0..n), -(n as f32).ln());
+                choice[k] = (live[k].rng.gen_range(0..n), -(n as f32).ln());
             }
         }
         for (pi, pol) in policies.iter().enumerate() {
@@ -194,20 +274,21 @@ pub fn play<G: Game, R: Rng>(
             }
             match pol {
                 Policy::Net { net, temp, bias, style } => {
-                    let gs: Vec<&G> = idx.iter().map(|&k| &live[k].g).collect();
-                    let ls: Vec<&[u16]> = idx.iter().map(|&k| live[k].legal.as_slice()).collect();
-                    net.evaluate_style(&gs, &ls, *style, &mut sc, &mut logits, &mut value);
-                    for &k in &idx {
-                        style_now[k] = *style;
+                    {
+                        let gs: Vec<&G> = idx.iter().map(|&k| &live[k].g).collect();
+                        let ls: Vec<&[u16]> = idx.iter().map(|&k| live[k].legal.as_slice()).collect();
+                        net.evaluate_style(&gs, &ls, *style, &mut sc, &mut logits, &mut value);
                     }
                     let mut o = 0;
-                    for (r, &k) in idx.iter().enumerate() {
-                        let raw = &logits[o..o + ls[r].len()];
-                        o += ls[r].len();
+                    for &k in &idx {
+                        style_now[k] = *style;
+                        let Lane { g, setup, legal, rng, mover, .. } = &mut live[k];
+                        let raw = &logits[o..o + legal.len()];
+                        o += legal.len();
                         let biased: Vec<f32>;
                         let lg: &[f32] = match bias {
                             Some(b) => {
-                                biased = raw.iter().zip(ls[r]).map(|(&x, &a)| x + b[a as usize]).collect();
+                                biased = raw.iter().zip(legal.iter()).map(|(&x, &a)| x + b[a as usize]).collect();
                                 // Never remove every legal action.
                                 if biased.iter().any(|x| x.is_finite()) { &biased } else { raw }
                             }
@@ -220,10 +301,10 @@ pub fn play<G: Game, R: Rng>(
                         // picks among them by its own odds, and the record keeps
                         // the move's true probability, so PPO's advantage decides
                         // whether such moves become more likely.
-                        let plan = live[k].setup.plan.get(live[k].mover as usize).copied().unwrap_or(0);
+                        let plan = setup.plan.get(*mover as usize).copied().unwrap_or(0);
                         allowed.clear();
                         if plan != 0 {
-                            live[k].g.plan_moves(plan, ls[r], &mut allowed);
+                            g.plan_moves(plan, legal, &mut allowed);
                         }
                         let j = if !allowed.is_empty() {
                             forced_now[k] = true;
@@ -241,35 +322,35 @@ pub fn play<G: Game, R: Rng>(
                 }
                 Policy::Bot(f) => {
                     for &k in &idx {
-                        let j = f(&live[k].g, &live[k].legal, &mut bot_rng);
-                        choice[k] = (j, 0.0);
+                        let l = &mut live[k];
+                        choice[k] = (f(&l.g, &l.legal, &mut l.side), 0.0);
                     }
                 }
                 Policy::Search { net, cfg } if cfg.play_net => {
                     // Sample every move from the net (on-policy, true log-prob);
                     // search a share of the turn-level ones for their targets.
-                    let gs: Vec<&G> = idx.iter().map(|&k| &live[k].g).collect();
-                    let ls: Vec<&[u16]> = idx.iter().map(|&k| live[k].legal.as_slice()).collect();
-                    net.evaluate(&gs, &ls, &mut sc, &mut logits, &mut value);
+                    {
+                        let gs: Vec<&G> = idx.iter().map(|&k| &live[k].g).collect();
+                        let ls: Vec<&[u16]> = idx.iter().map(|&k| live[k].legal.as_slice()).collect();
+                        net.evaluate(&gs, &ls, &mut sc, &mut logits, &mut value);
+                    }
                     let mut o = 0;
-                    for (r, &k) in idx.iter().enumerate() {
-                        softmax(&logits[o..o + ls[r].len()], 1.0, &mut probs);
-                        o += ls[r].len();
-                        let j = sample(&probs, rng);
+                    for &k in &idx {
+                        let n = live[k].legal.len();
+                        softmax(&logits[o..o + n], 1.0, &mut probs);
+                        o += n;
+                        let j = sample(&probs, &mut live[k].rng);
                         choice[k] = (j, probs[j].max(1e-30).ln());
                     }
-                    let roots: Vec<usize> = idx
-                        .iter()
-                        .copied()
-                        .filter(|&k| (cfg.all_kinds || live[k].g.decision_kind() == 0) && live[k].legal.len() > 1 && bot_rng.gen::<f32>() < cfg.frac)
-                        .collect();
-                    if !roots.is_empty() {
-                        let gs: Vec<&G> = roots.iter().map(|&k| &live[k].g).collect();
-                        let ls: Vec<&[u16]> = roots.iter().map(|&k| live[k].legal.as_slice()).collect();
-                        let res = search_batch(spec, net, &gs, &ls, cfg, &mut bot_rng, &mut sc);
-                        for (r, res) in res.into_iter().enumerate() {
-                            targets[roots[r]] = res.improved;
+                    let mut roots: Vec<usize> = Vec::new();
+                    for &k in &idx {
+                        let l = &mut live[k];
+                        if (cfg.all_kinds || l.g.decision_kind() == 0) && l.legal.len() > 1 && l.side.gen::<f32>() < cfg.frac {
+                            roots.push(k);
                         }
+                    }
+                    for (k, res) in search_lanes(spec, net, &mut live, &roots, cfg, &mut sc) {
+                        targets[k] = res.improved;
                     }
                 }
                 Policy::Search { net, cfg } => {
@@ -287,31 +368,28 @@ pub fn play<G: Game, R: Rng>(
                         }
                     }
                     if !planned.is_empty() {
-                        let gs: Vec<&G> = planned.iter().map(|(k, _)| &live[*k].g).collect();
-                        let ls: Vec<&[u16]> = planned.iter().map(|(k, _)| live[*k].legal.as_slice()).collect();
-                        net.evaluate(&gs, &ls, &mut sc, &mut logits, &mut value);
+                        {
+                            let gs: Vec<&G> = planned.iter().map(|(k, _)| &live[*k].g).collect();
+                            let ls: Vec<&[u16]> = planned.iter().map(|(k, _)| live[*k].legal.as_slice()).collect();
+                            net.evaluate(&gs, &ls, &mut sc, &mut logits, &mut value);
+                        }
                         let mut o = 0;
-                        for (r, (k, al)) in planned.iter().enumerate() {
-                            softmax(&logits[o..o + ls[r].len()], 1.0, &mut probs);
-                            o += ls[r].len();
+                        for (k, al) in &planned {
+                            let n = live[*k].legal.len();
+                            softmax(&logits[o..o + n], 1.0, &mut probs);
+                            o += n;
                             let w: Vec<f32> = al.iter().map(|&i| probs[i].max(1e-12)).collect();
                             let t: f32 = w.iter().sum();
-                            let j = al[sample(&w.iter().map(|x| x / t).collect::<Vec<_>>(), rng)];
+                            let j = al[sample(&w.iter().map(|x| x / t).collect::<Vec<_>>(), &mut live[*k].rng)];
                             choice[*k] = (j, probs[j].max(1e-30).ln());
                             forced_now[*k] = true;
                         }
                     }
                     let idx: Vec<usize> = idx.iter().copied().filter(|k| !planned.iter().any(|(p, _)| p == k)).collect();
                     let (roots, rest): (Vec<usize>, Vec<usize>) = idx.iter().partition(|&&k| cfg.all_kinds || live[k].g.decision_kind() == 0);
-                    if !roots.is_empty() {
-                        let gs: Vec<&G> = roots.iter().map(|&k| &live[k].g).collect();
-                        let ls: Vec<&[u16]> = roots.iter().map(|&k| live[k].legal.as_slice()).collect();
-                        let res = search_batch(spec, net, &gs, &ls, cfg, &mut bot_rng, &mut sc);
-                        for (r, res) in res.into_iter().enumerate() {
-                            let k = roots[r];
-                            choice[k] = (res.choice, res.improved[res.choice].max(1e-30).ln());
-                            targets[k] = res.improved;
-                        }
+                    for (k, res) in search_lanes(spec, net, &mut live, &roots, cfg, &mut sc) {
+                        choice[k] = (res.choice, res.improved[res.choice].max(1e-30).ln());
+                        targets[k] = res.improved;
                     }
                     if !rest.is_empty() {
                         let gs: Vec<&G> = rest.iter().map(|&k| &live[k].g).collect();
@@ -327,7 +405,7 @@ pub fn play<G: Game, R: Rng>(
                 Policy::Random => {
                     for &k in &idx {
                         let n = live[k].legal.len();
-                        choice[k] = (rng.gen_range(0..n), -(n as f32).ln());
+                        choice[k] = (live[k].rng.gen_range(0..n), -(n as f32).ln());
                     }
                 }
             }
@@ -371,9 +449,21 @@ pub fn play<G: Game, R: Rng>(
     }
 }
 
+/// Search the current decisions of lanes `roots`, each with its own seed.
+fn search_lanes<G: Game>(spec: &Spec, net: &Net, live: &mut [Lane<G>], roots: &[usize], cfg: &SearchCfg, sc: &mut Scratch) -> Vec<(usize, SearchResult)> {
+    if roots.is_empty() {
+        return Vec::new();
+    }
+    let seeds: Vec<u64> = roots.iter().map(|&k| live[k].side.gen()).collect();
+    let gs: Vec<&G> = roots.iter().map(|&k| &live[k].g).collect();
+    let ls: Vec<&[u16]> = roots.iter().map(|&k| live[k].legal.as_slice()).collect();
+    let res = search_seeded(spec, net, &gs, &ls, cfg, &seeds, sc);
+    roots.iter().copied().zip(res).collect()
+}
+
 /// A new lane at the setup's start: the deal, then its prefix (a prefix that
 /// doesn't replay is dropped with a warning, and the game starts fresh).
-fn start_lane<G: Game>(mut setup: Setup) -> Lane<G> {
+fn start_lane<G: Game>(mut setup: Setup, seed: u64) -> Lane<G> {
     let mut g = G::new(setup.n_players, setup.deal);
     let mut legal = Vec::new();
     for (i, &a) in setup.prefix.iter().enumerate() {
@@ -390,7 +480,15 @@ fn start_lane<G: Game>(mut setup: Setup) -> Lane<G> {
         g.apply(a);
     }
     let actions = setup.prefix.clone();
-    Lane { g, setup, actions, records: Vec::new(), legal: Vec::new(), mover: 0, forced: 0 }
+    // splitmix-style mixing: nearby seeds, deals and tags give unrelated streams.
+    let mix = |x: u64| {
+        let x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        let x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        x ^ (x >> 31)
+    };
+    let own = mix(mix(mix(seed.wrapping_add(0x9e37_79b9_7f4a_7c15)) ^ setup.deal) ^ setup.tag);
+    let (rng, side) = (SmallRng::seed_from_u64(own), SmallRng::seed_from_u64(mix(own ^ 0x5bd1_e995)));
+    Lane { g, setup, actions, records: Vec::new(), legal: Vec::new(), mover: 0, forced: 0, rng, side }
 }
 
 /// The explore window's temperature if this lane's next decision is in it.

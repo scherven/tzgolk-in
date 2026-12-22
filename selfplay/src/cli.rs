@@ -66,7 +66,7 @@ use crate::game::{Game, Spec};
 use crate::nn::Net;
 use crate::progress::Bar;
 use crate::records::{read_game_log, GameLogWriter, ShardWriter};
-use crate::runner::{play, replay, GameResult, Policy, Setup};
+use crate::runner::{play, replay, GameResult, Policy, Pool, Setup};
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 use std::collections::HashMap;
@@ -214,7 +214,12 @@ impl<G: Game> Agent<G> {
     }
 }
 
-/// Run `setups` over `threads` threads; `done` gets every finished game.
+/// Run `setups` over `threads` threads; `done` gets every finished game. The
+/// threads share one queue, and each game has its own random streams (see
+/// `runner::Pool`), so the games played depend on `seed` and the setups only,
+/// not on `threads` or `lanes`. `lanes` (games in flight per thread) is cut to
+/// a quarter of a thread's share, so that games are still queued while the
+/// first ones finish.
 pub fn run_parallel<G: Game>(
     spec: &Spec,
     agents: &[&Agent<G>],
@@ -224,13 +229,15 @@ pub fn run_parallel<G: Game>(
     seed: u64,
     done: &(dyn Fn(usize, GameResult) + Sync),
 ) {
-    let chunks: Vec<Vec<Setup>> = (0..threads).map(|t| setups.iter().skip(t).step_by(threads).cloned().collect()).collect();
+    let threads = threads.max(1);
+    let lanes = lanes.min(setups.len().div_ceil(4 * threads)).max(1);
+    let pool = Pool::<G>::new(setups, seed);
     std::thread::scope(|sc| {
-        for (t, chunk) in chunks.into_iter().enumerate() {
+        for t in 0..threads {
+            let pool = &pool;
             sc.spawn(move || {
                 let pols: Vec<Policy<G>> = agents.iter().map(|a| a.policy()).collect();
-                let mut rng = SmallRng::seed_from_u64(seed ^ (0x9e37_79b9_7f4a_7c15u64.wrapping_mul(t as u64 + 1)));
-                play(spec, &pols, chunk, lanes, &mut rng, |r| done(t, r), &|| false);
+                play(spec, &pols, pool, lanes, |r| done(t, r), &|| false);
             });
         }
     });

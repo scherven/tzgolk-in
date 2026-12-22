@@ -182,6 +182,13 @@ pub trait Game: Clone + Send + Sync + 'static {
     /// Legal action ids at the current decision (after `to_move`).
     fn legal(&self, out: &mut Vec<u16>);
 
+    /// The seat at the current decision (after `to_move` returned one),
+    /// without advancing anything. The default asks a copy of the game;
+    /// override it where the game knows, since copies can be costly.
+    fn mover(&self) -> Option<u8> {
+        self.clone().to_move()
+    }
+
     fn apply(&mut self, action: u16);
 
     /// The mover's public view, `spec.d_obs` bytes.
