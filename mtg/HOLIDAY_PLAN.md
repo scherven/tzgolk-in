@@ -37,9 +37,8 @@ The user's rule: below 50 GB free, pause, clean up, then go on, and never delete
 
 ### Where to look
 
-1. **Report page** (private, on claude.ai, title "Holiday training"): the headline, win rates, each decision.
-2. **Status repository** (private, on GitHub): posted hourly by a script, without Claude. It shows which part stopped when something did.
-3. The trainctl dashboard, on the home network only.
+1. **Report page** (private, on claude.ai, title "Holiday training"): the headline, win rates, each decision, and the state of both computers. The check-ins update it twice a day. If it is more than a day old, the check-ins have stopped, most likely because Claude on the Mac is signed out or the Mac restarted. The run on the PC then goes on to the end of its queue, but nothing new starts.
+2. The trainctl dashboard, on the home network only.
 
 ### Before leaving
 
@@ -108,7 +107,7 @@ python3.12 selfplay/tools/trainctl.py switch hol-NN pc
 **6. Report.** In this order, so that a failure late on costs least:
 - `LOG.md`: a new entry on top. Time, what was found, what was decided and why, what runs now and until when, what needs the user.
 - The experiment records, then `experiments/exp.py index` and `check`, then commit.
-- The report page: update `report/checkins.json` (new row first: when, headline, decision, next), `report/cycles.json` (one row per finished run: run, question, games, phase, phase_ci, old, old_ci as fractions, verdict), `report/sweep.json` from the sweep's record, and `holiday_status.py health`. Upload the changed files with `upload_asset`, then `db_write` an `update` of `datasets/<name>` with the new `source.url` and `updated`. Never change the page itself, and never delete an old file.
+- The report page: update `report/checkins.json` (new row first: when, headline, decision, next), `report/cycles.json` (one row per finished run: run, question, games, phase, phase_ci, old, old_ci as fractions, verdict), `report/sweep.json` from the sweep's record, and `holiday_status.py health`. If that prints warnings, put the ones that need the user in the headline row of `checkins.json`. Upload the changed files with `upload_asset`, then `db_write` an `update` of `datasets/<name>` with the new `source.url` and `updated`. Never change the page itself, and never delete an old file.
 - Write for someone reading on a phone who hasn't followed along: whole sentences, no run names in the headline, and say plainly when nothing improved.
 
 **7. Final report,** Jan 4 morning: `mtg/HOLIDAY_REPORT.md`. The best net and how strong it is against each opponent, what each cycle taught, what failed, and what to do next. Its short version goes on top of the page.

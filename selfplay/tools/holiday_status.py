@@ -1,27 +1,15 @@
 #!/usr/bin/env python3
-"""Post this computer's training status to a private GitHub repository, once an
-hour, without Claude (macOS and Windows; standard library, git and gh's login).
+"""This computer's training status, for the holiday check-ins and the report
+page they keep (macOS and Windows; standard library and git).
 
-    holiday_status.py show                 # print the status, post nothing
-    holiday_status.py post                 # write it to the repository and push
-    holiday_status.py install REPO_URL     # clone, then run `post` every hour
-    holiday_status.py uninstall
+    holiday_status.py show                 # print the status and any warnings
     holiday_status.py sweep                # is the card sweep alive? (exit code 0: yes, 3: no)
-    holiday_status.py health               # write report/health.json for the report page
+    holiday_status.py health               # write report/health.json for the report page, print the warnings
     holiday_status.py sweep --note TEXT    # the sweep agent says it is at work
 
-Each computer writes only its own NAME.json; README.md is drawn again from all
-of them on every post, so two computers never conflict: a refused push fetches,
-resets to the remote and writes again. The README is what a phone shows when
-the repository is opened. If a computer goes quiet, its "last heard from" time
-stops moving while the other's goes on.
-
 It reads trainctl's own status (127.0.0.1), so it also reports runs on the
-other computer when that one answers. It never writes the token, addresses or
-paths. The repository must be private: `install` and `post` refuse one that
-isn't.
-
-LOG.md in mtg/data.nosync/holiday (written by the check-ins) is copied along.
+other computer when that one answers. It never prints the token, addresses or
+paths.
 """
 import argparse
 import json
@@ -36,9 +24,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 HOLIDAY = REPO / "mtg" / "data.nosync" / "holiday"
-CLONE = HOLIDAY / "status-repo"
 CONFIG = Path(os.environ.get("TRAINCTL_CONFIG") or Path.home() / ".trainctl.json")
-LABEL = "com.selfplay.holiday-status"
 WINDOWS = os.name == "nt"
 NEW_RUN_H = 72  # finished runs older than this are left out
 
@@ -242,47 +228,6 @@ def draw(all_: list) -> str:
     return "\n".join(o) + "\n"
 
 
-# ---------------------------------------------------------------- post
-
-def require_private(where: Path):
-    url = sh("git", "remote", "get-url", "origin", cwd=where, check=True)
-    slug = re.sub(r"^.*github\.com[:/]|\.git$", "", url)
-    for wait in (0, 10, 30):  # the network drops now and then
-        time.sleep(wait)
-        said = sh("gh", "repo", "view", slug, "--json", "isPrivate", "--jq", ".isPrivate")
-        if said == "true":
-            return
-        if said == "false":
-            sys.exit("the status repository is PUBLIC: nothing posted")
-    sys.exit("gh can't tell whether the status repository is private: nothing posted")
-
-
-def post():
-    if not (CLONE / ".git").exists():
-        sys.exit("no status repository here yet: run install REPO_URL")
-    require_private(CLONE)
-    s = collect()
-    for attempt in range(4):
-        sh("git", "fetch", "-q", "origin", cwd=CLONE, check=True)
-        if sh("git", "ls-remote", "--heads", "origin", "main", cwd=CLONE):
-            sh("git", "reset", "-q", "--hard", "origin/main", cwd=CLONE, check=True)
-        (CLONE / f"{s['name']}.json").write_text(json.dumps(s, indent=1), encoding="utf-8")
-        if (HOLIDAY / "LOG.md").exists():
-            shutil.copy2(HOLIDAY / "LOG.md", CLONE / "LOG.md")
-        all_ = [json.loads(f.read_text(encoding="utf-8")) for f in sorted(CLONE.glob("*.json"))]
-        (CLONE / "README.md").write_text(draw(all_), encoding="utf-8")
-        sh("git", "add", "-A", cwd=CLONE, check=True)
-        sh("git", "commit", "-q", "-m", f"{s['name']} {s['time']}", cwd=CLONE)
-        try:
-            sh("git", "push", "-q", "origin", "HEAD:main", cwd=CLONE, check=True)
-            print(f"{now()} posted {s['name']}")
-            return
-        except RuntimeError as e:
-            print(f"{now()} push {attempt + 1} failed: {e}")
-            time.sleep(5 + 10 * attempt)
-    sys.exit("not posted")
-
-
 def health():
     """One row per computer, for the report page the check-ins keep."""
     s, rows = collect(), []
@@ -296,52 +241,15 @@ def health():
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(rows, indent=1))
     print(out)
-
-
-# ---------------------------------------------------------------- hourly
-
-def plist() -> Path:
-    return Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
-
-
-def install(url: str):
-    HOLIDAY.mkdir(parents=True, exist_ok=True)
-    if not (CLONE / ".git").exists():
-        sh("git", "clone", "-q", url, CLONE, check=True)
-        sh("git", "checkout", "-q", "-B", "main", cwd=CLONE)
-    require_private(CLONE)
-    me = Path(__file__).resolve()
-    if WINDOWS:
-        # At every hour while signed in; pythonw shows no window.
-        py = Path(sys.executable).with_name("pythonw.exe")
-        sh("schtasks", "/Create", "/F", "/SC", "HOURLY", "/TN", LABEL, "/TR", f'"{py}" "{me}" post', check=True)
-    else:
-        import plistlib
-        log = str(HOLIDAY / "status.log")
-        plist().write_bytes(plistlib.dumps({
-            "Label": LABEL, "ProgramArguments": ["/usr/local/bin/python3.12", str(me), "post"],
-            "StartInterval": 3600, "RunAtLoad": True, "StandardOutPath": log, "StandardErrorPath": log,
-            "EnvironmentVariables": {"PATH": "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"}}))
-        sh("launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}")
-        sh("launchctl", "bootstrap", f"gui/{os.getuid()}", plist(), check=True)
-    print("installed: posts every hour")
-
-
-def uninstall():
-    if WINDOWS:
-        sh("schtasks", "/Delete", "/F", "/TN", LABEL)
-    else:
-        sh("launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}")
-        plist().unlink(missing_ok=True)
-    print("uninstalled (the repository and its clone are kept)")
+    for w in warnings(s):
+        print("warning:", w)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for c in ("show", "post", "health", "uninstall"):
+    for c in ("show", "health"):
         sub.add_parser(c)
-    sub.add_parser("install").add_argument("url")
     sub.add_parser("sweep").add_argument("--note")
     a = ap.parse_args()
     if a.cmd == "show":
@@ -355,10 +263,8 @@ def main():
         alive, why = sweep_alive()
         print("alive:" if alive else "stopped:", why)
         sys.exit(0 if alive else 3)
-    elif a.cmd == "install":
-        install(a.url)
     else:
-        {"post": post, "health": health, "uninstall": uninstall}[a.cmd]()
+        health()
 
 
 if __name__ == "__main__":
