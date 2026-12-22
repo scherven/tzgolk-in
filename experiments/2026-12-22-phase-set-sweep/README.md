@@ -54,10 +54,11 @@ Which cards in the four newest draft sets (TRK, FRA, HOB, MSH) does our phase en
 | HOB | 10 | 1 | 9 | 3 | 4 | 2 |
 | MSH | 38 | 7 | 31 | 21 | 6 | 4 |
 | TLA | 23 | 8 | 15 | 0 | 13 | 2 |
+| EOE | 21 | 6 | 15 | 0 | 12 | 3 |
 
-Handed over: TRK Melkotian Adjudicator, Obsidian Order Operative, Gabriel Lorca, Seven of Nine, Tell Me What You See, Elim Garak (a-001), Jett Reno (a-002), Dr. McCoy Surly Surgeon (a-004), Species 8472 (a-005), Dominion Saboteur (a-006), The City on the Edge of Forever (a-011), The Wrath of Khan (a-013), Bones McCoy (a-020), The Inner Light (a-021), Lwaxana Troi (a-022). HOB Old Fat Spider (a-007), Desert Were-Worm (a-012), Tom, Bert, and William (a-017), Bilbo (a-018). MSH Agent Maria Hill (a-003), Shang-Chi (a-008), Mjölnir (a-010), Nick Fury (a-014), Black Panther (a-015), Iron Man Armor (a-019). TLA (a-023 to a-033, added later the same day) Unlucky Cabbage Merchant, Earth Rumble Wrestlers, Zuko Conflicted, Waterbending Lesson, Combustion Man, Crashing Wave, Foggy Swamp Visions, Boiling Rock Rioter, Avatar Destiny, Mirrorwing Dragon, Hama, Scout's Warning; Fire Lord Sozin is covered by writer `b`'s 7d2942fed6.
+Handed over: TRK Melkotian Adjudicator, Obsidian Order Operative, Gabriel Lorca, Seven of Nine, Tell Me What You See, Elim Garak (a-001), Jett Reno (a-002), Dr. McCoy Surly Surgeon (a-004), Species 8472 (a-005), Dominion Saboteur (a-006), The City on the Edge of Forever (a-011), The Wrath of Khan (a-013), Bones McCoy (a-020), The Inner Light (a-021), Lwaxana Troi (a-022). HOB Old Fat Spider (a-007), Desert Were-Worm (a-012), Tom, Bert, and William (a-017), Bilbo (a-018). MSH Agent Maria Hill (a-003), Shang-Chi (a-008), Mjölnir (a-010), Nick Fury (a-014), Black Panther (a-015), Iron Man Armor (a-019). TLA (a-023 to a-033, added later the same day) Unlucky Cabbage Merchant, Earth Rumble Wrestlers, Zuko Conflicted, Waterbending Lesson, Combustion Man, Crashing Wave, Foggy Swamp Visions, Boiling Rock Rioter, Avatar Destiny, Mirrorwing Dragon, Hama, Scout's Warning; Fire Lord Sozin is covered by writer `b`'s 7d2942fed6. EOE Sunken Citadel, Steelswarm Operator (a-008), Codecracker Hound, Mental Modulation (a-034), Cut Propulsion (a-035), Pain for All (a-036), Requiem Monolith (a-037), Zero Point Ballad (a-038), Syr Vondam (a-039), Blade of the Swarm (a-040), Blinkmoth Nexus, Inkmoth Nexus (a-041). Pain for All can still aim at the enchanted creature itself, which "any other target" rules out.
 
-False alarms: TRK Lore, Spock, Zero, Dr. Beverly Crusher, Mogis, Thada Adel; FRA Command the Stage, Samut, Face Yourself, The Theorist; HOB Last Light of Durin's Day; MSH Spider-Man To the Rescue, Leader, Taskmaster, World War Hulk, Massacre Girl, Storm Force of Nature, Cosmic Cube; TLA Aang's Journey, Dai Li Indoctrination, Earth Village Ruffians, Lost Days, Ruinous Waterbending, Tolls of War, Toph the First Metalbender, Zhao the Moon Slayer.
+False alarms: TRK Lore, Spock, Zero, Dr. Beverly Crusher, Mogis, Thada Adel; FRA Command the Stage, Samut, Face Yourself, The Theorist; HOB Last Light of Durin's Day; MSH Spider-Man To the Rescue, Leader, Taskmaster, World War Hulk, Massacre Girl, Storm Force of Nature, Cosmic Cube; TLA Aang's Journey, Dai Li Indoctrination, Earth Village Ruffians, Lost Days, Ruinous Waterbending, Tolls of War, Toph the First Metalbender, Zhao the Moon Slayer; EOE Auxiliary Boosters, Squire's Lightblade, Roving Actuator, Mystifying Maze, Nexus of Fate, Chorale of the Void.
 
 Left, with the reason:
 
@@ -78,6 +79,9 @@ Left, with the reason:
 | Concerted Effort (MSH, m) | Shares every keyword except landwalk and protection. |
 | Allies at Last (TLA, u) | Same shared-shield case as Common Goal. |
 | Diligent Zookeeper (TLA, r) | Gives a plain +1/+1: no count of one creature's own creature types exists, and adding one touches about 50 places for one rare. |
+| Timeline Culler (EOE, u) | "Warp—{B}, Pay 2 life" and casting it from the graveyard for warp: the engine's warp cost is mana only, and changing that touches about 25 places in casting. |
+| Close Encounter (EOE, u) | Its extra cost may choose a warped card in exile. The engine has no cost that chooses from exile and does not mark a card as warped. |
+| Weftwalking (EOE, m) | "The first spell each player casts during each of their turns" for free is not read. One mythic, not tried. |
 
 ## Verdict
 
@@ -85,7 +89,7 @@ Left, with the reason:
 ## Next
 
 1. Read the results of `306-cardfix-18` and of a-001 onwards, repair what fails, and turn the two "written" columns into "fixed".
-2. Next sets (claimed through the tester), one at a time per writer. Writer `a` has EOE, writer `b` has SPM.
+2. Next sets (claimed through the tester), one at a time per writer. See `mtg/tools/card_tester.py status` for who has which set.
 3. Merging into `tzgolk/base` is done by the session that runs the shelved-fixes merge, not by the sweep.
 
 ## Sources
