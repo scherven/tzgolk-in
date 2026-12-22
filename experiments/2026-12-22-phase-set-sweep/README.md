@@ -53,10 +53,11 @@ Which cards in the four newest draft sets (TRK, FRA, HOB, MSH) does our phase en
 | FRA | 7 | 4 | 3 | 0 | 0 | 3 |
 | HOB | 10 | 1 | 9 | 3 | 4 | 2 |
 | MSH | 38 | 7 | 31 | 21 | 6 | 4 |
+| TLA | 23 | 8 | 15 | 0 | 13 | 2 |
 
-Handed over: TRK Melkotian Adjudicator, Obsidian Order Operative, Gabriel Lorca, Seven of Nine, Tell Me What You See, Elim Garak (a-001), Jett Reno (a-002), Dr. McCoy Surly Surgeon (a-004), Species 8472 (a-005), Dominion Saboteur (a-006), The City on the Edge of Forever (a-011), The Wrath of Khan (a-013), Bones McCoy (a-020), The Inner Light (a-021), Lwaxana Troi (a-022). HOB Old Fat Spider (a-007), Desert Were-Worm (a-012), Tom, Bert, and William (a-017), Bilbo (a-018). MSH Agent Maria Hill (a-003), Shang-Chi (a-008), Mjölnir (a-010), Nick Fury (a-014), Black Panther (a-015), Iron Man Armor (a-019).
+Handed over: TRK Melkotian Adjudicator, Obsidian Order Operative, Gabriel Lorca, Seven of Nine, Tell Me What You See, Elim Garak (a-001), Jett Reno (a-002), Dr. McCoy Surly Surgeon (a-004), Species 8472 (a-005), Dominion Saboteur (a-006), The City on the Edge of Forever (a-011), The Wrath of Khan (a-013), Bones McCoy (a-020), The Inner Light (a-021), Lwaxana Troi (a-022). HOB Old Fat Spider (a-007), Desert Were-Worm (a-012), Tom, Bert, and William (a-017), Bilbo (a-018). MSH Agent Maria Hill (a-003), Shang-Chi (a-008), Mjölnir (a-010), Nick Fury (a-014), Black Panther (a-015), Iron Man Armor (a-019). TLA (a-023 to a-033, added later the same day) Unlucky Cabbage Merchant, Earth Rumble Wrestlers, Zuko Conflicted, Waterbending Lesson, Combustion Man, Crashing Wave, Foggy Swamp Visions, Boiling Rock Rioter, Avatar Destiny, Mirrorwing Dragon, Hama, Scout's Warning; Fire Lord Sozin is covered by writer `b`'s 7d2942fed6.
 
-False alarms: TRK Lore, Spock, Zero, Dr. Beverly Crusher, Mogis, Thada Adel; FRA Command the Stage, Samut, Face Yourself, The Theorist; HOB Last Light of Durin's Day; MSH Spider-Man To the Rescue, Leader, Taskmaster, World War Hulk, Massacre Girl, Storm Force of Nature, Cosmic Cube.
+False alarms: TRK Lore, Spock, Zero, Dr. Beverly Crusher, Mogis, Thada Adel; FRA Command the Stage, Samut, Face Yourself, The Theorist; HOB Last Light of Durin's Day; MSH Spider-Man To the Rescue, Leader, Taskmaster, World War Hulk, Massacre Girl, Storm Force of Nature, Cosmic Cube; TLA Aang's Journey, Dai Li Indoctrination, Earth Village Ruffians, Lost Days, Ruinous Waterbending, Tolls of War, Toph the First Metalbender, Zhao the Moon Slayer.
 
 Left, with the reason:
 
@@ -75,14 +76,16 @@ Left, with the reason:
 | Iron Fist, Living Weapon (MSH, u), Ms. Marvel, Kamala Khan (MSH, r) | A granted ability that names the card that granted it as its damage source; the parser refuses it on purpose. |
 | Storm, Windrider (MSH, r) | No filter names every creature the triggering spell targets. |
 | Concerted Effort (MSH, m) | Shares every keyword except landwalk and protection. |
+| Allies at Last (TLA, u) | Same shared-shield case as Common Goal. |
+| Diligent Zookeeper (TLA, r) | Gives a plain +1/+1: no count of one creature's own creature types exists, and adding one touches about 50 places for one rare. |
 
 ## Verdict
 
 
 ## Next
 
-1. Read the results of `306-cardfix-18` and of a-001 to a-022, repair what fails, and turn the two "written" columns into "fixed".
-2. Next sets (claimed through the tester), in order: SOS (Secrets of Strixhaven), TMT, ECL, TLA. Recompute the order from SetList first, as the brief says.
+1. Read the results of `306-cardfix-18` and of a-001 onwards, repair what fails, and turn the two "written" columns into "fixed".
+2. Next sets (claimed through the tester), one at a time per writer. Writer `a` has EOE, writer `b` has SPM.
 3. Merging into `tzgolk/base` is done by the session that runs the shelved-fixes merge, not by the sweep.
 
 ## Sources
