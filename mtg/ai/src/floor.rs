@@ -208,7 +208,8 @@ pub struct Outcome {
     pub wins: bool,
     /// Every branch resolved and changed nothing but the cost.
     pub nothing: bool,
-    /// The best `value` over branches that resolved.
+    /// The `value` the seat can count on: its own choices at their best,
+    /// the opponent's at their worst for it.
     pub best: f32,
 }
 
@@ -226,63 +227,96 @@ struct Explorer {
 }
 
 impl Explorer {
-    /// Play `s` on until the stack is empty, everyone passing; at each choice
-    /// along the way, every option (within the budget).
-    fn run(&mut self, mut s: GameState, depth: u32) {
+    /// Play `s` on until the stack is empty, everyone passing priority; at
+    /// each choice along the way, every option (within the budget). The
+    /// seat's own choices take its best option, the opponent's the option
+    /// worst for the seat (best for the opponent): `best` and `wins` are what
+    /// the seat can count on.
+    fn run(&mut self, s: GameState, depth: u32) {
+        if let Some((v, w)) = self.node(s, depth) {
+            self.best = v;
+            self.wins = w;
+        }
+    }
+
+    /// The value for the seat of playing `s` on, and whether it wins
+    /// whatever the opponent chooses; None when nothing could be resolved.
+    fn node(&mut self, mut s: GameState, depth: u32) -> Option<(f32, bool)> {
         for _ in 0..48 {
             match &s.waiting_for {
                 WaitingFor::GameOver { winner } => {
                     self.changed = true;
-                    if *winner == Some(self.me) {
-                        self.wins = true;
-                    }
-                    self.best = self.best.max(value(&s, self.me));
-                    return;
+                    return Some((value(&s, self.me), *winner == Some(self.me)));
                 }
                 WaitingFor::Priority { .. } if s.stack.is_empty() => {
                     let entered = self.cast && s.objects.get(&self.skip).is_some_and(|o| o.zone == Zone::Battlefield);
                     if entered || self.before.as_ref().is_some_and(|b| *b != fingerprint(&s, self.skip)) {
                         self.changed = true;
                     }
-                    self.best = self.best.max(value(&s, self.me));
-                    return;
+                    return Some((value(&s, self.me), false));
                 }
                 WaitingFor::Priority { .. } => {
                     if apply_as_current(&mut s, GameAction::PassPriority).is_err() {
                         self.unknown = true;
-                        return;
+                        return None;
                     }
                 }
                 _ => {
                     if depth > 6 {
                         self.unknown = true;
-                        return;
+                        return None;
                     }
                     let options = legal_actions(&s);
                     if options.is_empty() {
                         self.unknown = true;
-                        return;
+                        return None;
                     }
+                    // A choice no one player makes alone counts as the
+                    // opponent's: the seat can't count on it.
+                    let mine = s.waiting_for.acting_player() == Some(self.me);
+                    let total = options.len();
+                    let mut got: Option<(f32, bool)> = None;
+                    let mut seen = 0;
                     for a in options {
                         if self.budget == 0 {
                             self.unknown = true;
-                            return;
+                            break;
                         }
                         self.budget -= 1;
                         let mut branch = s.clone();
                         if apply_as_current(&mut branch, a).is_err() {
+                            seen += 1;
                             continue;
                         }
-                        self.run(branch, depth + 1);
-                        if self.wins {
-                            return;
+                        let Some((v, w)) = self.node(branch, depth + 1) else {
+                            if !mine {
+                                // The opponent may take the option we couldn't read.
+                                self.unknown = true;
+                            }
+                            seen += 1;
+                            continue;
+                        };
+                        seen += 1;
+                        got = Some(match got {
+                            None => (v, w),
+                            Some((bv, bw)) if mine => (bv.max(v), bw || w),
+                            Some((bv, bw)) => (bv.min(v), bw && w),
+                        });
+                        if mine && w {
+                            break;
                         }
                     }
-                    return;
+                    // A win the opponent could still avoid on an option not
+                    // looked at isn't one.
+                    if !mine && seen < total {
+                        got = got.map(|(v, _)| (v, false));
+                    }
+                    return got;
                 }
             }
         }
         self.unknown = true;
+        None
     }
 }
 
