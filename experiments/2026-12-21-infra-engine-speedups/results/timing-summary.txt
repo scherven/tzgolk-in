@@ -1,0 +1,25 @@
+engine_check 2026-12-22 06:51
+old /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/perfws/e149/bin/old  f66edf84e9
+new /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/perfws/e149/bin/new  cde3fafcd4
+cards card-data.json 50fd732722, coverage-data.json 6485145ac6, draft-pools.json c4f87d6a77
+      made by phase b0bbee8ebc, in /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/perfws/e149/cards
+macOS-27.0.1-arm64-arm-64bit, arm, 14 threads
+
+A  not run                        self-play, all record files
+B  not run                        OLD's games replayed: moves, inputs, results
+C  not run                        payment shortcuts against the long way
+D  not run                        whole state and view; sampled worlds
+E  CPU seconds   all                new/old 0.382 +- 0.029 (n 18)   old/old 1.001 +- 0.007 (n 18)
+E  CPU seconds   replay             new/old 0.354 +- 0.014 (n 8)   old/old 0.999 +- 0.010 (n 8)
+E  CPU seconds   self-play, mode 1  new/old 0.411 +- 0.066 (n 8)   old/old 0.999 +- 0.014 (n 8)
+E  CPU seconds   self-play, mode 0  new/old 0.376 +- 0.014 (n 2)   old/old 1.019 +- 0.049 (n 2)
+E  cycles        all                new/old 0.380 +- 0.028 (n 18)   old/old 1.001 +- 0.006 (n 18)
+E  cycles        replay             new/old 0.354 +- 0.014 (n 8)   old/old 0.999 +- 0.008 (n 8)
+E  cycles        self-play, mode 1  new/old 0.408 +- 0.064 (n 8)   old/old 0.998 +- 0.009 (n 8)
+E  cycles        self-play, mode 0  new/old 0.373 +- 0.008 (n 2)   old/old 1.019 +- 0.038 (n 2)
+E  instructions  all                new/old 0.379 +- 0.039 (n 18)   old/old 1.000 +- 0.000 (n 18)
+E  instructions  replay             new/old 0.345 +- 0.013 (n 8)   old/old 1.000 +- 0.000 (n 8)
+E  instructions  self-play, mode 1  new/old 0.417 +- 0.091 (n 8)   old/old 1.000 +- 0.000 (n 8)
+E  instructions  self-play, mode 0  new/old 0.368 +- 0.000 (n 2)   old/old 1.000 +- 0.001 (n 2)
+
+RESULT: timing only

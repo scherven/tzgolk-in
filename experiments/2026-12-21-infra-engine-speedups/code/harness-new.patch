@@ -1,6 +1,6 @@
 --- a/mtg/ai/src/bin/mtg-play.rs
 +++ b/mtg/ai/src/bin/mtg-play.rs
-@@ -1,15 +1,238 @@
+@@ -1,21 +1,247 @@
  //! selfplay commands (spec | collect | arena | replay-check | stats) for the play layer,
  //! plus `extras` (arrays for logged games, see `mtg_ai::extras`).
 +//! Scratch copy with an engine speed/equality harness (`perf`), see `mod perf`.
@@ -240,13 +240,13 @@
          std::env::set_var("MTG_MAX_GAME_SECS", "1e9");
      }
      let _ = mtg_ai::ctx::ctx();
-@@ -17,5 +240,8 @@
+     let args: Vec<String> = std::env::args().skip(1).collect();
      if args.first().map(String::as_str) == Some("extras") {
          return mtg_ai::extras::main(&args[1..]);
-     }
++    }
 +    if args.first().map(String::as_str) == Some("perf") {
 +        return perf::main(&selfplay::cli::Args::parse(&args[1..]));
-+    }
+     }
      selfplay::cli::main::<mtg_ai::play::PlayGame>();
  }
 --- a/mtg/ai/src/play.rs
@@ -302,10 +302,12 @@
          self.note_slow("apply", t, site, None, Some(&action));
          match applied {
              AiProposalApplication::AppliedAction { .. } | AiProposalApplication::AppliedStackPass { .. } => {
-@@ -1391,3 +1401,302 @@
+@@ -1389,5 +1399,330 @@
+         }
+         println!("{worlds} worlds; {:.0}% of the opponent's hidden cards are the real ones", 100.0 * right as f64 / dealt as f64);
          assert!(worlds > 100);
-     }
- }
++    }
++}
 +
 +/// Perf harness (scratch copy only): fingerprints of everything a game shows,
 +/// so two engine builds can be compared decision by decision.
@@ -391,7 +393,7 @@
 +            t.issued += 1;
 +            let mut js = 0;
 +            if t.level >= 2 {
-+                js = json(&undisplayed(state));
++                js = bare(state);
 +                t.bare = mix(t.bare, js);
 +                t.state = mix(t.state, json(state));
 +            }
@@ -408,7 +410,7 @@
 +            let mut t = t.borrow_mut();
 +            let Some(t) = t.as_mut() else { return };
 +            if t.level >= 2 {
-+                let h = json(&undisplayed(view));
++                let h = bare(view);
 +                t.vbare = mix(t.vbare, h);
 +                t.view = mix(t.view, json(view));
 +                if let Some(v) = t.steps.as_mut() {
@@ -447,7 +449,33 @@
 +    }
 +
 +    pub fn final_state(g: &PlayGame) -> (u64, u64) {
-+        (json(&g.full), json(&undisplayed(&g.full)))
++        (json(&g.full), bare(&g.full))
++    }
++
++    /// The fingerprint of `state` without what only a screen reads. The undo lists of a cast or an activation in
++    /// progress hold every changed value, screen fields included: those entries are left out as well.
++    fn bare(state: &GameState) -> u64 {
++        const SCREEN: [&str; 8] = ["unimplemented_mechanics", "has_summoning_sickness", "devotion", "has_mana_ability", "mana_ability_index", "available_mana_pips", "blocked_abilities", "commander_tax"];
++        let s = undisplayed(state);
++        let mut text = match serde_json::to_string(&s) {
++            Ok(t) => t,
++            Err(e) => return self::text(&e.to_string()),
++        };
++        if text.contains("\"spell_cast_reversal\":{") || text.contains("\"activation_reversal\":{") {
++            let mut v: serde_json::Value = serde_json::from_str(&text).expect("the state is JSON");
++            for (k, l) in [("spell_cast_reversal", "undo"), ("spell_cast_reversal", "comparison_undo"), ("activation_reversal", "undo")] {
++                if let Some(list) = v.get_mut(k).and_then(|r| r.get_mut(l)).and_then(|l| l.as_array_mut()) {
++                    list.retain(|edit| {
++                        let path = edit.as_object().and_then(|e| e.values().next()).and_then(|e| e["path"].as_array());
++                        !path.is_some_and(|p| p.len() >= 3 && p[0] == "objects" && p[2].as_str().is_some_and(|f| SCREEN.contains(&f)))
++                    });
++                }
++            }
++            text = v.to_string();
++        }
++        let mut h = Fnv(0xcbf2_9ce4_8422_2325);
++        std::io::Write::write_all(&mut h, text.as_bytes()).expect("hashing can't fail");
++        h.0
 +    }
 +
 +    /// `state` without what only a screen reads (what `derive_card_and_identity_display` writes).
@@ -603,5 +631,5 @@
 +    #[inline(never)]
 +    fn focus_pass(s: &mut GameState, c: &AiDecisionContract, actor: PlayerId, action: &GameAction) {
 +        let _ = std::hint::black_box(apply_ai_action_proposal_undisplayed(s, c, actor, action.clone(), 0));
-+    }
-+}
+     }
+ }

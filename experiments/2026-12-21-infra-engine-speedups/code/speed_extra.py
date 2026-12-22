@@ -8,8 +8,9 @@ from pathlib import Path
 E = Path(__file__).resolve().parent; REPO = next(p for p in E.parents if (p / "mtg/tools/engine_check.py").is_file())
 sys.path.insert(0, str(REPO / "mtg/tools")); sys.dont_write_bytecode = True
 import engine_check as ec
+B = E / os.environ.get("BIN", "bin")  # where the two programs are
 out, tiny = Path(sys.argv[1]).resolve(), "--tiny" in sys.argv
-c = ec.Check(argparse.Namespace(out=str(out), old=str(E / "bin/old"), new=str(E / "bin/new"), data=None, cards=str(E / "cards"), procs=0, threads=10, tiny=tiny, reps=1, steps=""))
+c = ec.Check(argparse.Namespace(out=str(out), old=str(B / "old"), new=str(B / "new"), data=None, cards=str(E / "cards"), procs=0, threads=10, tiny=tiny, reps=1, steps=""))
 me = json.loads((out / "run.json").read_text())
 for k in ("old", "new"):
     if ec.sha1(c.bin[k]) != me[k]["sha1"]: sys.exit(f"bin/{k} is not the program that {out} was made with")

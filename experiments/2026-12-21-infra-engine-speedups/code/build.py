@@ -24,7 +24,7 @@ def ctl(k): return subprocess.run(["sysctl", "-n", k], capture_output=True, text
 log = open(f"{E}/build-{arm}.log", "w")
 env = {k: v for k, v in os.environ.items() if k not in ("RUSTFLAGS", "CARGO_INCREMENTAL") and not k.startswith("CARGO_PROFILE_")} | SET["env"]
 cmd = ["cargo", "build", "--offline", "-j", jobs, "--profile", SET["profile"], "--bin", "mtg-play", "--target-dir", TARGET] + SET.get("args", [])
-p = subprocess.Popen(cmd, cwd=f"{E}/{arm}/mtg", env={**env, "CARGO_TERM_COLOR": "never"}, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+p = subprocess.Popen(cmd, cwd=f"{E}/{arm}{os.environ.get('SRC', '')}/mtg", env={**env, "CARGO_TERM_COLOR": "never"}, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
 stop = lambda *_: os.killpg(p.pid, signal.SIGTERM)
 signal.signal(signal.SIGINT, stop); signal.signal(signal.SIGTERM, stop)
 t0, peak, topswap, minfree, why, last = time.time(), 0, 0, 100, "", 0

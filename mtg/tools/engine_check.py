@@ -1,7 +1,9 @@
 #!/usr/bin/env python3.12
 r"""Does a changed phase engine play exactly the same games as the old one, and how much less CPU does it need?
 Runs on Windows and on the Mac with Python 3.12 and numpy. It starts OLD and NEW and nothing else (no shell).
-OLD is phase b0bbee8ebc (tzgolk/base, 0.149), NEW is tzgolk/perf at 66ad1631e7, both under our player of a2af269.
+OLD is phase b0bbee8ebc (tzgolk/base, 0.149) with one fix, without which it differs from itself from run to run:
+mtg/research/bridge2/patches/counter-keywords-in-a-fixed-order.patch. NEW is tzgolk/perf at 66ad1631e7 (the fix is in it).
+Both under our player of 733c09d.
 
   py -3.12 mtg/tools/engine_check.py --old OLD --new NEW --data PACK --out DIR --threads 14
       --steps A,B       only these steps (default A,B,C,D,E)
@@ -68,8 +70,9 @@ that one does move both checkouts.
        git -c core.autocrlf=false worktree add --detach C:\b\main engine-check
        git -C mtg\phase.nosync fetch $P\perf.bundle tzgolk/perf:tzgolk/perf
        git -C mtg\phase.nosync -c core.autocrlf=false worktree add --detach C:\b\phase-old b0bbee8ebc
+       git -C C:\b\phase-old apply C:\b\main\mtg\research\bridge2\patches\counter-keywords-in-a-fixed-order.patch
        git -C mtg\phase.nosync -c core.autocrlf=false worktree add --detach C:\b\phase-new tzgolk/perf   # 66ad1631e7
-  3. The player's sources at a2af269, with the hooks, and with mtg/Cargo.toml pointed at that engine:
+  3. The player's sources at 733c09d, with the hooks, and with mtg/Cargo.toml pointed at that engine:
        cd C:\b\main
        py -3.12 mtg\tools\engine_check.py --workspace C:\b\old --engine C:\b\phase-old --variant old
        py -3.12 mtg\tools\engine_check.py --workspace C:\b\new --engine C:\b\phase-new --variant new
@@ -89,7 +92,7 @@ that one does move both checkouts.
      under runs\: the mirror deletes what the Mac doesn't have.
   6. Afterwards, if the space is wanted: `git worktree remove` for the three checkouts, and the rest of C:\b by hand.
 Never tried on the PC so far: steps 1 to 5 are written from trainctl's code and mtg/WINDOWS_SETUP.md.
-The hooks are patches on a2af269, in experiments/2026-12-21-infra-engine-speedups/code/: harness-old.patch and
+The hooks are patches on 733c09d, in experiments/2026-12-21-infra-engine-speedups/code/: harness-old.patch and
 harness-new.patch. They differ in one thing: NEW applies actions with apply_ai_action_proposal_undisplayed. On systems
 other than the Mac their instruction counters are zeros.
 
@@ -101,7 +104,7 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
 PATCHES = REPO / "experiments/2026-12-21-infra-engine-speedups/code"
-PLAYER, ENGINE = "a2af269", {"old": "b0bbee8ebc", "new": "66ad1631e7"}
+PLAYER, ENGINE = "733c09d", {"old": "b0bbee8ebc", "new": "66ad1631e7"}
 WIN = os.name == "nt"
 LAB = "mtg/data.nosync/lab/"
 TABLE = """
@@ -222,6 +225,8 @@ def workspace(d, engine, variant):
     suggest = "crates/draft-wasm/src/suggest.rs"
     (d / "mtg/phase.nosync" / suggest).parent.mkdir(parents=True)
     shutil.copyfile(engine / suggest, d / "mtg/phase.nosync" / suggest)
+    if "fn grant_counter_keywords" not in (engine / "crates/engine/src/game/layers.rs").read_text(encoding="utf-8"):
+        print("note: this engine puts keywords from counters in a random order, so it differs from itself. Apply\n  mtg/research/bridge2/patches/counter-keywords-in-a-fixed-order.patch")
     patch = (PATCHES / f"harness-{variant}.patch").read_bytes().replace(b"\r\n", b"\n")
     # The ceiling keeps git from taking a repository around `d` for the one to patch (it would then skip every file).
     subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--whitespace=nowarn", "-"], cwd=d, input=patch, check=True,
