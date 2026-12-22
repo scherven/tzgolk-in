@@ -229,6 +229,11 @@ impl Game for AkyGame {
         Decision::spec()
     }
 
+    /// See `mtg/built_from.rs`: the run tools refuse a program without it.
+    fn built_from() -> Option<serde_json::Value> {
+        Some(mtg_ai::built::json(env!("MTG_BUILT_FROM")))
+    }
+
     /// Deal `deal`: decks a and b as `PlayGame::new` pairs them.
     fn new(_n: u8, deal: u64) -> Self {
         let decks = decks();

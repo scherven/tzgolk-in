@@ -39,7 +39,7 @@ game = all of it as selfplay::Game;  puzzle, check and bin/aky-play use game
 2. **Seats are absolute** (0 and 1); `view.me` is the seat asked. **`Id` is a card's serial**: only order and equality mean anything. Creatures are ordered by `View::creatures`, options by `Act`'s own order.
 3. **Options are legal and complete.** In `Opt { act, mv }`, `act` says what the option is and `mv` takes it. Moves hold at the same question of every world dealt from the game.
 4. **Read from `eng::shown`, step the engine.** At a question asked while something resolves, the engine's own state is the one from before it.
-5. **No silent fallback.** What can't happen is counted and reported: `layer::Counts` (`unknown`, `repaired`), `floor::Trouble`, `eng::Unforeseen`, `Decision::unnamed`. `AkyGame::closing_notes` writes them. A clean game writes nothing.
+5. **No silent fallback.** What can't happen is counted and reported: `layer::Counts` (`unknown`, `repaired`), `floor::Trouble`, `eng::Unforeseen`, `Decision::unnamed`. `AkyGame::closing_notes` writes them. A clean game writes nothing. A game that is stopped instead of ended (a cap, a panic, stuck) writes exactly one note whose `kind` is its `end`: `mtg/tools/model_tests.py` counts these as cut off, so a new kind of end belongs in its `CUT` too, unless it ends in `_cap`.
 6. **Only counts limit anything**, never seconds. Everything random comes from the game's seed through `speed::mix`.
 7. **Nothing hidden leaks.** The true hidden cards are touched in two places: the engine's own steps, and `View::opp_hand` for the critic. The floor looks ahead only in worlds from `Layer::deal`.
 8. **Speed.** Per decision: no strings, no hash maps, no `describe`, no lock on `names`; one pass over the battlefield per reading.
@@ -86,6 +86,10 @@ How they come together: W1 and W3 give views of positions; with W2 their inputs;
 - Seats in modes 0, 2 and 3 (phase's list, phase's planner, phase's AI) are refused with an explanation. `bot:heuristic` and `random` are asked one creature at a time here, but choose whole attacks and blocks from phase's list in `mtg-play`: don't compare those two between the programs without allowing for that.
 - `MTG_FLOOR_QUICK` is ignored (the program says so). `MTG_GUESS_DECKS` and `MTG_CARDS_DIR` stop the program.
 
+## What a program is built from
+
+`aky-play built` prints it (also `spec`, under `sources`; phase's programs do the same): for the engine, phase and this repository the folder, the commit, the files edited since, and a hash of the sources' content. `build.rs` compiles it in, with `mtg/built_from.rs`. The run tools compare it with the checkouts: they start a run, help another computer or accept a switch only with a program built from what lies there. So after an edit, build before you start a run. A source folder that is new to the program (another crate, a data file that is compiled in) must be added to the list in `build.rs`.
+
 ## Build
 
 From `mtg/`:
@@ -119,4 +123,4 @@ cargo test --release -p mtg-aky -j 5 --test reader -- --include-ignored
 target.nosync/release/aky-play check encoder --games 2000      # the large runs: see check.rs
 ```
 
-After a change in `mtg-ai`, `mtg-room` or `selfplay`, show that `mtg-play` plays the same games: run `experiments/2026-12-22-mtg-engine-switch/code/architect/arenas.sh PROGRAM DIR 1` with the program from before and after. Spec, entities, results and logs must be equal byte for byte. The `stats` files may differ in the order of the floor's reasons.
+After a change in `mtg-ai`, `mtg-room` or `selfplay`, show that `mtg-play` plays the same games: run `experiments/2026-12-22-mtg-engine-switch/code/architect/arenas.sh PROGRAM DIR 1` with the program from before and after. Spec (but for its `sources`), entities, results and logs must be equal byte for byte. The `stats` files may differ in the order of the floor's reasons.

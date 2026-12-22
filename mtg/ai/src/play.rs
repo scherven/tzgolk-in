@@ -877,10 +877,17 @@ impl PlayGame {
     }
 
     /// Stop the game (scored as a draw unless it is over by the rules).
+    /// Each such game leaves one note whose kind is `why`: `mtg/tools/model_tests.py`
+    /// counts them. The two caps write theirs, with more in it, before they come here.
     fn stop(&mut self, why: &'static str) {
         self.over = true;
         if self.end.is_empty() {
             self.end = why;
+            let by_the_rules = matches!(self.full.waiting_for, WaitingFor::GameOver { .. });
+            if !by_the_rules && !matches!(why, "time_cap" | "object_cap") {
+                let line = serde_json::json!({"kind": why, "seed": self.seed, "decisions": self.steps, "turn": self.full.turn_number});
+                self.notes.push(line.to_string());
+            }
         }
     }
 
@@ -1209,6 +1216,10 @@ impl Game for PlayGame {
 
     fn spec() -> Spec {
         PlayDecision::spec()
+    }
+
+    fn built_from() -> Option<serde_json::Value> {
+        Some(crate::built::json(crate::built::LINE))
     }
 
     fn new(_n: u8, deal: u64) -> Self {

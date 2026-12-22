@@ -5,6 +5,9 @@
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
+    if mtg_ai::built::answered(mtg_ai::built::LINE) {
+        return;
+    }
     let _ = mtg_ai::ctx::ctx();
     selfplay::cli::main::<mtg_ai::build::BuildGame>();
 }

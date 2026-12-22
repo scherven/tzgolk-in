@@ -139,6 +139,9 @@ pub fn main<G: Game>() {
             if let Some(e) = G::entities() {
                 j["entity"] = e.header_json();
             }
+            if let Some(b) = G::built_from() {
+                j["sources"] = b;
+            }
             println!("{}", serde_json::to_string_pretty(&j).unwrap())
         }
         "entities" => {

@@ -6,6 +6,8 @@
 //! - `check`: see `mtg_aky::check`;
 //! - `decks IN OUT`: copies a deck file without the decks this engine can't play,
 //!   and says which cards were missing;
+//! - `built`: the commits and sources this program was built from (needs no
+//!   MTG_* variables; `spec` has it under "sources");
 //! - `speed DECKS GAMES THREADS SEED`: random games on the bare engine (needs no
 //!   MTG_* variables).
 //!
@@ -15,6 +17,9 @@
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
+    if mtg_ai::built::answered(env!("MTG_BUILT_FROM")) {
+        return;
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let command = args.first().map(String::as_str);
     if command == Some("speed") {

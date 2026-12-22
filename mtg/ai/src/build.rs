@@ -204,6 +204,10 @@ impl Game for BuildGame {
         BuildView::spec()
     }
 
+    fn built_from() -> Option<serde_json::Value> {
+        Some(crate::built::json(crate::built::LINE))
+    }
+
     fn new(_n: u8, deal: u64) -> Self {
         let pools = &ctx().pools;
         assert!(!pools.is_empty(), "the build layer needs pools: set MTG_EVENTS to room event files");
