@@ -28,8 +28,10 @@ DIR/lanes.json ({"cpu": {"threads": 6, "nice": 12}, ...}) is read before each
 step, so the thread count can change while the lane runs. A lane it doesn't
 name gets --threads (trainctl fills in {threads}: this computer's own number).
 
-On a laptop's own battery with less than 40% left the running step is stopped,
-and the lane waits until the computer is plugged in; then the step starts again.
+On a Mac the lane makes room in two cases: the battery is below 40% and not being
+charged, or a rules engine is being compiled (up to 14 GB) and more than 7 GB of swap is
+in use. The running step is stopped. It starts again when the computer is plugged in, or
+when the compile is over or swap is below 6 GB.
 
 RUN_DIR/STOP: "now" kills the running step's process group; anything else
 stops after it. status.json: iter = steps done, note = the running step.
@@ -86,13 +88,19 @@ def end(c: subprocess.Popen):
         c.wait()
 
 
-def low_battery(limit: int = 40) -> bool:
-    """A Mac on its own battery with less than `limit` percent left."""
+def no_room(waiting: bool = False) -> str | None:
+    """Why this Mac has no room for a step now (see the module's text), or None; `waiting`: it had none before."""
     if sys.platform != "darwin":
-        return False
-    out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True).stdout
-    m = re.search(r"(\d+)%", out)
-    return "Battery Power" in out and m is not None and int(m[1]) < limit
+        return None
+    say = lambda *cmd: subprocess.run(cmd, capture_output=True, text=True).stdout
+    power = say("pmset", "-g", "batt")
+    left = re.search(r"(\d+)%", power)
+    if "Battery Power" in power and left and int(left[1]) < 40:
+        return "waiting to be plugged in"
+    swap = re.search(r"used = ([\d.]+)M", say("sysctl", "-n", "vm.swapusage"))
+    if swap and float(swap[1]) > 1024 * (6 if waiting else 7) and "--crate-name engine" in say("ps", "-axo", "command="):
+        return "waiting for a compile"
+    return None
 
 
 def steps(d: Path):
@@ -147,7 +155,7 @@ def main():
         (job / "status.json.tmp").write_text(json.dumps(st))
         os.replace(job / "status.json.tmp", job / "status.json")
 
-    last = None
+    last = why = None
     while not halt["now"]:
         if stop.exists():
             return status("paused")
@@ -158,11 +166,12 @@ def main():
                 last = "idle"
             time.sleep(2)
             continue
-        if low_battery():
-            if last != "battery":
-                status("waiting to be plugged in")
-                last = "battery"
-            time.sleep(20)
+        why = no_room(waiting=why is not None)
+        if why:
+            if last != why:
+                status(why)
+                last = why
+            time.sleep(10)
             continue
         p = todo[0]
         s = json.loads(p.read_text())
@@ -176,7 +185,7 @@ def main():
 
         cmd = [fill(c) for c in s["cmd"]]
         status(s["name"])
-        last, t0, flat = s["name"], time.time(), False
+        last, t0, why = s["name"], time.time(), None
         with open(p.with_suffix(".log"), "a") as lf:
             lf.write(f"# {time.strftime('%F %T')} {' '.join(cmd)}\n")
             lf.flush()
@@ -184,17 +193,17 @@ def main():
                        stdout=lf, stderr=subprocess.STDOUT)
             while c.poll() is None:
                 late = s.get("timeout") and time.time() - t0 > s["timeout"]
-                flat = int(time.time()) % 20 == 0 and low_battery()
-                if late or flat or halt["now"] or (stop.exists() and "now" in stop.read_text()):
+                why = no_room() if int(time.time()) % 10 == 0 else None
+                if late or why or halt["now"] or (stop.exists() and "now" in stop.read_text()):
                     end(c)
-                    if flat:
-                        lf.write("# stopped: the battery is low\n")
+                    if why:
+                        lf.write(f"# stopped: {why}\n")
                         break
                     if not late:
                         return status("paused")
                     lf.write(f"# stopped: over its {s['timeout']} s limit\n")
                 time.sleep(1)
-            if flat:
+            if why:
                 continue
             rc = c.returncode
         row = {"rc": rc, "secs": round(time.time() - t0), "ended": time.strftime("%F %T")}
