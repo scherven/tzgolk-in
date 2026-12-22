@@ -1,0 +1,15 @@
+floor F01-hart: 0/6
+floor F02-skeleton: 0/6
+floor F03-gainland: 0/6
+floor F04-rallier: 5/6
+floor F05-vivien: 4/6
+floor F06-gourmand: 0/6
+floor F07-ballista: 0/6
+floor F08-fog: 0/6
+floor F09-nightswhisper: 0/6
+floor F10-grow: 6/6
+floor F11-not-lethal-lifelink: 0/6
+floor F12-lethal-without-lifelink: 6/6
+floor F13-pacified-cant-swing-back: 0/6
+floor F14-land-on-top: 6/6
+floor: 3/14 puzzles solved every run

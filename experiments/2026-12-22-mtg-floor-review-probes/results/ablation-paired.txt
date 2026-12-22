@@ -1,5 +1,7 @@
 full         n=2000 score 50.45
 net-vs-net   n=2000 score 49.65  vs full -0.80 ± 0.94 (paired se), 357 results differ
 off-cancel   n=2000 score 52.75  vs full +2.30 ± 0.55 (paired se), 123 results differ
+off-combat   n=2000 score 49.75  vs full -0.70 ± 0.23 (paired se), 22 results differ
 off-idle     n=2000 score 49.28  vs full -1.18 ± 0.46 (paired se), 87 results differ
 off-land     n=2000 score 50.48  vs full +0.03 ± 0.65 (paired se), 169 results differ
+off-nothing  n=2000 score 49.45  vs full -1.00 ± 0.38 (paired se), 58 results differ

@@ -1,0 +1,146 @@
+[
+ {
+  "name": "ghoul-big",
+  "about": "Hungry Ghoul eats a 3/3 for a counter",
+  "turn": 5,
+  "me": {
+   "battlefield": [
+    "Swamp",
+    "Swamp",
+    "Swamp",
+    "Hungry Ghoul",
+    "Centaur Courser"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0
+ },
+ {
+  "name": "fog-own-turn",
+  "about": "Fog on my own turn with no attack",
+  "turn": 5,
+  "me": {
+   "hand": [
+    "Fog"
+   ],
+   "battlefield": [
+    "Forest",
+    "Forest"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0
+ },
+ {
+  "name": "stab-own",
+  "about": "removal with only my own creature to hit",
+  "turn": 5,
+  "me": {
+   "hand": [
+    "Stab"
+   ],
+   "battlefield": [
+    "Swamp",
+    "Swamp",
+    "Healer's Hawk"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0
+ },
+ {
+  "name": "signinblood",
+  "about": "Sign in Blood: which player",
+  "turn": 5,
+  "me": {
+   "hand": [
+    "Sign in Blood"
+   ],
+   "battlefield": [
+    "Swamp",
+    "Swamp",
+    "Swamp"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0
+ },
+ {
+  "name": "tapland-costs-a-spell",
+  "about": "two Swamps and a three-drop: the gain-land must stay struck",
+  "turn": 5,
+  "me": {
+   "hand": [
+    "Bloodfell Caves",
+    "Swamp",
+    "Crypt Feaster"
+   ],
+   "battlefield": [
+    "Swamp",
+    "Swamp",
+    "Swamp"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0
+ },
+ {
+  "name": "unsummon-own",
+  "about": "bounce with only my own 3/3",
+  "turn": 5,
+  "me": {
+   "hand": [
+    "Unsummon"
+   ],
+   "battlefield": [
+    "Island",
+    "Island",
+    "Centaur Courser"
+   ]
+  },
+  "opp": {
+   "battlefield": [
+    "Forest"
+   ]
+  },
+  "goals": [
+   "survive"
+  ],
+  "until": 0
+ }
+]

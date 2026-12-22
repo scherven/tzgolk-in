@@ -1,0 +1,5 @@
+floor: 14/14 puzzles solved
+easy: 20/20 puzzles solved
+medium: 16/20 puzzles solved
+hard: 15/20 puzzles solved
+open: 6/6 puzzles solved
