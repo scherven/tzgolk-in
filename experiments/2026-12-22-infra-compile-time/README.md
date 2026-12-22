@@ -13,7 +13,7 @@ related: [2026-12-16-infra-build-profile-iter, 2026-12-21-infra-engine-speedups]
 ---
 
 ## Question
-"can we lowkey focus on the compilation first. it takes fucking forever. we don't need any of the web stuff, we have our own visualizer right? look for what we need, then pare it down, making sure it still works for our purposes. then work on speed" (user, 2026-12-22 00:3x). Where do our builds spend their time, and what can go?
+"can we lowkey focus on the compilation first. it takes fucking forever. we don't need any of the web stuff, we have our own visualizer right? look for what we need, then pare it down, making sure it still works for our purposes. then work on speed" (user, 2026-12-22, about 00:34). Where do our builds spend their time, and what can go?
 
 ## Setup
 - Known before: none of phase's web crates is in our build (`cargo tree`: engine, phase-ast, phase-parser, phase-ai, draft-core). In the release profile,
@@ -25,7 +25,7 @@ related: [2026-12-16-infra-build-profile-iter, 2026-12-21-infra-engine-speedups]
 - Sources: a separate step, branch `tzgolk/lean`: leave out engine parts we never reach, behind Cargo features that stay on by default.
 
 ## Decision rule
-Written 2026-12-22 00:45, before any measurement here.
+Written 2026-12-22 00:38, before any measurement here.
 1. A setting becomes the default if its programs play the same games, need at most 3% more cycles per game than today's release build, and it cuts the cold build
    or the rebuild after an engine change by a quarter or more. Among those that pass, the one with the shortest rebuild after an engine change wins.
 2. From 3% to 8% slower: only for development, with release kept for long training runs.
