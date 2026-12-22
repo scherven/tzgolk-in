@@ -31,7 +31,7 @@ return".) If yes, it belongs in the model's recipe before the long run.
 - Job `credit-lab` on the PC, steps `102`, `111`, `202`, `211`, and `3012`, `3022` against phase's AI.
 - Matches: q30 against g85 of the same seed, 2,000 deals, each from both seats, averaged nets; each against `bot:phase`, 300 deals.
 
-**Added 17:40, after seed 1's match** (q30 lost to base, 0.444 +- 0.012; inside the run the action critic's correlation with the
+**Added 17:35, after seed 1's match** (q30 lost to base, 0.444 +- 0.012; inside the run the action critic's correlation with the
 one-step change fell from 0.06 to 0.01, entropy fell to 0.23 against base's 0.36, KL per update 0.03 to 0.04 against 0.02):
 - `code/qadv_stream.py`: the same class fed a fixed policy's games chunk by chunk, to tell "the class can't learn online" from
   "the run undoes it".

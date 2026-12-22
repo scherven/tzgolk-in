@@ -4,8 +4,8 @@ title: Does the critic predict results better when it reads the options' rows?
 area: mtg
 kind: probe
 status: done
-started: 2026-12-22 17:45
-ended: 2026-12-22 17:56
+started: 2026-12-22 17:36
+ended: 2026-12-22 17:38
 machine: pc
 asked_by: user
 recorded: live
