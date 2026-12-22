@@ -37,7 +37,7 @@ Strength: strong = several independent results or our own large test; moderate =
 
 ## The plan
 
-**Step 1. Prepare (no training).** Done on 2026-12-22, except that the speed is only measured on the Mac: `MTG_FLOOR_QUICK=1` takes about 0.6 of the judging time with the same bans and forced plays, `--adv-keep` is the filter, and each log row has `kinds` and `flags`.
+**Step 1. Prepare (no training).** Done on 2026-12-22, except that the speed is only measured on the Mac: `MTG_FLOOR_QUICK=2` takes about 0.4 of the judging time with the same bans and forced plays (use it for training), `--adv-keep` is the filter, and each log row has `kinds` and `flags`.
 - Make the floor cheaper. It slows self-play about 6.5 times on the Mac (about 11 games a second instead of 70, on a busy machine), and 65% of the time goes on playing options forward to see whether they do anything. Aim for 25 or more with the same verdicts.
 - Add the "decisions that mattered" filter to the trainer.
 - Log per kind of decision: how often it passes, how sure it is, how often it goes against each piece of advice.

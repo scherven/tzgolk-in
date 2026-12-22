@@ -68,10 +68,32 @@ computer, so the seconds are rough and only rows timed together compare). Both w
 - Puzzles after the change: floor 31/31, flash 4/4, easy 20/20, medium 16/20, hard 16/20, open 6/6. The final quick mode gives the same scores on all six sets.
 - What is left is mostly real play in the engine: a bit over half of the look-ahead is carrying out actions, over a third is listing what is legal.
 
+**A cheaper look-ahead, `MTG_FLOOR_QUICK=2`** (2026-12-22, about 14:10 to 14:35; scripts in `code/`). In training on the PC the floor took 89 of 113 s. Of judging time in 80 games:
+54% spells and abilities at priority, 25% targets, 13% dealing the hidden cards anew, 1% attacks and blocks. Inside the engine a third is copying, spread over many places.
+
+| Saving | |
+|---|---|
+| No new deal of the hidden cards when nothing is played forward | 44% fewer deals; also in the normal mode |
+| A second look only where a ban or a win hangs on it | hints are read more roughly |
+| Near a win, only the seat's own responses in the first look | the opponent's can't make a win |
+| Above 10 life, the first target that makes a spell worth its cost settles it | |
+| Another copy of the same card isn't looked at again; the engine isn't asked beforehand which answers are legal | |
+
+| Compared with | Decisions | Bans or forced plays that differ | Hints that differ | Time judging |
+|---|---|---|---|---|
+| Level 1 | 18,000 | 0 | 97 | 22.4 s against 38.4 s |
+| The whole look-ahead | 18,000 | 0 | 86 | 17.1 s against 41.3 s |
+
+- Whole matches, three rounds, 100 games, 8 threads: 4.3 to 5.1 s at level 2, 5.8 to 9.5 s at level 1, 1.6 s without the floor. Processor time 31% less than level 1.
+- All six puzzle sets score as before, at level 2 and with the whole look-ahead. 120 games had the same results at all three levels (the old net doesn't read hints).
+- **Found on the way:** the floor's thinking counted towards the 5 s of engine time after which a game is a draw. 4 to 8% of the PC's training games with the floor were cut off, 0.2% without it.
+  Fixed in 34fa308 (own limit of 60 s).
+- Left: `unknown_hidden_pool` in phase copies whole card definitions; borrowing them would save about 7% more. Targets are looked at when a spell is weighed and again when they are chosen.
+
 **Not measured yet:** speed on the PC, floor against heuristic with responses (500 games), the fair against the cheating phase.
 
 ## Verdict
-Speed part: training can use `MTG_FLOOR_QUICK=1`; play and tests keep the whole look-ahead. Responses stay: without them the floor wrongly bans
+Speed part: training uses `MTG_FLOOR_QUICK=2`; play in rooms keeps the whole look-ahead. Responses stay: without them the floor wrongly bans
 plays. The other two questions are open.
 
 ## Next
