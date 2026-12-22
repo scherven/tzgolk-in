@@ -12,7 +12,7 @@ for run in sorted(runs.glob("cl-*")):
         continue
     rows = [json.loads(l) for l in f.read_text().splitlines() if l.strip()]
     last = rows[-1]
-    ev = [(json.loads(p.read_text()).get("score"), p.stem) for p in sorted((run / "eval").glob("*.json"))] if (run / "eval").exists() else []
+    ev = [(json.loads(p.read_text()).get("win"), p.stem) for p in sorted((run / "eval").glob("*.json"))] if (run / "eval").exists() else []
     print(f"{run.name}: {len(rows)} updates, {sum(r['collect_s'] + r['update_s'] for r in rows) / 60:.0f} min, worst parity {max(r['parity_max_abs'] for r in rows):.1e}, "
           f"critic EV last {last['critic_ev']:.2f}, entropy {last['ent_act']:.2f}/{last['ent_sub']:.2f}, decisions/game {last['dec_per_game']:.0f}"
           + (f", q_corr mean of last 20 {sum(r.get('q_corr', 0) for r in rows[-20:]) / 20:.3f}, q_sd {last.get('q_sd', 0):.3f} of {last.get('d_sd', 0):.3f}" if "q_loss" in last else ""))

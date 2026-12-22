@@ -81,7 +81,8 @@ def fit(X, seed):
         return net(x[ted])[:, 0].cpu().numpy()
 
 
-pred = {"state": np.mean([fit(X0, s) for s in range(3)], 0), "seen": np.mean([fit(np.concatenate([X0, XS], 1), s) for s in range(3)], 0),
+pred = {"state": np.mean([fit(X0, s) for s in range(3)], 0), "seen1": np.mean([fit(np.concatenate([X0, XS[:, :XS.shape[1] // 2]], 1), s) for s in range(3)], 0),  # first step's options only: the last step's rows depend on the steps chosen before it
+        "seen": np.mean([fit(np.concatenate([X0, XS], 1), s) for s in range(3)], 0),
         "decl": np.mean([fit(np.concatenate([X0, XS, XD], 1), s) for s in range(3)], 0), "steps": S[te]}
 yt, ns = Y[te], NS[te]; rng = np.random.default_rng(0); res = {"kind": kind_name, "declarations": {"train": len(tr), "test": len(te)}, "steps_per_declaration": float(NS.mean())}
 for name, m in (("all", np.ones(len(te), bool)), ("one step", ns == 1), ("two or more", ns >= 2), ("four or more", ns >= 4)):

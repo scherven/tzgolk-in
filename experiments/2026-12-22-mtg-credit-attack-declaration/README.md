@@ -56,6 +56,10 @@ choice itself adds 0.03 for attacks and 0.09 for blocks on top, still 10 to 30 t
 
 Limits: play-steps i00080, no floor; V is my offline fit on the same inputs as the run's critic; not centred under the policy.
 
+**Corrected by `2026-12-22-mtg-credit-critic-combat-sight`:** `seen` leaks part of the choice on multi-step declarations (the last
+step's options depend on earlier steps). With the first step's options only it is 0.10 (attacks) and 0.29 (blocks); the choice
+adds 0.07 and 0.14. A tokens critic is just as blind.
+
 ## Next
 - Cheapest fix, before any new action format: let the critic see combat (the combat bytes, or the options' rows pooled), then
   re-measure real gain by kind. Check what the floor-mode model's critic sees at attack and block steps before the long run.
