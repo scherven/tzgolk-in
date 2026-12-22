@@ -5,7 +5,8 @@
 ## Short answer
 
 **The code runs on almost any set today. The nets are each tied to one card list, but nothing in their design stands in the way of one net for
-all sets.** It takes about half a day of repairs, a text encoder that stays alive, and games of several sets in every iteration.
+all sets.** It takes a few repairs (written since, not compiled yet: record `2026-12-21-mtg-multi-set-repairs`), a text encoder that stays alive,
+and games of several sets in every iteration.
 
 | Part | On a new set today | To make it good there |
 |---|---|---|
@@ -136,7 +137,8 @@ of cases (KL 0.68), options with an average name in 14.8% ±0.6 (KL 0.37).
 - For DSK and KTK, `primary()` (`play.rs:298-313`) should also return the card of TurnFaceUp, UnlockRoomDoor, crew and saddle.
 - The rest can wait.
 - State at 20:30: combat steps are committed; damage splits, "which ability", earlier targets and features of whole card sets are being added.
-  **Still open: surveil sets and orders, the card of face-down and Room actions, and the score of gang blocks.**
+  Surveil and scry sets and the card of face-down and Room actions are written as `patches/multi-set-repairs.patch` (not compiled yet).
+  **Still open: the score of gang blocks.**
 
 ### What it means for every result in this report
 
@@ -228,14 +230,16 @@ Line numbers are for commit 861abe9. Effort: S = under 2 hours, M = up to a day,
 | Where | What is tied | What happens on a new set | Fix, effort |
 |---|---|---|---|
 | `selfplay/src/nn.rs:380-394, 421, 467` | a net file names its set and has one row per card id | refused: "a net for mtg-play:set:FDN, this build is …" | done: `mtg/tools/net_to_set.py` carries a net by card name |
-| `selfplay/train/ppo.py:363, 629, 678` (`--init`) | the sizes are checked, the set's name is not | **FDN and DSK both have 287 ids, so an FDN net loads into a DSK run without a word, with every card's rows on the wrong card** (checked). KTK is refused by size | S: compare the name, then carry |
-| `mtg/room/src/vocab.rs:48, 96-100` | a card listed as "A // B" is looked up by the name in play, "A" | **the play net sees an unknown card.** 23 DSK cards (all its Rooms), 7% of the cards in a DSK pack; 14% in WOE, MID and VOW; 830 cards in 60 of the 179 sets; none in FDN | S: index both face names |
-| `mtg/ai/src/play.rs:298-313` | only 8 kinds of action name their card | turning a face-down creature up, opening a Room, crewing: the net isn't told which card (section 1) | S |
+| `selfplay/train/ppo.py:363, 629, 678` (`--init`) | the sizes are checked, the set's name is not | **FDN and DSK both have 287 ids, so an FDN net loads into a DSK run without a word, with every card's rows on the wrong card** (checked). KTK is refused by size | done: commit 4c2e445 |
+| `mtg/room/src/vocab.rs:48, 96-100` | a card listed as "A // B" is looked up by the name in play, "A" | **the play net sees an unknown card.** 23 DSK cards (all its Rooms), 7% of the cards in a DSK pack; 14% in WOE, MID and VOW; 830 cards in 60 of the 179 sets; none in FDN | in the patch |
+| `mtg/ai/src/play.rs:298-313` | only 8 kinds of action name their card | turning a face-down creature up, opening a Room, crewing: the net isn't told which card (section 1) | in the patch |
+| `mtg/ai/src/play.rs:443, 465-473` | the cards still in the player's library are deduced by name: deck list minus cards seen elsewhere | the deck lists "Unholy Annex // Ritual Chamber", in play it is "Unholy Annex", so a drawn Room still counts as in the library. **Wrong at 9.0% ±1.6 of the decisions on DSK**, 1.6% ±0.6 on FDN (only with Witness Protection, which changes a name), one game of 600 on KTK | in the patch |
+| `mtg/room/src/vocab.rs:109` (`card_faces_json`) | the second half of a two-part card is looked up in a table that is empty when the cards come from the export file | the rules text of 23 DSK cards ends after the first half | S, but it changes every net's input on DSK: do it with the new text encoder |
 | `mtg/ai/src/ctx.rs:40-42, 82` | one set per process | no batches from several sets | done outside Rust: `mtg/tools/multi_set.py` runs one process per set |
-| `mtg/tools/bridge.py:174-175, 292`, `scorer_gen.py:79-87`, `scorer_fit.py:104`, `draft_eval.py:38-49`, `bridge_final.py:66, 121`, `phase0.py:53, 131`, `ablate.py:75`, `draft_ab.py:14-55`, `draft_real_games.py:24-25` | `set:FDN` and `fdn-*` files are written into the scripts | they run FDN whatever you ask for | M: one `--set` option and one rule for paths |
-| `selfplay/tools/trainctl.py:748, 790` | falls back to FDN when a run has no `MTG_FORMAT` | the dashboard shows FDN card data for another set | S: fail instead |
-| `mtg/tools/scorer_fit.py:104, 149` | the allowed deck shapes ("support") are copied from the human deck model | crashes without a 17Lands file. **It also means human data shapes the draft reward today** (`deck_model.rs:33`: 0.1 logit per card outside) | S: limits from our own decks, or fixed ones |
-| `mtg/tools/scorer_gen.py:80` | label decks come from `fdn-pick`, the net trained on human picks | no such net for other sets | S: the current drafter, or the heuristic |
+| `mtg/tools/bridge.py:174-175, 292`, `scorer_gen.py:79-87`, `scorer_fit.py:104`, `draft_eval.py:38-49`, `bridge_final.py:66, 121`, `phase0.py:53, 131`, `ablate.py:75`, `draft_ab.py:14-55`, `draft_real_games.py:24-25` | `set:FDN` and `fdn-*` files are written into the scripts | they run FDN whatever you ask for | done for the bridge, label games, scorer fit, draft evaluation, phase0 and ablation (commits ee8d9a2, 34dff9e); the study tools still know FDN only |
+| `selfplay/tools/trainctl.py:748, 790` | falls back to FDN when a run has no `MTG_FORMAT` | the dashboard shows FDN card data for another set | done: commit 13bf9c0 |
+| `mtg/tools/scorer_fit.py:104, 149` | the allowed deck shapes ("support") are copied from the human deck model | crashes without a 17Lands file. **It also means human data shapes the draft reward today** (`deck_model.rs:33`: 0.1 logit per card outside) | done: limits from our own decks (commit ee8d9a2) |
+| `mtg/tools/scorer_gen.py:80` | label decks come from `fdn-pick`, the net trained on human picks | no such net for other sets | done: another set must name its drafters (commit 34dff9e) |
 | `mtg/ai/src/play.rs:167`, `selfplay/src/game.rs:183-192`, `records.rs:12` | action ids are 16-bit | they wrap around without an error above 8,183 cards in one list (all 179 sets have 29,688) | M. Not needed below about 28 sets |
 
 ### Runs on any set, but plays or drafts worse
@@ -246,7 +250,6 @@ Line numbers are for commit 861abe9. Effort: S = under 2 hours, M = up to a day,
 | `heuristic.rs:221-276`, `mtg/ai/src/build.rs:56` | the heuristic builder and the build net's land phase use basic lands only | dual lands per heuristic deck: 0.00 in FDN and DSK, 0.03 in KTK (8,000 decks each). The scorer's own builder does use them | M |
 | `mtg/ai/src/play.rs:200-207, 330` | untapped mana by colour counts basic land types only | a dual land looks colourless to the net | S |
 | `play.rs:71, 74`, `vocab.rs:19-24` | 8 creature keywords, 14 card keywords, 12 creatures a side in the dense view | new mechanics reach the net only through the card's rules text | M, per set |
-| `play.rs:430-470` | a face-down card has no name | a player's own morph or manifested card is "unknown" to its owner too (1.3% of cards seen in DSK and KTK) | S |
 | `play.rs:398` | the kind of decision is hashed into 32 inputs | 15 inputs are shared among the 45 kinds we met. The worst pair is surveil and discard: choosing a card means "keep it" in one and "throw it away" in the other (67 and 42 per 100 FDN games) | S |
 | `heuristic.rs:147-172, 298` | hand-written card values and play rules | they run on every set, and the nets read them (action byte 66, see Test K). On FDN the card values reach a correlation of 0.31 with human win rates (HEURISTIC_REPORT); other sets weren't measured | leave |
 | `deck_model.rs:92, 188` | the scorer weighs cards by name; an unknown card counts 0 | needs a refit per set | see section 6 |
@@ -262,30 +265,16 @@ Already free of any set: the rules-text table (one append-only list of 5,086 tok
 observation, the action features, the positional actions, the critic of the bridge run (it reads no card ids), the room, the runner
 and the trainer.
 
-### The small repairs as code (read against commit 8f6bbd0, not compiled)
+### The repairs
 
-```rust
-// mtg/room/src/vocab.rs:48  a card listed as "A // B" is also found as "A" and as "B"
-let mut index: HashMap<String, u32> = names.iter().enumerate().skip(1).map(|(i, n)| (n.clone(), i as u32)).collect();
-for (i, n) in names.iter().enumerate().skip(1) {
-    for face in n.split(" // ").filter(|f| *f != n.as_str()) {
-        index.entry(face.to_string()).or_insert(i as u32);
-    }
-}
+Written on the evening of the same day; the rows above say where. The Rust part is `patches/multi-set-repairs.patch`: 10 files, applies to the
+main tree at 639e6a2, **not compiled and not tested yet**. The record `experiments/2026-12-21-mtg-multi-set-repairs` has the rules, the checks
+and what was left out.
 
-// mtg/ai/src/play.rs, primary()  the card of these actions
-GameAction::UnlockRoomDoor { object_id, .. } | GameAction::TurnFaceUp { object_id, .. } => Some(*object_id),
-GameAction::CrewVehicle { vehicle_id: id, .. } | GameAction::SaddleMount { mount_id: id, .. }
-| GameAction::ActivateStation { spacecraft_id: id, .. } => Some(*id),
-
-// next to combat::more_splits  surveil and scry: the engine reads the answer as "the ordered keep-on-top set"
-// (engine_resolution_choices.rs, SurveilChoice), so with 2 or 3 cards offer every ordered subset (5 or 16),
-// with 4 cards every subset (16); skip those already on phase's list.
-```
-
-For TurnFaceUp that isn't enough: the owner's view hides the name of a face-down card, so its name has to come from the full state.
-`ppo.py:681`: a `.safetensors` file names its game in its metadata, a `state.pt` doesn't. Save the game in `state.pt` too, and refuse
-a different one unless it was carried.
+**Correction.** Until 22:45 this report said that a player's own face-down cards are unknown to its net (1.3% of cards seen). That was wrong. phase shows
+players the names of their own face-down cards, and the inputs use them. On stored KTK games 10 cards in play per 100 decisions have no
+name on the player's own side and 35 on the opponent's (73,401 decisions). The 1.3% came from room files, which leave such names empty.
+Only the card on the *action* "turn face up" was missing.
 
 ## 5. Which sets and cubes run today
 
@@ -416,7 +405,7 @@ With one training set half of a new set's words have hardly been seen. At 8 to 1
 
 | Step | What | Effort | Gate |
 |---|---|---|---|
-| 0. Repairs before any second set | both face names in `vocab.rs`; `--init` compares the set's name; a `--set` option in the tools; deck-shape limits from our own decks; all surveil sets in `issue` | half a day | FDN nets play as before (parity 1e-3); unknown cards in DSK games 0.96% -> 0; 600 KTK rooms with phase and no stuck game |
+| 0. Repairs before any second set | both halves' names in `vocab.rs` and a library deduced by card; `--init` compares the set's name; a `--set` option in the tools; deck-shape limits from our own decks; all surveil sets | written; to compile and check, about 3 hours of machine time | FDN nets play as before (same bytes); no unknown card in the player's own hand on DSK (today 1.21% ±0.26); 50 KTK rooms with phase and no stuck game |
 | 1. A text path that stands alone | the encoder and the way of hiding rows that the students above pick | 2-3 hours | FDN arena against the same recipe with today's encoder: not worse than 0.48; at least 100 units in use after 400 iterations |
 | 2. Three sets in one run | FDN + DSK + KTK (or M10), a third of the games each, through `multi_set.py`; on the PC it needs a `.cmd` wrapper (untested) | half a day | log-probs of the wide net equal the single-set net's (1e-3); at equal FDN games no more than 0.02 behind on FDN |
 | 3. Leave one set out | about 8 sets, one held out; one night on the PC | 1 day | 0.70 or more against the heuristic bot on the held-out set (c08 today: 0.67) |
@@ -442,14 +431,17 @@ Verified in the code or in the data; the first six affect results or the next ru
 
 1. **c08 depends on the heuristic's score.** Without it c08 is no better than the heuristic on FDN and loses to it on DSK (section 2).
 2. **The text encoder dies** in both the play and the draft run (section 7).
-3. **`ppo.py --init` loads an FDN net into a DSK run without a warning** (both have 287 ids), with every card's rows on the wrong card.
+3. **`ppo.py --init` loaded an FDN net into a DSK run without a warning** (both have 287 ids), with every card's rows on the wrong card. Mended
+   in commit 4c2e445.
 4. **Two-part names are unknown to the play net.** A card listed as "A // B" is looked up as "A" in play and not found (`vocab.rs:48, 96-100`): 7% of
    the cards in a DSK pack, 14% in WOE, MID and VOW.
-5. **Human data still shapes the draft reward.** `scorer_fit.py:104, 149` copies the allowed deck shapes (creatures 10-19, cheap spells 6-15, lands 16-17, ...)
+5. **Human data still shapes the draft reward.** Until commit ee8d9a2 `scorer_fit.py:104, 149` copied the allowed deck shapes (creatures 10-19, cheap spells 6-15, lands 16-17, ...)
    from the human deck model into every scorer, and the label decks and the drafter started from a net trained on human picks. The rule is
    "human data is a yardstick only".
 6. **phase's AI gets stuck on KTK** in 7.2% of its games, always at Taigam's Scheming (section 1).
-7. A player's own face-down cards are "unknown" to its net (1.3% of cards seen in DSK and KTK).
+7. **On DSK the net's idea of its own library is wrong at 9.0% ±1.6 of the decisions** (600 stored games): a drawn Room still counts as in the
+   library. And the card table has the rules text of only the first half of a two-part card (section 4). I first listed "own face-down
+   cards are unknown" here. That was wrong.
 8. The bare agent name `phase:hard` drafts like phase but is played by **our** heuristic. Only `phase:hard:play=1:hdraft` plays with phase's own AI. All
    stored baselines used the right name; a new script could easily not.
 9. Even a net trained with `--no-ids` can't be loaded for another set.
@@ -473,23 +465,26 @@ Verified in the code or in the data; the first six affect results or the next ru
 
 ## What this means for the next run
 
-`play-steps` (stepwise combat on FDN, from c08) started at 20:18, while this was being measured. **Nothing here is a reason to stop it.** The dead text
-path and the missing options outside combat cost little on FDN.
+`play-steps` (stepwise combat on FDN, from c08) started at 20:18, while this was being measured (its record has the state). **Nothing here is a reason
+to stop it.** The dead text path and the missing options outside combat cost little on FDN.
 
-**Now, while it is cheap** (none of these changes what an FDN net sees, except in about 2 decisions per 100 games):
+**Now, while it is cheap.** Written on the same evening. The Rust rows wait for a compile and their checks:
 
-| Change | Why | Effort |
+| Change | Why | State |
 |---|---|---|
-| Both face names in `vocab.rs` | 830 cards in 60 sets are unknown in play | 30 minutes |
-| `--init` refuses a net of another set | FDN and DSK have the same number of ids: it loads silently with wrong cards | 10 minutes |
-| `primary()` returns the card of face-down, Room, crew and saddle actions | 12 to 16 blind actions per game on DSK and KTK | 10 minutes |
-| All surveil sets up to 4 cards, all orders up to 3 | 19% of FDN games; also cures phase's stuck games on KTK | 1 hour |
-| Deck-shape limits from our own decks (`scorer_fit.py:104`) | the rule on human data, and no other set has the file | 1 hour |
-| A `--set` option in the bridge tools | they are written for FDN | 3 hours |
+| Both halves' names in `vocab.rs`, the library deduced by card | 830 cards in 60 sets are unknown in play; on DSK the deduced library is wrong at 9% of the decisions | in the patch |
+| The card of face-down, Room, crew and saddle actions | 12 to 16 blind actions per game on DSK and KTK | in the patch |
+| All surveil and scry sets up to 4 cards, all orders up to 3 (nets with stepwise combat only) | 19% of FDN games; also cures phase's stuck games on KTK | in the patch |
+| `--init` refuses a net of another set | FDN and DSK have the same number of ids: it loaded silently with wrong cards | committed |
+| Deck-shape limits from our own decks | the rule on human data, and no other set has the file | committed, its games still to play |
+| A `--set` option in the bridge tools | they were written for FDN | committed, its check still to run |
+
+For nets without stepwise combat, FDN games should stay the same to the byte. That is the first check.
 
 **Before the first run on several sets** (each changes the net, so do them together, once):
 
-1. A text encoder that can't die, and rows hidden in part of the games. _(queued)_
+1. A text encoder that can't die, and rows hidden in part of the games. _(queued)_ In the same step, the rules text of both halves of two-part
+   cards (section 4).
 2. The heuristic's score hidden in part of the games. A net for every set and cube shouldn't depend on hand-written values. _(queued)_
 3. Start from the best FDN net through `distil.py`, not from scratch: it teaches a net of another shape what the old one does.
 4. FDN + DSK + KTK, a third of the games each, with M10 held out. DSK alone is a poor test (section 6).
