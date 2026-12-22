@@ -45,12 +45,43 @@ Which cards in the four newest draft sets (TRK, FRA, HOB, MSH) does our phase en
 - **Untested:** the engine and AI tests at 25ced1bec0 (`306-cardfix-17`, paused for another compile and due to start over). Batch 15 (0632024189) had four new failures to confirm fixed: `teamwork_modes`, `taster_of_wares_reveals_exactly_x_and_exiles_one_of_them`, `patient_naturalist_creates_no_treasure_when_a_land_is_put_into_hand`, `a_divided_override_announces_its_own_targets`. The last still failed at f6a4f78466.
 - **Stacked on top:** `tzgolk/fix-shelved` (the fixes shelved on 2026-12-16), see `2026-12-22-phase-shelved-fixes-merge`. Neither branch is merged into `tzgolk/base`.
 
+**Interim, 14:20: the first four sets are written, not yet tested.** Writer `a` handed over a-001 to a-022 (a-009 and a-016 were wrong hand-overs, replaced by a-010 and a-017). "Batch 18" fixes are those up to 56d4353277, whose full test is `306-cardfix-18`; "handed over" fixes still wait for the tester. Nothing in this table counts as fixed until its test has passed.
+
+| Set | Flagged | False alarms | Real | Written, in batch 18 | Written, handed over | Left |
+|---|---|---|---|---|---|---|
+| TRK | 49 | 6 | 43 | 22 | 15 | 6 |
+| FRA | 7 | 4 | 3 | 0 | 0 | 3 |
+| HOB | 10 | 1 | 9 | 3 | 4 | 2 |
+| MSH | 38 | 7 | 31 | 21 | 6 | 4 |
+
+Handed over: TRK Melkotian Adjudicator, Obsidian Order Operative, Gabriel Lorca, Seven of Nine, Tell Me What You See, Elim Garak (a-001), Jett Reno (a-002), Dr. McCoy Surly Surgeon (a-004), Species 8472 (a-005), Dominion Saboteur (a-006), The City on the Edge of Forever (a-011), The Wrath of Khan (a-013), Bones McCoy (a-020), The Inner Light (a-021), Lwaxana Troi (a-022). HOB Old Fat Spider (a-007), Desert Were-Worm (a-012), Tom, Bert, and William (a-017), Bilbo (a-018). MSH Agent Maria Hill (a-003), Shang-Chi (a-008), Mjölnir (a-010), Nick Fury (a-014), Black Panther (a-015), Iron Man Armor (a-019).
+
+False alarms: TRK Lore, Spock, Zero, Dr. Beverly Crusher, Mogis, Thada Adel; FRA Command the Stage, Samut, Face Yourself, The Theorist; HOB Last Light of Durin's Day; MSH Spider-Man To the Rescue, Leader, Taskmaster, World War Hulk, Massacre Girl, Storm Force of Nature, Cosmic Cube.
+
+Left, with the reason:
+
+| Card | Why |
+|---|---|
+| Common Goal (TRK, c) | Works except when one limited prevention shield is split among several damage sources; the engine refuses that case on purpose. |
+| Captain Benjamin Sisko, The Caretaker (TRK, r) | Work, but a free cast doesn't offer a card's prototype form. |
+| The Holodeck (TRK, r) | Playing a card straight from outside the game isn't possible in the engine; supporting only the graveyard half would be wrong. |
+| Q, Stacking the Deck (TRK, m) | A copy of a card can only be cast for free, never for its cost. Same gap: Demilich, Zethi, Nashi. |
+| Sen Triplets (TRK, m) | Three unread clauses on one mythic; not tried. |
+| Extrapolate the Impossible (FRA, r) | No "different names" rule and no opponent's pick for cards from outside the game. |
+| Uldaros Theorix (FRA, m) | Needs "up to one target of each card type" plus casting several copies under one total mana value. |
+| Flesh Duplicate (FRA, m) | Wrong only when it copies a creature that already has vanishing; a copy change can't carry a condition. |
+| Getaway Barrel (HOB, r) | No random pick among looked-at cards. |
+| Flameshape (HOB, m) | "If you control a Wizard" is checked once, not when the card is played. Same gap: Possibility Technician. |
+| Iron Fist, Living Weapon (MSH, u), Ms. Marvel, Kamala Khan (MSH, r) | A granted ability that names the card that granted it as its damage source; the parser refuses it on purpose. |
+| Storm, Windrider (MSH, r) | No filter names every creature the triggering spell targets. |
+| Concerted Effort (MSH, m) | Shares every keyword except landwalk and protection. |
+
 ## Verdict
 
 
 ## Next
 
-1. Finish these four sets: batch 17's result, then the per-set table (flagged, real, fixed, left with reason, false alarms).
+1. Read the results of `306-cardfix-18` and of a-001 to a-022, repair what fails, and turn the two "written" columns into "fixed".
 2. Next sets (claimed through the tester), in order: SOS (Secrets of Strixhaven), TMT, ECL, TLA. Recompute the order from SetList first, as the brief says.
 3. Merging into `tzgolk/base` is done by the session that runs the shelved-fixes merge, not by the sweep.
 
