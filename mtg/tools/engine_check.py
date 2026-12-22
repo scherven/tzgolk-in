@@ -336,6 +336,7 @@ class Check:
 
     def stop_asked(self):
         if (self.out / "STOP").exists():
+            (self.out / "STOP").unlink()  # it has served; the next start goes on
             raise KeyboardInterrupt
 
     def kill(self):
