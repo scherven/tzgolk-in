@@ -53,6 +53,10 @@ None written. Implicitly: search beats the net alone on the same deals beyond th
 - Search on the net works once noise is controlled, with a clear dose response on the same deals: 0.545 → 0.555 → 0.580 → 0.625.
 - Per-seed gains overlap within their CIs. The pooled +9 is the robust number.
 - At about 25–60 s per game, it's a training signal, not a way to play.
+- **Caveat found 2026-12-21 22:00:** the searching side knew the opponent's exact 40 cards. Its imagined worlds deal the opponent's hidden cards
+  from their real decklist (phase's `determinize_opponents`), which nobody has shown in a draft game. So these gains are what search is worth with
+  open decklists, an upper bound for a real game. Measured fairly in 2026-12-21-mtg-search-ahead (arm `a4guess`). The imagined worlds also kept
+  the real game's random stream; that changed nothing here, because the only 4 Foundations cards that use randomness order the bottom of a library.
 
 ## Next
 - Recommended expert iteration with `sims=32,k=4,end=1,same=1,cs=0.3`, `frac≈0.1`, on the PC. This became the play-expert run (another agent's record).

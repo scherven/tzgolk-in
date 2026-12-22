@@ -3,9 +3,9 @@ id: 2026-12-21-mtg-play-expert
 title: Expert iteration for FDN play - train the net toward 32-sim search (play-expert)
 area: mtg
 kind: run
-status: running
+status: stopped
 started: 2026-12-21 13:46
-ended:
+ended: 2026-12-21 21:33
 machine: pc
 asked_by: user
 recorded: reconstructed (run mirror, BRIDGE_FINAL_REPORT.md, transcript); status as of 2026-12-21 20:55
@@ -25,19 +25,26 @@ Can the play net absorb its own search? 32-sim CRN search over the final bridge 
 Proposed in `BRIDGE_FINAL_REPORT.md` and kept: stop if after 10 rounds the net is not ahead of c08 by more than its interval (later stated as "by round 10–12"); stop if parity > 1e-3 or entropy > 0.6.
 
 ## Results
-So far (`results/log.jsonl`, `results/eval/`), win vs c08 (800 games, ±~0.021):
+Rounds 0 to 11 (`results/log.jsonl`, `results/eval/`), win vs c08 (800 games, ±~0.021):
 
-| round | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| win | 0.513 | 0.495 | 0.496 | 0.485 | 0.507 | 0.501 | 0.515 | 0.496 | 0.504 | 0.501 | 0.518 |
+| round | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| win | 0.513 | 0.495 | 0.496 | 0.485 | 0.507 | 0.501 | 0.515 | 0.496 | 0.504 | 0.501 | 0.518 | 0.514 |
 
 Search departs from the net on 16% → 18% of searched decisions; entropy 0.34 → 0.38; value EV 0.27–0.34; parity ≤ 3e-4; train rows 83k → 326k after the fix.
 
+Stopped on the user's word at 21:33, during round 12; it can resume there. A session on the PC then audited it
+(`reports/play-expert audit 2026-12-21.md`): in 60 pods on freshly drafted decks round 11 beat c08 in 263 of 486 games (0.541, about ±0.045).
+Both nets make the same mistakes: they attack into a deadly counterattack, and start spells they then cancel (26% of casts there; 17% in c08's
+own self-play, where it costs 7% of all decisions).
+
 ## Verdict
-Unfinished. No gain through round 10: round 10 (0.518 ± 0.021) is not ahead of c08 beyond its interval, so the stopping rule's 10-round condition is met, but the run was still collecting round 11 at 20:54. Whether to stop at 10 or allow to 12 (rounds since the 17:44 fix) is the open decision. Entropy and parity are within limits.
+No gain worth its time: 0.496 to 0.518 against c08 in rounds 6 to 11 (mean 0.508 ±0.009), after about a million copied decisions. The rule
+(stop if not ahead after 10 rounds) was met. A gain of 1 to 2 points is possible, more is not. The habits the search should have fixed did not
+change. One known flaw of the teacher: its search knew the opponent's exact decklist, which the net never sees.
 
 ## Next
-If it stays flat: play stays on PPO plus search at play time only (`NEXT_BRIDGE_IDEAS.md`). Ideas not yet tried: value targets from search, more sims, searching attack/block decisions (search currently covers priority decisions only).
+It stayed flat, so play stays on PPO plus search at play time only (`NEXT_BRIDGE_IDEAS.md`). Ideas not yet tried: value targets from search, more sims, searching attack/block decisions (search currently covers priority decisions only).
 
 ## Sources
 - Mirror `mtg/data.nosync/runs/play-expert/` (config, expert.json, log.jsonl, eval/, status.json).

@@ -30,7 +30,14 @@ per world and ranked moves as well. Does that hold in games, and does it pay to 
   choices costs 3.4 points (0.466 +-0.011, 3,000 games).
 - Reference on the same first 100 deals: to the end, 32 playouts, 0.580 (phase0; under investigation there, see that record) and +9 points
   pooled over 400 games against an older net (search-play-crn).
-- No phase-AI arm: mtg-play arenas can't seat phase, and rooms can't seat a searching net yet. c08 alone beats phase:hard 0.566 +-0.020.
+- Added 2026-12-21 22:08, before the first game of any arm: in all search so far the searcher knew the opponent's exact decklist, since phase's
+  resampling deals from it. New option `MTG_GUESS_DECKS=300` (`mtg/ai/src/guess.rs`): the hidden cards come from a guess, the deck out of 300
+  drawn from the bank (never the real one) that shares the most cards with what has been seen, with the missing seen cards put in.
+  - `a4guess`: `a4` with `MTG_GUESS_DECKS=300`, same deals.
+  - Imagined worlds now also get their own random stream (before: the real game's; no effect on Foundations cards).
+- phase-AI baseline, also new (`bot:phase`: phase's AI at "hard" plays a seat inside the arena, hidden cards resampled before each decision, no time
+  limit): `phase-c08` is c08 against it, `phase-a4guess` the fair search against it, on the same deals. In rooms c08 beats it 0.566 +-0.020.
+- Binary for all arms: the first build with these options (mtg-play12), not mtg-play11.
 
 ## Decision rule
 Set before the first game:
@@ -38,6 +45,10 @@ Set before the first game:
 - `a4all` ahead of `a4` on the same deals by more than the paired interval: search every kind of decision, not just priority.
 - `a4` below 0.52: keep playing to the end; the bank's picture does not carry over to games.
 - In between: repeat with fresh deals before deciding.
+- (added 22:08, before the first game) `a4guess` at 0.55 or more: search is worth having in real play. If it is behind `a4` by more than the paired
+  interval, every earlier search gain is reported as an upper bound.
+- (added 22:08) `phase-c08` should land within 4 points of the rooms' 0.566. If not, `bot:phase` is not the same player and its arms don't count
+  until that is explained.
 
 ## Results
 
