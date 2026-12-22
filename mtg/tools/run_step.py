@@ -111,7 +111,8 @@ def main():
         say(f"{run.name}: start at iteration {now} of {last}, {a.threads} threads")
         with open(run / "ppo.out", "ab") as out:
             child = subprocess.Popen(cmd, cwd=REPO, env=env, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
-            child.wait()
+            while child.poll() is None:  # not wait(): the signal handler couldn't wait for the child then
+                time.sleep(0.5)
         say(f"{run.name}: the trainer ended with code {child.returncode} at iteration {iteration(run)}")
         time.sleep(2)
 
