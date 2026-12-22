@@ -62,6 +62,8 @@ and the job resumes from the update that failed. The miniature was too small to 
 **Speed on the PC, first update of A:** 1,000 games in 126 s (8 a second, untrained play, 156 decisions a game) and 4 s of learning. That makes one floor arm
 about 2.2 hours and the whole job about 20, not the 6 to 10 first estimated.
 
+**After the fix** the pilots ran clean: A 113 s an update, B 24 s. The floor makes games about 4.7 times as slow, so B gets about 280 updates for A's 60.
+
 Seen in a two-update smoke test (60 games): parity 5e-7; the kept quarter holds 32 to 35% of attack and block decisions, 22% of priority decisions and
 2% of mulligan decisions. Arm C may therefore learn mulligans slowly.
 
