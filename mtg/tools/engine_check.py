@@ -1,9 +1,9 @@
 #!/usr/bin/env python3.12
 r"""Does a changed phase engine play exactly the same games as the old one, and how much less CPU does it need?
 Runs on Windows and on the Mac with Python 3.12 and numpy. It starts OLD and NEW and nothing else (no shell).
-OLD is phase b0bbee8ebc (tzgolk/base, 0.149) with one fix, without which it differs from itself from run to run:
-mtg/research/bridge2/patches/counter-keywords-in-a-fixed-order.patch. NEW is tzgolk/perf at 66ad1631e7 (the fix is in it).
-Both under our player of 733c09d.
+OLD is phase 14c2535128 (tzgolk/base, 0.149) with one fix, without which it differs from itself from run to run:
+mtg/research/bridge2/patches/counter-keywords-in-a-fixed-order.patch. NEW is tzgolk/perf at 67ed02534a (the fix is in it).
+Both under our player of 1da4c42.
 
   py -3.12 mtg/tools/engine_check.py --old OLD --new NEW --data PACK --out DIR --threads 14
       --steps A,B       only these steps (default A,B,C,D,E)
@@ -17,19 +17,19 @@ Both under our player of 733c09d.
 Relative paths count from the repo's root.
 
 THE STEPS. A to D end in PASS or FAIL. OLD and NEW are `mtg-play` with my measuring hooks (build steps below).
-  A  Self-play by both builds: 100 games x seeds 1-3 x FDN, DSK, KTK x combat mode 0 (phase's list) and 1 (one creature
+  A  Self-play by both builds: 100 games x seeds 1-3 x FDN, DSK, KTK, ORI x combat mode 0 (phase's list) and 1 (one creature
      at a time). Every record file must be equal. Two things differ even between two runs of one build, because the
      encoder walks a randomly ordered map: the order of a decision's sparse ids (compared as sorted lists), and with it
-     the last digits of logp (up to 1.3e-4 seen in 1,800 games; compared to 1e-3).
-  B  3,600 games replayed by both: those that OLD played in step A, and as many that it plays only for this (seeds 4-6).
+     the last digits of logp (up to 1.3e-4 seen in 1,800 games of three sets; compared to 1e-3).
+  B  4,800 games replayed by both: those that OLD played in step A, and as many that it plays only for this (seeds 4-6).
      Logs from before phase 0.149 aren't used, since other rules may not replay them. At every decision the legal moves
      and the net's inputs must be equal, and at the end the result and the whole state. In seed 6 the player has the
      engine try out every target first (MTG_CHECK_TARGETS=1), as it did until 2026-12-22. Games that replay on neither
      side are counted; more than one in a hundred of a log is a FAIL, because B then proves little.
-  C  The 1,800 games of seeds 4-6, and sampled worlds, again on NEW with PHASE_PAYMENT_PLAN_AUDIT=1: the engine also
+  C  The 2,400 games of seeds 4-6, and sampled worlds, again on NEW with PHASE_PAYMENT_PLAN_AUDIT=1: the engine also
      works out the answer of every payment shortcut the long way and stops on a difference. Must be equal to the runs
      without.
-  D  The whole state and the seat's view at every decision, forced ones included, for the first 30 games of the six logs
+  D  The whole state and the seat's view at every decision, forced ones included, for the first 30 games of the eight logs
      of seed 1; and sampled worlds from seed 4 played on by the heuristic, as a search would (positions the logs never
      reach). NEW runs twice: as in training, where what only a screen shows is left out of the comparison, and with
      MTG_DISPLAYED=1, where everything must be equal.
@@ -38,13 +38,14 @@ THE STEPS. A to D end in PASS or FAIL. OLD and NEW are `mtg-play` with my measur
 Cost, an estimate from the Mac's timings of phase 0.146 (0.5 s for a game of self-play): in hours of CPU, A 0.5, B 1, C 0.5,
 D 1; so 15 to 30 minutes on 14 threads. E takes 40 minutes, alone on the machine.
 Not covered: phase's own AI as an opponent (it plays by the clock, so two runs of one build differ too), drafts, and
-formats other than two-player games of these three sets.
+formats other than two-player games of these four sets.
 
 STOP AND RESUME. Ctrl-C, SIGTERM or a file DIR/STOP end it; the same command goes on where it was. Every finished run is
 written to DIR at once. DIR belongs to one pair of binaries and one set of card files. At the end: DIR/summary.json and
 DIR/summary.txt, over all steps that DIR has results of. Exit code 0: nothing failed, 1: a FAIL, 130: stopped.
 
-WHAT MUST BE ON DISK. The 9 files of the table below (nets and decks, 163 MB), with these SHA-1s; they are checked first.
+WHAT MUST BE ON DISK. The 12 files of the table below (nets and decks, 202 MB; ORI's nets are
+FDN's, carried over with net_to_set.py --fill near), with these SHA-1s; they are checked first.
 On the Mac they lie at the paths in the last column. And the card files: card-data.json, coverage-data.json and
 draft-pools.json. They are made anew for each engine, so any will do, but both builds are pointed at the same ones: their
 SHA-1s go into DIR/run.json and the summary, and the check stops if one of them changes while it runs or before it goes
@@ -69,10 +70,10 @@ that one does move both checkouts.
        git fetch $P\main.bundle main:engine-check
        git -c core.autocrlf=false worktree add --detach C:\b\main engine-check
        git -C mtg\phase.nosync fetch $P\perf.bundle tzgolk/perf:tzgolk/perf
-       git -C mtg\phase.nosync -c core.autocrlf=false worktree add --detach C:\b\phase-old b0bbee8ebc
+       git -C mtg\phase.nosync -c core.autocrlf=false worktree add --detach C:\b\phase-old 14c2535128
        git -C C:\b\phase-old apply C:\b\main\mtg\research\bridge2\patches\counter-keywords-in-a-fixed-order.patch
-       git -C mtg\phase.nosync -c core.autocrlf=false worktree add --detach C:\b\phase-new tzgolk/perf   # 66ad1631e7
-  3. The player's sources at 733c09d, with the hooks, and with mtg/Cargo.toml pointed at that engine:
+       git -C mtg\phase.nosync -c core.autocrlf=false worktree add --detach C:\b\phase-new tzgolk/perf   # 67ed02534a
+  3. The player's sources at 1da4c42, with the hooks, and with mtg/Cargo.toml pointed at that engine:
        cd C:\b\main
        py -3.12 mtg\tools\engine_check.py --workspace C:\b\old --engine C:\b\phase-old --variant old
        py -3.12 mtg\tools\engine_check.py --workspace C:\b\new --engine C:\b\phase-new --variant new
@@ -92,7 +93,7 @@ that one does move both checkouts.
      under runs\: the mirror deletes what the Mac doesn't have.
   6. Afterwards, if the space is wanted: `git worktree remove` for the three checkouts, and the rest of C:\b by hand.
 Never tried on the PC so far: steps 1 to 5 are written from trainctl's code and mtg/WINDOWS_SETUP.md.
-The hooks are patches on 733c09d, in experiments/2026-12-21-infra-engine-speedups/code/: harness-old.patch and
+The hooks are patches on 1da4c42, in experiments/2026-12-21-infra-engine-speedups/code/: harness-old.patch and
 harness-new.patch. They differ in one thing: NEW applies actions with apply_ai_action_proposal_undisplayed. On systems
 other than the Mac their instruction counters are zeros.
 
@@ -104,7 +105,7 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
 PATCHES = REPO / "experiments/2026-12-21-infra-engine-speedups/code"
-PLAYER, ENGINE = "733c09d", {"old": "b0bbee8ebc", "new": "66ad1631e7"}
+PLAYER, ENGINE = "1da4c42", {"old": "14c2535128", "new": "67ed02534a"}
 WIN = os.name == "nt"
 LAB = "mtg/data.nosync/lab/"
 TABLE = """
@@ -117,10 +118,13 @@ a30b189e8432582abcdec79fc4a8a39fa38b028e  19415016 nets/KTK-0.safetensors   LAB/
 ec798c96de4a034f6d1ee1e37dd03c157bfa5933  32521900 decks/FDN.jsonl          mtg/data.nosync/runs/bridge/decks/current.jsonl
 19ca69397b5204d5cfa594eb2955ac98f377eabc   5317495 decks/DSK.jsonl          LAB/perfws/logs/in/heur-DSK.jsonl
 2d1aaa2fb1dba5a25def7d1acdd783920aa48cf2   4900168 decks/KTK.jsonl          LAB/perfws/logs/in/heur-KTK.jsonl
+6187fbb5d6c7af755b6a6bf17b8df3b823f07b75  19482696 nets/ORI-0.safetensors   LAB/perfws/e149/ori/ORI-0.safetensors
+6d3158d31e8376259fcfd9c472bb2ea679809bf5  19630264 nets/ORI-1.safetensors   LAB/perfws/e149/ori/ORI-1.safetensors
+7f54da278b08f294addf9089259de21eb42f10f3    255978 decks/ORI.jsonl          LAB/perfws/e149/ori/decks.jsonl
 """  # SHA-1, bytes, name in the packed folder, place in the repo on the Mac
 FILES = {n: (h, int(b), src.replace("LAB/", LAB)) for h, b, n, src in map(str.split, TABLE.strip().splitlines())}
 CARDS = ("card-data.json", "coverage-data.json", "draft-pools.json")  # not pinned: they are made anew for each engine
-SETS, MODES = ("FDN", "DSK", "KTK"), (0, 1)
+SETS, MODES = ("FDN", "DSK", "KTK", "ORI"), (0, 1)
 # A log is a run of 100 games that OLD played: (set, combat mode, seed). Step A plays seeds 1 to 3 on both builds.
 LOGS = [(s, m, k) for k in (1, 2, 3, 4, 5, 6) for s in SETS for m in MODES]
 TRIED = 6  # in this seed's games the player has the engine try out every target first, as it did until 2026-12-22

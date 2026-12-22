@@ -61,6 +61,14 @@ Amended 2026-12-22 06:01, after the first check had failed and its causes were k
 - **Screen fields** are now also left out of the undo lists that phase keeps while a cast or an activation is being paid for. They were always allowed to differ; the first check only looked for them on the objects.
 - **Heuristic in the sampled worlds:** no longer panics in mode 1. It now plays on in the five games that broke off, in both arms.
 
+Amended 2026-12-22 08:05, before the final round, because `tzgolk/base` moved to 14c2535128 (26 commits of card fixes, `2026-12-22-phase-merge-and-card-fixes`):
+- **NEW:** `tzgolk/perf` merged with it (67ed02534a, no conflicts). **OLD:** 14c2535128 with the keyword-order fix. **Player:** main at 1da4c42 with the same hooks, both arms.
+- **Card files:** a copy of the new base's (card-data.json sha256 3e14bbc2).
+- **Games:** all newly played by OLD, because the card data changed. None of the earlier logs is used.
+- **A fourth set, ORI:** 400 decks from the rooms of the card-fix check (nothing banned), and FDN's two nets carried over with `net_to_set.py --fill near`.
+- **phase's own tests** (`code/phase_tests.sh`): the engine's unit tests of the touched modules, the integration tests of drafted cards, two filters of `phase-ai`. A test that fails or is missing on one side only counts against NEW.
+- The rule stays: one difference fails the set. The timing isn't repeated on this base.
+
 ## Results
 The merged engine compiles (2026-12-22 00:50, 993 s, 15.0 GB at most, `results/crates-new.json`). 
 
