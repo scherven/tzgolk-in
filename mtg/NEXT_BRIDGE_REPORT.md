@@ -33,6 +33,9 @@ too high, big blockers too low.
 **What I did:** agents can now declare attacks and blocks one creature at a time, so every legal combat is possible. They also see what each
 fight would do (who dies, how much damage is stopped). A new play run, `play-steps`, trains with this (running).
 
+The audit made on the PC tonight points the same way. The biggest mistake it saw in our nets was attacking into a deadly counterattack. The new
+inputs say, for every attack, how much the counterattack does at least and whether it kills.
+
 ## Speed
 
 | Change | Effect | State |
@@ -45,6 +48,7 @@ fight would do (who dies, how much damage is stopped). A new play run, `play-ste
 | Draft passes of 150 iterations instead of 400 | saves about 40 minutes a cycle | for the next run |
 | No game played twice | the last run lost 7.7 hours to exact copies in its label and gate games | for the next run |
 | Training counts its evaluations toward its thread limit | the Mac no longer runs over 14 threads | in use |
+| Fewer spells started and taken back | 17% of spells are cancelled as soon as the net sees the targets. That costs 7% of all decisions | an idea, not built |
 
 Where the time goes: 41% is listing legal moves and 42% is applying them. The net takes about 7%. So the rules engine is the place to save.
 
@@ -72,6 +76,9 @@ The last three findings explain why it stopped:
 - Draft and play gains simply add up. In the same rooms, the better drafter is worth 14 points with the old play net and 13.4 with the new one.
 - Which decks are good hardly depends on which of our nets plays them (correlation 0.97 between the first and the last). So a drafter doesn't
   need a new scorer every two hours. It needs one after a big step in play, about 50 Elo, or after a change of the rules, like full combat.
+- Paying the drafter with real games instead of the scorer would not work. Decks from the same packs differ by a few points, and one game is a coin
+  flip. Per second of CPU, the scorer says 3,000 times more about a draft than a real game does. Games are worth far more inside the scorer.
+- There isn't much left in the draft either. Even a perfect reward would take today's 0.72 against heuristic decks to about 0.76.
 - The one controlled test I found in the literature favours joint training (81% against 68%, in a much simpler card game with 760 times our data).
   So one shared net for all three is worth a test later, not now.
 - This was measured between nets that all play the cut-down game. Full combat may change it, so the plan below checks it again.
@@ -82,10 +89,10 @@ The last three findings explain why it stopped:
 |---|---|---|
 | Play → scorer | separate label games, 82 minutes a cycle | the play run's own training games. A scorer fitted on them predicts as well as the best one of the last run |
 | Scorer → drafter | refits on 150,000 games; the drafter chased their luck | 500,000 games behind every refit, and a second scorer fitted on other games as the judge |
-| Drafter → play | broken: the deck file never changed | half of the decks from the newest drafter, half ordinary. Every iteration logs the file's fingerprint, and the run stops if it should have changed and didn't |
+| Drafter → play | broken: the deck file never changed | half of the decks from the newest drafter, half ordinary. The trainer now logs a fingerprint of the file in every iteration, and can stop when the file goes stale (`--fresh`) |
 | Gate → drafter | a rejected drafter stayed in training | go back to the accepted one |
 | Real games → builder | never measured | (running) the scorer's builder against the room's builder. The scorer expects 58 to 60% for its own |
-| Search → play | the net copies the search's choices (`play-expert`): flat after 8 rounds | use the search when playing for real, not as a teacher. Eight other groups tried copying it; none kept a gain |
+| Search → play | the net copies the search's choices (`play-expert`): 51.4% ±2.1 against its start after 12 rounds, when you stopped it | use the search when playing for real, not as a teacher. Eight other groups tried copying it; none kept a gain |
 
 ## How extensible is it?
 
@@ -109,6 +116,8 @@ The last three findings explain why it stopped:
 - **More training: yes, but calmer.** Our updates are 9 to 48 times hotter per decision than those of three strong runs. The new run keeps a running
   average, and lowers its learning rate once the average stops gaining.
 - **More data later.** The closest published match needed 1.3 to 2.1 billion decisions. Our run had 0.17 billion.
+- **Search while playing: promising, but we measured it too kindly.** It gained about 9 points, but it knew the opponent's exact 40 cards. A real
+  player doesn't. A fair version, which guesses the deck from the cards seen so far, is written and waits for its test (running).
 - **A paradigm shift: no.** Plain self-play like ours took others to the top in similar games. What we lacked was the full game, calm updates
   and good inputs.
 
@@ -116,7 +125,9 @@ The last three findings explain why it stopped:
 
 - **Don't rent or buy yet.** 100 rounds of the search-guided run take 67 hours on the PC, or about 10 hours and $23 to $36 on a rented machine.
 - **Rent when** a method is climbing, the PC would need more than two days, and the next decision waits for it. A pilot costs under $5.
-- **Before that, use what we have.** The PC had no training job for 26 hours after the last run, and the Mac's limit is memory, not cores.
+- **Before that, use what we have.** The PC had no training job for 26 hours after the last run.
+- **The Mac runs out of memory, not cores.** Compiling the rules engine takes 10 to 14 GB and pushed it deep into swap tonight. Compiling and
+  training belong on the PC.
 
 ## The next run
 
