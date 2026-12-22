@@ -1,0 +1,10 @@
+{
+ "name": "noise-v2d-path",
+ "cmd": [
+  "{py}",
+  "mtg/data.nosync/lab/ppo-noise/path.py",
+  "collect"
+ ],
+ "env": {},
+ "timeout": 0
+}

@@ -1,0 +1,122 @@
+[
+{
+"name": "q-E-s0",
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95,
+"task": "adv",
+"games": 18000,
+"lam": 0.9,
+"boot": [
+"a-half0",
+"a-half1"
+],
+"epochs": 6,
+"evals": 2,
+"patience": 6,
+"lr": 0.0003,
+"width": 256,
+"blocks": 6
+},
+{
+"name": "q-Ef-s0",
+"facts": 1,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95,
+"task": "adv",
+"games": 18000,
+"lam": 0.9,
+"boot": [
+"a-half0",
+"a-half1"
+],
+"epochs": 6,
+"evals": 2,
+"patience": 6,
+"lr": 0.0003,
+"width": 256,
+"blocks": 6
+},
+{
+"name": "q-C0-s0",
+"inputs": "full",
+"init": "c08",
+"freeze": 1,
+"save": 1,
+"task": "adv",
+"games": 18000,
+"lam": 0.9,
+"boot": [
+"a-half0",
+"a-half1"
+],
+"epochs": 6,
+"evals": 2,
+"patience": 6,
+"lr": 0.0003,
+"width": 256,
+"blocks": 6
+},
+{
+"name": "q-T-s0",
+"arch": "tokens",
+"tok": {
+"act": 1
+},
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95,
+"task": "adv",
+"games": 18000,
+"lam": 0.9,
+"boot": [
+"a-half0",
+"a-half1"
+],
+"epochs": 6,
+"evals": 2,
+"patience": 6,
+"lr": 0.0003,
+"width": 256,
+"blocks": 2
+},
+{
+"name": "q-E1-s0",
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95,
+"task": "adv",
+"games": 18000,
+"lam": 0.9,
+"boot": [
+"a-half0",
+"a-half1"
+],
+"epochs": 6,
+"evals": 2,
+"patience": 6,
+"lr": 0.0003,
+"width": 64,
+"blocks": 1
+},
+{
+"name": "q-E512-s0",
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95,
+"task": "adv",
+"games": 18000,
+"lam": 0.9,
+"boot": [
+"a-half0",
+"a-half1"
+],
+"epochs": 6,
+"evals": 2,
+"patience": 6,
+"lr": 0.0003,
+"width": 512,
+"blocks": 6
+}
+]

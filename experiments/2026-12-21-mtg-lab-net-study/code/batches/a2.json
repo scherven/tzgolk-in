@@ -1,0 +1,24 @@
+[
+{
+"name": "a-half0",
+"width": 256,
+"blocks": 6,
+"games": 9000,
+"seed": 0,
+"save": 1,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "a-half1",
+"width": 256,
+"blocks": 6,
+"games": 9000,
+"seed": 1,
+"save": 1,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+}
+]

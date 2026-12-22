@@ -1,0 +1,89 @@
+{
+ "format": "set:FDN",
+ "phase_commit": "996879e82096",
+ "games": 600,
+ "banned": [],
+ "vocabulary": 286,
+ "ends": {
+  "game_over": 600
+ },
+ "unfinished": 0,
+ "unfinished_max95": 0.005,
+ "refusals_per_game": [
+  0.6067,
+  0.4107
+ ],
+ "games_with_refusal": [
+  0.03,
+  0.0136
+ ],
+ "ms_per_game": [
+  530.3117,
+  22.863
+ ],
+ "ms_median": 460.0,
+ "ms_p99": 1485.5599999999995,
+ "ms_max": 1816,
+ "choices_per_game": [
+  69.96,
+  2.2733
+ ],
+ "ms_per_choice": 7.58,
+ "turns": [
+  18.7433,
+  0.3838
+ ],
+ "unknown_named": 0.0,
+ "face_down": 0.0,
+ "unknown_top": [],
+ "refusal_top": [
+  [
+   "Priority | Divine Resilience",
+   292
+  ],
+  [
+   "Priority | Midnight Snack",
+   72
+  ],
+  [
+   "CastNotCompletable | Eaten Alive",
+   3
+  ],
+  [
+   "CastNotCompletable | Fanatical Firebrand",
+   2
+  ],
+  [
+   "CastNotCompletable | Dwynen's Elite",
+   2
+  ],
+  [
+   "CastNotCompletable | Ruby, Daring Tracker",
+   2
+  ],
+  [
+   "CastNotCompletable | Courageous Goblin",
+   2
+  ],
+  [
+   "CastNotCompletable | Ambush Wolf",
+   2
+  ],
+  [
+   "CastNotCompletable | Strix Lookout",
+   2
+  ],
+  [
+   "CastNotCompletable | Quakestrider Ceratops",
+   2
+  ],
+  [
+   "CastNotCompletable | Essence Scatter",
+   2
+  ],
+  [
+   "CastNotCompletable | Bulk Up",
+   1
+  ]
+ ]
+}

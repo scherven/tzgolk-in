@@ -1,0 +1,4 @@
+dsk-c08-mean                 win 0.669 +-0.029  games 800  10.4/s
+fdn-c08                      win 0.771 +-0.026  games 800  20.7/s
+dsk-c08-zero                 win 0.672 +-0.028  games 800  11.5/s
+dsk-c08-blind                win 0.626 +-0.029  games 800  8.0/s

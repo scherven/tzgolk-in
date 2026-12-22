@@ -1,0 +1,11 @@
+{
+ "name": "ext-draft-b",
+ "cmd": [
+  "{py}",
+  "/private/tmp/claude-501/s/742755005323/scratchpad/ext/cells.py",
+  "/private/tmp/claude-501/s/742755005323/scratchpad/ext/cb.json",
+  "{threads}"
+ ],
+ "env": {},
+ "timeout": 0
+}

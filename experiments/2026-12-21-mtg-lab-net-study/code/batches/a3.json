@@ -1,0 +1,58 @@
+[
+{
+"name": "a-E-256x6-18k-td0.98",
+"width": 256,
+"blocks": 6,
+"games": 18000,
+"lam": 0.98,
+"boot": [
+"a-half0",
+"a-half1"
+],
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "a-E-256x6-18k-td0.95",
+"width": 256,
+"blocks": 6,
+"games": 18000,
+"lam": 0.95,
+"boot": [
+"a-half0",
+"a-half1"
+],
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "a-E-256x6-18k-td0.9",
+"width": 256,
+"blocks": 6,
+"games": 18000,
+"lam": 0.9,
+"boot": [
+"a-half0",
+"a-half1"
+],
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "a-E-256x6-18k-td0.8",
+"width": 256,
+"blocks": 6,
+"games": 18000,
+"lam": 0.8,
+"boot": [
+"a-half0",
+"a-half1"
+],
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+}
+]

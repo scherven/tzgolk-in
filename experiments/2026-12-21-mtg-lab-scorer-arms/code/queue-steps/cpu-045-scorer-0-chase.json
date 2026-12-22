@@ -1,0 +1,11 @@
+{
+ "name": "scorer-0-chase",
+ "cmd": [
+  "{py}",
+  "/private/tmp/claude-501/s/742755005323/scratchpad/chase.py",
+  "mtg/data.nosync/lab/bridge2-scorer/chase",
+  "{threads}"
+ ],
+ "env": {},
+ "timeout": 0
+}

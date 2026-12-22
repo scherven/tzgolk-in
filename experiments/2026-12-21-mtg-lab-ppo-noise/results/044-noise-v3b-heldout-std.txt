@@ -1,0 +1,28 @@
+# 2026-12-21 20:24:05 nice -n 5 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12 mtg/tools/ppo_steps.py heldout --data mtg/data.nosync/lab/sp-c08 --net mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors --out mtg/data.nosync/lab/ppo-noise/upd-std
+c000
+c001
+c002
+c003
+c004
+c005
+c006
+c007
+c008
+c009
+c010
+c011
+c012
+c013
+c014
+c015
+c016
+c017
+c018
+c019
+upd-std: win-rate points one update gains, first order in the policy (critic: the run)
+    by kind, lambda 0.8: priority +23.44+-1.13  attack +7.18+-0.19  block +3.76+-0.24  mulligan +0.36+-0.02  target +3.61+-0.30
+    by kind, lambda 1.0: priority +39.80+-1.93  attack +10.52+-0.51  block +5.35+-0.35  mulligan +0.58+-0.05  target +5.37+-0.50
+  on its own games (20 pairs): lambda 0.8: +38.35 +- 1.10  lambda 0.95: +53.28 +- 1.53  lambda 1.0: +61.61 +- 1.95  KL 0.0358
+    by kind, lambda 0.8: priority -0.07+-0.09  attack -0.06+-0.06  block -0.01+-0.04  mulligan -0.00+-0.01  target -0.06+-0.07
+    by kind, lambda 1.0: priority -0.10+-0.26  attack -0.18+-0.14  block +0.01+-0.09  mulligan -0.01+-0.03  target -0.08+-0.12
+  on other games (40 pairs): lambda 0.8: -0.21 +- 0.16  lambda 0.95: -0.23 +- 0.21  lambda 1.0: -0.36 +- 0.29  KL 0.0112

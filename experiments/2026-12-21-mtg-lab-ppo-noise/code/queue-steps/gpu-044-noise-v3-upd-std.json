@@ -1,0 +1,18 @@
+{
+ "name": "noise-v3-upd-std",
+ "cmd": [
+  "{py}",
+  "mtg/tools/ppo_steps.py",
+  "update",
+  "--data",
+  "mtg/data.nosync/lab/sp-c08",
+  "--net",
+  "mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "--chunks",
+  "0-19",
+  "--out",
+  "mtg/data.nosync/lab/ppo-noise/upd-std"
+ ],
+ "env": {},
+ "timeout": 0
+}

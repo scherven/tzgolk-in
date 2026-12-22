@@ -1,0 +1,38 @@
+[
+ {
+  "name": "dsk-c08-mean",
+  "format": "set:DSK",
+  "decks": "/private/tmp/claude-501/s/742755005323/scratchpad/ext/decks/heur-DSK.jsonl",
+  "a": "net:/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-dsk-mean.safetensors",
+  "b": "bot:heuristic",
+  "deals": 400,
+  "seed": 11
+ },
+ {
+  "name": "fdn-c08",
+  "format": "set:FDN",
+  "decks": "/private/tmp/claude-501/s/742755005323/scratchpad/ext/decks/heur-FDN.jsonl",
+  "a": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "b": "bot:heuristic",
+  "deals": 400,
+  "seed": 11
+ },
+ {
+  "name": "dsk-c08-zero",
+  "format": "set:DSK",
+  "decks": "/private/tmp/claude-501/s/742755005323/scratchpad/ext/decks/heur-DSK.jsonl",
+  "a": "net:/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-dsk-zero.safetensors",
+  "b": "bot:heuristic",
+  "deals": 400,
+  "seed": 11
+ },
+ {
+  "name": "dsk-c08-blind",
+  "format": "set:DSK",
+  "decks": "/private/tmp/claude-501/s/742755005323/scratchpad/ext/decks/heur-DSK.jsonl",
+  "a": "net:/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-dsk-blind.safetensors",
+  "b": "bot:heuristic",
+  "deals": 400,
+  "seed": 11
+ }
+]

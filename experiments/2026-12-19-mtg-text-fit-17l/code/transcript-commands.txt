@@ -1,0 +1,424 @@
+# Verbatim tool inputs recovered from session transcript 4a81ad7f-9073-40bc-a519-02e939b02a63.jsonl
+# filter: /text_fit17l|fit17l|l17_fetch|l17-steps|public_datasets|17landscapes/, UTC 2026-12-19T13:52..2026-12-19T15:15; times below are UTC (local = UTC-5)
+
+
+# ===== 2026-12-19T13:56:00Z Write /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/tools/text_fit17l.py
+#!/usr/bin/env python3
+"""Curiosity check, NOT for agents: how well can card text predict 17Lands
+GIH win rate when the model is FITTED to 17Lands, holding each set out in turn?
+
+This breaks the usual rule (17Lands only as a yardstick) on purpose: it asks
+what a text model could reach with strong-player targets, to compare with our
+self-play targets. Nothing here feeds any agent.
+
+Features (all from phase's parsed card text):
+- small: rules2's parts + numeric facts (about 30, readable weights);
+- big:   small + the structural token bag.
+
+Targets: GIH WR, z-scored within each set (sets differ in average win rate).
+Ridge strength is chosen by leave-one-set-out inside the training sets only.
+
+usage: python3.12 mtg/tools/text_fit17l.py [--out FILE]
+"""
+import argparse, json, sys
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent))
+import text_value as tv  # noqa: E402
+
+PARTS = ["body", "keywords", "removal", "tempo", "trick", "sweeper", "cards", "tokens", "counters", "anthem",
+         "counter", "mana", "life", "filter", "discard", "fix", "other", "cheap", "cost"]
+LAMS = [1, 3, 10, 30, 100, 300, 1000, 3000]
+
+
+def card_class(f):
+    t = tv.types(f)
+    if "Land" in t and "Creature" not in t:
+        return "land"
+    if "Creature" in t:
+        return "creature"
+    if t & {"Instant", "Sorcery"}:
+        return "instant/sorcery"
+    return "other permanent"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out")
+    a = ap.parse_args()
+
+    data = {}
+    for s in tv.SETS:
+        ref = json.loads((tv.D / f"human/{s}-gih.json").read_text())["cards"]
+        rows = [(n, tv.face(n), v["gih_wr"]) for n, v in ref.items()
+                if n not in tv.BASICS and v["gih_wr"] is not None and v["gih_games"] >= 500]
+        rows = [r for r in rows if r[1]]
+        y = np.array([r[2] for r in rows]); y = (y - y.mean()) / y.std()
+        data[s] = {"names": [r[0] for r in rows], "faces": [r[1] for r in rows], "y": y,
+                   "toks": [tv.tokens(r[1]) for r in rows]}
+
+    def small(f):
+        tot, parts = tv.rules2(f)
+        nm = tv.numeric(f)
+        return [parts.get(k, 0.0) for k in PARTS] + list(nm.values()) + [tot]
+    small_names = PARTS + list(tv.numeric(data["FDN"]["faces"][0]).keys()) + ["rules2_total"]
+
+    report = {"rows": [], "weights": {}, "misses": {}}
+
+    def fit_eval(test, kind):
+        train = [s for s in tv.SETS if s != test]
+        vocab = Counter()
+        for s in train:
+            for c in data[s]["toks"]:
+                vocab.update(set(c))
+        V = sorted(k for k, c in vocab.items() if c >= 5) if kind == "big" else []
+        vi = {k: i for i, k in enumerate(V)}
+
+        def X(s):
+            out = []
+            for f, tk in zip(data[s]["faces"], data[s]["toks"]):
+                v = small(f)
+                if V:
+                    b = np.zeros(len(V))
+                    for k, c in tk.items():
+                        if k in vi:
+                            b[vi[k]] = min(c, 3)
+                    v = v + list(b)
+                out.append(v)
+            return np.array(out, float)
+        Xs = {s: X(s) for s in tv.SETS}
+
+        def ridge(Xt, yt, lam):  # constant-safe ridge
+            mu, sd = Xt.mean(0), Xt.std(0)
+            sd = np.where(sd < 1e-3, 1.0, sd)
+            Z = (Xt - mu) / sd
+            w = np.linalg.solve(Z.T @ Z + lam * np.eye(Z.shape[1]), Z.T @ (yt - yt.mean()))
+            return (lambda Q: ((Q - mu) / sd) @ w + yt.mean()), w / sd
+
+        # choose lambda by leave-one-set-out within the training sets
+        best = None
+        for lam in LAMS:
+            rs = []
+            for inner in train:
+                tr = [s for s in train if s != inner]
+                m, _ = ridge(np.vstack([Xs[s] for s in tr]), np.concatenate([data[s]["y"] for s in tr]), lam)
+                rs.append(tv.spearman(m(Xs[inner]), data[inner]["y"]))
+            if best is None or np.mean(rs) > best[1]:
+                best = (lam, float(np.mean(rs)))
+        lam = best[0]
+        m, w = ridge(np.vstack([Xs[s] for s in train]), np.concatenate([data[s]["y"] for s in train]), lam)
+        pred = m(Xs[test]); y = data[test]["y"]
+        r = tv.spearman(pred, y); lo, hi = tv.boot_ci(pred, y)
+        r2 = tv.spearman([tv.rules2(f)[0] for f in data[test]["faces"]], y)
+        row = {"model": kind, "test": test, "trained_on": "+".join(train), "lambda": lam, "inner_rho": round(best[1], 3),
+               "rho": round(r, 3), "ci95": [round(lo, 3), round(hi, 3)], "rules2_rho": round(r2, 3), "n": len(y), "by_class": {}}
+        cls = [card_class(f) for f in data[test]["faces"]]
+        for c in ("creature", "instant/sorcery", "other permanent", "land"):
+            idx = [i for i, x in enumerate(cls) if x == c]
+            if len(idx) >= 12:
+                row["by_class"][c] = {"n": len(idx), "rho": round(tv.spearman(pred[idx], y[idx]), 3)}
+        report["rows"].append(row)
+        if kind == "small":
+            report["weights"][test] = dict(sorted(zip(small_names, map(float, w)), key=lambda kv: -abs(kv[1])))
+        # biggest misses: rank difference
+        rp = tv.ranks(pred) / (len(y) - 1); ry = tv.ranks(y) / (len(y) - 1)
+        d = rp - ry
+        o = np.argsort(d)
+        names = data[test]["names"]
+        report["misses"][f"{kind} {test}"] = {
+            "underrated (17L likes, model doesn't)": [(names[i], round(float(ry[i]), 2), round(float(rp[i]), 2)) for i in o[:12]],
+            "overrated (model likes, 17L doesn't)": [(names[i], round(float(ry[i]), 2), round(float(rp[i]), 2)) for i in o[::-1][:12]]}
+        bc = "  ".join(f"{k} {v['rho']} (n={v['n']})" for k, v in row["by_class"].items())
+        print(f"{kind:5} test {test}  rho={r:.3f} [{lo:.2f},{hi:.2f}]  rules2={r2:.3f}  lambda={lam}  | {bc}", flush=True)
+
+    for kind in ("small", "big"):
+        for test in tv.SETS:
+            fit_eval(test, kind)
+    if a.out:
+        Path(a.out).write_text(json.dumps(report, indent=1))
+
+
+if __name__ == "__main__":
+    main()
+
+
+# ===== 2026-12-19T13:56:03Z Bash
+nice python3 tools/text_fit17l.py --out data.nosync/heur-lab/fit17l.json 2>&1 | grep -v Warn
+
+# ===== 2026-12-19T13:56:12Z Bash
+python3 - <<'EOF'
+import json
+r=json.load(open('data.nosync/heur-lab/fit17l.json'))
+for s in ['FDN','KHM']:
+    print('WEIGHTS (small, trained without',s,'):', [(k,round(v,3)) for k,v in list(r['weights'][s].items())[:16]])
+for k in ['big FDN','big DSK','big KHM']:
+    m=r['misses'][k]
+    for side,v in m.items(): print(k, side, [x[0] for x in v[:10]])
+EOF
+ls data.nosync/human/ | head -30; python3 -c "
+import json; d=json.load(open('data.nosync/human/DSK-gih.json')); print(list(d.keys())); k=next(iter(d['cards'])); print(d['cards'][k])"
+
+# ===== 2026-12-19T13:56:28Z Bash
+python3 - <<'EOF'
+p='tools/text_fit17l.py'; s=open(p).read()
+def rep(a,b):
+    global s; assert a in s, a[:50]; s=s.replace(a,b,1)
+rep('''    ap.add_argument("--out")
+    a = ap.parse_args()''','''    ap.add_argument("--out")
+    ap.add_argument("--rarity", help="JSON {card: rarity}: add printed rarity (one-hot) to the features")
+    a = ap.parse_args()
+    RAR = json.loads(Path(a.rarity).read_text()) if a.rarity else None''')
+rep('''        return [parts.get(k, 0.0) for k in PARTS] + list(nm.values()) + [tot]
+    small_names = PARTS + list(tv.numeric(data["FDN"]["faces"][0]).keys()) + ["rules2_total"]''','''        v = [parts.get(k, 0.0) for k in PARTS] + list(nm.values()) + [tot]
+        if RAR is not None:
+            r = RAR.get(f["name"]) or RAR.get(f["name"].split(" // ")[0])
+            v += [float(r == "uncommon"), float(r == "rare"), float(r == "mythic")]
+        return v
+    small_names = PARTS + list(tv.numeric(data["FDN"]["faces"][0]).keys()) + ["rules2_total"] + (
+        ["uncommon", "rare", "mythic"] if RAR is not None else [])''')
+open(p,'w').write(s)
+EOF
+nice python3 tools/text_fit17l.py --rarity data.nosync/heur-lab/oracle-rarity.json --out data.nosync/heur-lab/fit17l-rarity.json 2>&1 | grep -E "^(small|big)"; python3 -c "
+import json; r=json.load(open('data.nosync/heur-lab/fit17l-rarity.json')); print([(k,round(v,2)) for k,v in list(r['weights']['FDN'].items())[:10]])"
+python3 - <<'EOF'
+import json,sys
+sys.path.insert(0,'tools'); import text_value as tv
+R=json.load(open('data.nosync/heur-lab/oracle-rarity.json')); o={'common':0,'uncommon':1,'rare':2,'mythic':3}
+for s in tv.SETS:
+    c=json.load(open(f'data.nosync/human/{s}-gih.json'))['cards']; n=[k for k,v in c.items() if v['gih_wr'] and v['gih_games']>=500 and k not in tv.BASICS and R.get(k)]
+    print(s,'rarity alone rho', round(tv.spearman([o[R[k]] for k in n],[c[k]['gih_wr'] for k in n]),3))
+EOF
+
+# ===== 2026-12-19T13:56:44Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in && git add mtg/tools/text_fit17l.py && git commit -q -F - <<'EOF'
+text_fit17l: curiosity check fitting card text (and printed rarity) to 17Lands GIH with each set held out; never used by agents
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+EOF
+git log --oneline -1
+
+# ===== 2026-12-19T13:59:27Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg && ls -la data.nosync/17lands/ | head -30; df -h data.nosync/ | tail -1; grep -rn "17lands-public\|s3.amazonaws\|public_datasets" tools/*.py ../selfplay/tools/*.py 2>/dev/null | head -5
+
+# ===== 2026-12-19T13:59:50Z Bash
+curl -s -m 30 -A "Mozilla/5.0" https://www.17lands.com/public_datasets | grep -oE "https?://[^\"' ]*(csv|gz)[^\"' ]*" | head -10; curl -s -m 30 -A "Mozilla/5.0" https://www.17lands.com/public_datasets | grep -oiE "(cloudfront|s3)[^\"' ]*" | sort -u | head
+
+# ===== 2026-12-19T13:59:55Z Bash
+curl -s -m 30 -A "Mozilla/5.0" -o /private/tmp/claude-501/s/619014157578/scratchpad/pd.html -w "%{http_code} %{size_download}\n" https://www.17lands.com/public_datasets; grep -oE "[a-zA-Z0-9_./:-]*(game_data|analysis_data|static/js)[a-zA-Z0-9_./-]*" /private/tmp/claude-501/s/619014157578/scratchpad/pd.html | sort -u | head
+
+# ===== 2026-12-19T13:59:58Z Bash
+cd /private/tmp/claude-501/s/619014157578/scratchpad && curl -s -m 60 -A "Mozilla/5.0" -o routes.js https://www.17lands.com/static/js/Routes.b62df45a1fe2abe98af0.js && grep -oE "[a-zA-Z0-9_./:-]*(analysis_data|game_data_public|public_datasets|amazonaws|cloudfront)[a-zA-Z0-9_./{}$-]*" routes.js | sort -u | head -20
+
+# ===== 2026-12-19T14:00:03Z Bash
+cd /private/tmp/claude-501/s/619014157578/scratchpad && curl -s -m 60 -A "Mozilla/5.0" -o pdapi.json -w "%{http_code} %{size_download}\n" https://www.17lands.com/api/public_datasets && head -c 1500 pdapi.json; echo; python3 -c "
+import json; d=json.load(open('pdapi.json')); print(type(d), (list(d.keys()) if isinstance(d,dict) else len(d)))"
+
+# ===== 2026-12-19T14:00:12Z Bash
+cd /private/tmp/claude-501/s/619014157578/scratchpad && python3 - <<'EOF'
+import json, collections
+d=json.load(open('pdapi.json'))
+by=collections.defaultdict(dict)
+for r in d: by[r['expansion']][r['event_type']]=r
+pick={}
+for s,ev in by.items():
+    for e in ('PremierDraft','PremierDraftCombined','TradDraft'):
+        if e in ev and 'game' in ev[e]['urls']: pick[s]=(e,ev[e]); break
+print(len(by),'expansions;',len(pick),'with a draft event')
+print(sorted((s,e) for s,(e,_) in pick.items()))
+print('no draft:', sorted(set(by)-set(pick)))
+json.dump({s:{'event':e,**r['urls']} for s,(e,r) in pick.items()}, open('/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/17lands/datasets.json','w'), indent=1)
+EOF
+curl -s -I -m 30 "https://data.17landscapes.com/analysis_data/game_data/game_data_public.FDN.PremierDraft.csv.gz" | grep -iE "^(HTTP|content-length)"
+
+# ===== 2026-12-19T14:00:28Z Write /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/tools/l17_fetch.py
+#!/usr/bin/env python3
+"""Fetch 17Lands public data for every draft set and reduce each to per-card
+numbers (mtg/data.nosync/human/SET-gih.json: GIH WR, deck rate, ATA), then
+delete the raw download (the disk is small). Sets already reduced are
+skipped, so it resumes after a stop; a half-finished download is redone.
+
+The set list comes from 17Lands' own dataset index
+(https://www.17lands.com/api/public_datasets), saved by --index to
+mtg/data.nosync/17lands/datasets.json. Raw files of KEEP sets are kept.
+
+usage: python3.12 mtg/tools/l17_fetch.py [--sets A,B] [--min-free-gb 6]
+"""
+import argparse, json, shutil, subprocess, sys, time, urllib.request
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+D = REPO / "mtg/data.nosync"
+RAW = D / "17lands"
+KEEP = {"FDN", "DSK", "KTK", "KHM"}
+UA = {"User-Agent": "Mozilla/5.0 (research script)"}
+
+
+def fetch(url: str, dest: Path):
+    if dest.exists():
+        return
+    tmp = dest.with_name(dest.name + ".part")
+    req = urllib.request.Request(url.replace(" ", "%20"), headers=UA)
+    with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+        shutil.copyfileobj(r, f, 1 << 20)
+    tmp.rename(dest)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--sets", help="comma list (default: every set in the index)")
+    ap.add_argument("--min-free-gb", type=float, default=6.0)
+    a = ap.parse_args()
+    idx = json.loads((RAW / "datasets.json").read_text())
+    sets = a.sets.split(",") if a.sets else sorted(idx)
+    for s in sets:
+        out = D / f"human/{s}-gih.json"
+        if out.exists() and any("ata" in v for v in json.loads(out.read_text())["cards"].values()):
+            print(f"{s}: done already", flush=True)
+            continue
+        free = shutil.disk_usage(D).free / 1e9
+        if free < a.min_free_gb:
+            sys.exit(f"stopping: only {free:.1f} GB free (need {a.min_free_gb})")
+        ev = idx[s]["event"]
+        g = RAW / f"game_data_public.{s}.{ev}.csv.gz"
+        dr = RAW / f"draft_data_public.{s}.{ev}.csv.gz"
+        t0 = time.time()
+        try:
+            fetch(idx[s]["game"], g)
+            if idx[s].get("draft"):
+                fetch(idx[s]["draft"], dr)
+        except Exception as e:
+            print(f"{s}: download failed: {e}", flush=True)
+            continue
+        mb = sum(p.stat().st_size for p in (g, dr) if p.exists()) / 1e6
+        r = subprocess.run([sys.executable, str(REPO / "mtg/tools/l17_gih.py"), s, "--event", ev], capture_output=True, text=True)
+        print(f"{s}: {mb:.0f} MB in {time.time() - t0:.0f}s; {(r.stdout or r.stderr).strip().splitlines()[-1:]}", flush=True)
+        if r.returncode == 0 and s not in KEEP:
+            g.unlink(missing_ok=True)
+            dr.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    main()
+
+
+# ===== 2026-12-19T14:00:34Z Bash
+mkdir -p mtg/data.nosync/runs/l17-fetch && cat > mtg/data.nosync/heur-lab/l17-steps.json <<'EOF'
+{"out": "{repo}/mtg/data.nosync/heur-lab/l17", "steps": [
+ {"name": "fetch-all", "cmd": ["{py}", "{repo}/mtg/tools/l17_fetch.py"]}
+]}
+EOF
+echo '{"kind": "job", "cmd": ["{py}", "mtg/tools/lab_job.py", "mtg/data.nosync/heur-lab/l17-steps.json", "--job", "{run}"]}' > mtg/data.nosync/runs/l17-fetch/config.json; T=$(python3 -c "import json,os;print(json.load(open(os.path.expanduser('~/.trainctl.json')))['token'])"); curl -s -m 30 -X POST -H "X-Token: $T" -d '{"machine":"mac","run":"l17-fetch"}' http://localhost:8765/api/start; echo; sleep 90; cat mtg/data.nosync/heur-lab/l17/fetch-all.log; ls -la mtg/data.nosync/17lands/*.part 2>/dev/null
+
+# ===== 2026-12-19T14:17:39Z Bash
+python3 - <<'EOF'
+import json
+L='{repo}/mtg/data.nosync/heur-lab'
+X="import json,glob,sys; b=sorted(glob.glob(sys.argv[1]+'/best-g*.json'))[-1]; json.dump(json.load(open(b))['values'], open(sys.argv[2],'w')); print(b)"
+steps=[{"name":"ga-rules","cmd":["{py}","{repo}/mtg/tools/ga_values.py",f"{L}/ga/rules","--genome","rules","--pop","20","--gens","15","--rooms","200","--threads","12"]},
+       {"name":"ga-cards","cmd":["{py}","{repo}/mtg/tools/ga_values.py",f"{L}/ga/cards","--genome","cards","--pop","20","--gens","15","--rooms","200","--threads","12"]},
+       {"name":"best-rules","cmd":["{py}","-c",X,f"{L}/ga/rules",f"{L}/values/ga-rules.json"]},
+       {"name":"best-cards","cmd":["{py}","-c",X,f"{L}/ga/cards",f"{L}/values/ga-cards.json"]}]
+B="{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+for n,v in [("ga-rules","ga-rules"),("ga-cards","ga-cards"),("rules2-nl","rules2-nl"),("sp-heur","sp-heur")]:
+    steps.append({"name":f"val-{n}","rooms":{"agents":f"heuristic:values={L}/values/{v}.json*4,heuristic*4","rooms":1500,"seed":7007,"threads":12,"chunk":500,"bin":B}})
+json.dump({"out":L+"/ga","steps":steps}, open('data.nosync/heur-lab/ga-steps.json','w'), indent=1)
+EOF
+mkdir -p data.nosync/runs/heur-ga && echo '{"kind": "job", "cmd": ["{py}", "mtg/tools/lab_job.py", "mtg/data.nosync/heur-lab/ga-steps.json", "--job", "{run}"]}' > data.nosync/runs/heur-ga/config.json; T=$(python3 -c "import json,os;print(json.load(open(os.path.expanduser('~/.trainctl.json')))['token'])"); curl -s -m 30 -X POST -H "X-Token: $T" -d '{"machine":"mac","run":"heur-ga"}' http://localhost:8765/api/start; echo; cd .. && git add mtg/tools/ga_values.py mtg/tools/l17_fetch.py && git commit -q -F - <<'EOF'
+Heuristic lab: genetic search over drafting values (text-rule weights or per-card values, judged by pod win rate on shared deals, resumable); 17Lands fetch for every draft set from 17Lands' dataset index
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+EOF
+git log --oneline -1
+
+# ===== 2026-12-19T14:17:47Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg && grep -n "tv.SETS\|for inner in train\|def fit_eval\|LAMS\b" tools/text_fit17l.py
+
+# ===== 2026-12-19T14:17:55Z Bash
+python3 - <<'EOF'
+p='tools/text_fit17l.py'; s=open(p).read()
+def rep(a,b,n=1):
+    global s; assert s.count(a)>=1, a; s=s.replace(a,b) if n=='all' else s.replace(a,b,n)
+rep('''    ap.add_argument("--rarity",''','''    ap.add_argument("--sets", default="FDN,DSK,KTK,KHM", help="comma list, or 'all' (every human/SET-gih.json)")
+    ap.add_argument("--min-cards", type=int, default=100, help="skip sets with fewer cards that have text")
+    ap.add_argument("--rarity",''')
+rep('''    RAR = json.loads(Path(a.rarity).read_text()) if a.rarity else None''','''    RAR = json.loads(Path(a.rarity).read_text()) if a.rarity else None
+    SETS = (sorted(p.name[:-len("-gih.json")] for p in (tv.D / "human").glob("*-gih.json"))
+            if a.sets == "all" else a.sets.split(","))''')
+rep('''    for s in tv.SETS:
+        ref =''','''    for s in list(SETS):
+        ref =''')
+rep('''        rows = [r for r in rows if r[1]]''','''        miss = sum(1 for r in rows if not r[1])
+        rows = [r for r in rows if r[1]]
+        if len(rows) < a.min_cards:
+            print(f"skip {s}: {len(rows)} cards with text ({miss} missing)", flush=True)
+            SETS.remove(s)
+            continue''')
+rep('''        train = [s for s in tv.SETS if s != test]''','''        train = [s for s in SETS if s != test]''')
+rep('''        Xs = {s: X(s) for s in tv.SETS}''','''        Xs = {s: X(s) for s in SETS}''')
+rep('''            for inner in train:
+                tr = [s for s in train if s != inner]
+                m, _ = ridge(np.vstack([Xs[s] for s in tr]), np.concatenate([data[s]["y"] for s in tr]), lam)
+                rs.append(tv.spearman(m(Xs[inner]), data[inner]["y"]))''','''            folds = [train[i::5] for i in range(min(5, len(train)))]  # inner CV by groups of sets
+            for fold in folds:
+                tr = [s for s in train if s not in fold]
+                m, _ = ridge(np.vstack([Xs[s] for s in tr]), np.concatenate([data[s]["y"] for s in tr]), lam)
+                rs += [tv.spearman(m(Xs[i]), data[i]["y"]) for i in fold]''')
+rep('''        for test in tv.SETS:''','''        for test in SETS:''')
+open(p,'w').write(s)
+EOF
+grep -n "tv.SETS" tools/text_fit17l.py; python3 -c "import ast;ast.parse(open('tools/text_fit17l.py').read())" && echo ok
+
+# ===== 2026-12-19T14:44:27Z Bash
+sleep 15; ps -axo pid,ppid,nice,pcpu,command | grep -E "mtg2 run|ga_values|lab_job|l17_fetch" | grep -v grep | cut -c1-140
+
+# ===== 2026-12-19T15:02:51Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg && nice -n 15 python3 tools/text_fit17l.py --sets all --rarity data.nosync/heur-lab/oracle-rarity.json --out data.nosync/heur-lab/fit17l-all.json 2>&1 | grep -vE "Warn|w = np|return \(lambda" > data.nosync/heur-lab/fit17l-all.log; tail -5 data.nosync/heur-lab/fit17l-all.log
+
+# ===== 2026-12-19T15:09:28Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg && cat data.nosync/heur-lab/fit17l-all.log | cut -c1-200
+
+# ===== 2026-12-19T15:09:36Z Bash
+python3 - <<'EOF'
+import json, sys, numpy as np
+sys.path.insert(0,'tools'); import text_value as tv
+r=json.load(open('data.nosync/heur-lab/fit17l-all.json'))['rows']
+big={x['test']:x['rho'] for x in r if x['model']=='big'}; sm={x['test']:x['rho'] for x in r if x['model']=='small'}; r2={x['test']:x['rules2_rho'] for x in r if x['model']=='big'}
+hum={}
+for s in big:
+    c=json.load(open(f'data.nosync/human/{s}-gih.json'))['cards']; n=[k for k,v in c.items() if v.get('gih_wr') and v['gih_games']>=500 and v.get('ata') and k not in tv.BASICS]
+    hum[s]=tv.spearman([-c[k]['ata'] for k in n],[c[k]['gih_wr'] for k in n])
+for name,d in [('rules2 (hand)',r2),('small fit',sm),('big fit',big),('human pick order',hum)]:
+    v=np.array(list(d.values())); print(f"{name:18} median {np.median(v):.2f}  mean {v.mean():.2f}  range {v.min():.2f}-{v.max():.2f}")
+print('frac of human bar (big/human):', round(float(np.median([big[s]/hum[s] for s in big])),2))
+print('4-set vs 37-set big fit:', {s:(x,big[s]) for s,x in {'FDN':0.393,'DSK':0.282,'KTK':0.442,'KHM':0.404}.items()})
+print('worst:', sorted(big.items(), key=lambda kv: kv[1])[:5]); print('best:', sorted(big.items(), key=lambda kv:-kv[1])[:5])
+EOF
+
+# ===== 2026-12-19T15:09:41Z Bash
+python3 - <<'EOF'
+import json, sys, numpy as np
+sys.path.insert(0,'tools'); import text_value as tv
+r=json.load(open('data.nosync/heur-lab/fit17l-all.json'))['rows']
+big={x['test']:x['rho'] for x in r if x['model']=='big'}
+hum={}
+for s in big:
+    c=json.load(open(f'data.nosync/human/{s}-gih.json'))['cards']; n=[k for k,v in c.items() if v.get('gih_wr') and v['gih_games']>=500 and v.get('ata') and k not in tv.BASICS]
+    if len(n)>20: hum[s]=tv.spearman([-c[k]['ata'] for k in n],[c[k]['gih_wr'] for k in n])
+print('no pick data:', [s for s in big if s not in hum])
+v=np.array(list(hum.values())); print(f"human pick order median {np.median(v):.2f} range {v.min():.2f}-{v.max():.2f}")
+print('big fit as fraction of human bar, median:', round(float(np.median([big[s]/hum[s] for s in hum])),2))
+print('4-set vs 37-set big fit:', {s:(x,big[s]) for s,x in {'FDN':0.393,'DSK':0.282,'KTK':0.442,'KHM':0.404}.items()})
+print('worst:', sorted(big.items(), key=lambda kv: kv[1])[:5]); print('best:', sorted(big.items(), key=lambda kv:-kv[1])[:5])
+EOF
+
+# ===== 2026-12-19T15:09:45Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in && git add mtg/tools/text_fit17l.py && git commit -q -F - <<'EOF'
+text_fit17l: any number of sets (--sets all), inner CV by groups of sets, skip sets without card text
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+EOF
+git log --oneline -1; cat mtg/data.nosync/runs/heur-ga/status.json; python3 -c "
+import json; s=json.load(open('mtg/data.nosync/heur-lab/ga/rules/state.json')); print(s['gen'], s['history'], [round(f,3) if f else f for f in s['fit']])"

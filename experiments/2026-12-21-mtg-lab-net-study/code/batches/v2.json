@@ -1,0 +1,99 @@
+[
+{
+"name": "v-F-256x6-2k",
+"width": 256,
+"blocks": 6,
+"games": 2000,
+"inputs": "full",
+"save": 0
+},
+{
+"name": "v-F-256x6-5k",
+"width": 256,
+"blocks": 6,
+"games": 5000,
+"inputs": "full",
+"save": 0
+},
+{
+"name": "v-F-256x6-10k",
+"width": 256,
+"blocks": 6,
+"games": 10000,
+"inputs": "full",
+"save": 0
+},
+{
+"name": "v-F-256x6-18k",
+"width": 256,
+"blocks": 6,
+"games": 18000,
+"inputs": "full",
+"save": 1
+},
+{
+"name": "v-F-128x2-18k",
+"width": 128,
+"blocks": 2,
+"games": 18000,
+"inputs": "full",
+"save": 0
+},
+{
+"name": "v-F-1024x12-18k",
+"width": 1024,
+"blocks": 12,
+"games": 18000,
+"inputs": "full",
+"save": 0
+},
+{
+"name": "v-FR-256x6-18k",
+"width": 256,
+"blocks": 6,
+"games": 18000,
+"inputs": "full",
+"iddrop": 0.6,
+"libdrop": 0.95,
+"save": 1
+},
+{
+"name": "v-D-256x2-2k",
+"width": 256,
+"blocks": 2,
+"games": 2000,
+"inputs": "dense",
+"save": 0
+},
+{
+"name": "v-D-256x2-5k",
+"width": 256,
+"blocks": 2,
+"games": 5000,
+"inputs": "dense",
+"save": 0
+},
+{
+"name": "v-D-256x2-10k",
+"width": 256,
+"blocks": 2,
+"games": 10000,
+"inputs": "dense",
+"save": 0
+},
+{
+"name": "v-D-256x2-18k",
+"width": 256,
+"blocks": 2,
+"games": 18000,
+"inputs": "dense",
+"save": 1
+},
+{
+"name": "v-D-64x1-18k",
+"width": 64,
+"blocks": 1,
+"games": 18000,
+"inputs": "dense"
+}
+]

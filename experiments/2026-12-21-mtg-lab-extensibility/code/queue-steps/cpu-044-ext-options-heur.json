@@ -1,0 +1,20 @@
+{
+ "name": "ext-options-heur",
+ "cmd": [
+  "{py}",
+  "mtg/tools/option_audit.py",
+  "--out",
+  "/private/tmp/claude-501/s/742755005323/scratchpad/ext/options",
+  "--rooms",
+  "50",
+  "--threads",
+  "{threads}",
+  "--mana",
+  "/private/tmp/claude-501/s/742755005323/scratchpad/ext/mana-values.json",
+  "set:FDN",
+  "set:DSK",
+  "set:KTK"
+ ],
+ "env": {},
+ "timeout": 0
+}

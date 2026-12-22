@@ -1,0 +1,14 @@
+{
+ "name": "netstudy-hold-4-extras",
+ "cmd": [
+  "bash",
+  "-c",
+  "for d in mtg/data.nosync/lab/net-study/hold-c08/c*/; do mtg/data.nosync/lab/bin/mtg-play8 extras --dir \"$d\" --threads {threads} || exit 1; done"
+ ],
+ "env": {
+  "MTG_FORMAT": "set:FDN",
+  "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/runs/bridge/decks/current.jsonl",
+  "MTG_CHECK_TARGETS": "1"
+ },
+ "timeout": 0
+}

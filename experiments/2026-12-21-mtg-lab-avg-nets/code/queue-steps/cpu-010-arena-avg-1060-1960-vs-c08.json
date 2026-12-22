@@ -1,0 +1,25 @@
+{
+ "name": "arena-avg-1060-1960-vs-c08",
+ "cmd": [
+  "mtg/data.nosync/heur-lab/bin/mtg-play7",
+  "arena",
+  "--a",
+  "net:mtg/data.nosync/lab/nets/avg-1060-1960.safetensors",
+  "--b",
+  "net:mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "--deals",
+  "1500",
+  "--players",
+  "2",
+  "--threads",
+  "{threads}",
+  "--seed",
+  "12210",
+  "--quiet"
+ ],
+ "env": {
+  "MTG_FORMAT": "set:FDN",
+  "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/runs/bridge/decks/current.jsonl"
+ },
+ "timeout": 3600
+}

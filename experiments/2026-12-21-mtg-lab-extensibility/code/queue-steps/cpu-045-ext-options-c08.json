@@ -1,0 +1,22 @@
+{
+ "name": "ext-options-c08",
+ "cmd": [
+  "{py}",
+  "mtg/tools/option_audit.py",
+  "--out",
+  "/private/tmp/claude-501/s/742755005323/scratchpad/ext/options",
+  "--rooms",
+  "50",
+  "--threads",
+  "{threads}",
+  "--mana",
+  "/private/tmp/claude-501/s/742755005323/scratchpad/ext/mana-values.json",
+  "--agents",
+  "net:play=/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors*8",
+  "--tag",
+  "c08",
+  "set:FDN"
+ ],
+ "env": {},
+ "timeout": 0
+}

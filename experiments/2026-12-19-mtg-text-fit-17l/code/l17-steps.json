@@ -1,0 +1,3 @@
+{"out": "{repo}/mtg/data.nosync/heur-lab/l17", "steps": [
+ {"name": "fetch-all", "cmd": ["{py}", "{repo}/mtg/tools/l17_fetch.py"]}
+]}

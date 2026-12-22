@@ -1,0 +1,7 @@
+# 2026-12-21 20:25:15 nice -n 5 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12 mtg/tools/ppo_steps.py function --data mtg/data.nosync/lab/sp-c08 --net mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors --ref 19 --parts --out mtg/data.nosync/lab/ppo-noise/upd-std
+f: mean KL(pi0||pi) per update 0.01085
+f-cards: mean KL(pi0||pi) per update 0.00109
+f-table: mean KL(pi0||pi) per update 0.00120
+f-stem: mean KL(pi0||pi) per update 0.00028
+f-blocks: mean KL(pi0||pi) per update 0.00474
+f-head: mean KL(pi0||pi) per update 0.00131

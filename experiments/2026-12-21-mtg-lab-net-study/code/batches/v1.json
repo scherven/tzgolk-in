@@ -1,0 +1,162 @@
+[
+{
+"name": "v-E-128x2-2k",
+"width": 128,
+"blocks": 2,
+"games": 2000,
+"save": 0,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "v-E-128x2-5k",
+"width": 128,
+"blocks": 2,
+"games": 5000,
+"save": 0,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "v-E-128x2-10k",
+"width": 128,
+"blocks": 2,
+"games": 10000,
+"save": 0,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "v-E-128x2-18k",
+"width": 128,
+"blocks": 2,
+"games": 18000,
+"save": 1,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "v-E-256x6-2k",
+"width": 256,
+"blocks": 6,
+"games": 2000,
+"save": 0,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "v-E-256x6-5k",
+"width": 256,
+"blocks": 6,
+"games": 5000,
+"save": 0,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "v-E-256x6-10k",
+"width": 256,
+"blocks": 6,
+"games": 10000,
+"save": 0,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "v-E-256x6-18k",
+"width": 256,
+"blocks": 6,
+"games": 18000,
+"save": 1,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "v-E-1024x12-2k",
+"width": 1024,
+"blocks": 12,
+"games": 2000,
+"save": 0,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "v-E-1024x12-5k",
+"width": 1024,
+"blocks": 12,
+"games": 5000,
+"save": 0,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "v-E-1024x12-10k",
+"width": 1024,
+"blocks": 12,
+"games": 10000,
+"save": 0,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "v-E-1024x12-18k",
+"width": 1024,
+"blocks": 12,
+"games": 18000,
+"save": 1,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "v-E-256x2-18k",
+"width": 256,
+"blocks": 2,
+"games": 18000,
+"save": 0,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "v-E-256x12-18k",
+"width": 256,
+"blocks": 12,
+"games": 18000,
+"save": 0,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "v-E-512x6-18k",
+"width": 512,
+"blocks": 6,
+"games": 18000,
+"save": 1,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "v-E-1024x2-18k",
+"width": 1024,
+"blocks": 2,
+"games": 18000,
+"save": 0,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+}
+]

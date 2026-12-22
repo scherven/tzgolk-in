@@ -1,0 +1,14 @@
+{
+ "name": "netstudy-v2a",
+ "cmd": [
+  "{py}",
+  "mtg/tools/net_study.py",
+  "run",
+  "--batch",
+  "mtg/data.nosync/lab/net-study/batches/v2.json",
+  "--minutes",
+  "14"
+ ],
+ "env": {},
+ "timeout": 0
+}

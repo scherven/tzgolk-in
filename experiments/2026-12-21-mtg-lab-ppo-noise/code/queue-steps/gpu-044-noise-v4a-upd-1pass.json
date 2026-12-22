@@ -1,0 +1,20 @@
+{
+ "name": "noise-v4a-upd-1pass",
+ "cmd": [
+  "{py}",
+  "mtg/tools/ppo_steps.py",
+  "update",
+  "--data",
+  "mtg/data.nosync/lab/sp-c08",
+  "--net",
+  "mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "--out",
+  "mtg/data.nosync/lab/ppo-noise/upd-1pass",
+  "--chunks",
+  "0-19",
+  "--epochs",
+  "1"
+ ],
+ "env": {},
+ "timeout": 0
+}

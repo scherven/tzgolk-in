@@ -1,0 +1,11 @@
+{
+ "name": "noise-v3d-signaldir",
+ "cmd": [
+  "{py}",
+  "mtg/data.nosync/lab/ppo-noise/signal_dir.py",
+  "mtg/data.nosync/lab/ppo-noise/upd-std",
+  "19"
+ ],
+ "env": {},
+ "timeout": 0
+}

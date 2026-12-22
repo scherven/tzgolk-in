@@ -1,0 +1,10 @@
+{
+ "name": "ext-bench-lists",
+ "cmd": [
+  "{py}",
+  "/private/tmp/claude-501/s/742755005323/scratchpad/ext/bench_lists.py",
+  "mps"
+ ],
+ "env": {},
+ "timeout": 0
+}

@@ -1,0 +1,20 @@
+{
+ "name": "noise-v4e-scan-1pass",
+ "cmd": [
+  "{py}",
+  "mtg/tools/ppo_steps.py",
+  "scan",
+  "--data",
+  "mtg/data.nosync/lab/sp-c08",
+  "--net",
+  "mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "--out",
+  "mtg/data.nosync/lab/ppo-noise/upd-1pass",
+  "--chunks",
+  "0-19",
+  "--scales",
+  "1,3,10"
+ ],
+ "env": {},
+ "timeout": 0
+}

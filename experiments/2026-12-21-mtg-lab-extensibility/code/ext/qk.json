@@ -1,0 +1,20 @@
+[
+ {
+  "name": "fdn-c08-noheur",
+  "format": "set:FDN",
+  "decks": "/private/tmp/claude-501/s/742755005323/scratchpad/ext/decks/heur-FDN.jsonl",
+  "a": "net:/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-fdn-noheur.safetensors",
+  "b": "bot:heuristic",
+  "deals": 400,
+  "seed": 11
+ },
+ {
+  "name": "dsk-c08-mean-noheur",
+  "format": "set:DSK",
+  "decks": "/private/tmp/claude-501/s/742755005323/scratchpad/ext/decks/heur-DSK.jsonl",
+  "a": "net:/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-dsk-mean-noheur.safetensors",
+  "b": "bot:heuristic",
+  "deals": 400,
+  "seed": 11
+ }
+]

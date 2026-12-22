@@ -1,0 +1,42 @@
+# 2026-12-21 20:25:51 nice -n 5 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12 mtg/data.nosync/lab/ppo-noise/signal_dir.py mtg/data.nosync/lab/ppo-noise/upd-std 19
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/ppo-noise/signal_dir.py:29: RuntimeWarning: divide by zero encountered in matmul
+  u = (S @ S - (F ** 2).sum()) / (K * (K - 1))
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/ppo-noise/signal_dir.py:29: RuntimeWarning: overflow encountered in matmul
+  u = (S @ S - (F ** 2).sum()) / (K * (K - 1))
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/ppo-noise/signal_dir.py:29: RuntimeWarning: invalid value encountered in matmul
+  u = (S @ S - (F ** 2).sum()) / (K * (K - 1))
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/ppo-noise/signal_dir.py:37: RuntimeWarning: divide by zero encountered in matmul
+  pr = F @ d / (d @ d)  # per update: how far along the way to that net
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/ppo-noise/signal_dir.py:37: RuntimeWarning: overflow encountered in matmul
+  pr = F @ d / (d @ d)  # per update: how far along the way to that net
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/ppo-noise/signal_dir.py:37: RuntimeWarning: invalid value encountered in matmul
+  pr = F @ d / (d @ d)  # per update: how far along the way to that net
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/ppo-noise/signal_dir.py:39: RuntimeWarning: divide by zero encountered in matmul
+  cos2 = (pr.mean() ** 2 - sd ** 2) * (d @ d) / u  # share of the signal's square along this line, noise removed
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/ppo-noise/signal_dir.py:39: RuntimeWarning: overflow encountered in matmul
+  cos2 = (pr.mean() ** 2 - sd ** 2) * (d @ d) / u  # share of the signal's square along this line, noise removed
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/ppo-noise/signal_dir.py:39: RuntimeWarning: invalid value encountered in matmul
+  cos2 = (pr.mean() ** 2 - sd ** 2) * (d @ d) / u  # share of the signal's square along this line, noise removed
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/ppo-noise/signal_dir.py:40: RuntimeWarning: divide by zero encountered in matmul
+  out[name] = [float(d @ d), float(pr.mean()), float(1.96 * sd), float(cos2)]
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/ppo-noise/signal_dir.py:40: RuntimeWarning: overflow encountered in matmul
+  out[name] = [float(d @ d), float(pr.mean()), float(1.96 * sd), float(cos2)]
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/ppo-noise/signal_dir.py:40: RuntimeWarning: invalid value encountered in matmul
+  out[name] = [float(d @ d), float(pr.mean()), float(1.96 * sd), float(cos2)]
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/ppo-noise/signal_dir.py:41: RuntimeWarning: divide by zero encountered in matmul
+  print(f"to {name:22s} |way|^2 {d @ d:.3f}  one update goes {100 * pr.mean():+.2f}% +- {196 * sd:.2f}% of the way; {100 * cos2:.0f}% of the signal^2 lies along it", flush=True)
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/ppo-noise/signal_dir.py:41: RuntimeWarning: overflow encountered in matmul
+  print(f"to {name:22s} |way|^2 {d @ d:.3f}  one update goes {100 * pr.mean():+.2f}% +- {196 * sd:.2f}% of the way; {100 * cos2:.0f}% of the signal^2 lies along it", flush=True)
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/lab/ppo-noise/signal_dir.py:41: RuntimeWarning: invalid value encountered in matmul
+  print(f"to {name:22s} |way|^2 {d @ d:.3f}  one update goes {100 * pr.mean():+.2f}% +- {196 * sd:.2f}% of the way; {100 * cos2:.0f}% of the signal^2 lies along it", flush=True)
+upd-std: 19 updates, signal^2 2.10e-03, noise^2 2.16e-02 (2 KL units)
+to average i1060-i1960    |way|^2 2.050  one update goes +1.09% +- 0.11% of the way; 12% of the signal^2 lies along it
+to average i1770-i1960    |way|^2 1.064  one update goes +1.67% +- 0.16% of the way; 14% of the signal^2 lies along it
+to i01950                 |way|^2 0.413  one update goes +2.61% +- 0.35% of the way; 13% of the signal^2 lies along it
+to i01940                 |way|^2 0.593  one update goes +2.11% +- 0.20% of the way; 13% of the signal^2 lies along it
+to i01930                 |way|^2 0.747  one update goes +1.93% +- 0.19% of the way; 13% of the signal^2 lies along it
+to i01910                 |way|^2 1.250  one update goes +1.34% +- 0.11% of the way; 11% of the signal^2 lies along it
+to i01860                 |way|^2 2.323  one update goes +1.02% +- 0.10% of the way; 12% of the signal^2 lies along it
+to i01760                 |way|^2 2.747  one update goes +0.85% +- 0.08% of the way; 9% of the signal^2 lies along it
+to i01560                 |way|^2 3.069  one update goes +0.74% +- 0.08% of the way; 8% of the signal^2 lies along it
+to i01000                 |way|^2 5.384  one update goes +0.47% +- 0.06% of the way; 6% of the signal^2 lies along it

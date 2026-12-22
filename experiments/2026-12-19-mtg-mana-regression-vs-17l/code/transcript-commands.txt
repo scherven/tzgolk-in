@@ -1,0 +1,148 @@
+# Verbatim tool inputs recovered from session transcript 4a81ad7f-9073-40bc-a519-02e939b02a63.jsonl
+# filter: /mtg-analyzer|mtganalyzer|regress|vanilla|rd_cost/, UTC 2026-12-19T13:40..2026-12-19T13:55; times below are UTC (local = UTC-5)
+
+
+# ===== 2026-12-19T13:49:58Z Bash
+ls -d ~/Documents/GitHub/*mtg* ~/Documents/GitHub/*magic* ~/Documents/GitHub/*analy* 2>/dev/null; ls ~/Documents/GitHub | head -80
+
+# ===== 2026-12-19T13:49:59Z Bash
+cd ~/Documents/GitHub/mtg-analyzer && ls -la; git log --oneline | head -5; cat README* 2>/dev/null | head -40
+
+# ===== 2026-12-19T13:50:03Z Bash
+cd ~/Documents/GitHub/mtg-analyzer && grep -l -i "vanilla\|regress\|LinearRegression\|keywords" *.ipynb *.py 2>/dev/null; for f in mtganalyzer2.ipynb Untitled.ipynb; do echo "== $f"; python3 -c "
+import json,sys
+nb=json.load(open('$f'))
+for i,c in enumerate(nb['cells']):
+  src=''.join(c['source'])
+  if c['cell_type']=='code': print('--- cell',i); print(src[:700])
+" | head -150; done
+
+# ===== 2026-12-19T13:50:07Z Bash
+cd ~/Documents/GitHub/mtg-analyzer && python3 -c "
+import json
+nb=json.load(open('mtganalyzer2.ipynb'))
+for i in (35,37,38,39):
+  c=nb['cells'][i]
+  if i==35: print(''.join(c['source'])[700:2500])
+  for o in c.get('outputs',[]):
+    t=''.join(o.get('text',[])) or ''.join(o.get('data',{}).get('text/plain',[]))
+    print('OUT',i, t[:3000])
+"; python3 -c "
+import json
+nb=json.load(open('mtganalyzer2.ipynb'))
+for i,c in enumerate(nb['cells'][40:],40):
+  if c['cell_type']=='markdown': print('MD',i,''.join(c['source'])[:300])
+  else: print('CODE',i,''.join(c['source'])[:300])
+" | head -60
+
+# ===== 2026-12-19T13:50:18Z Bash
+cd ~/Documents/GitHub/mtg-analyzer && python3 -c "
+import json
+nb=json.load(open('mtganalyzer2.ipynb'))
+t=''.join(''.join(o.get('text',[])) for o in nb['cells'][39].get('outputs',[]))
+want=['power','toughness','Flying','Deathtouch','Lifelink','Vigilance','Defender','Indestructible','Flash','Menace','Trample','First strike','Double strike','Reach','Haste','Hexproof','Ward','Prowess','rarity','pips','released','Intercept','colors']
+for l in t.splitlines():
+  if any(w in l for w in want): print(l)
+"; cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg && python3 -c "
+import json
+d=json.load(open('phase.nosync/client/public/card-data.json')); print(len(d)); k=next(iter(d)); print(list(d[k].keys()))"
+
+# ===== 2026-12-19T13:50:36Z Bash
+grep -n "^def face\|^def tokens\|^def numeric\|^def mana_value\|^CARDS\|^D =\|^SETS" tools/text_value.py; cat > /private/tmp/claude-501/s/619014157578/scratchpad/rd_cost.py <<'EOF'
+"""R&D cost model: regress printed mana value on structural text features over
+every card phase knows (test sets' cards held out), then value = predicted mv -
+actual mv (how undercosted a card is). No win rates or picks used."""
+import sys, json, numpy as np
+sys.path.insert(0, '/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/tools')
+import text_value as tv
+from collections import Counter
+D = tv.D
+allc = json.load(open(D.parent / 'phase.nosync/client/public/card-data.json'))
+test = set()
+ref = {}
+for s in tv.SETS:
+    ref[s] = {n: v for n, v in json.load(open(D / f'human/{s}-gih.json'))['cards'].items()
+              if n not in tv.BASICS and v['gih_wr'] is not None and v['gih_games'] >= 500}
+    test |= {n.lower() for n in ref[s]}
+kind = sys.argv[1] if len(sys.argv) > 1 else 'all'
+rows = []
+for key, f in allc.items():
+    if key in test or not isinstance(f, dict): continue
+    t = tv.types(f)
+    if 'Land' in t or not f.get('mana_cost') or f['mana_cost'].get('type') != 'Cost': continue
+    if kind == 'creature' and 'Creature' not in t: continue
+    if 'Creature' not in t and not ({'Instant','Sorcery','Enchantment','Artifact'} & set(t)): continue
+    if 'X' in json.dumps(f['mana_cost']): continue
+    rows.append(f)
+print('training cards', len(rows))
+vocab = Counter()
+toks = [tv.tokens(f) for f in rows]
+for c in toks: vocab.update(set(c))
+V = sorted(k for k, c in vocab.items() if c >= 15); vi = {k: i for i, k in enumerate(V)}
+def feat(f, tk=None):
+    tk = tk or tv.tokens(f); x = np.zeros(len(V) + 4)
+    for k, c in tk.items():
+        if k in vi: x[vi[k]] = min(c, 3)
+    cr = 'Creature' in tv.types(f)
+    x[-4] = tv.num(f.get('power')) if cr else 0; x[-3] = tv.num(f.get('toughness')) if cr else 0; x[-2] = cr
+    x[-1] = sum(1 for s in f['mana_cost'].get('shards') or [])
+    return x
+X = np.array([feat(f, tk) for f, tk in zip(rows, toks)]); y = np.array([tv.mana_value(f) for f in rows], float)
+# leave-out check of the cost model itself
+idx = np.random.default_rng(0).permutation(len(y)); cut = len(y) // 5
+m = tv.ridge(X[idx[cut:]], y[idx[cut:]], 30.0); pr = m(X[idx[:cut]])
+print('cost model: held-out MAE', round(float(np.abs(pr - y[idx[:cut]]).mean()), 3), 'R2', round(1 - float(((pr - y[idx[:cut]])**2).mean() / y[idx[:cut]].var()), 3), 'features', len(V))
+m = tv.ridge(X, y, 30.0)
+for s in tv.SETS:
+    names = [n for n in ref[s] if tv.face(n) and (kind != 'creature' or 'Creature' in tv.types(tv.face(n)))]
+    names = [n for n in names if 'Land' not in tv.types(tv.face(n)) or 'Creature' in tv.types(tv.face(n))]
+    P = m(np.array([feat(tv.face(n)) for n in names]))
+    mv = np.array([tv.mana_value(tv.face(n)) for n in names], float)
+    g = [ref[s][n]['gih_wr'] for n in names]
+    under = P - mv
+    r2 = [tv.rules2(tv.face(n))[0] for n in names]
+    def z(v): v = np.asarray(v, float); return (v - v.mean()) / (v.std() + 1e-9)
+    print(f"{s} n={len(names)}  undercosted rho={tv.spearman(under, g):.3f}  ratio rho={tv.spearman(P/np.maximum(mv,1), g):.3f}  rules2 rho={tv.spearman(r2, g):.3f}  rules2+undercosted rho={tv.spearman(z(r2)+z(under), g):.3f}")
+EOF
+nice python3 /private/tmp/claude-501/s/619014157578/scratchpad/rd_cost.py creature; nice python3 /private/tmp/claude-501/s/619014157578/scratchpad/rd_cost.py all
+
+# ===== 2026-12-19T13:50:50Z Bash
+S=/private/tmp/claude-501/s/619014157578/scratchpad/rd_cost.py; python3 - <<EOF
+s=open('$S').read()
+s=s.replace("X = np.array([feat(f, tk) for f, tk in zip(rows, toks)]); y = np.array([tv.mana_value(f) for f in rows], float)",
+"""X = np.array([feat(f, tk) for f, tk in zip(rows, toks)]); y = np.array([tv.mana_value(f) for f in rows], float)
+X = np.minimum(X, 20); keep = X.std(0) > 0.02; print('dropped', int((~keep).sum()), 'constant features')
+_feat = feat
+feat = lambda f, tk=None: np.minimum(_feat(f, tk), 20)[keep]
+X = X[:, keep]""")
+open('$S','w').write(s)
+EOF
+nice python3 $S all 2>&1 | grep -v Warning | grep -v "w = np\|return lambda"
+
+# ===== 2026-12-19T13:50:58Z Bash
+S=/private/tmp/claude-501/s/619014157578/scratchpad/rd_cost.py; sed -i '' "s/    if 'X' in json.dumps(f\['mana_cost'\]): continue/    if 'X' in json.dumps(f['mana_cost']) or tv.mana_value(f) > 16: continue/" $S && nice python3 $S all 2>&1 | grep -v Warning | grep -v "w = np\|return lambda"
+
+# ===== 2026-12-19T13:51:14Z Bash
+python3 - <<'EOF' 2>&1 | grep -v Warn
+import sys, json, numpy as np
+sys.path.insert(0,'tools'); import text_value as tv
+# the user's 2022 regression (mtg-analyzer/mtganalyzer2.ipynb): mana value of each feature
+U = {"Flying":0.79,"Deathtouch":0.55,"Lifelink":0.47,"Vigilance":0.38,"Defender":-0.92,"Indestructible":0.77,"Flash":0.76,
+     "Menace":0.36,"Trample":0.32,"FirstStrike":0.61,"DoubleStrike":1.46,"Reach":0.56,"Haste":0.48,"Hexproof":0.68,"Ward":0.55,"Prowess":0.30}
+def body_user(f):
+    mv = tv.mana_value(f); p, t = tv.num(f.get('power')), tv.num(f.get('toughness'))
+    worth = 0.713 + 0.648*p + 0.500*t + sum(U.get(k,0) for k in tv.kw_names(f))
+    return worth - mv   # mana "saved" vs what R&D would charge
+def rules2_user(f):
+    tot, parts = tv.rules2(f)
+    if 'Creature' not in tv.types(f): return tot
+    return tot - parts.get('body',0) - parts.get('keywords',0) + 1.0 + 1.6*body_user(f)
+for s in tv.SETS:
+    ref = {n:v for n,v in json.load(open(tv.D/f'human/{s}-gih.json'))['cards'].items() if n not in tv.BASICS and v['gih_wr'] and v['gih_games']>=500}
+    cr = [n for n in ref if tv.face(n) and 'Creature' in tv.types(tv.face(n))]
+    al = [n for n in ref if tv.face(n)]
+    g = lambda ns: [ref[n]['gih_wr'] for n in ns]
+    print(s, f"creatures n={len(cr)}: user body+kw rho={tv.spearman([body_user(tv.face(n)) for n in cr], g(cr)):.3f}"
+          f"  rules2 body+kw rho={tv.spearman([sum(tv.rules2(tv.face(n))[1].get(k,0) for k in ('body','keywords')) for n in cr], g(cr)):.3f}"
+          f"  | all cards: rules2 {tv.spearman([tv.rules2(tv.face(n))[0] for n in al], g(al)):.3f}  rules2 with your creature values {tv.spearman([rules2_user(tv.face(n)) for n in al], g(al)):.3f}")
+EOF

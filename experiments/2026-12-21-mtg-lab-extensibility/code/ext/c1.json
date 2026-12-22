@@ -1,0 +1,20 @@
+[
+ {
+  "name": "dsk-d-mean",
+  "format": "set:DSK",
+  "a": "net:pick=/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/d3080-dsk-mean.safetensors+play=/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-dsk-mean.safetensors",
+  "b": "net:play=/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-dsk-mean.safetensors",
+  "na": 4,
+  "rooms": 150,
+  "seed": 77
+ },
+ {
+  "name": "dsk-d-near",
+  "format": "set:DSK",
+  "a": "net:pick=/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/d3080-dsk-near.safetensors+play=/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-dsk-mean.safetensors",
+  "b": "net:play=/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-dsk-mean.safetensors",
+  "na": 4,
+  "rooms": 150,
+  "seed": 77
+ }
+]

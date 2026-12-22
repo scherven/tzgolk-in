@@ -1,0 +1,18 @@
+{
+ "name": "noise-v4-func-lr3e-5",
+ "cmd": [
+  "{py}",
+  "mtg/tools/ppo_steps.py",
+  "function",
+  "--data",
+  "mtg/data.nosync/lab/sp-c08",
+  "--net",
+  "mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "--ref",
+  "9",
+  "--out",
+  "mtg/data.nosync/lab/ppo-noise/upd-lr3e-5"
+ ],
+ "env": {},
+ "timeout": 0
+}

@@ -1,0 +1,157 @@
+[
+{
+"name": "r2-ents-drop0.8",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"iddrop": 0.8
+},
+{
+"name": "r2-ents-drop0.6-lr1e-4",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"iddrop": 0.6,
+"lr": 0.0001,
+"epochs": 10
+},
+{
+"name": "r2-ents-drop0.3-lib0.9",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"iddrop": 0.3,
+"libdrop": 0.9
+},
+{
+"name": "r2-ents-drop0.6-lib0.95",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95
+},
+{
+"name": "r2-ents-drop0.6-h0.2",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"iddrop": 0.6,
+"hdrop": 0.2
+},
+{
+"name": "r2-ents-drop0.6-b6",
+"games": 5000,
+"blocks": 6,
+"inputs": "ents",
+"iddrop": 0.6
+},
+{
+"name": "r2-ents-drop0.6-b6-h0.2",
+"games": 5000,
+"blocks": 6,
+"inputs": "ents",
+"iddrop": 0.6,
+"hdrop": 0.2
+},
+{
+"name": "r2-ents-drop0.6-w512b6",
+"games": 5000,
+"blocks": 6,
+"inputs": "ents",
+"iddrop": 0.6,
+"width": 512
+},
+{
+"name": "r2-ents-drop0.6-w512b6-h0.2",
+"games": 5000,
+"blocks": 6,
+"inputs": "ents",
+"iddrop": 0.6,
+"width": 512,
+"hdrop": 0.2
+},
+{
+"name": "r2-ents-drop0.6-w64b1",
+"games": 5000,
+"blocks": 1,
+"inputs": "ents",
+"iddrop": 0.6,
+"width": 64
+},
+{
+"name": "r2-full-drop0.8",
+"games": 5000,
+"blocks": 2,
+"inputs": "full",
+"iddrop": 0.8
+},
+{
+"name": "r2-full-drop0.3-lib0.9",
+"games": 5000,
+"blocks": 2,
+"inputs": "full",
+"iddrop": 0.3,
+"libdrop": 0.9
+},
+{
+"name": "r2-full-drop0.8-lib0.95",
+"games": 5000,
+"blocks": 2,
+"inputs": "full",
+"iddrop": 0.8,
+"libdrop": 0.95
+},
+{
+"name": "r2-dense-h0.2",
+"games": 5000,
+"blocks": 2,
+"inputs": "dense",
+"hdrop": 0.2
+},
+{
+"name": "r2-dense-w512b6",
+"games": 5000,
+"blocks": 6,
+"inputs": "dense",
+"width": 512
+},
+{
+"name": "r2-dense-w512b6-h0.2",
+"games": 5000,
+"blocks": 6,
+"inputs": "dense",
+"width": 512,
+"hdrop": 0.2
+},
+{
+"name": "r2-dense-w64b1",
+"games": 5000,
+"blocks": 1,
+"inputs": "dense",
+"width": 64
+},
+{
+"name": "r2-ents-drop0.6-aux",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"iddrop": 0.6,
+"aux": {
+"future": 1.0,
+"length": 0.2,
+"cards": 0.3
+}
+},
+{
+"name": "r2-dense-aux",
+"games": 5000,
+"blocks": 2,
+"inputs": "dense",
+"aux": {
+"future": 1.0,
+"length": 0.2,
+"cards": 0.3
+}
+}
+]

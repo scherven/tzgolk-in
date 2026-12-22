@@ -1,0 +1,17 @@
+{
+ "name": "ori-set-check",
+ "cmd": [
+  "{py}",
+  "mtg/tools/set_check.py",
+  "--out",
+  "mtg/data.nosync/ori-check/rooms",
+  "--rooms",
+  "50",
+  "--threads",
+  "{threads}",
+  "set:ORI",
+  "set:FDN"
+ ],
+ "env": {},
+ "timeout": 0
+}

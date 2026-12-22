@@ -1,0 +1,213 @@
+{
+ "TRK": {
+  "event": "PremierDraftCombined",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.TRK.PremierDraftCombined.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.TRK.PremierDraftCombined.csv.gz"
+ },
+ "FRA": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.FRA.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.FRA.PremierDraft.csv.gz"
+ },
+ "HOB": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.HOB.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.HOB.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.HOB.PremierDraft.csv.gz"
+ },
+ "MSH": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.MSH.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.MSH.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.MSH.PremierDraft.csv.gz"
+ },
+ "SOS": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.SOS.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.SOS.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.SOS.PremierDraft.csv.gz"
+ },
+ "TMT": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.TMT.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.TMT.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.TMT.PremierDraft.csv.gz"
+ },
+ "ECL": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.ECL.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.ECL.PremierDraft.csv.gz"
+ },
+ "TLA": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.TLA.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.TLA.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.TLA.PremierDraft.csv.gz"
+ },
+ "Powered Cube": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.Cube_-_Powered.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.Cube_-_Powered.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.Cube_-_Powered.PremierDraft.csv.gz"
+ },
+ "EOE": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.EOE.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.EOE.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.EOE.PremierDraft.csv.gz"
+ },
+ "FIN": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.FIN.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.FIN.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.FIN.PremierDraft.csv.gz"
+ },
+ "TDM": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.TDM.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.TDM.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.TDM.PremierDraft.csv.gz"
+ },
+ "DFT": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.DFT.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.DFT.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.DFT.PremierDraft.csv.gz"
+ },
+ "PIO": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.PIO.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.PIO.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.PIO.PremierDraft.csv.gz"
+ },
+ "FDN": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.FDN.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.FDN.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.FDN.PremierDraft.csv.gz"
+ },
+ "DSK": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.DSK.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.DSK.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.DSK.PremierDraft.csv.gz"
+ },
+ "BLB": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.BLB.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.BLB.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.BLB.PremierDraft.csv.gz"
+ },
+ "MH3": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.MH3.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.MH3.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.MH3.PremierDraft.csv.gz"
+ },
+ "OTJ": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.OTJ.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.OTJ.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.OTJ.PremierDraft.csv.gz"
+ },
+ "MKM": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.MKM.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.MKM.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.MKM.PremierDraft.csv.gz"
+ },
+ "KTK": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.KTK.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.KTK.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.KTK.PremierDraft.csv.gz"
+ },
+ "LCI": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.LCI.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.LCI.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.LCI.PremierDraft.csv.gz"
+ },
+ "WOE": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.WOE.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.WOE.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.WOE.PremierDraft.csv.gz"
+ },
+ "LTR": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.LTR.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.LTR.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.LTR.PremierDraft.csv.gz"
+ },
+ "MOM": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.MOM.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.MOM.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.MOM.PremierDraft.csv.gz"
+ },
+ "SIR": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.SIR.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.SIR.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.SIR.PremierDraft.csv.gz"
+ },
+ "ONE": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.ONE.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.ONE.PremierDraft.csv.gz"
+ },
+ "BRO": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.BRO.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.BRO.PremierDraft.csv.gz"
+ },
+ "DMU": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.DMU.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.DMU.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.DMU.PremierDraft.csv.gz"
+ },
+ "HBG": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.HBG.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.HBG.PremierDraft.csv.gz"
+ },
+ "SNC": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.SNC.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.SNC.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.SNC.PremierDraft.csv.gz"
+ },
+ "NEO": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.NEO.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.NEO.PremierDraft.csv.gz"
+ },
+ "VOW": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.VOW.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.VOW.PremierDraft.csv.gz"
+ },
+ "MID": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.MID.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.MID.PremierDraft.csv.gz"
+ },
+ "AFR": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.AFR.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.AFR.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.AFR.PremierDraft.csv.gz"
+ },
+ "STX": {
+  "event": "PremierDraft",
+  "draft": "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.STX.PremierDraft.csv.gz",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.STX.PremierDraft.csv.gz",
+  "replay": "https://data.17landscapes.com/analysis_data/replay_data/replay_data_public.STX.PremierDraft.csv.gz"
+ },
+ "KHM": {
+  "event": "PremierDraft",
+  "game": "https://data.17landscapes.com/analysis_data/game_data/game_data_public.KHM.PremierDraft.csv.gz"
+ }
+}

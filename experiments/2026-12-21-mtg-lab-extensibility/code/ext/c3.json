@@ -1,0 +1,11 @@
+[
+ {
+  "name": "dsk-c08-vs-phase",
+  "format": "set:DSK",
+  "a": "net:play=/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-dsk-mean.safetensors",
+  "b": "phase:hard:play=1:hdraft",
+  "na": 4,
+  "rooms": 100,
+  "seed": 79
+ }
+]

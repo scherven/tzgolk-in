@@ -1,0 +1,2 @@
+fdn-c08-noheur               win 0.480 +-0.031  games 800  12.9/s
+dsk-c08-mean-noheur          win 0.411 +-0.031  games 800  7.7/s

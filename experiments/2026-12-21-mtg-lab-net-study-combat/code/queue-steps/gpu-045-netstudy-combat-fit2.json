@@ -1,0 +1,14 @@
+{
+ "name": "netstudy-combat-fit2",
+ "cmd": [
+  "{py}",
+  "mtg/tools/net_study_combat.py",
+  "fit",
+  "--minutes",
+  "9",
+  "--only",
+  "attack(today|.sum|.raw|.facts|.both)-18000"
+ ],
+ "env": {},
+ "timeout": 0
+}

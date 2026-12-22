@@ -1,0 +1,5 @@
+[{"name":"smoke-v-full-256x6","games":2000,"epochs":1.0},
+ {"name":"smoke-v-dense-256x2","games":2000,"epochs":1.0,"inputs":"dense","blocks":2},
+ {"name":"smoke-v-full-1024x12","games":2000,"epochs":0.6,"width":1024,"blocks":12},
+ {"name":"smoke-d-full-64x1","games":2000,"epochs":1.0,"task":"distil","width":64,"blocks":1,"save":1},
+ {"name":"smoke-d-full-256x6","games":2000,"epochs":1.0,"task":"distil"}]

@@ -1,0 +1,84 @@
+[
+{
+"name": "r4-t",
+"arch": "tokens",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95,
+"tok": {}
+},
+{
+"name": "r4-t-pool",
+"arch": "tokens",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95,
+"tok": {
+"kind": "pool"
+}
+},
+{
+"name": "r4-t-drop0.6",
+"arch": "tokens",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95,
+"tok": {
+"drop": 0.6
+}
+},
+{
+"name": "r4-t-d64L1",
+"arch": "tokens",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95,
+"tok": {
+"d": 64,
+"layers": 1
+}
+},
+{
+"name": "r4-t-nodense",
+"arch": "tokens",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95,
+"tok": {
+"dense": 0
+}
+},
+{
+"name": "r4-t-lr1e-4",
+"arch": "tokens",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95,
+"tok": {},
+"lr": 0.0001
+},
+{
+"name": "r4-t-bagall",
+"arch": "tokens",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"iddrop": 0.6,
+"libdrop": 0.95,
+"tok": {
+"bags": "all"
+}
+}
+]

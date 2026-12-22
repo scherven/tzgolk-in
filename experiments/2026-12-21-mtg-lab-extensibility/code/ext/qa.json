@@ -1,0 +1,38 @@
+[
+ {
+  "name": "fdn-c08-blind",
+  "format": "set:FDN",
+  "decks": "/private/tmp/claude-501/s/742755005323/scratchpad/ext/decks/heur-FDN.jsonl",
+  "a": "net:/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-fdn-blind.safetensors",
+  "b": "bot:heuristic",
+  "deals": 400,
+  "seed": 11
+ },
+ {
+  "name": "fdn-c08-forget-mean",
+  "format": "set:FDN",
+  "decks": "/private/tmp/claude-501/s/742755005323/scratchpad/ext/decks/heur-FDN.jsonl",
+  "a": "net:/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-fdn-forget-mean.safetensors",
+  "b": "bot:heuristic",
+  "deals": 400,
+  "seed": 11
+ },
+ {
+  "name": "fdn-c08-notext",
+  "format": "set:FDN",
+  "decks": "/private/tmp/claude-501/s/742755005323/scratchpad/ext/decks/heur-FDN.jsonl",
+  "a": "net:/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-fdn-notext.safetensors",
+  "b": "bot:heuristic",
+  "deals": 400,
+  "seed": 11
+ },
+ {
+  "name": "dsk-c08-vs-gae08",
+  "format": "set:DSK",
+  "decks": "/private/tmp/claude-501/s/742755005323/scratchpad/ext/decks/heur-DSK.jsonl",
+  "a": "net:/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-dsk-mean.safetensors",
+  "b": "net:/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/gae08-dsk-mean.safetensors",
+  "deals": 400,
+  "seed": 11
+ }
+]

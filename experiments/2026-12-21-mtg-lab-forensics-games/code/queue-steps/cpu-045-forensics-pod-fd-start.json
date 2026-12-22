@@ -1,0 +1,17 @@
+{
+ "name": "forensics-pod-fd-start",
+ "cmd": [
+  "{py}",
+  "mtg/tools/pod_cell.py",
+  "pod-fd-start",
+  "net:pick={repo}/mtg/data.nosync/runs/bridge-draft/nets/i03080.safetensors+play={repo}/mtg/data.nosync/runs/fdn-ab3-dense-gae08/nets/i00060.safetensors",
+  "--threads",
+  "{threads}",
+  "--check",
+  "mtg/data.nosync/bridge/final/pod-gae08.jsonl",
+  "--check-agent",
+  "net:play={repo}/mtg/data.nosync/runs/fdn-ab3-dense-gae08/nets/i00060.safetensors"
+ ],
+ "env": {},
+ "timeout": 0
+}

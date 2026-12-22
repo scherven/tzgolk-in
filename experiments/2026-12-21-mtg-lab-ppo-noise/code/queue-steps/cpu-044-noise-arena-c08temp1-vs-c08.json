@@ -1,0 +1,25 @@
+{
+ "name": "noise-arena-c08temp1-vs-c08",
+ "cmd": [
+  "mtg/data.nosync/lab/bin/mtg-play8",
+  "arena",
+  "--a",
+  "net:mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors@1",
+  "--b",
+  "net:mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "--deals",
+  "1500",
+  "--players",
+  "2",
+  "--threads",
+  "{threads}",
+  "--seed",
+  "12210",
+  "--quiet"
+ ],
+ "env": {
+  "MTG_FORMAT": "set:FDN",
+  "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/runs/bridge/decks/current.jsonl"
+ },
+ "timeout": 3600
+}

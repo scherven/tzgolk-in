@@ -1,0 +1,10 @@
+{
+ "name": "netstudy-base",
+ "cmd": [
+  "{py}",
+  "mtg/tools/net_study.py",
+  "base"
+ ],
+ "env": {},
+ "timeout": 0
+}

@@ -1,0 +1,31 @@
+{
+ "name": "noise-v5-crit-dense",
+ "cmd": [
+  "{py}",
+  "mtg/tools/critic_fit.py",
+  "--data",
+  "mtg/data.nosync/lab/sp-c08",
+  "--net",
+  "mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "--kind",
+  "dense",
+  "--width",
+  "64",
+  "--blocks",
+  "1",
+  "--drop",
+  "0",
+  "--lr",
+  "1e-3",
+  "--epochs",
+  "4",
+  "--out",
+  "mtg/data.nosync/lab/ppo-noise/crit-dense",
+  "--folds",
+  "2",
+  "--seeds",
+  "3"
+ ],
+ "env": {},
+ "timeout": 0
+}

@@ -1,0 +1,16 @@
+{
+ "name": "netstudy-smoke1",
+ "cmd": [
+  "{py}",
+  "mtg/tools/net_study.py",
+  "run",
+  "--batch",
+  "mtg/data.nosync/lab/net-study/batches/smoke.json",
+  "--minutes",
+  "6"
+ ],
+ "env": {
+  "NET_STUDY_SMOKE": "1"
+ },
+ "timeout": 0
+}

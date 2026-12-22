@@ -1,0 +1,22 @@
+{
+ "name": "ext-options-phase-fdn",
+ "cmd": [
+  "{py}",
+  "mtg/tools/option_audit.py",
+  "--out",
+  "/private/tmp/claude-501/s/742755005323/scratchpad/ext/options",
+  "--rooms",
+  "50",
+  "--threads",
+  "{threads}",
+  "--mana",
+  "/private/tmp/claude-501/s/742755005323/scratchpad/ext/mana-values.json",
+  "--agents",
+  "phase:hard:play=1:hdraft*8",
+  "--tag",
+  "phase",
+  "set:FDN"
+ ],
+ "env": {},
+ "timeout": 0
+}

@@ -1,0 +1,29 @@
+{
+ "name": "ext-setcheck",
+ "cmd": [
+  "{py}",
+  "mtg/tools/set_check.py",
+  "--out",
+  "/private/tmp/claude-501/s/742755005323/scratchpad/ext/ready",
+  "--rooms",
+  "50",
+  "--threads",
+  "{threads}",
+  "set:FDN",
+  "set:M10",
+  "cube:pauper:mtg/data.nosync/cubes/thepaupercube.txt",
+  "set:ISD",
+  "set:RTR",
+  "set:ROE",
+  "set:BLB",
+  "set:WOE",
+  "set:MKM",
+  "set:KHM",
+  "set:TSP",
+  "set:ICE",
+  "set:MH2",
+  "set:LEA"
+ ],
+ "env": {},
+ "timeout": 0
+}

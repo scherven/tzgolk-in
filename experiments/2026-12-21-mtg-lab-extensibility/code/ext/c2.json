@@ -1,0 +1,29 @@
+[
+ {
+  "name": "dsk-d-zero",
+  "format": "set:DSK",
+  "a": "net:pick=/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/d3080-dsk-zero.safetensors+play=/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-dsk-mean.safetensors",
+  "b": "net:play=/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-dsk-mean.safetensors",
+  "na": 4,
+  "rooms": 150,
+  "seed": 77
+ },
+ {
+  "name": "dsk-d-blind",
+  "format": "set:DSK",
+  "a": "net:pick=/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/d3080-dsk-blind.safetensors+play=/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-dsk-mean.safetensors",
+  "b": "net:play=/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-dsk-mean.safetensors",
+  "na": 4,
+  "rooms": 150,
+  "seed": 77
+ },
+ {
+  "name": "dsk-all-mean-vs-heur",
+  "format": "set:DSK",
+  "a": "net:pick=/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/d3080-dsk-mean.safetensors+play=/private/tmp/claude-501/s/742755005323/scratchpad/ext/nets/c08-dsk-mean.safetensors",
+  "b": "heuristic",
+  "na": 4,
+  "rooms": 150,
+  "seed": 78
+ }
+]

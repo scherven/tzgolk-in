@@ -1,0 +1,411 @@
+# Verbatim tool inputs recovered from session transcript 4a81ad7f-9073-40bc-a519-02e939b02a63.jsonl
+# filter: /ORI|ori_|set_check|sync-phase|coverage-data/, UTC 2026-12-22T00:53..2026-12-22T01:12; times below are UTC (local = UTC-5)
+
+
+# ===== 2026-12-22T00:56:46Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg; head -60 SET_COVERAGE.md; grep -n "ORI" SET_COVERAGE.md UNSUPPORTED_FIRST_SETS.md | head; sed -n 1,40p tools/set_check.py
+
+# ===== 2026-12-22T00:56:56Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/phase.nosync; ls data | head -30; ls client/public 2>/dev/null | head; grep -rl "coverage" scripts | head; git log --oneline origin/main -1 2>/dev/null; git branch -a | head
+
+# ===== 2026-12-22T00:57:03Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in; grep -rln "coverage-data" --include=*.py --include=*.sh --include=*.rs mtg/tools mtg/room mtg/ai 2>/dev/null | head; ls -la mtg/phase.nosync/data/coverage-data.json mtg/phase.nosync/data/card-data.json; python3 -c "
+import json;d=json.load(open('mtg/phase.nosync/data/coverage-data.json'));print(type(d).__name__, list(d)[:10] if isinstance(d,dict) else d[:1])" 2>&1 | grep -v "Agent pid\|thefuck" | head -c 1500
+
+# ===== 2026-12-22T00:57:11Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/phase.nosync; grep -n "coverage" scripts/gen-card-data.sh | head; ls crates/engine/src/bin 2>/dev/null; grep -n "coverage" /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/room/src/cards.rs | head -5; git log -1 --format='%h %ad' --date=iso tzgolk/base
+
+# ===== 2026-12-22T00:57:18Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/phase.nosync; for b in fix-deferred fix-fdn-dsk fix-isd-roe fix-khm fix-ktk fix-patterns fix-rtr-m10 perf; do echo "$b: $(git rev-list --count tzgolk/base..tzgolk/$b) ahead, last $(git log -1 --format=%ad --date=short tzgolk/$b)"; done; echo "main ahead of base: $(git rev-list --count tzgolk/base..main)  last $(git log -1 --format=%ad --date=short main)"; git worktree list; sed -n 1,30p crates/engine/src/bin/set_check.rs
+
+# ===== 2026-12-22T00:57:26Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg; sed -n 1,30p tools/sync-phase.sh; cd phase.nosync; git remote -v | head -3
+
+# ===== 2026-12-22T00:57:32Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/phase.nosync; git fetch -q origin main && echo "new upstream commits: $(git rev-list --count tzgolk/base..origin/main) ($(git log -1 --format='%h %cs' origin/main))"; git status --short | head -5
+
+# ===== 2026-12-22T00:58:05Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg; mkdir -p data.nosync/ori-check; nohup nice -n 10 tools/sync-phase.sh > data.nosync/ori-check/sync-phase.log 2>&1 & echo pid $!; python3 - <<'EOF' 2>&1 | grep -v "Agent pid\|thefuck"
+import json
+d=json.load(open('phase.nosync/data/coverage-data.json'))
+c=d['cards']; print(type(c).__name__, len(c))
+x=c[0] if isinstance(c,list) else next(iter(c.items()))
+print(json.dumps(x)[:1500])
+p=json.load(open('data.nosync/draft-pools.json')); print(type(p).__name__, list(p)[:5] if isinstance(p,dict) else len(p))
+EOF
+
+# ===== 2026-12-22T00:58:13Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg; python3 - <<'EOF' 2>&1 | grep -v "Agent pid\|thefuck"
+import json
+p=json.load(open('data.nosync/draft-pools.json'))['ori']
+print(json.dumps(p)[:1200])
+EOF
+
+# ===== 2026-12-22T00:58:25Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg; cat > /private/tmp/claude-501/s/619014157578/scratchpad/ori_cov.py <<'EOF'
+import json,sys,collections
+cov=sys.argv[1]
+p=json.load(open('data.nosync/draft-pools.json'))['ori']
+cards={}
+for sh in ('common','uncommon','rareMythic'):
+    for c in p['sheets'][sh]['cards']: cards[c['name']]=c['rarity']
+d=json.load(open(cov))
+by=collections.defaultdict(list)
+for e in d['cards']: by[e['card_name']].append(e)
+def gaps(n,out):
+    for x in n:
+        if not x.get('supported',True): out.append((x.get('category'),x.get('label'),x.get('source_text','')))
+        gaps(x.get('children',[]),out)
+print(len(cards),'ORI cards')
+bad=[]; notfound=[]
+for name,r in sorted(cards.items(), key=lambda t:(t[1],t[0])):
+    es=by.get(name) or [e for k,v in by.items() if k.startswith(name+' //') for e in v]
+    if not es: notfound.append(name); continue
+    for e in es:
+        if not e['supported']:
+            g=[]; gaps(e.get('parse_details',[]),g)
+            bad.append((r,name,e['card_name'],g))
+print(len(bad),'unsupported;', 'not found:',notfound)
+for r,n,cn,g in bad:
+    print(f"\n[{r}] {cn}")
+    for c,l,s in g: print(f"   - {c}: {l} :: {s[:160]}")
+EOF
+python3 /private/tmp/claude-501/s/619014157578/scratchpad/ori_cov.py phase.nosync/data/coverage-data.json 2>&1 | grep -v "Agent pid\|thefuck"
+
+# ===== 2026-12-22T00:58:34Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg; python3 - <<'EOF' 2>&1 | grep -v "Agent pid\|thefuck"
+import json
+d=json.load(open('phase.nosync/data/coverage-data.json'))
+for e in d['cards']:
+    if e['card_name'] in ("Chandra's Fury","Send to Sleep") or e['card_name'].startswith(("Chandra, Fire of","Jace, Vryn","Kytheon","Liliana, Heretical","Nissa, Vastwood")):
+        print(e['card_name'], e['supported'], e['gap_count'], {k:v for k,v in e.items() if k not in('parse_details','oracle_text','card_name')})
+        print('  ', json.dumps(e['parse_details'])[:700])
+EOF
+
+# ===== 2026-12-22T00:58:44Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg; cat > /private/tmp/claude-501/s/619014157578/scratchpad/ori_cov.py <<'EOF'
+import json,sys,collections
+cov=sys.argv[1]
+p=json.load(open('data.nosync/draft-pools.json'))['ori']
+cards={}
+for sh in ('common','uncommon','rareMythic'):
+    for c in p['sheets'][sh]['cards']: cards[c['name']]=c['rarity']
+d=json.load(open(cov))
+by={e['card_name']:e for e in d['cards']}
+bad=[]
+for name,r in sorted(cards.items(), key=lambda t:(t[1],t[0])):
+    for face in name.split(' // '):
+        e=by.get(face)
+        if e is None: bad.append((r,face,[('NOT IN COVERAGE','')])); continue
+        if not e['supported']:
+            bad.append((r,face,[(g['handler'],g['source_text']) for g in e.get('gap_details',[])]))
+print(len(cards),'ORI cards;',len(bad),'faces with gaps')
+for r,n,g in bad:
+    print(f"[{r}] {n}")
+    for h,s in g: print(f"    {h} :: {s[:170]}")
+EOF
+python3 /private/tmp/claude-501/s/619014157578/scratchpad/ori_cov.py phase.nosync/data/coverage-data.json 2>&1 | grep -v "Agent pid\|thefuck"; tail -3 data.nosync/ori-check/sync-phase.log
+
+# ===== 2026-12-22T00:58:49Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/phase.nosync; git status --short | head; git branch --show-current; git log -1 --format=%h; grep -i "conflict" ../data.nosync/ori-check/sync-phase.log | head -20
+
+# ===== 2026-12-22T00:58:58Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/phase.nosync; git log --format='%h %s' tzgolk/base..origin/main | grep -i "spell mastery\|renown\|Chandra\|Gideon\|Jace\|Nissa\|Kothophed\|Erebos\|Alhammarret\|Gaea\|Winnower\|Obliteration\|Talent of\|Joraga\|Necromantic\|Prism Ring\|Sentinel of\|Swift Reckoning\|Moonglove\|Vine Snare\|Suppression\|Send to Sleep\|Dabbling\|Enshrouding\|Pilgrimage\|Chandra's Fury\|instead\|ORI\b" | head -20; echo; git log --format='%s' tzgolk/base..origin/main | head -30
+
+# ===== 2026-12-22T00:59:06Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg; grep -n "add_argument" tools/set_check.py; ls data.nosync/heur-lab/bin/; ls -t data.nosync/set-check* 2>/dev/null | head -3; ls data.nosync | grep -i check
+
+# ===== 2026-12-22T00:59:22Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in; /Library/Frameworks/Python.framework/Versions/3.12/bin/python3 mtg/tools/lab_queue.py --lane cpu --add ori-set-check --prio 1 -- '{py}' mtg/tools/set_check.py --out mtg/data.nosync/ori-check/rooms --rooms 50 --threads '{threads}' set:ORI set:FDN 2>&1 | grep -v "Agent pid\|thefuck"; /Library/Frameworks/Python.framework/Versions/3.12/bin/python3 mtg/tools/lab_queue.py --lane cpu --list 2>&1 | head -5
+
+# ===== 2026-12-22T00:59:34Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg; python3 - <<'EOF' 2>&1 | grep -v "Agent pid\|thefuck" > /private/tmp/claude-501/s/619014157578/ori_tricky.txt; wc -l /private/tmp/claude-501/s/619014157578/ori_tricky.txt; head -150 /private/tmp/claude-501/s/619014157578/ori_tricky.txt
+import json
+p=json.load(open('data.nosync/draft-pools.json'))['ori']
+names=set()
+for sh in ('common','uncommon','rareMythic'):
+    for c in p['sheets'][sh]['cards']: names.update(c['name'].split(' // '))
+d=json.load(open('phase.nosync/data/coverage-data.json'))
+def tree(n,ind=0):
+    out=[]
+    for x in n:
+        det=", ".join(f"{a}={b}" for a,b in x.get('details',[]))
+        out.append("  "*ind+f"{x.get('label')} [{det}]")
+        out+=tree(x.get('children',[]),ind+1)
+    return out
+for e in d['cards']:
+    if e['card_name'] in names and e['supported'] and any(k in e['oracle_text'] for k in ('Spell mastery','transformed','renowned')):
+        print("==",e['card_name'],"::",e['oracle_text'].replace("\n"," | "))
+        print("\n".join(tree(e['parse_details'],1)))
+EOF
+
+# ===== 2026-12-22T00:59:41Z Write /private/tmp/claude-501/s/619014157578/ori_tricky.py
+import json
+R = '/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/'
+p = json.load(open(R + 'data.nosync/draft-pools.json'))['ori']
+names = set()
+for sh in ('common', 'uncommon', 'rareMythic'):
+    for c in p['sheets'][sh]['cards']:
+        names.update(c['name'].split(' // '))
+d = json.load(open(R + 'phase.nosync/data/coverage-data.json'))
+
+
+def tree(n, ind=0):
+    out = []
+    for x in n:
+        det = ", ".join(f"{a}={b}" for a, b in x.get('details', []))
+        out.append("  " * ind + f"{x.get('label')} [{det}]")
+        out += tree(x.get('children', []), ind + 1)
+    return out
+
+
+for e in d['cards']:
+    if e['card_name'] in names and e['supported'] and any(k in e['oracle_text'] for k in ('Spell mastery', 'transformed', 'renowned')):
+        print("==", e['card_name'], "::", e['oracle_text'].replace("\n", " | "))
+        print("\n".join(tree(e['parse_details'], 1)))
+
+
+# ===== 2026-12-22T00:59:43Z Bash
+python3 /private/tmp/claude-501/s/619014157578/ori_tricky.py > /private/tmp/claude-501/s/619014157578/ori_tricky.txt 2>&1; grep -c "^==" /private/tmp/claude-501/s/619014157578/ori_tricky.txt; cat /private/tmp/claude-501/s/619014157578/ori_tricky.txt | cut -c1-260
+
+# ===== 2026-12-22T00:59:52Z Bash
+sed -i '' "s/k in e\['oracle_text'\]/k in e.get('oracle_text', '')/; s/e\['oracle_text'\].replace/e.get('oracle_text', '').replace/" /private/tmp/claude-501/s/619014157578/ori_tricky.py; python3 /private/tmp/claude-501/s/619014157578/ori_tricky.py > /private/tmp/claude-501/s/619014157578/ori_tricky.txt 2>&1; grep -c "^==" /private/tmp/claude-501/s/619014157578/ori_tricky.txt; sed -n '13,400p' /private/tmp/claude-501/s/619014157578/ori_tricky.txt | cut -c1-240
+
+# ===== 2026-12-22T01:00:44Z Write /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/ORI_CHECK.md
+# Magic Origins (ORI): card check (2026-12-21)
+
+Why ORI: a stepping stone before DSK. It's a core-style set with a few simple mechanics: renown, spell mastery, prowess, menace, and five flip planeswalkers.
+
+Source: phase's own coverage verdicts (`phase.nosync/data/coverage-data.json`). They come from our phase branch `tzgolk/base` at 996879e, Dec 16. The set has 252 draftable cards (no basics).
+
+## Result
+
+26 cards (27 card faces) have at least one rules clause phase marks as missing or misparsed. That is 89.7% coverage. 14 of them are commons or uncommons.
+
+The list:
+- Missing: the clause becomes a no-op.
+- Misparse: phase parses the clause, but it does something different from the card text.
+
+| Rarity | Card | What phase gets wrong |
+|---|---|---|
+| C | Chandra's Fury | Misparse (dropped qualifier): the 1 damage should hit only that player's creatures; it likely hits every creature |
+| C | Dark Dabbling | Misparse (wrong count): the spell mastery "regenerate each other creature you control" clause |
+| C | Enshrouding Mist | Missing: "If it's renowned, untap it" |
+| C | Nissa's Pilgrimage | Missing: spell mastery "three Forests instead of two" |
+| C | Send to Sleep | Misparse (wrong duration): spell mastery "don't untap during their controllers' next untap steps" |
+| C | Suppression Bonds | Misparse (wrong target): "Enchant nonland permanent" |
+| C | Touch of Moonglove | Missing: the trigger "whenever a creature dealt damage by that creature dies, its controller loses 2 life" |
+| C | Vine Snare | Misparse (wrong target): "creatures with power 4 or less" |
+| U | Goblin Glory Chaser | Missing: "as long as it's renowned, it has menace" |
+| U | Joraga Invocation | Missing: "must be blocked this turn if able" |
+| U | Necromantic Summons | Missing: spell mastery "+2 counters" |
+| U | Prism Ring | Misparse (dropped qualifier): "spell of the chosen color" |
+| U | Sentinel of the Eternal Watch | Misparse (wrong player): "tap target creature that player controls" |
+| U | Swift Reckoning | Misparse: spell mastery "cast as though it had flash" |
+| R | Alhammarret, High Arbiter | Missing: reveal hands and name a card |
+| R | Gaea's Revenge | Misparse: "can't be the target of nongreen spells or abilities from nongreen sources" |
+| R | Gilt-Leaf Winnower | Misparse (dropped qualifier): "non-Elf, power and toughness not equal" |
+| R | Honored Hierarch | Missing: "as long as it's renowned" mana ability |
+| R | Infinite Obliteration | Misparse: "choose a creature card name" |
+| R | Kothophed, Soul Hoarder | Missing: the trigger "a permanent owned by another player is put into a graveyard" |
+| R | Talent of the Telepath | Missing: spell mastery "cast up to two instead" |
+| M | Chandra, Fire of Kaladesh // Chandra, Roaring Flame | Missing: the front's "has dealt 3 or more damage this turn" condition, so it may flip at once or never. The back's −7 is missing its emblem |
+| M | Erebos's Titan | Missing: the trigger "a creature card leaves an opponent's graveyard" |
+| M | Jace, Vryn's Prodigy // Jace, Telepath Unbound | Back face misparse: "exile it instead" on the −3 |
+| M | Kytheon, Hero of Akros // Gideon, Battle-Forged | Back face missing: the +2 "attacks Gideon if able" |
+| M | Nissa, Vastwood Seer // Nissa, Sage Animist | Back face misparse: the −7 "They're still lands" |
+
+## Cards phase marks as supported, spot-checked
+
+I read the parses of all 32 supported ORI cards that use renown, spell mastery or transform. They match the card text. That includes:
+- Calculated Dismissal: it keeps "unless its controller pays {3}" (`unless_pay`);
+- the transform conditions of Jace, Nissa, Liliana and Kytheon (front faces).
+
+A clean parse doesn't prove the card plays correctly. The play check below is the test for that.
+
+## Still to do
+
+- **Play check:** `set_check.py` over 50 rooms of ORI with heuristic agents, plus FDN as a baseline. It reports games that got stuck, crashed or hit a limit, and moves the engine offered and then refused. It is queued on the shared CPU lane (`lab/queue/cpu/001-ori-set-check`). Results go to `mtg/data.nosync/ori-check/rooms/`.
+- **Phase upstream:** phase main has 132 commits we haven't merged. `tools/sync-phase.sh` stopped on 18 conflicts and aborted the merge, so phase is unchanged. The 132 commits don't appear to fix any card above. A Scythe of the Wretched fix ("creatures dealt damage by the equipped creature") is related to Touch of Moonglove's trigger.
+
+
+# ===== 2026-12-22T01:00:45Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in; git add mtg/ORI_CHECK.md && git commit -q -m 'ORI card check: 26 cards with gaps in phase, play check queued' -m 'Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>' && git log --oneline -1
+
+# ===== 2026-12-22T01:01:43Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg; sed "s/\['ori'\]/['fdn']/; s/'ORI cards;'/'FDN cards;'/" /private/tmp/claude-501/s/619014157578/ori_cov.py > /private/tmp/claude-501/s/619014157578/fdn_cov.py; python3 /private/tmp/claude-501/s/619014157578/fdn_cov.py phase.nosync/data/coverage-data.json 2>&1 | grep -v "Agent pid\|thefuck"; grep -n "FDN" SET_COVERAGE.md | head -3; grep -rn "FDN" UNSUPPORTED_FIRST_SETS.md | head -5
+
+# ===== 2026-12-22T01:01:55Z Write /private/tmp/claude-501/s/619014157578/set_cov.py
+import json, sys
+R = '/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/'
+code = sys.argv[1]
+p = json.load(open(R + 'data.nosync/draft-pools.json'))[code]
+cards = {}
+for sh in ('common', 'uncommon', 'rareMythic'):
+    for c in p['sheets'].get(sh, {}).get('cards', []):
+        cards[c['name']] = c['rarity']
+d = json.load(open(R + 'phase.nosync/data/coverage-data.json'))
+by = {e['card_name']: e for e in d['cards']}
+bad = []
+for name, r in sorted(cards.items(), key=lambda t: (t[1], t[0])):
+    for face in name.split(' // '):
+        e = by.get(face)
+        if e is None:
+            bad.append((r, face, [('NOT IN COVERAGE', '')]))
+        elif not e['supported']:
+            bad.append((r, face, [(g['handler'], g['source_text']) for g in e.get('gap_details', [])]))
+print(len(cards), code, 'cards;', len(bad), 'faces with gaps; sheets:', list(p['sheets']))
+for r, n, g in bad:
+    print(f"[{r}] {n}")
+    for h, s in g:
+        print(f"    {h} :: {s[:170]}")
+
+
+# ===== 2026-12-22T01:02:08Z Bash
+sed -i '' "s/for sh in ('common', 'uncommon', 'rareMythic'):/for sh in [s for s in p['sheets'] if s not in ('basic', 'land', 'foil', 'foilLand')]:/; s/p\['sheets'\].get(sh, {}).get('cards', \[\])/p['sheets'][sh]['cards']/" /private/tmp/claude-501/s/619014157578/set_cov.py; python3 /private/tmp/claude-501/s/619014157578/set_cov.py fdn 2>&1 | grep -v "Agent pid\|thefuck"; python3 /private/tmp/claude-501/s/619014157578/set_cov.py ori 2>&1 | head -1
+
+# ===== 2026-12-22T01:07:51Z Write /private/tmp/claude-501/s/619014157578/ori_ast.py
+import json
+R = '/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/'
+FACES = ["Chandra's Fury", "Dark Dabbling", "Enshrouding Mist", "Nissa's Pilgrimage", "Send to Sleep", "Suppression Bonds",
+         "Touch of Moonglove", "Vine Snare", "Goblin Glory Chaser", "Joraga Invocation", "Necromantic Summons", "Prism Ring",
+         "Sentinel of the Eternal Watch", "Swift Reckoning", "Alhammarret, High Arbiter", "Gaea's Revenge", "Gilt-Leaf Winnower",
+         "Honored Hierarch", "Infinite Obliteration", "Kothophed, Soul Hoarder", "Talent of the Telepath",
+         "Chandra, Fire of Kaladesh", "Chandra, Roaring Flame", "Erebos's Titan", "Jace, Telepath Unbound",
+         "Gideon, Battle-Forged", "Nissa, Sage Animist"]
+d = json.load(open(R + 'phase.nosync/data/card-data.json'))
+faces = {}
+
+
+def walk(v):
+    if isinstance(v, dict):
+        if 'name' in v and 'oracle_text' in v and isinstance(v['name'], str):
+            faces.setdefault(v['name'], v)
+        for x in v.values():
+            walk(x)
+    elif isinstance(v, list):
+        for x in v:
+            walk(x)
+
+
+walk(d)
+
+
+def clean(v):
+    if isinstance(v, dict):
+        return {k: clean(x) for k, x in v.items() if x not in (None, False, [], {}, "") and k not in ('description', 'target_prompt')}
+    if isinstance(v, list):
+        return [clean(x) for x in v]
+    return v
+
+
+for n in FACES:
+    f = faces.get(n)
+    print("=====", n)
+    if not f:
+        print("  NOT FOUND"); continue
+    print("  ORACLE:", f['oracle_text'].replace("\n", " | "))
+    for k in ('keywords', 'abilities', 'triggers', 'static_abilities', 'replacements', 'casting_options', 'additional_cost'):
+        for i, a in enumerate(f.get(k) or []):
+            desc = a.get('description') if isinstance(a, dict) else None
+            print(f"  {k}[{i}]", ("<" + desc[:80] + ">") if desc else "", json.dumps(clean(a), separators=(',', ':'))[:900])
+
+
+# ===== 2026-12-22T01:07:53Z Bash
+python3 /private/tmp/claude-501/s/619014157578/ori_ast.py > /private/tmp/claude-501/s/619014157578/ori_ast.txt 2>&1; wc -c /private/tmp/claude-501/s/619014157578/ori_ast.txt; sed -n 1,80p /private/tmp/claude-501/s/619014157578/ori_ast.txt
+
+# ===== 2026-12-22T01:08:11Z Bash
+sed -n '80,200p' /private/tmp/claude-501/s/619014157578/ori_ast.txt | cut -c1-1300
+
+# ===== 2026-12-22T01:12:18Z Write /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/tools/parse_dump.py
+#!/usr/bin/env python3
+"""Dump phase's parsed program for every card of a set, next to its Oracle text,
+for a by-hand (or by-agent) audit of misparses that phase's coverage misses.
+
+usage: python3 mtg/tools/parse_dump.py SET OUT_DIR [--chunks N] [--card-data PATH]
+
+Reads phase's card-data.json (what the engine runs) and coverage-data.json
+(phase's own verdict) and the set's draftable cards from draft-pools.json
+(every pack sheet except basics, lands and foils). Writes OUT_DIR/chunk-K.txt,
+one block per card face: rarity, phase's verdict, Oracle text, then one line per
+keyword / ability / trigger / static / replacement as compact JSON with nulls and
+false values dropped.
+"""
+import argparse
+import json
+from pathlib import Path
+
+MTG = Path(__file__).resolve().parents[1]
+
+
+def faces_of(card_data):
+    out = {}
+
+    def walk(v):
+        if isinstance(v, dict):
+            if isinstance(v.get('name'), str) and 'oracle_text' in v:
+                out.setdefault(v['name'], v)
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+    walk(card_data)
+    return out
+
+
+def clean(v):
+    if isinstance(v, dict):
+        return {k: clean(x) for k, x in v.items() if x not in (None, False, [], {}, "") and k != 'target_prompt'}
+    if isinstance(v, list):
+        return [clean(x) for x in v]
+    return v
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('set')
+    ap.add_argument('out', type=Path)
+    ap.add_argument('--chunks', type=int, default=4)
+    ap.add_argument('--card-data', type=Path, default=MTG / 'phase.nosync/data/card-data.json')
+    ap.add_argument('--coverage', type=Path, default=MTG / 'phase.nosync/data/coverage-data.json')
+    a = ap.parse_args()
+    pool = json.load(open(MTG / 'data.nosync/draft-pools.json'))[a.set.lower()]
+    cards = {}
+    for sh, s in pool['sheets'].items():
+        if sh in ('basic', 'land', 'foil', 'foilLand'):
+            continue
+        for c in s['cards']:
+            if 'Basic Land' not in c.get('type_line', ''):
+                cards[c['name']] = c['rarity']
+    faces = faces_of(json.load(open(a.card_data)))
+    verdict = {e['card_name']: e for e in json.load(open(a.coverage))['cards']}
+    blocks = []
+    for name in sorted(cards):
+        for face in name.split(' // '):
+            f, v = faces.get(face), verdict.get(face, {})
+            lines = [f"===== {face}  [{cards[name]}]  phase: {'supported' if v.get('supported') else 'GAPS ' + str(v.get('gap_count'))}"]
+            if f is None:
+                lines.append("  NOT IN card-data.json")
+            else:
+                ct = f.get('card_type') or {}
+                lines.append(f"  TYPE: {' '.join(ct.get('supertypes', []) + ct.get('core_types', []))} — {' '.join(ct.get('subtypes', []))}"
+                             f"  P/T {f.get('power')}/{f.get('toughness')}  loyalty {f.get('loyalty')}")
+                lines.append("  ORACLE: " + (f.get('oracle_text') or '').replace("\n", " | "))
+                for k in ('keywords', 'abilities', 'triggers', 'static_abilities', 'replacements', 'casting_options',
+                          'casting_restrictions', 'additional_cost', 'modal'):
+                    val = f.get(k)
+                    items = val if isinstance(val, list) else ([val] if val else [])
+                    for i, x in enumerate(items):
+                        lines.append(f"  {k}[{i}] " + json.dumps(clean(x), separators=(',', ':'), ensure_ascii=False))
+            blocks.append("\n".join(lines))
+    a.out.mkdir(parents=True, exist_ok=True)
+    n = -(-len(blocks) // a.chunks)
+    for k in range(a.chunks):
+        (a.out / f"chunk-{k + 1}.txt").write_text("\n\n".join(blocks[k * n:(k + 1) * n]) + "\n")
+    print(f"{len(cards)} cards, {len(blocks)} faces -> {a.chunks} chunks in {a.out}")
+
+
+if __name__ == '__main__':
+    main()
+

@@ -1,0 +1,35 @@
+
+set-FDN-c08: 600 games, 369.5 decisions per game, 276.3 of them with one option
+| Decision | seen per 100 games | list cut per 100 games | games with a cut list | offered / legal when cut (median) |
+|---|---|---|---|---|
+| DeclareAttackers | 965.5 | 257.8 ±14.5 | 89.5% | 5 / 8 |
+| DeclareBlockers | 509.2 | 205.2 ±13.8 | 77.7% | 5 / 9 |
+| SurveilChoice | 73.0 | 5.8 ±2.1 | 5.2% | 5 / 8 |
+| SurveilChoice, order of the kept cards | 73.0 | 22.3 ±4.1 | 18.7% |  |
+| AssignCombatDamage | 23.8 | 8.0 ±2.4 | 7.2% | 1 / 4 |
+| SearchChoice | 19.5 | 0.7 ±0.7 | 0.7% | 79 / 80 |
+| SeparatePilesPartition | 3.7 | 3.7 ±1.6 | 3.5% | 4 / 32 |
+| What the net can't see | per 100 games | games with it |
+|---|---|---|
+| an action without its card | 1.8 ±1.2 | 1.7% |
+| by its place only | 253.7 ±28.6 | 76.7% |
+| the second and later cards of a set | 12.8 ±2.8 | 12.2% |
+| which ability of a card | 68.8 ±24.0 | 9.3% |
+| which attacker a creature blocks | 227.0 ±12.6 | 86.5% |
+| whom a creature attacks (player or planeswalker) | 13.5 ±5.2 | 5.5% |
+| Combat choices | per 100 games | games with it |
+|---|---|---|
+| attack, 3+ could: all | 204.7 ±11.2 | 86.3% |
+| attack, 3+ could: nobody | 13.0 ±3.3 | 10.7% |
+| attack, 3+ could: one | 31.0 ±5.2 | 22.7% |
+| attack, 3+ could: some | 1.5 ±1.0 | 1.5% |
+| block, 2+ could: nobody | 51.8 ±5.7 | 40.3% |
+| block, 2+ could: one blocker | 150.0 ±12.4 | 67.3% |
+| block, 2+ could: two or more on one attacker | 8.0 ±2.4 | 7.2% |
+| Lands paying for a cast | per 100 games | games with it |
+|---|---|---|
+| all lands used | 824.5 ±27.3 | 100.0% |
+| engine chose the lands | 776.8 ±67.1 | 98.2% |
+| one land type | 77.3 ±16.4 | 33.7% |
+more unnamed options than places: 1.0 ±0.8 per 100 games, 1.0% of games
+later target of one spell: 42.0 ±12.9 per 100 games, 17.3% of games

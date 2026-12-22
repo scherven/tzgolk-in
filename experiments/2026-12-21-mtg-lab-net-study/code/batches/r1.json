@@ -1,0 +1,198 @@
+[
+{
+"name": "r1-full",
+"games": 5000,
+"blocks": 2,
+"inputs": "full"
+},
+{
+"name": "r1-full-lr0.0001",
+"games": 5000,
+"blocks": 2,
+"inputs": "full",
+"lr": 0.0001
+},
+{
+"name": "r1-full-lr0.001",
+"games": 5000,
+"blocks": 2,
+"inputs": "full",
+"lr": 0.001
+},
+{
+"name": "r1-ents",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents"
+},
+{
+"name": "r1-ents-lr0.0001",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"lr": 0.0001
+},
+{
+"name": "r1-ents-lr0.001",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"lr": 0.001
+},
+{
+"name": "r1-dense",
+"games": 5000,
+"blocks": 2,
+"inputs": "dense"
+},
+{
+"name": "r1-dense-lr0.0001",
+"games": 5000,
+"blocks": 2,
+"inputs": "dense",
+"lr": 0.0001
+},
+{
+"name": "r1-dense-lr0.001",
+"games": 5000,
+"blocks": 2,
+"inputs": "dense",
+"lr": 0.001
+},
+{
+"name": "r1-noent",
+"games": 5000,
+"blocks": 2,
+"inputs": "noent"
+},
+{
+"name": "r1-noent-lr0.0001",
+"games": 5000,
+"blocks": 2,
+"inputs": "noent",
+"lr": 0.0001
+},
+{
+"name": "r1-noent-lr0.001",
+"games": 5000,
+"blocks": 2,
+"inputs": "noent",
+"lr": 0.001
+},
+{
+"name": "r1-full-drop0.3",
+"games": 5000,
+"blocks": 2,
+"inputs": "full",
+"iddrop": 0.3
+},
+{
+"name": "r1-full-drop0.6",
+"games": 5000,
+"blocks": 2,
+"inputs": "full",
+"iddrop": 0.6
+},
+{
+"name": "r1-ents-drop0.3",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"iddrop": 0.3
+},
+{
+"name": "r1-ents-drop0.6",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"iddrop": 0.6
+},
+{
+"name": "r1-full-wd0.3",
+"games": 5000,
+"blocks": 2,
+"inputs": "full",
+"wd": 0.3
+},
+{
+"name": "r1-full-mse",
+"games": 5000,
+"blocks": 2,
+"inputs": "full",
+"loss": "mse"
+},
+{
+"name": "r1-ents-wd0.3",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"wd": 0.3
+},
+{
+"name": "r1-ents-mse",
+"games": 5000,
+"blocks": 2,
+"inputs": "ents",
+"loss": "mse"
+},
+{
+"name": "r1-dense-wd0.3",
+"games": 5000,
+"blocks": 2,
+"inputs": "dense",
+"wd": 0.3
+},
+{
+"name": "r1-dense-mse",
+"games": 5000,
+"blocks": 2,
+"inputs": "dense",
+"loss": "mse"
+},
+{
+"name": "r1-c08head",
+"games": 5000,
+"blocks": 6,
+"init": "c08",
+"freeze": 1,
+"epochs": 10
+},
+{
+"name": "r1-c08head-lr1e-3",
+"games": 5000,
+"blocks": 6,
+"init": "c08",
+"freeze": 1,
+"lr": 0.001,
+"epochs": 10
+},
+{
+"name": "r1-c08ft-0.3",
+"games": 5000,
+"blocks": 6,
+"init": "c08",
+"trunk_lr": 0.3
+},
+{
+"name": "r1-c08ft-0.1",
+"games": 5000,
+"blocks": 6,
+"init": "c08",
+"trunk_lr": 0.1
+},
+{
+"name": "r1-c08ft-0.03",
+"games": 5000,
+"blocks": 6,
+"init": "c08",
+"trunk_lr": 0.03
+},
+{
+"name": "r1-c08ft-0.1-drop0.3",
+"games": 5000,
+"blocks": 6,
+"init": "c08",
+"trunk_lr": 0.1,
+"iddrop": 0.3
+}
+]

@@ -1,0 +1,10 @@
+{
+ "name": "netstudy-combat-values",
+ "cmd": [
+  "{py}",
+  "mtg/tools/net_study_combat.py",
+  "values"
+ ],
+ "env": {},
+ "timeout": 0
+}

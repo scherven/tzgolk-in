@@ -1,0 +1,29 @@
+{
+ "name": "netstudy-roll-3",
+ "cmd": [
+  "{py}",
+  "mtg/tools/gen_selfplay.py",
+  "--bin",
+  "mtg/data.nosync/heur-lab/bin/mtg-play7",
+  "--net",
+  "mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "--out",
+  "mtg/data.nosync/lab/net-study/roll-c08",
+  "--games",
+  "2400",
+  "--chunk",
+  "400",
+  "--threads",
+  "{threads}",
+  "--seed",
+  "3",
+  "--",
+  "--search",
+  "sims=8,k=1,end=1,same=0,cs=1,play=net,all=1,frac=0.035"
+ ],
+ "env": {
+  "MTG_FORMAT": "set:FDN",
+  "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/runs/bridge/decks/current.jsonl"
+ },
+ "timeout": 0
+}

@@ -1,0 +1,23 @@
+{
+ "name": "noise-v9-whole-nets",
+ "cmd": [
+  "{py}",
+  "mtg/tools/ppo_steps.py",
+  "surrogate",
+  "--data",
+  "mtg/data.nosync/lab/sp-c08",
+  "--net",
+  "mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "--chunks",
+  "0-19",
+  "--to",
+  "mtg/data.nosync/lab/ppo-noise/whole-nets.jsonl",
+  "--nets",
+  "mtg/data.nosync/lab/nets/avg-1060-1960.safetensors",
+  "mtg/data.nosync/lab/nets/avg-1770-1960.safetensors",
+  "mtg/data.nosync/lab/ppo-noise/nets/noise6-s1.safetensors",
+  "mtg/data.nosync/lab/ppo-noise/nets/noise6-s2.safetensors"
+ ],
+ "env": {},
+ "timeout": 0
+}

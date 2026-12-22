@@ -1,0 +1,19 @@
+{
+ "name": "forensics-length",
+ "cmd": [
+  "/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/heur-lab/bin/mtg-play7",
+  "stats",
+  "--log",
+  "/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/bridge/forensics/onegame.bin.zst",
+  "--threads",
+  "{threads}"
+ ],
+ "env": {
+  "MTG_FORMAT": "set:FDN",
+  "MTG_HUMAN_DECKS": "/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/bridge/decks0.jsonl",
+  "MTG_HUMAN_POOLS": "/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/human/fdn-pools.jsonl",
+  "MTG_DECK_MODEL": "/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/human/fdn-deck-model.json",
+  "MTG_CHECK_TARGETS": "1"
+ },
+ "timeout": 0
+}

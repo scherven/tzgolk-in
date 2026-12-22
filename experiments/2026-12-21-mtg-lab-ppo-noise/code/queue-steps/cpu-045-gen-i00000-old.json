@@ -1,0 +1,25 @@
+{
+ "name": "gen-i00000-old",
+ "cmd": [
+  "{py}",
+  "mtg/tools/gen_selfplay.py",
+  "--bin",
+  "mtg/data.nosync/lab/bin/mtg-play8",
+  "--net",
+  "mtg/data.nosync/runs/bridge-play/nets/i00000.safetensors",
+  "--out",
+  "mtg/data.nosync/lab/sp-old-i00000",
+  "--games",
+  "4000",
+  "--threads",
+  "{threads}",
+  "--seed",
+  "1"
+ ],
+ "env": {
+  "MTG_FORMAT": "set:FDN",
+  "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/bridge/decks-current.jsonl",
+  "MTG_CHECK_TARGETS": "1"
+ },
+ "timeout": 0
+}

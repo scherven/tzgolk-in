@@ -1,0 +1,169 @@
+# Verbatim tool inputs recovered from session transcript 4a81ad7f-9073-40bc-a519-02e939b02a63.jsonl
+# filter: /fdn|FDN|Cat Collector|parse_dump|findings/, UTC 2026-12-22T01:10..2026-12-22T01:40; times below are UTC (local = UTC-5)
+
+
+# ===== 2026-12-22T01:12:18Z Write /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/tools/parse_dump.py
+#!/usr/bin/env python3
+"""Dump phase's parsed program for every card of a set, next to its Oracle text,
+for a by-hand (or by-agent) audit of misparses that phase's coverage misses.
+
+usage: python3 mtg/tools/parse_dump.py SET OUT_DIR [--chunks N] [--card-data PATH]
+
+Reads phase's card-data.json (what the engine runs) and coverage-data.json
+(phase's own verdict) and the set's draftable cards from draft-pools.json
+(every pack sheet except basics, lands and foils). Writes OUT_DIR/chunk-K.txt,
+one block per card face: rarity, phase's verdict, Oracle text, then one line per
+keyword / ability / trigger / static / replacement as compact JSON with nulls and
+false values dropped.
+"""
+import argparse
+import json
+from pathlib import Path
+
+MTG = Path(__file__).resolve().parents[1]
+
+
+def faces_of(card_data):
+    out = {}
+
+    def walk(v):
+        if isinstance(v, dict):
+            if isinstance(v.get('name'), str) and 'oracle_text' in v:
+                out.setdefault(v['name'], v)
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+    walk(card_data)
+    return out
+
+
+def clean(v):
+    if isinstance(v, dict):
+        return {k: clean(x) for k, x in v.items() if x not in (None, False, [], {}, "") and k != 'target_prompt'}
+    if isinstance(v, list):
+        return [clean(x) for x in v]
+    return v
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('set')
+    ap.add_argument('out', type=Path)
+    ap.add_argument('--chunks', type=int, default=4)
+    ap.add_argument('--card-data', type=Path, default=MTG / 'phase.nosync/data/card-data.json')
+    ap.add_argument('--coverage', type=Path, default=MTG / 'phase.nosync/data/coverage-data.json')
+    a = ap.parse_args()
+    pool = json.load(open(MTG / 'data.nosync/draft-pools.json'))[a.set.lower()]
+    cards = {}
+    for sh, s in pool['sheets'].items():
+        if sh in ('basic', 'land', 'foil', 'foilLand'):
+            continue
+        for c in s['cards']:
+            if 'Basic Land' not in c.get('type_line', ''):
+                cards[c['name']] = c['rarity']
+    faces = faces_of(json.load(open(a.card_data)))
+    verdict = {e['card_name']: e for e in json.load(open(a.coverage))['cards']}
+    blocks = []
+    for name in sorted(cards):
+        for face in name.split(' // '):
+            f, v = faces.get(face), verdict.get(face, {})
+            lines = [f"===== {face}  [{cards[name]}]  phase: {'supported' if v.get('supported') else 'GAPS ' + str(v.get('gap_count'))}"]
+            if f is None:
+                lines.append("  NOT IN card-data.json")
+            else:
+                ct = f.get('card_type') or {}
+                lines.append(f"  TYPE: {' '.join(ct.get('supertypes', []) + ct.get('core_types', []))} — {' '.join(ct.get('subtypes', []))}"
+                             f"  P/T {f.get('power')}/{f.get('toughness')}  loyalty {f.get('loyalty')}")
+                lines.append("  ORACLE: " + (f.get('oracle_text') or '').replace("\n", " | "))
+                for k in ('keywords', 'abilities', 'triggers', 'static_abilities', 'replacements', 'casting_options',
+                          'casting_restrictions', 'additional_cost', 'modal'):
+                    val = f.get(k)
+                    items = val if isinstance(val, list) else ([val] if val else [])
+                    for i, x in enumerate(items):
+                        lines.append(f"  {k}[{i}] " + json.dumps(clean(x), separators=(',', ':'), ensure_ascii=False))
+            blocks.append("\n".join(lines))
+    a.out.mkdir(parents=True, exist_ok=True)
+    n = -(-len(blocks) // a.chunks)
+    for k in range(a.chunks):
+        (a.out / f"chunk-{k + 1}.txt").write_text("\n\n".join(blocks[k * n:(k + 1) * n]) + "\n")
+    print(f"{len(cards)} cards, {len(blocks)} faces -> {a.chunks} chunks in {a.out}")
+
+
+if __name__ == '__main__':
+    main()
+
+
+# ===== 2026-12-22T01:12:20Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in; python3 mtg/tools/parse_dump.py fdn mtg/data.nosync/fdn-audit --chunks 5 2>&1 | grep -v "Agent pid\|thefuck"; wc -c mtg/data.nosync/fdn-audit/*.txt; grep -c "NOT IN" mtg/data.nosync/fdn-audit/*.txt; sed -n 1,12p mtg/data.nosync/fdn-audit/chunk-1.txt | cut -c1-400
+
+# ===== 2026-12-22T01:13:01Z Agent
+{"description": "Audit FDN parses chunk 1", "subagent_type": "general-purpose", "run_in_background": "true", "prompt": "Audit Magic: The Gathering card parses for misparses. This is read-only work: do not edit any file except your findings file.\n\nContext: the phase-rs MTG engine (Rust, checkout at `/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/phase.nosync`) parses each card's Oracle text into a structured program (card-data.json) that the engine executes. Phase's own coverage check marks all of these Foundations (FDN) cards as \"supported\", but that check misses parses that are structurally valid yet do something different from the card text. On another set we found such bugs:\n- a dropped filter (\"1 damage to each creature that player controls\" became DamageAll over all creatures);\n- a dropped condition (\"If it's renowned, untap it\" became an unconditional untap);\n- a wrong target or recipient scope;\n- a main effect nested under an optional or conditional clause, so it only happens when the condition holds;\n- a trigger with mode {\"Unknown\": ...} that never fires;\n- \"Unrecognized\" conditions;\n- a missing color/type qualifier on a trigger (a \"whenever you cast a spell of the chosen color\" trigger with no color filter);\n- wrong durations (until YOUR next untap step instead of THEIR controllers');\n- \"exile it instead\" turned into an immediate exile;\n- a static applied to the wrong object (SelfRef instead of the targets);\n- wrong counts, P/T or costs.\n\nYour input: `/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/fdn-audit/chunk-1.txt`. It holds one block per card: name, rarity, phase's verdict, TYPE, ORACLE text, then one compact-JSON line per keyword / ability / trigger / static / replacement / modal entry.\n\nTask:\n- Go through EVERY card in the chunk. Compare each clause of the Oracle text with the parsed program, checking:\n  - all targets and filters (controller, type, \"another\", \"nontoken\", power/toughness limits);\n  - amounts, counts, durations, conditions and optionality (\"you may\", \"up to\");\n  - who is affected, the trigger event and its filters, intervening-if conditions;\n  - costs, and the modal choice counts.\n- Keywords with reminder text can be represented only as keywords; that's fine.\n- Field meanings: when unsure what a field means (e.g. ParentTarget, ScopedPlayer, TrackedSet, sub_link, declares_chosen_group, player_scope), look up the type definitions in `mtg/phase.nosync/crates/phase-ast/src/types/` (grep for the variant name) before calling it a bug. Don't flag mere representation differences that would play the same.\n\nWrite your findings to `/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/fdn-audit/findings-1.md` as a markdown list. One entry per suspected bug:\n- card name and rarity;\n- the Oracle clause;\n- the exact JSON fragment that proves it (short);\n- what would happen in play;\n- your confidence: high, medium or low.\n\nEnd the file with a line `Checked N cards: list of names` so coverage is verifiable. Your final reply should be a short summary: the count of cards checked and the high-confidence bugs."}
+
+# ===== 2026-12-22T01:13:09Z Agent
+{"description": "Audit FDN parses chunk 2", "subagent_type": "general-purpose", "run_in_background": "true", "prompt": "Audit Magic: The Gathering card parses for misparses. This is read-only work: do not edit any file except your findings file.\n\nContext: the phase-rs MTG engine (Rust, checkout at `/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/phase.nosync`) parses each card's Oracle text into a structured program (card-data.json) that the engine executes. Phase's own coverage check marks all of these Foundations (FDN) cards as \"supported\", but that check misses parses that are structurally valid yet do something different from the card text. On another set we found such bugs:\n- a dropped filter (\"1 damage to each creature that player controls\" became DamageAll over all creatures);\n- a dropped condition (\"If it's renowned, untap it\" became an unconditional untap);\n- a wrong target or recipient scope;\n- a main effect nested under an optional or conditional clause, so it only happens when the condition holds;\n- a trigger with mode {\"Unknown\": ...} that never fires;\n- \"Unrecognized\" conditions;\n- a missing color/type qualifier on a trigger (a \"whenever you cast a spell of the chosen color\" trigger with no color filter);\n- wrong durations (until YOUR next untap step instead of THEIR controllers');\n- \"exile it instead\" turned into an immediate exile;\n- a static applied to the wrong object (SelfRef instead of the targets);\n- wrong counts, P/T or costs.\n\nYour input: `/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/fdn-audit/chunk-2.txt`. It holds one block per card: name, rarity, phase's verdict, TYPE, ORACLE text, then one compact-JSON line per keyword / ability / trigger / static / replacement / modal entry.\n\nTask:\n- Go through EVERY card in the chunk. Compare each clause of the Oracle text with the parsed program, checking:\n  - all targets and filters (controller, type, \"another\", \"nontoken\", power/toughness limits);\n  - amounts, counts, durations, conditions and optionality (\"you may\", \"up to\");\n  - who is affected, the trigger event and its filters, intervening-if conditions;\n  - costs, and the modal choice counts.\n- Keywords with reminder text can be represented only as keywords; that's fine.\n- Field meanings: when unsure what a field means (e.g. ParentTarget, ScopedPlayer, TrackedSet, sub_link, declares_chosen_group, player_scope), look up the type definitions in `mtg/phase.nosync/crates/phase-ast/src/types/` (grep for the variant name) before calling it a bug. Don't flag mere representation differences that would play the same.\n\nWrite your findings to `/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/fdn-audit/findings-2.md` as a markdown list. One entry per suspected bug:\n- card name and rarity;\n- the Oracle clause;\n- the exact JSON fragment that proves it (short);\n- what would happen in play;\n- your confidence: high, medium or low.\n\nEnd the file with a line `Checked N cards: list of names` so coverage is verifiable. Your final reply should be a short summary: the count of cards checked and the high-confidence bugs."}
+
+# ===== 2026-12-22T01:13:17Z Agent
+{"description": "Audit FDN parses chunk 3", "subagent_type": "general-purpose", "run_in_background": "true", "prompt": "Audit Magic: The Gathering card parses for misparses. This is read-only work: do not edit any file except your findings file.\n\nContext: the phase-rs MTG engine (Rust, checkout at `/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/phase.nosync`) parses each card's Oracle text into a structured program (card-data.json) that the engine executes. Phase's own coverage check marks all of these Foundations (FDN) cards as \"supported\", but that check misses parses that are structurally valid yet do something different from the card text. On another set we found such bugs:\n- a dropped filter (\"1 damage to each creature that player controls\" became DamageAll over all creatures);\n- a dropped condition (\"If it's renowned, untap it\" became an unconditional untap);\n- a wrong target or recipient scope;\n- a main effect nested under an optional or conditional clause, so it only happens when the condition holds;\n- a trigger with mode {\"Unknown\": ...} that never fires;\n- \"Unrecognized\" conditions;\n- a missing color/type qualifier on a trigger (a \"whenever you cast a spell of the chosen color\" trigger with no color filter);\n- wrong durations (until YOUR next untap step instead of THEIR controllers');\n- \"exile it instead\" turned into an immediate exile;\n- a static applied to the wrong object (SelfRef instead of the targets);\n- wrong counts, P/T or costs.\n\nYour input: `/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/fdn-audit/chunk-3.txt`. It holds one block per card: name, rarity, phase's verdict, TYPE, ORACLE text, then one compact-JSON line per keyword / ability / trigger / static / replacement / modal entry.\n\nTask:\n- Go through EVERY card in the chunk. Compare each clause of the Oracle text with the parsed program, checking:\n  - all targets and filters (controller, type, \"another\", \"nontoken\", power/toughness limits);\n  - amounts, counts, durations, conditions and optionality (\"you may\", \"up to\");\n  - who is affected, the trigger event and its filters, intervening-if conditions;\n  - costs, and the modal choice counts.\n- Keywords with reminder text can be represented only as keywords; that's fine.\n- Field meanings: when unsure what a field means (e.g. ParentTarget, ScopedPlayer, TrackedSet, sub_link, declares_chosen_group, player_scope), look up the type definitions in `mtg/phase.nosync/crates/phase-ast/src/types/` (grep for the variant name) before calling it a bug. Don't flag mere representation differences that would play the same.\n\nWrite your findings to `/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/fdn-audit/findings-3.md` as a markdown list. One entry per suspected bug:\n- card name and rarity;\n- the Oracle clause;\n- the exact JSON fragment that proves it (short);\n- what would happen in play;\n- your confidence: high, medium or low.\n\nEnd the file with a line `Checked N cards: list of names` so coverage is verifiable. Your final reply should be a short summary: the count of cards checked and the high-confidence bugs."}
+
+# ===== 2026-12-22T01:13:24Z Agent
+{"description": "Audit FDN parses chunk 4", "subagent_type": "general-purpose", "run_in_background": "true", "prompt": "Audit Magic: The Gathering card parses for misparses. This is read-only work: do not edit any file except your findings file.\n\nContext: the phase-rs MTG engine (Rust, checkout at `/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/phase.nosync`) parses each card's Oracle text into a structured program (card-data.json) that the engine executes. Phase's own coverage check marks all of these Foundations (FDN) cards as \"supported\", but that check misses parses that are structurally valid yet do something different from the card text. On another set we found such bugs:\n- a dropped filter (\"1 damage to each creature that player controls\" became DamageAll over all creatures);\n- a dropped condition (\"If it's renowned, untap it\" became an unconditional untap);\n- a wrong target or recipient scope;\n- a main effect nested under an optional or conditional clause, so it only happens when the condition holds;\n- a trigger with mode {\"Unknown\": ...} that never fires;\n- \"Unrecognized\" conditions;\n- a missing color/type qualifier on a trigger (a \"whenever you cast a spell of the chosen color\" trigger with no color filter);\n- wrong durations (until YOUR next untap step instead of THEIR controllers');\n- \"exile it instead\" turned into an immediate exile;\n- a static applied to the wrong object (SelfRef instead of the targets);\n- wrong counts, P/T or costs.\n\nYour input: `/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/fdn-audit/chunk-4.txt`. It holds one block per card: name, rarity, phase's verdict, TYPE, ORACLE text, then one compact-JSON line per keyword / ability / trigger / static / replacement / modal entry.\n\nTask:\n- Go through EVERY card in the chunk. Compare each clause of the Oracle text with the parsed program, checking:\n  - all targets and filters (controller, type, \"another\", \"nontoken\", power/toughness limits);\n  - amounts, counts, durations, conditions and optionality (\"you may\", \"up to\");\n  - who is affected, the trigger event and its filters, intervening-if conditions;\n  - costs, and the modal choice counts.\n- Keywords with reminder text can be represented only as keywords; that's fine.\n- Field meanings: when unsure what a field means (e.g. ParentTarget, ScopedPlayer, TrackedSet, sub_link, declares_chosen_group, player_scope), look up the type definitions in `mtg/phase.nosync/crates/phase-ast/src/types/` (grep for the variant name) before calling it a bug. Don't flag mere representation differences that would play the same.\n\nWrite your findings to `/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/fdn-audit/findings-4.md` as a markdown list. One entry per suspected bug:\n- card name and rarity;\n- the Oracle clause;\n- the exact JSON fragment that proves it (short);\n- what would happen in play;\n- your confidence: high, medium or low.\n\nEnd the file with a line `Checked N cards: list of names` so coverage is verifiable. Your final reply should be a short summary: the count of cards checked and the high-confidence bugs."}
+
+# ===== 2026-12-22T01:13:32Z Agent
+{"description": "Audit FDN parses chunk 5", "subagent_type": "general-purpose", "run_in_background": "true", "prompt": "Audit Magic: The Gathering card parses for misparses. This is read-only work: do not edit any file except your findings file.\n\nContext: the phase-rs MTG engine (Rust, checkout at `/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/phase.nosync`) parses each card's Oracle text into a structured program (card-data.json) that the engine executes. Phase's own coverage check marks all of these Foundations (FDN) cards as \"supported\", but that check misses parses that are structurally valid yet do something different from the card text. On another set we found such bugs:\n- a dropped filter (\"1 damage to each creature that player controls\" became DamageAll over all creatures);\n- a dropped condition (\"If it's renowned, untap it\" became an unconditional untap);\n- a wrong target or recipient scope;\n- a main effect nested under an optional or conditional clause, so it only happens when the condition holds;\n- a trigger with mode {\"Unknown\": ...} that never fires;\n- \"Unrecognized\" conditions;\n- a missing color/type qualifier on a trigger (a \"whenever you cast a spell of the chosen color\" trigger with no color filter);\n- wrong durations (until YOUR next untap step instead of THEIR controllers');\n- \"exile it instead\" turned into an immediate exile;\n- a static applied to the wrong object (SelfRef instead of the targets);\n- wrong counts, P/T or costs.\n\nYour input: `/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/fdn-audit/chunk-5.txt`. It holds one block per card: name, rarity, phase's verdict, TYPE, ORACLE text, then one compact-JSON line per keyword / ability / trigger / static / replacement / modal entry.\n\nTask:\n- Go through EVERY card in the chunk. Compare each clause of the Oracle text with the parsed program, checking:\n  - all targets and filters (controller, type, \"another\", \"nontoken\", power/toughness limits);\n  - amounts, counts, durations, conditions and optionality (\"you may\", \"up to\");\n  - who is affected, the trigger event and its filters, intervening-if conditions;\n  - costs, and the modal choice counts.\n- Keywords with reminder text can be represented only as keywords; that's fine.\n- Field meanings: when unsure what a field means (e.g. ParentTarget, ScopedPlayer, TrackedSet, sub_link, declares_chosen_group, player_scope), look up the type definitions in `mtg/phase.nosync/crates/phase-ast/src/types/` (grep for the variant name) before calling it a bug. Don't flag mere representation differences that would play the same.\n\nWrite your findings to `/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/fdn-audit/findings-5.md` as a markdown list. One entry per suspected bug:\n- card name and rarity;\n- the Oracle clause;\n- the exact JSON fragment that proves it (short);\n- what would happen in play;\n- your confidence: high, medium or low.\n\nEnd the file with a line `Checked N cards: list of names` so coverage is verifiable. Your final reply should be a short summary: the count of cards checked and the high-confidence bugs."}
+
+# ===== 2026-12-22T01:13:41Z Agent
+{"description": "Merge phase upstream main", "subagent_type": "general-purpose", "run_in_background": "true", "prompt": "Merge phase-rs upstream main into our phase branch, resolving conflicts by hand.\n\nRepo: `/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/phase.nosync`, a separate git repo checked out on branch `tzgolk/base` at 996879e820. It is clean. `origin/main` is already fetched: 132 new commits, up to 7b0c212367.\n- Our branch carries our own engine fixes: merged fix branches for FDN/DSK, KHM, KTK, ISD/ROE, RTR/M10, parser patterns, deferred, and perf work.\n- `mtg/tools/sync-phase.sh` (in the outer repo `/Users/simonchervenak/Documents/GitHub/tzgolk-in`) tried `git merge origin/main`. It hit conflicts in 18 files and aborted:\n  - engine: analysis/resource.rs, game/ability_scan.rs, game/effects/mod.rs, effects/separate_piles.rs, effects/turn_face_up.rs, game/engine_resolution_choices.rs, game/layers.rs, game/quantity.rs, game/turns.rs, tests/fixtures/integration_cards/r.jsonl;\n  - phase-ai: policies/effect_classify.rs, policies/redundancy_avoidance.rs;\n  - phase-ast: data/confirmed-misparses.toml, src/types/statics.rs;\n  - phase-parser: parser/oracle_effect/mod.rs, parser/oracle_ir/trigger.rs, parser/oracle_separate_piles.rs, parser/oracle_trigger.rs.\n\nDo:\n1. `git merge --no-edit origin/main` on tzgolk/base. Resolve every conflict keeping BOTH sides' intent: our fixes must survive, and upstream's changes must land. Use `git log`/`git show` on both sides to understand each hunk. For confirmed-misparses.toml and fixture jsonl, take the union, then drop entries for cards either side fixed.\n2. Verify:\n   - Run `nice -n 15 cargo check -j 4 --workspace` (the Mac is heavily loaded; never more than 4 jobs).\n   - Then run the parser and engine tests that touch the conflicted areas with `nice -n 15 cargo test -j 4 -p <crate> <filter>`; the full suite is not needed.\n   - Fix compile errors and test failures the merge caused.\n3. Commit the merge on tzgolk/base.\n\nRules:\n- Never push. No git stash. Never revert others' work. Don't touch the `tzgolk/fix-*` branches or worktrees under `mtg/phase-wt.nosync`.\n- Keep CR annotations, and use nom combinators in parser code.\n- Don't run `sync-phase.sh` itself or regenerate card data; I'll do that after.\n- If a conflict can't be resolved with confidence, stop and report it, rather than guessing.\n\nFinal reply:\n- the merge commit hash;\n- per conflicted file, one line on how you resolved it;\n- test results;\n- anything uncertain."}
+
+# ===== 2026-12-22T01:13:44Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in; git add mtg/tools/parse_dump.py && git commit -q -m 'parse_dump.py: dump phase parses next to Oracle text for a set, for misparse audits' -m 'Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>' && git log --oneline -1
+
+# ===== 2026-12-22T01:18:38Z Write /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/FDN_AUDIT.md
+# Foundations (FDN): misparse audit (2026-12-21)
+
+Phase's coverage marks all 281 draftable FDN cards as supported. That check misses parses that are valid but play differently from the card text; ORI had several (see `ORI_CHECK.md`). So every FDN card was read by hand.
+
+**Method.**
+- `mtg/tools/parse_dump.py fdn` wrote each card's Oracle text next to the program phase runs (`card-data.json` from `tzgolk/base` at 996879e, Dec 16), in five chunks.
+- Five reviewers each compared every clause of one chunk with its program: targets and filters, amounts, durations, conditions, optionality, trigger events, costs and modes.
+- Any shape that looked odd was checked against phase's type definitions, its engine code or its existing tests before being called a bug.
+- Findings and the list of checked cards for each chunk: `mtg/data.nosync/fdn-audit/findings-{1..5}.md`.
+- None of this ran cards in a game. The play check (`set_check.py`) covers that separately.
+
+## Result: 281 of 281 cards checked, 1 bug and 1 edge case
+
+| Card | Rarity | Oracle | What phase does | Proof | Confidence |
+|---|---|---|---|---|---|
+| Secluded Courtyard | U | Coloured mana spendable "to cast a creature spell of the chosen type or activate an ability of a creature source of the chosen type" | The mana can't pay for activated abilities, only for casting | `"restrictions":["ChosenCreatureType"]` becomes `ManaRestriction::OnlyForCreatureType`, and `allows_activation` returns false for it (`phase-ast/src/types/mana.rs:976`; verified) | medium–high |
+| Vanguard Seraph | C | "Whenever you gain life for the first time each turn, surveil 1" | Triggers on the first life gain *while it's on the battlefield*, so it can trigger when an earlier gain that turn already happened | `constraint: OncePerTurn` | low (edge case, surveil 1) |
+
+About 30 other shapes looked suspicious and were cleared by reading the engine or a phase test, for example:
+- Curator of Destinies' pile chooser;
+- Soul-Shackled Zombie's and Lathril's "each opponent … you gain" split;
+- Burst Lightning's kicked "instead";
+- Liliana, Dreadhorde General's −9.
+
+The reasons are in the findings files.
+
+So FDN's rules data is clean apart from these two. Training on FDN so far was not distorted by misparses in any meaningful way.
+
+
+# ===== 2026-12-22T01:18:39Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in; git add mtg/FDN_AUDIT.md && git commit -q -m 'FDN misparse audit: all 281 cards read against their parses; 1 bug (Secluded Courtyard), 1 edge case' -m 'Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>' && git log --oneline -1
+
+# ===== 2026-12-22T01:18:50Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg; grep -A8 "===== Cat Collector" data.nosync/fdn-audit/chunk-1.txt | cut -c1-700; grep -A6 "===== Vanguard Seraph" data.nosync/fdn-audit/chunk-5.txt | cut -c1-600; cd phase.nosync; git show HEAD:crates/phase-ast/src/types/triggers.rs 2>/dev/null | grep -n "OncePerTurn\|FirstTime" | head; git grep -n "FirstTimeLimit\|OncePerTurn =>" HEAD -- crates | head -12
+
+# ===== 2026-12-22T01:19:52Z Bash
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in; python3 - <<'EOF' 2>&1 | grep -v "Agent pid\|thefuck"
+p='mtg/FDN_AUDIT.md'; s=open(p).read()
+old='| Vanguard Seraph | C |'
+new='''| Cat Collector | U | "Whenever you gain life for the first time during each of your turns, create a 1/1 white Cat" | Counts its own firings, not life-gain events: if you gained life earlier in your turn (before it entered), the next gain still makes a Cat. Under the rules it makes none that turn | `"constraint":{"type":"OncePerTurn"}` (spent by triggering: `triggers.rs` checks `triggers_fired_this_turn`) + `"condition":"DuringPlayersTurn"` | high (edge case; missed by the first pass, found on re-check) |
+| Vanguard Seraph | C |'''
+assert s.count(old)==1; s=s.replace(old,new,1)
+s=s.replace("## Result: 281 of 281 cards checked, 1 bug and 1 edge case","## Result: 281 of 281 cards checked, 1 bug and 2 edge cases of one pattern")
+s=s.replace("So FDN's rules data is clean apart from these two.","The two edge cases are one phase pattern: \"for the first time each turn\" is lowered to a once-per-turn limit on the trigger, which counts the trigger's own firings instead of asking whether the event already happened that turn. The fix belongs in the parser/engine pattern (every such card), not per card.\n\nSo FDN's rules data is clean apart from these.")
+open(p,'w').write(s)
+EOF
+git add mtg/FDN_AUDIT.md && git commit -q -m 'FDN audit: Cat Collector shares the first-time-each-turn edge case' -m 'Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>' && git log --oneline -1

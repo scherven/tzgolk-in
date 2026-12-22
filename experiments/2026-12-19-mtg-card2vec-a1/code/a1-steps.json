@@ -1,0 +1,7 @@
+{"out": "{repo}/mtg/data.nosync/card2vec/a1",
+ "steps": [
+  {"name": "train", "cmd": ["{py}", "{repo}/mtg/tools/card2vec.py", "{out}/model", "--epochs", "15"]},
+  {"name": "probe", "cmd": ["{py}", "{repo}/mtg/tools/text_fit17l.py", "--sets", "all", "--out", "{out}/probe.json",
+     "--emb", "trained={out}/model/emb-trained.npz", "--emb", "random={out}/model/emb-random.npz",
+     "--kinds", "small,big,trained,random,small+trained,small+random"]}
+ ]}

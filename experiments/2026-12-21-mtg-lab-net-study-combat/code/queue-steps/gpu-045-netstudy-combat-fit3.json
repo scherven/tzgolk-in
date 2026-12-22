@@ -1,0 +1,14 @@
+{
+ "name": "netstudy-combat-fit3",
+ "cmd": [
+  "{py}",
+  "mtg/tools/net_study_combat.py",
+  "fit",
+  "--minutes",
+  "12",
+  "--only",
+  "block.*@"
+ ],
+ "env": {},
+ "timeout": 0
+}

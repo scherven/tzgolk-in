@@ -1,0 +1,85 @@
+{
+ "out": "{repo}/mtg/data.nosync/card2vec/b1",
+ "steps": [
+  {
+   "name": "pretrain-a2",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/card2vec2.py",
+    "{out}/a2",
+    "--epochs",
+    "15"
+   ]
+  },
+  {
+   "name": "fdn",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/c2v_finetune.py",
+    "{out}/fdn.json",
+    "--task",
+    "fdn",
+    "--repeats",
+    "2",
+    "--arms",
+    "colours,small,big,frozen:a1,mlp:a1,frozen:a2,mlp:a2,ft:a1,ft0:a1,ft:a2,ft0:a2",
+    "--enc",
+    "a1={repo}/mtg/data.nosync/card2vec/a1/model",
+    "--enc",
+    "a2={out}/a2"
+   ]
+  },
+  {
+   "name": "fdn-decolour",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/c2v_finetune.py",
+    "{out}/fdn-decolour.json",
+    "--task",
+    "fdn",
+    "--decolour",
+    "--repeats",
+    "2",
+    "--arms",
+    "colours,small,big,frozen:a1,mlp:a1,frozen:a2,mlp:a2,ft:a1,ft0:a1,ft:a2,ft0:a2",
+    "--enc",
+    "a1={repo}/mtg/data.nosync/card2vec/a1/model",
+    "--enc",
+    "a2={out}/a2"
+   ]
+  },
+  {
+   "name": "l17",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/c2v_finetune.py",
+    "{out}/l17.json",
+    "--task",
+    "l17",
+    "--arms",
+    "colours,small,big,frozen:a1,mlp:a1,frozen:a2,mlp:a2,ft:a2,ft0:a2,ft:a1,ft0:a1",
+    "--enc",
+    "a1={repo}/mtg/data.nosync/card2vec/a1/model",
+    "--enc",
+    "a2={out}/a2"
+   ]
+  },
+  {
+   "name": "l17-decolour",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/c2v_finetune.py",
+    "{out}/l17-decolour.json",
+    "--task",
+    "l17",
+    "--decolour",
+    "--arms",
+    "colours,small,big,frozen:a1,mlp:a1,frozen:a2,mlp:a2,ft:a2,ft0:a2",
+    "--enc",
+    "a1={repo}/mtg/data.nosync/card2vec/a1/model",
+    "--enc",
+    "a2={out}/a2"
+   ]
+  }
+ ]
+}

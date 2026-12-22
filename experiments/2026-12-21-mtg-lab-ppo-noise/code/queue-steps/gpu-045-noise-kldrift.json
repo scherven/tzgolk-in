@@ -1,0 +1,9 @@
+{
+ "name": "noise-kldrift",
+ "cmd": [
+  "{py}",
+  "mtg/data.nosync/lab/ppo-noise/kl_drift.py"
+ ],
+ "env": {},
+ "timeout": 0
+}

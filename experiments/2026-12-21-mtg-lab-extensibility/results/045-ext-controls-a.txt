@@ -1,0 +1,4 @@
+fdn-c08-blind                win 0.676 +-0.027  games 800  12.8/s
+fdn-c08-forget-mean          win 0.745 +-0.027  games 800  11.5/s
+fdn-c08-notext               win 0.749 +-0.027  games 800  9.3/s
+dsk-c08-vs-gae08             win 0.544 +-0.028  games 800  5.8/s

@@ -1,0 +1,16 @@
+{
+ "name": "netstudy-r3a",
+ "cmd": [
+  "{py}",
+  "mtg/tools/net_study.py",
+  "run",
+  "--batch",
+  "mtg/data.nosync/lab/net-study/batches/r3.json",
+  "--minutes",
+  "12"
+ ],
+ "env": {
+  "NET_STUDY_SMOKE": "1"
+ },
+ "timeout": 0
+}

@@ -1,0 +1,107 @@
+
+set-FDN: 600 games, 429.5 decisions per game, 361.0 of them with one option
+| Decision | seen per 100 games | list cut per 100 games | games with a cut list | offered / legal when cut (median) |
+|---|---|---|---|---|
+| DeclareAttackers | 1071.7 | 284.2 ±20.8 | 83.7% | 5 / 8 |
+| DeclareBlockers | 503.3 | 229.7 ±17.5 | 75.5% | 4 / 8 |
+| SurveilChoice | 95.7 | 6.2 ±2.2 | 5.3% | 5 / 8 |
+| SurveilChoice, order of the kept cards | 95.7 | 23.7 ±4.3 | 19.0% |  |
+| PayCost | 73.3 | 0.7 ±1.3 | 0.2% | 12 / 13 |
+| SearchChoice | 25.2 | 3.0 ±1.4 | 3.0% | 79 / 80 |
+| AssignCombatDamage | 21.7 | 6.3 ±2.3 | 5.5% | 1 / 5 |
+| DiscardToHandSize | 11.5 | 0.3 ±0.5 | 0.3% | 64 / 225 |
+| SeparatePilesPartition | 4.2 | 4.2 ±1.7 | 4.0% | 4 / 32 |
+| What the net can't see | per 100 games | games with it |
+|---|---|---|
+| an action without its card | 1.7 ±1.1 | 1.5% |
+| by its place only | 233.0 ±18.3 | 80.5% |
+| the second and later cards of a set | 19.0 ±3.6 | 16.8% |
+| which ability of a card | 51.2 ±16.7 | 9.7% |
+| which attacker a creature blocks | 143.3 ±10.1 | 72.7% |
+| whom a creature attacks (player or planeswalker) | 16.3 ±5.8 | 5.8% |
+| Combat choices | per 100 games | games with it |
+|---|---|---|
+| attack, 3+ could: all | 135.8 ±9.6 | 73.5% |
+| attack, 3+ could: nobody | 53.5 ±7.9 | 29.2% |
+| attack, 3+ could: one | 81.5 ±12.4 | 38.2% |
+| attack, 3+ could: some | 4.5 ±1.8 | 4.0% |
+| block, 2+ could: nobody | 84.7 ±8.4 | 50.8% |
+| block, 2+ could: one blocker | 142.3 ±13.1 | 63.8% |
+| block, 2+ could: two or more on one attacker | 6.5 ±2.3 | 5.5% |
+| Lands paying for a cast | per 100 games | games with it |
+|---|---|---|
+| all lands used | 804.8 ±19.7 | 100.0% |
+| engine chose the lands | 712.2 ±32.2 | 98.0% |
+| one land type | 62.8 ±7.8 | 39.5% |
+more unnamed options than places: 6.5 ±2.9 per 100 games, 5.5% of games
+later target of one spell: 13.7 ±3.0 per 100 games, 12.7% of games
+
+set-DSK: 600 games, 424.4 decisions per game, 345.9 of them with one option
+| Decision | seen per 100 games | list cut per 100 games | games with a cut list | offered / legal when cut (median) |
+|---|---|---|---|---|
+| DeclareAttackers | 1039.3 | 280.7 ±21.2 | 85.7% | 5 / 8 |
+| DeclareBlockers | 489.5 | 218.2 ±17.1 | 77.2% | 4 / 8 |
+| PayCost | 121.3 | 1.5 ±1.1 | 1.3% | 12 / 13 |
+| OrderTriggers | 83.8 | 1.2 ±1.1 | 0.8% | 2 / 120 |
+| SurveilChoice, order of the kept cards | 82.0 | 6.2 ±2.3 | 5.2% |  |
+| DiscardChoice | 14.3 | 0.2 ±0.3 | 0.2% | 64 / 70 |
+| AssignCombatDamage | 8.8 | 4.5 ±1.8 | 4.0% | 1 / 6 |
+| What the net can't see | per 100 games | games with it |
+|---|---|---|
+| an action without its card | 1202.8 ±203.6 | 45.2% |
+| by its place only | 405.3 ±23.3 | 94.5% |
+| the second and later cards of a set | 21.2 ±5.1 | 13.5% |
+| which ability of a card | 2.0 ±2.4 | 0.8% |
+| which attacker a creature blocks | 161.0 ±10.9 | 74.8% |
+| whom a creature attacks (player or planeswalker) | 1.7 ±1.8 | 0.7% |
+| Combat choices | per 100 games | games with it |
+|---|---|---|
+| attack, 3+ could: all | 158.0 ±9.6 | 80.2% |
+| attack, 3+ could: nobody | 42.8 ±10.0 | 25.0% |
+| attack, 3+ could: one | 76.2 ±11.6 | 35.3% |
+| attack, 3+ could: some | 3.2 ±1.5 | 3.0% |
+| block, 2+ could: nobody | 68.2 ±7.7 | 44.0% |
+| block, 2+ could: one blocker | 143.5 ±13.4 | 64.7% |
+| block, 2+ could: two or more on one attacker | 4.5 ±1.8 | 4.0% |
+| Lands paying for a cast | per 100 games | games with it |
+|---|---|---|
+| all lands used | 792.3 ±19.8 | 100.0% |
+| engine chose the lands | 719.2 ±30.7 | 98.5% |
+| one land type | 56.8 ±8.3 | 34.7% |
+more unnamed options than places: 2.3 ±1.2 per 100 games, 2.3% of games
+later target of one spell: 23.5 ±4.1 per 100 games, 20.0% of games
+
+set-KTK: 600 games, 507.9 decisions per game, 412.4 of them with one option
+| Decision | seen per 100 games | list cut per 100 games | games with a cut list | offered / legal when cut (median) |
+|---|---|---|---|---|
+| DeclareAttackers | 1332.3 | 336.3 ±33.0 | 81.5% | 5 / 8 |
+| DeclareBlockers | 586.2 | 239.3 ±24.1 | 68.2% | 4 / 8 |
+| PayCost | 54.2 | 0.2 ±0.3 | 0.2% | 64 / 84 |
+| SurveilChoice | 15.7 | 15.7 ±3.3 | 13.8% | 7 / 32 |
+| SurveilChoice, order of the kept cards | 15.7 | 15.7 ±3.3 | 13.8% |  |
+| DiscardToHandSize | 13.3 | 0.7 ±0.7 | 0.7% | 64 / 225 |
+| SearchChoice | 10.7 | 2.7 ±1.3 | 2.7% | 299 / 300 |
+| DistributeAmong | 9.7 | 0.3 ±0.5 | 0.3% | 1 / 2 |
+| What the net can't see | per 100 games | games with it |
+|---|---|---|
+| an action without its card | 1627.0 ±313.7 | 55.2% |
+| by its place only | 370.3 ±54.7 | 86.7% |
+| the second and later cards of a set | 52.0 ±7.0 | 37.0% |
+| which ability of a card | 51.3 ±22.0 | 6.3% |
+| which attacker a creature blocks | 206.5 ±14.2 | 79.3% |
+| whom a creature attacks (player or planeswalker) | 8.2 ±5.5 | 2.2% |
+| Combat choices | per 100 games | games with it |
+|---|---|---|
+| attack, 3+ could: all | 161.0 ±11.8 | 72.5% |
+| attack, 3+ could: nobody | 66.0 ±18.4 | 22.0% |
+| attack, 3+ could: one | 80.8 ±14.9 | 32.0% |
+| attack, 3+ could: some | 3.8 ±2.4 | 2.7% |
+| block, 2+ could: nobody | 50.0 ±6.9 | 32.8% |
+| block, 2+ could: one blocker | 189.3 ±22.0 | 60.7% |
+| Lands paying for a cast | per 100 games | games with it |
+|---|---|---|
+| all lands used | 886.8 ±23.3 | 100.0% |
+| engine chose the lands | 887.7 ±43.5 | 99.2% |
+| one land type | 71.3 ±9.8 | 39.8% |
+more unnamed options than places: 9.0 ±2.4 per 100 games, 8.5% of games
+later target of one spell: 55.8 ±7.9 per 100 games, 31.5% of games

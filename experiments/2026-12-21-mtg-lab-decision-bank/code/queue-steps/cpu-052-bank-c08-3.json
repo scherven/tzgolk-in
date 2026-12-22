@@ -1,0 +1,30 @@
+{
+ "name": "bank-c08-3",
+ "cmd": [
+  "mtg/data.nosync/lab/bin/mtg-play8",
+  "bank",
+  "--net",
+  "mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "--out",
+  "mtg/data.nosync/lab/bank/c08-3.jsonl",
+  "--games",
+  "25",
+  "--rates",
+  "0.026,0.118,0.245,0.23,0.176",
+  "--k",
+  "6",
+  "--worlds",
+  "64",
+  "--world-batch",
+  "8",
+  "--threads",
+  "{threads}",
+  "--seed",
+  "103"
+ ],
+ "env": {
+  "MTG_FORMAT": "set:FDN",
+  "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/runs/bridge/decks/current.jsonl"
+ },
+ "timeout": 0
+}

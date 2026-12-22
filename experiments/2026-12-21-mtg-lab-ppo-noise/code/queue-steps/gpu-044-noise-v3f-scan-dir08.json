@@ -1,0 +1,20 @@
+{
+ "name": "noise-v3f-scan-dir08",
+ "cmd": [
+  "{py}",
+  "mtg/tools/ppo_steps.py",
+  "scan",
+  "--out",
+  "mtg/data.nosync/lab/ppo-noise/dir-gae0.8",
+  "--data",
+  "mtg/data.nosync/lab/sp-c08",
+  "--net",
+  "mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "--chunks",
+  "0-19",
+  "--scales",
+  "0.03,0.06,0.1,0.2,0.3"
+ ],
+ "env": {},
+ "timeout": 0
+}

@@ -1,0 +1,1404 @@
+{
+ "rows": [
+  {
+   "model": "small",
+   "test": "FDN",
+   "trained_on": "DSK+KTK+KHM",
+   "lambda": 300,
+   "inner_rho": 0.296,
+   "rho": 0.33,
+   "ci95": [
+    0.218,
+    0.446
+   ],
+   "rules2_rho": 0.351,
+   "n": 277,
+   "by_class": {
+    "creature": {
+     "n": 163,
+     "rho": 0.368
+    },
+    "instant/sorcery": {
+     "n": 65,
+     "rho": 0.17
+    },
+    "other permanent": {
+     "n": 35,
+     "rho": 0.226
+    },
+    "land": {
+     "n": 14,
+     "rho": -0.196
+    }
+   }
+  },
+  {
+   "model": "small",
+   "test": "DSK",
+   "trained_on": "FDN+KTK+KHM",
+   "lambda": 1,
+   "inner_rho": 0.375,
+   "rho": 0.193,
+   "ci95": [
+    0.075,
+    0.312
+   ],
+   "rules2_rho": 0.228,
+   "n": 271,
+   "by_class": {
+    "creature": {
+     "n": 143,
+     "rho": 0.249
+    },
+    "instant/sorcery": {
+     "n": 51,
+     "rho": 0.262
+    },
+    "other permanent": {
+     "n": 60,
+     "rho": 0.167
+    },
+    "land": {
+     "n": 17,
+     "rho": -0.149
+    }
+   }
+  },
+  {
+   "model": "small",
+   "test": "KTK",
+   "trained_on": "FDN+DSK+KHM",
+   "lambda": 300,
+   "inner_rho": 0.272,
+   "rho": 0.408,
+   "ci95": [
+    0.29,
+    0.514
+   ],
+   "rules2_rho": 0.346,
+   "n": 239,
+   "by_class": {
+    "creature": {
+     "n": 121,
+     "rho": 0.419
+    },
+    "instant/sorcery": {
+     "n": 69,
+     "rho": 0.273
+    },
+    "other permanent": {
+     "n": 29,
+     "rho": 0.285
+    },
+    "land": {
+     "n": 20,
+     "rho": 0.448
+    }
+   }
+  },
+  {
+   "model": "small",
+   "test": "KHM",
+   "trained_on": "FDN+DSK+KTK",
+   "lambda": 300,
+   "inner_rho": 0.301,
+   "rho": 0.33,
+   "ci95": [
+    0.205,
+    0.442
+   ],
+   "rules2_rho": 0.272,
+   "n": 274,
+   "by_class": {
+    "creature": {
+     "n": 129,
+     "rho": 0.312
+    },
+    "instant/sorcery": {
+     "n": 54,
+     "rho": 0.261
+    },
+    "other permanent": {
+     "n": 58,
+     "rho": 0.393
+    },
+    "land": {
+     "n": 33,
+     "rho": 0.042
+    }
+   }
+  },
+  {
+   "model": "big",
+   "test": "FDN",
+   "trained_on": "DSK+KTK+KHM",
+   "lambda": 1000,
+   "inner_rho": 0.308,
+   "rho": 0.359,
+   "ci95": [
+    0.253,
+    0.459
+   ],
+   "rules2_rho": 0.351,
+   "n": 277,
+   "by_class": {
+    "creature": {
+     "n": 163,
+     "rho": 0.367
+    },
+    "instant/sorcery": {
+     "n": 65,
+     "rho": 0.009
+    },
+    "other permanent": {
+     "n": 35,
+     "rho": 0.609
+    },
+    "land": {
+     "n": 14,
+     "rho": -0.095
+    }
+   }
+  },
+  {
+   "model": "big",
+   "test": "DSK",
+   "trained_on": "FDN+KTK+KHM",
+   "lambda": 3000,
+   "inner_rho": 0.371,
+   "rho": 0.259,
+   "ci95": [
+    0.146,
+    0.368
+   ],
+   "rules2_rho": 0.228,
+   "n": 271,
+   "by_class": {
+    "creature": {
+     "n": 143,
+     "rho": 0.296
+    },
+    "instant/sorcery": {
+     "n": 51,
+     "rho": 0.234
+    },
+    "other permanent": {
+     "n": 60,
+     "rho": 0.498
+    },
+    "land": {
+     "n": 17,
+     "rho": -0.221
+    }
+   }
+  },
+  {
+   "model": "big",
+   "test": "KTK",
+   "trained_on": "FDN+DSK+KHM",
+   "lambda": 3000,
+   "inner_rho": 0.249,
+   "rho": 0.445,
+   "ci95": [
+    0.335,
+    0.551
+   ],
+   "rules2_rho": 0.346,
+   "n": 239,
+   "by_class": {
+    "creature": {
+     "n": 121,
+     "rho": 0.439
+    },
+    "instant/sorcery": {
+     "n": 69,
+     "rho": 0.299
+    },
+    "other permanent": {
+     "n": 29,
+     "rho": 0.46
+    },
+    "land": {
+     "n": 20,
+     "rho": 0.558
+    }
+   }
+  },
+  {
+   "model": "big",
+   "test": "KHM",
+   "trained_on": "FDN+DSK+KTK",
+   "lambda": 3000,
+   "inner_rho": 0.308,
+   "rho": 0.395,
+   "ci95": [
+    0.284,
+    0.49
+   ],
+   "rules2_rho": 0.272,
+   "n": 274,
+   "by_class": {
+    "creature": {
+     "n": 129,
+     "rho": 0.418
+    },
+    "instant/sorcery": {
+     "n": 54,
+     "rho": 0.371
+    },
+    "other permanent": {
+     "n": 58,
+     "rho": 0.436
+    },
+    "land": {
+     "n": 33,
+     "rho": 0.092
+    }
+   }
+  }
+ ],
+ "weights": {
+  "FDN": {
+   "filter": -0.8629554073037428,
+   "other": -0.6226559317279216,
+   "trick": -0.565075540396393,
+   "mana": -0.536644083807747,
+   "cheap": 0.4196886104750662,
+   "sweeper": 0.2253443662732981,
+   "tokens": 0.2082077201481763,
+   "life": -0.1802133543233232,
+   "counters": 0.16644988417462747,
+   "discard": 0.16270364897407888,
+   "keywords": 0.13655909063667454,
+   "instant": -0.1358247026650637,
+   "fix": 0.13407896548443793,
+   "land": 0.126821806141967,
+   "rules2_total": 0.11051963956938231,
+   "counter": -0.0933341735183382,
+   "tempo": 0.08750005209190707,
+   "colors": 0.0804381905983269,
+   "anthem": 0.07871537404595867,
+   "pips": 0.07574603235837424,
+   "cards": -0.05989260707382981,
+   "cost": -0.0554347036788579,
+   "creature": 0.05487582507434597,
+   "removal": 0.04533751724742147,
+   "sorcery": 0.03951880520753205,
+   "body": 0.03576770566462919,
+   "power": 0.021584043012231335,
+   "toughness": -0.019845463232637736,
+   "mv": -0.008429067793834068,
+   "pt_vs_mv": -0.0035233804024279456,
+   "mv2": 0.0003291339284845522
+  },
+  "DSK": {
+   "life": -0.9842836865013932,
+   "discard": 0.7753616391194552,
+   "trick": -0.7316852802900043,
+   "cheap": 0.7302317166673877,
+   "land": 0.6564901673852291,
+   "other": -0.633260437734052,
+   "creature": -0.3735839255292152,
+   "counters": 0.3658577264596416,
+   "fix": 0.3641804254503768,
+   "tempo": 0.35432094313619295,
+   "sweeper": 0.3444961332833021,
+   "body": 0.343246958168023,
+   "keywords": 0.26521116169550846,
+   "anthem": -0.21880232633985586,
+   "rules2_total": 0.2033978550245164,
+   "cost": 0.1944518235510134,
+   "filter": -0.16456393084745302,
+   "pips": 0.1607213605470547,
+   "counter": -0.1282590859161724,
+   "toughness": -0.12789700951397193,
+   "sorcery": -0.1269693147133322,
+   "cards": -0.10139424037073777,
+   "pt_vs_mv": -0.08228906226757571,
+   "colors": 0.06937936624819674,
+   "tokens": 0.04848902423671817,
+   "power": 0.043089583486009796,
+   "mana": 0.041728587168880206,
+   "instant": -0.03746454906088386,
+   "removal": -0.021717705617679335,
+   "mv2": 0.012473579195439607,
+   "mv": 0.007047683597294323
+  },
+  "KTK": {
+   "filter": -0.7803258512048378,
+   "trick": -0.7375503070408216,
+   "life": -0.7352051344785056,
+   "other": -0.6153242931537304,
+   "cheap": 0.5783866206174454,
+   "counters": 0.23299648414453938,
+   "tempo": 0.21544318309517926,
+   "mana": -0.21319867553949637,
+   "sweeper": 0.20434263979332432,
+   "fix": -0.18435735965083008,
+   "keywords": 0.18009204697650408,
+   "discard": -0.17264436639246064,
+   "tokens": 0.1469699604292755,
+   "instant": -0.145099566083039,
+   "rules2_total": 0.09883335586614067,
+   "land": 0.07923467799448904,
+   "counter": 0.06074882781751861,
+   "pips": 0.05934470515367641,
+   "removal": 0.05137595166055285,
+   "sorcery": -0.04985467539419461,
+   "colors": 0.04710005581502754,
+   "creature": 0.03724200833486752,
+   "anthem": -0.0299872860596684,
+   "toughness": -0.026142287201215583,
+   "body": 0.018446869335828252,
+   "cards": 0.015651544628068743,
+   "power": 0.012061544034109063,
+   "pt_vs_mv": -0.010716985716230584,
+   "cost": 0.002860421065538181,
+   "mv": 0.0014173207827920522,
+   "mv2": 0.0004375659519108664
+  },
+  "KHM": {
+   "fix": -0.8766863875297518,
+   "discard": 0.8670744194169072,
+   "filter": -0.8438455884727747,
+   "other": -0.8116227458884162,
+   "life": -0.4528491512937656,
+   "trick": -0.4473149778882571,
+   "cheap": 0.440289987933086,
+   "counters": 0.21853641527081213,
+   "mana": -0.19293401478720126,
+   "keywords": 0.1914646429408485,
+   "sweeper": 0.17300290260410578,
+   "counter": -0.11405076186574904,
+   "tokens": 0.10863702109892868,
+   "anthem": -0.10513619016447247,
+   "rules2_total": 0.09088386522630568,
+   "tempo": 0.08481097419065915,
+   "colors": 0.07051078005768549,
+   "creature": 0.07018977663741023,
+   "land": 0.06909049549277527,
+   "removal": 0.06207748364204003,
+   "pips": 0.04465352989139676,
+   "body": 0.042867214363712484,
+   "cost": -0.04163047169857854,
+   "sorcery": 0.03063076256829681,
+   "toughness": -0.026883181574075446,
+   "instant": -0.026364577290195965,
+   "cards": -0.02499295022395273,
+   "power": 0.015428094036594975,
+   "mv": -0.004958979769766708,
+   "pt_vs_mv": -0.003248580330751944,
+   "mv2": 0.00023070409581781072
+  }
+ },
+ "misses": {
+  "small FDN": {
+   "underrated (17L likes, model doesn't)": [
+    [
+     "Embercleave",
+     1.0,
+     0.04
+    ],
+    [
+     "Celestial Armor",
+     0.97,
+     0.03
+    ],
+    [
+     "Leyline Axe",
+     0.95,
+     0.01
+    ],
+    [
+     "Valkyrie's Call",
+     0.84,
+     0.04
+    ],
+    [
+     "Essence Scatter",
+     0.84,
+     0.1
+    ],
+    [
+     "Blasphemous Edict",
+     0.92,
+     0.23
+    ],
+    [
+     "Uncharted Voyage",
+     0.68,
+     0.02
+    ],
+    [
+     "Condemn",
+     0.72,
+     0.08
+    ],
+    [
+     "Refute",
+     0.8,
+     0.16
+    ],
+    [
+     "Hidetsugu's Second Rite",
+     0.67,
+     0.05
+    ],
+    [
+     "Think Twice",
+     0.71,
+     0.12
+    ],
+    [
+     "Fake Your Own Death",
+     0.65,
+     0.07
+    ]
+   ],
+   "overrated (model likes, 17L doesn't)": [
+    [
+     "Lathril, Blade of the Elves",
+     0.09,
+     0.93
+    ],
+    [
+     "Niv-Mizzet, Visionary",
+     0.03,
+     0.83
+    ],
+    [
+     "Rite of the Dragoncaller",
+     0.21,
+     0.99
+    ],
+    [
+     "Hare Apparent",
+     0.14,
+     0.9
+    ],
+    [
+     "Goblin Negotiation",
+     0.23,
+     0.96
+    ],
+    [
+     "Stroke of Midnight",
+     0.16,
+     0.88
+    ],
+    [
+     "Quakestrider Ceratops",
+     0.28,
+     0.95
+    ],
+    [
+     "Goblin Surprise",
+     0.29,
+     0.95
+    ],
+    [
+     "Seismic Rupture",
+     0.12,
+     0.76
+    ],
+    [
+     "Elfsworn Giant",
+     0.29,
+     0.92
+    ],
+    [
+     "Homunculus Horde",
+     0.15,
+     0.78
+    ],
+    [
+     "Wardens of the Cycle",
+     0.16,
+     0.76
+    ]
+   ]
+  },
+  "small DSK": {
+   "underrated (17L likes, model doesn't)": [
+    [
+     "Dissection Tools",
+     0.97,
+     0.03
+    ],
+    [
+     "Unholy Annex // Ritual Chamber",
+     0.99,
+     0.16
+    ],
+    [
+     "Ethereal Armor",
+     0.8,
+     0.01
+    ],
+    [
+     "Under the Skin",
+     0.89,
+     0.1
+    ],
+    [
+     "Valgavoth's Onslaught",
+     1.0,
+     0.22
+    ],
+    [
+     "Surgical Suite // Hospital Room",
+     0.76,
+     0.02
+    ],
+    [
+     "Dollmaker's Shop // Porcelain Gallery",
+     0.97,
+     0.25
+    ],
+    [
+     "Painter's Studio // Defaced Gallery",
+     0.76,
+     0.05
+    ],
+    [
+     "Cursed Windbreaker",
+     0.73,
+     0.05
+    ],
+    [
+     "Shardmage's Rescue",
+     0.68,
+     0.01
+    ],
+    [
+     "Turn Inside Out",
+     0.74,
+     0.09
+    ],
+    [
+     "Ghost Vacuum",
+     0.63,
+     0.0
+    ]
+   ],
+   "overrated (model likes, 17L doesn't)": [
+    [
+     "Doomsday Excruciator",
+     0.01,
+     1.0
+    ],
+    [
+     "Winter, Misanthropic Guide",
+     0.02,
+     0.93
+    ],
+    [
+     "Marina Vendrell",
+     0.03,
+     0.9
+    ],
+    [
+     "Demonic Counsel",
+     0.11,
+     0.94
+    ],
+    [
+     "Bedhead Beastie",
+     0.1,
+     0.91
+    ],
+    [
+     "Spectral Snatcher",
+     0.19,
+     0.95
+    ],
+    [
+     "Skullsnap Nuisance",
+     0.19,
+     0.93
+    ],
+    [
+     "Shepherding Spirits",
+     0.17,
+     0.9
+    ],
+    [
+     "Shrewd Storyteller",
+     0.13,
+     0.83
+    ],
+    [
+     "Fear of Exposure",
+     0.22,
+     0.92
+    ],
+    [
+     "Haunted Screen",
+     0.17,
+     0.84
+    ],
+    [
+     "Fear of Infinity",
+     0.28,
+     0.93
+    ]
+   ]
+  },
+  "small KTK": {
+   "underrated (17L likes, model doesn't)": [
+    [
+     "Ghostfire Blade",
+     0.87,
+     0.01
+    ],
+    [
+     "Dead Drop",
+     0.82,
+     0.06
+    ],
+    [
+     "Debilitating Injury",
+     0.77,
+     0.04
+    ],
+    [
+     "Feat of Resistance",
+     0.86,
+     0.12
+    ],
+    [
+     "Become Immense",
+     0.76,
+     0.08
+    ],
+    [
+     "Rakshasa's Secret",
+     0.72,
+     0.05
+    ],
+    [
+     "Rakshasa Deathdealer",
+     0.94,
+     0.3
+    ],
+    [
+     "Heir of the Wilds",
+     0.87,
+     0.25
+    ],
+    [
+     "Crackling Doom",
+     0.85,
+     0.23
+    ],
+    [
+     "Bitter Revelation",
+     0.69,
+     0.08
+    ],
+    [
+     "Sultai Flayer",
+     0.78,
+     0.2
+    ],
+    [
+     "Jeskai Charm",
+     0.79,
+     0.23
+    ]
+   ],
+   "overrated (model likes, 17L doesn't)": [
+    [
+     "Empty the Pits",
+     0.03,
+     0.89
+    ],
+    [
+     "Scaldkin",
+     0.11,
+     0.91
+    ],
+    [
+     "Act of Treason",
+     0.09,
+     0.82
+    ],
+    [
+     "Incremental Growth",
+     0.21,
+     0.92
+    ],
+    [
+     "Jeskai Ascendancy",
+     0.07,
+     0.72
+    ],
+    [
+     "Heart-Piercer Bow",
+     0.02,
+     0.64
+    ],
+    [
+     "Mardu Blazebringer",
+     0.03,
+     0.64
+    ],
+    [
+     "Temur Ascendancy",
+     0.04,
+     0.63
+    ],
+    [
+     "Avalanche Tusker",
+     0.24,
+     0.83
+    ],
+    [
+     "Dragon-Style Twins",
+     0.3,
+     0.86
+    ],
+    [
+     "Goblinslide",
+     0.02,
+     0.58
+    ],
+    [
+     "Rakshasa Vizier",
+     0.25,
+     0.81
+    ]
+   ]
+  },
+  "small KHM": {
+   "underrated (17L likes, model doesn't)": [
+    [
+     "Showdown of the Skalds",
+     0.98,
+     0.04
+    ],
+    [
+     "Spirit of the Aldergard",
+     0.96,
+     0.09
+    ],
+    [
+     "Harald Unites the Elves",
+     0.9,
+     0.1
+    ],
+    [
+     "Glimpse the Cosmos",
+     0.86,
+     0.06
+    ],
+    [
+     "Runed Crown",
+     0.78,
+     0.03
+    ],
+    [
+     "Colossal Plow",
+     0.73,
+     0.05
+    ],
+    [
+     "Bound in Gold",
+     0.66,
+     0.01
+    ],
+    [
+     "Alrund, God of the Cosmos",
+     0.86,
+     0.23
+    ],
+    [
+     "Kaya's Onslaught",
+     0.73,
+     0.13
+    ],
+    [
+     "Goldvein Pick",
+     0.68,
+     0.08
+    ],
+    [
+     "Wings of the Cosmos",
+     0.74,
+     0.15
+    ],
+    [
+     "Runeforge Champion",
+     0.99,
+     0.4
+    ]
+   ],
+   "overrated (model likes, 17L doesn't)": [
+    [
+     "Ravenform",
+     0.04,
+     0.95
+    ],
+    [
+     "Orvar, the All-Form",
+     0.09,
+     0.96
+    ],
+    [
+     "Egon, God of Death",
+     0.14,
+     0.97
+    ],
+    [
+     "Jarl of the Forsaken",
+     0.11,
+     0.94
+    ],
+    [
+     "Skull Raid",
+     0.08,
+     0.89
+    ],
+    [
+     "Divine Gambit",
+     0.2,
+     0.93
+    ],
+    [
+     "Kardur's Vicious Return",
+     0.15,
+     0.88
+    ],
+    [
+     "Withercrown",
+     0.12,
+     0.85
+    ],
+    [
+     "Weigh Down",
+     0.18,
+     0.9
+    ],
+    [
+     "Pilfering Hawk",
+     0.21,
+     0.87
+    ],
+    [
+     "Battle for Bretagard",
+     0.33,
+     0.99
+    ],
+    [
+     "Vega, the Watcher",
+     0.26,
+     0.91
+    ]
+   ]
+  },
+  "big FDN": {
+   "underrated (17L likes, model doesn't)": [
+    [
+     "Blasphemous Edict",
+     0.92,
+     0.01
+    ],
+    [
+     "Scrawling Crawler",
+     0.8,
+     0.0
+    ],
+    [
+     "Essence Scatter",
+     0.84,
+     0.08
+    ],
+    [
+     "Liliana, Dreadhorde General",
+     1.0,
+     0.29
+    ],
+    [
+     "Valkyrie's Call",
+     0.84,
+     0.13
+    ],
+    [
+     "Refute",
+     0.8,
+     0.12
+    ],
+    [
+     "Vampire Gourmand",
+     0.87,
+     0.21
+    ],
+    [
+     "Sphinx of Forgotten Lore",
+     0.82,
+     0.17
+    ],
+    [
+     "Think Twice",
+     0.71,
+     0.07
+    ],
+    [
+     "Uncharted Voyage",
+     0.68,
+     0.05
+    ],
+    [
+     "Hidetsugu's Second Rite",
+     0.67,
+     0.05
+    ],
+    [
+     "Leyline Axe",
+     0.95,
+     0.34
+    ]
+   ],
+   "overrated (model likes, 17L doesn't)": [
+    [
+     "Inspiring Call",
+     0.02,
+     0.86
+    ],
+    [
+     "Hare Apparent",
+     0.14,
+     0.96
+    ],
+    [
+     "Wardens of the Cycle",
+     0.16,
+     0.92
+    ],
+    [
+     "Goblin Negotiation",
+     0.23,
+     0.94
+    ],
+    [
+     "Stroke of Midnight",
+     0.16,
+     0.86
+    ],
+    [
+     "Lathril, Blade of the Elves",
+     0.09,
+     0.79
+    ],
+    [
+     "Spitfire Lagac",
+     0.08,
+     0.77
+    ],
+    [
+     "Apothecary Stomper",
+     0.2,
+     0.88
+    ],
+    [
+     "Genesis Wave",
+     0.09,
+     0.75
+    ],
+    [
+     "Grow from the Ashes",
+     0.05,
+     0.7
+    ],
+    [
+     "Mischievous Pup",
+     0.2,
+     0.82
+    ],
+    [
+     "Dwynen's Elite",
+     0.33,
+     0.95
+    ]
+   ]
+  },
+  "big DSK": {
+   "underrated (17L likes, model doesn't)": [
+    [
+     "Unholy Annex // Ritual Chamber",
+     0.99,
+     0.13
+    ],
+    [
+     "Valgavoth's Onslaught",
+     1.0,
+     0.18
+    ],
+    [
+     "Under the Skin",
+     0.89,
+     0.1
+    ],
+    [
+     "Ethereal Armor",
+     0.8,
+     0.07
+    ],
+    [
+     "Painter's Studio // Defaced Gallery",
+     0.76,
+     0.05
+    ],
+    [
+     "Surgical Suite // Hospital Room",
+     0.76,
+     0.08
+    ],
+    [
+     "Stay Hidden, Stay Silent",
+     0.85,
+     0.21
+    ],
+    [
+     "Shardmage's Rescue",
+     0.68,
+     0.06
+    ],
+    [
+     "Growing Dread",
+     0.81,
+     0.19
+    ],
+    [
+     "Vanish from Sight",
+     0.71,
+     0.1
+    ],
+    [
+     "Turn Inside Out",
+     0.74,
+     0.13
+    ],
+    [
+     "Beastie Beatdown",
+     0.8,
+     0.2
+    ]
+   ],
+   "overrated (model likes, 17L doesn't)": [
+    [
+     "Doomsday Excruciator",
+     0.01,
+     0.94
+    ],
+    [
+     "Marina Vendrell",
+     0.03,
+     0.95
+    ],
+    [
+     "Dashing Bloodsucker",
+     0.17,
+     0.98
+    ],
+    [
+     "Demonic Counsel",
+     0.11,
+     0.88
+    ],
+    [
+     "Winter, Misanthropic Guide",
+     0.02,
+     0.75
+    ],
+    [
+     "Rampaging Soulrager",
+     0.04,
+     0.73
+    ],
+    [
+     "Unwilling Vessel",
+     0.3,
+     0.99
+    ],
+    [
+     "Cult Healer",
+     0.25,
+     0.92
+    ],
+    [
+     "Boilerbilges Ripper",
+     0.27,
+     0.92
+    ],
+    [
+     "Cryptid Inspector",
+     0.21,
+     0.86
+    ],
+    [
+     "Living Phone",
+     0.14,
+     0.79
+    ],
+    [
+     "Baseball Bat",
+     0.11,
+     0.76
+    ]
+   ]
+  },
+  "big KTK": {
+   "underrated (17L likes, model doesn't)": [
+    [
+     "Dead Drop",
+     0.82,
+     0.08
+    ],
+    [
+     "Debilitating Injury",
+     0.77,
+     0.04
+    ],
+    [
+     "Ghostfire Blade",
+     0.87,
+     0.14
+    ],
+    [
+     "Seeker of the Way",
+     0.91,
+     0.19
+    ],
+    [
+     "Murderous Cut",
+     0.95,
+     0.24
+    ],
+    [
+     "Necropolis Fiend",
+     0.79,
+     0.08
+    ],
+    [
+     "Become Immense",
+     0.76,
+     0.06
+    ],
+    [
+     "Rakshasa's Secret",
+     0.72,
+     0.07
+    ],
+    [
+     "Bitter Revelation",
+     0.69,
+     0.04
+    ],
+    [
+     "Kheru Spellsnatcher",
+     0.76,
+     0.15
+    ],
+    [
+     "Raiders' Spoils",
+     0.73,
+     0.12
+    ],
+    [
+     "Rakshasa Deathdealer",
+     0.94,
+     0.4
+    ]
+   ],
+   "overrated (model likes, 17L doesn't)": [
+    [
+     "Temur Ascendancy",
+     0.04,
+     0.81
+    ],
+    [
+     "Barrage of Boulders",
+     0.22,
+     0.92
+    ],
+    [
+     "Meandering Towershell",
+     0.17,
+     0.86
+    ],
+    [
+     "Dragon Throne of Tarkir",
+     0.03,
+     0.72
+    ],
+    [
+     "Incremental Growth",
+     0.21,
+     0.88
+    ],
+    [
+     "Empty the Pits",
+     0.03,
+     0.68
+    ],
+    [
+     "Firehoof Cavalry",
+     0.13,
+     0.77
+    ],
+    [
+     "Stubborn Denial",
+     0.15,
+     0.78
+    ],
+    [
+     "Kheru Lich Lord",
+     0.05,
+     0.68
+    ],
+    [
+     "Act of Treason",
+     0.09,
+     0.7
+    ],
+    [
+     "Mindswipe",
+     0.12,
+     0.67
+    ],
+    [
+     "Mardu Blazebringer",
+     0.03,
+     0.57
+    ]
+   ]
+  },
+  "big KHM": {
+   "underrated (17L likes, model doesn't)": [
+    [
+     "Showdown of the Skalds",
+     0.98,
+     0.05
+    ],
+    [
+     "Quakebringer",
+     0.91,
+     0.15
+    ],
+    [
+     "Axgard Armory",
+     0.75,
+     0.02
+    ],
+    [
+     "Svella, Ice Shaper",
+     0.76,
+     0.06
+    ],
+    [
+     "Calamity Bearer",
+     0.94,
+     0.25
+    ],
+    [
+     "Bound in Gold",
+     0.66,
+     0.01
+    ],
+    [
+     "Crippling Fear",
+     0.77,
+     0.12
+    ],
+    [
+     "Elven Bow",
+     0.81,
+     0.23
+    ],
+    [
+     "Snow-Covered Mountain",
+     0.71,
+     0.14
+    ],
+    [
+     "Tormentor's Helm",
+     0.59,
+     0.01
+    ],
+    [
+     "Surtland Frostpyre",
+     0.62,
+     0.07
+    ],
+    [
+     "Reidane, God of the Worthy",
+     0.84,
+     0.3
+    ]
+   ],
+   "overrated (model likes, 17L doesn't)": [
+    [
+     "Ravenform",
+     0.04,
+     0.93
+    ],
+    [
+     "Ascent of the Worthy",
+     0.05,
+     0.92
+    ],
+    [
+     "Egon, God of Death",
+     0.14,
+     0.91
+    ],
+    [
+     "Jarl of the Forsaken",
+     0.11,
+     0.86
+    ],
+    [
+     "Kardur's Vicious Return",
+     0.15,
+     0.89
+    ],
+    [
+     "Niko Defies Destiny",
+     0.01,
+     0.74
+    ],
+    [
+     "Littjara Kinseekers",
+     0.15,
+     0.83
+    ],
+    [
+     "Deathknell Berserker",
+     0.28,
+     0.93
+    ],
+    [
+     "Ascendant Spirit",
+     0.35,
+     1.0
+    ],
+    [
+     "Battle for Bretagard",
+     0.33,
+     0.97
+    ],
+    [
+     "Hailstorm Valkyrie",
+     0.06,
+     0.7
+    ],
+    [
+     "Karfell Kennel-Master",
+     0.15,
+     0.77
+    ]
+   ]
+  }
+ }
+}

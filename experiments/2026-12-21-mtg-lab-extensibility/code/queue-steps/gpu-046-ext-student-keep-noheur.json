@@ -1,0 +1,24 @@
+{
+ "name": "ext-student-keep-noheur",
+ "cmd": [
+  "{py}",
+  "mtg/tools/distil.py",
+  "--data",
+  "mtg/data.nosync/lab/sp-c08",
+  "--teacher",
+  "mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "--table",
+  "/private/tmp/claude-501/s/742755005323/scratchpad/ext/ent-FDN.f32",
+  "--chunks",
+  "13",
+  "--epochs",
+  "4",
+  "--out",
+  "/private/tmp/claude-501/s/742755005323/scratchpad/ext/st-keep-noheur",
+  "--rows",
+  "keep",
+  "--hide-score"
+ ],
+ "env": {},
+ "timeout": 0
+}

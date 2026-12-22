@@ -1,0 +1,25 @@
+{
+ "name": "forensics-edge-drafted",
+ "cmd": [
+  "{repo}/mtg/data.nosync/heur-lab/bin/mtg-play7",
+  "arena",
+  "--a",
+  "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "--b",
+  "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i00000.safetensors",
+  "--deals",
+  "2500",
+  "--players",
+  "2",
+  "--threads",
+  "{threads}",
+  "--seed",
+  "7100",
+  "--quiet"
+ ],
+ "env": {
+  "MTG_FORMAT": "set:FDN",
+  "MTG_HUMAN_DECKS": "/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/bridge/forensics/decks-final-drafter.jsonl"
+ },
+ "timeout": 0
+}

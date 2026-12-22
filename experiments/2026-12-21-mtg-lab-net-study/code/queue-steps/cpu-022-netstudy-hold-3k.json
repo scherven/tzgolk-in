@@ -1,0 +1,24 @@
+{
+ "name": "netstudy-hold-3k",
+ "cmd": [
+  "{py}",
+  "mtg/tools/gen_selfplay.py",
+  "--bin",
+  "mtg/data.nosync/heur-lab/bin/mtg-play7",
+  "--net",
+  "mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "--out",
+  "mtg/data.nosync/lab/net-study/hold-c08",
+  "--games",
+  "3000",
+  "--threads",
+  "{threads}",
+  "--seed",
+  "2"
+ ],
+ "env": {
+  "MTG_FORMAT": "set:FDN",
+  "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/runs/bridge/decks/current.jsonl"
+ },
+ "timeout": 0
+}

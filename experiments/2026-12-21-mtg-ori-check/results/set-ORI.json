@@ -1,0 +1,97 @@
+{
+ "format": "set:ORI",
+ "phase_commit": "996879e82096",
+ "games": 600,
+ "banned": [
+  "Alhammarret, High Arbiter",
+  "Chandra's Fury",
+  "Chandra, Fire of Kaladesh // Chandra, Roaring Flame",
+  "Dark Dabbling",
+  "Enshrouding Mist",
+  "Erebos's Titan",
+  "Gaea's Revenge",
+  "Gilt-Leaf Winnower",
+  "Goblin Glory Chaser",
+  "Honored Hierarch",
+  "Infinite Obliteration",
+  "Joraga Invocation",
+  "Kothophed, Soul Hoarder",
+  "Necromantic Summons",
+  "Nissa's Pilgrimage",
+  "Prism Ring",
+  "Send to Sleep",
+  "Sentinel of the Eternal Watch",
+  "Suppression Bonds",
+  "Swift Reckoning",
+  "Talent of the Telepath",
+  "Touch of Moonglove",
+  "Vine Snare"
+ ],
+ "vocabulary": 257,
+ "ends": {
+  "game_over": 600
+ },
+ "unfinished": 0,
+ "unfinished_max95": 0.005,
+ "refusals_per_game": [
+  0.0,
+  0.0
+ ],
+ "games_with_refusal": [
+  0.0,
+  0.0
+ ],
+ "ms_per_game": [
+  419.625,
+  18.6619
+ ],
+ "ms_median": 371.0,
+ "ms_p99": 1308.8199999999993,
+ "ms_max": 3168,
+ "choices_per_game": [
+  67.99,
+  2.7242
+ ],
+ "ms_per_choice": 6.172,
+ "turns": [
+  19.5433,
+  0.5054
+ ],
+ "unknown_named": 0.00216,
+ "face_down": 0.0,
+ "unknown_top": [
+  [
+   "Liliana, Heretical Healer",
+   12
+  ],
+  [
+   "Kytheon, Hero of Akros",
+   11
+  ],
+  [
+   "Nissa, Vastwood Seer",
+   10
+  ],
+  [
+   "Jace, Vryn's Prodigy",
+   6
+  ],
+  [
+   "Liliana, Defiant Necromancer",
+   3
+  ],
+  [
+   "Jace, Telepath Unbound",
+   3
+  ],
+  [
+   "Gideon, Battle-Forged",
+   1
+  ],
+  [
+   "Nissa, Sage Animist",
+   1
+  ]
+ ],
+ "refusal_top": []
+}

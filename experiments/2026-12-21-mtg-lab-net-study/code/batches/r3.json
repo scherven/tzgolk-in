@@ -1,0 +1,77 @@
+[
+{
+"name": "r3-d-lr1e-3cos",
+"games": 5000,
+"task": "distil",
+"epochs": 10,
+"evals": 2,
+"patience": 20,
+"sched": "cos",
+"lr": 0.001
+},
+{
+"name": "r3-d-lr1e-3cos-e30",
+"games": 5000,
+"task": "distil",
+"epochs": 30,
+"evals": 2,
+"patience": 20,
+"sched": "cos",
+"lr": 0.001
+},
+{
+"name": "r3-d-lr3e-3cos",
+"games": 5000,
+"task": "distil",
+"epochs": 10,
+"evals": 2,
+"patience": 20,
+"sched": "cos",
+"lr": 0.003
+},
+{
+"name": "r3-d-aug0.5-lr3e-3cos",
+"games": 5000,
+"task": "distil",
+"epochs": 10,
+"evals": 2,
+"patience": 20,
+"sched": "cos",
+"lr": 0.003,
+"aug": 0.5
+},
+{
+"name": "r3-d-ents-lr3e-3cos",
+"games": 5000,
+"task": "distil",
+"epochs": 10,
+"evals": 2,
+"patience": 20,
+"sched": "cos",
+"lr": 0.003,
+"inputs": "ents"
+},
+{
+"name": "r3-d-64x1-lr3e-3cos",
+"games": 5000,
+"task": "distil",
+"epochs": 10,
+"evals": 2,
+"patience": 20,
+"sched": "cos",
+"lr": 0.003,
+"width": 64,
+"blocks": 1
+},
+{
+"name": "r3-d-drop0.1-lr3e-3cos",
+"games": 5000,
+"task": "distil",
+"epochs": 10,
+"evals": 2,
+"patience": 20,
+"sched": "cos",
+"lr": 0.003,
+"iddrop": 0.1
+}
+]

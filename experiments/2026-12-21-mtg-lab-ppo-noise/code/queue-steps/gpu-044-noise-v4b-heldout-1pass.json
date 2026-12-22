@@ -1,0 +1,16 @@
+{
+ "name": "noise-v4b-heldout-1pass",
+ "cmd": [
+  "{py}",
+  "mtg/tools/ppo_steps.py",
+  "heldout",
+  "--data",
+  "mtg/data.nosync/lab/sp-c08",
+  "--net",
+  "mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "--out",
+  "mtg/data.nosync/lab/ppo-noise/upd-1pass"
+ ],
+ "env": {},
+ "timeout": 0
+}

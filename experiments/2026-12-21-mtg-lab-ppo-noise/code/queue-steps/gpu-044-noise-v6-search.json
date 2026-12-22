@@ -1,0 +1,24 @@
+{
+ "name": "noise-v6-search",
+ "cmd": [
+  "{py}",
+  "mtg/tools/ppo_noise.py",
+  "grads",
+  "--data",
+  "mtg/data.nosync/lab/ppo-noise/dep",
+  "--net",
+  "mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "--target-net",
+  "mtg/data.nosync/bridge/phase0/dep/net.safetensors",
+  "--variants",
+  "search,searchpg",
+  "--full",
+  "search,searchpg",
+  "--group",
+  "50",
+  "--out",
+  "mtg/data.nosync/lab/ppo-noise/dep-grads"
+ ],
+ "env": {},
+ "timeout": 0
+}

@@ -1,0 +1,28 @@
+# 2026-12-21 20:26:02 nice -n 5 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12 mtg/tools/ppo_steps.py scan --out mtg/data.nosync/lab/ppo-noise/upd-std --data mtg/data.nosync/lab/sp-c08 --net mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors --chunks 0-19 --scales 1,3,6,12,24
+c000
+c001
+c002
+c003
+c004
+c005
+c006
+c007
+c008
+c009
+c010
+c011
+c012
+c013
+c014
+c015
+c016
+c017
+c018
+c019
+upd-std: 16 updates averaged, judged on games they did not see; points of win rate, first order in the policy, 95%
+  scale  KL      entropy  top move changed  share that is only 'less random' | gain of the sampled player; of c08 merely made less random, same KL; between the two top-move players
+  x1     0.0011  +0.0056   1.16%  -0.07 | lambda 0.8: -0.05+-0.05; +0.67+-0.04; +0.33+-0.23 | lambda 0.95: -0.05+-0.07; +0.53+-0.06; +0.26+-0.42 | lambda 1.0: -0.06+-0.12; +0.44+-0.11; +0.14+-0.66
+  x3     0.0089  +0.0169   3.43%  -0.07 | lambda 0.8: -0.33+-0.18; +1.69+-0.08; +0.46+-0.34 | lambda 0.95: -0.35+-0.22; +1.32+-0.14; +0.20+-0.56 | lambda 1.0: -0.46+-0.37; +1.10+-0.27; -0.11+-0.99
+  x6     0.0321  +0.0335   6.72%  -0.08 | lambda 0.8: -1.09+-0.54; +2.70+-0.12; +0.26+-0.62 | lambda 0.95: -1.16+-0.65; +2.09+-0.22; -0.15+-0.87 | lambda 1.0: -1.72+-1.04; +1.72+-0.45; -0.62+-1.18
+  x12    0.1046  +0.0652  12.71%  -0.09 | lambda 0.8: -3.44+-2.06; +3.73+-0.18; -0.86+-2.81 | lambda 0.95: -0.27+-6.23; +2.87+-0.33; -0.71+-4.05 | lambda 1.0: +13.71+-36.80; +2.36+-0.68; -1.38+-5.21
+  x24    0.2921  +0.1226  22.54%  -0.10 | lambda 0.8: -9.14+-3.97; +4.42+-0.24; -6.77+-3.62 | lambda 0.95: +9.27+-38.77; +3.39+-0.43; +13.87+-43.17 | lambda 1.0: +100.83+-226.93; +2.81+-0.90; +115.74+-253.41

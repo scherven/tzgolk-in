@@ -1,0 +1,10 @@
+{
+ "name": "ext-draft-scorer",
+ "cmd": [
+  "{py}",
+  "/private/tmp/claude-501/s/742755005323/scratchpad/ext/draft_scorer.py",
+  "mps"
+ ],
+ "env": {},
+ "timeout": 0
+}

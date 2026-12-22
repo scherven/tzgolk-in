@@ -1,0 +1,11 @@
+{
+ "name": "ext-controls-b",
+ "cmd": [
+  "{py}",
+  "/private/tmp/claude-501/s/742755005323/scratchpad/ext/arenas.py",
+  "/private/tmp/claude-501/s/742755005323/scratchpad/ext/qb.json",
+  "{threads}"
+ ],
+ "env": {},
+ "timeout": 0
+}

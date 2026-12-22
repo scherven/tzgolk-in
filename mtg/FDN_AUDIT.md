@@ -27,4 +27,6 @@ The reasons are in the findings files.
 
 The two edge cases are one phase pattern: "for the first time each turn" is lowered to a once-per-turn limit on the trigger, which counts the trigger's own firings instead of asking whether the event already happened that turn. The fix belongs in the parser/engine pattern (every such card), not per card.
 
+**The play check found refusals the audit couldn't see** (`ORI_CHECK.md`, play check, 600 games). The engine offers a cast and then refuses it: Divine Resilience 292 times and Midnight Snack 72 times, about 0.6 per game and in 3% of games. Their parses read correctly, so the bug is in casting or targeting, not in parsing. They go on the fix list.
+
 So FDN's rules data is clean apart from these. Training on FDN so far was not distorted by misparses in any meaningful way.

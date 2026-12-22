@@ -1,0 +1,16 @@
+{
+ "name": "noise-parity",
+ "cmd": [
+  "{py}",
+  "mtg/tools/ppo_noise.py",
+  "parity",
+  "--data",
+  "mtg/data.nosync/lab/sp-c08",
+  "--net",
+  "mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "--chunks",
+  "0-1"
+ ],
+ "env": {},
+ "timeout": 0
+}

@@ -1,0 +1,22 @@
+{
+ "name": "noise-v3g-grads-c08-low",
+ "cmd": [
+  "{py}",
+  "mtg/tools/ppo_noise.py",
+  "grads",
+  "--data",
+  "mtg/data.nosync/lab/sp-c08",
+  "--net",
+  "mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+  "--chunks",
+  "0-19",
+  "--variants",
+  "gae0.8,gae0.0,gae0.5",
+  "--full",
+  "gae0.0,gae0.5",
+  "--out",
+  "mtg/data.nosync/lab/ppo-noise/c08-low"
+ ],
+ "env": {},
+ "timeout": 0
+}

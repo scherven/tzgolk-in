@@ -1,0 +1,27 @@
+{
+ "name": "forensics-builders",
+ "cmd": [
+  "{repo}/mtg/data.nosync/heur-lab/bin/mtg-play7",
+  "arena",
+  "--a",
+  "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors@1",
+  "--b",
+  "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors@1",
+  "--deals",
+  "2500",
+  "--players",
+  "2",
+  "--threads",
+  "{threads}",
+  "--seed",
+  "7200",
+  "--quiet",
+  "--results",
+  "/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/bridge/forensics/builders-results.jsonl"
+ ],
+ "env": {
+  "MTG_FORMAT": "set:FDN",
+  "MTG_HUMAN_DECKS": "/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/bridge/forensics/decks-builders.jsonl"
+ },
+ "timeout": 0
+}

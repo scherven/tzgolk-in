@@ -1,0 +1,9 @@
+{
+ "name": "ext-multi-speed",
+ "cmd": [
+  "/private/tmp/claude-501/s/742755005323/scratchpad/ext/speed.sh",
+  "{threads}"
+ ],
+ "env": {},
+ "timeout": 0
+}
