@@ -74,6 +74,15 @@ Amended 2026-12-22 08:50, before the final check ran. The first part of phase's 
 - `offer_side_auto_payment_phase_accounting_has_exact_clone_ownership`: a performance counter also counted the source lists of the payment shortcut (13, expected 1). Fixed in 9da982dc5a.
 - NEW for the final check is therefore 9da982dc5a. All tests of `phase-engine` and `phase-ai` run on it too (`code/phase_tests_full.sh`), except `game_state_stack_budget`, which overflows its stack on the old base.
 
+Amended 2026-12-22 10:15, before the final check ran. The full test run on 9da982dc5a had 10 failures. Two (`tactical_gate`) also fail on the base. The other 8:
+- **Old card data in the test worktree (3):** `canonical_name_is_a_fixed_point…`, `confirmed_misparse_default_schemes…`, `confirmed_misparse_full_export…`. Replaced by a copy of the base's.
+- **`SharedRows` not registered (2):** `every_hand_written_debug_impl…`, `the_census_walk…`. The type compares by content; registered with a new test (67b16c33ba).
+- **Copies saved (1):** `a_mana_cost_reaches_the_dry_run…` expected 12 copies of the state and found 0. The test now holds both cases (ac80c47e79).
+- **Real extra work (1):** `a_generic_only_board…`, 17 board scans in place of 9. The payment preview gathered all sources before it asked whether it may be used. Fixed (ac80c47e79).
+- **Moved write (1):** `cr733_authority_matrix…`. The write is back in the functions the list names (e07905c6aa).
+
+These repairs touch engine code, so the check that had started on 9da982dc5a was stopped while compiling, without a result. NEW for the final check is 67b16c33ba, with results in `e149/check-last/`. The two test programs that hold the 8 tests run again first (`code/phase_tests_repairs.sh`).
+
 ## Results
 The merged engine compiles (2026-12-22 00:50, 993 s, 15.0 GB at most, `results/crates-new.json`). 
 
