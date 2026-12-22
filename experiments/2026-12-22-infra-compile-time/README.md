@@ -79,7 +79,7 @@ Written 2026-12-22 00:38, before any measurement here.
   | units256-share | 1.129 | 1.101 |
 
   So shared generic code costs 11% to 13% in play, and none of these passes rule 1. `units16` and `units32` had been left out on the wrong guess that sharing beats them.
-- 05:40, added before their speeds were known: speeds of `units16` and `units32`, and `nolto` (today's release profile, only without link-time optimisation), then the choice
+- 05:32, added before their speeds were known: speeds of `units16` and `units32`, and `nolto` (today's release profile, only without link-time optimisation), then the choice
   by the rules again. The engine timing runs with that choice instead of the shared one, since sharing changes how clones are called, and clones are what the speedups avoid.
 
 ## Verdict
