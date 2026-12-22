@@ -48,7 +48,7 @@ inputs say, for every attack, how much the counterattack does at least and wheth
 | Draft passes of 150 iterations instead of 400 | saves about 40 minutes a cycle | for the next run |
 | No game played twice | the last run lost 7.7 hours to exact copies in its label and gate games | for the next run |
 | Training counts its evaluations toward its thread limit | the Mac no longer runs over 14 threads | in use |
-| Fewer spells started and taken back | 17% of spells are cancelled as soon as the net sees the targets. That costs 7% of all decisions | an idea, not built |
+| Fewer spells started and taken back | the net takes back 1 in 10 spells and 1 in 3 abilities, mostly as soon as it sees the targets. That costs 7% of all decisions | an idea, not built |
 
 Where the time goes: 41% is listing legal moves and 42% is applying them. The net takes about 7%. So the rules engine is the place to save.
 

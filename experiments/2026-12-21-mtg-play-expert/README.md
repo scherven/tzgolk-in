@@ -35,8 +35,8 @@ Search departs from the net on 16% → 18% of searched decisions; entropy 0.34 �
 
 Stopped on the user's word at 21:33, during round 12; it can resume there. A session on the PC then audited it
 (`reports/play-expert audit 2026-12-21.md`): in 60 pods on freshly drafted decks round 11 beat c08 in 263 of 486 games (0.541, about ±0.045).
-Both nets make the same mistakes: they attack into a deadly counterattack, and start spells they then cancel (26% of casts there; 17% in c08's
-own self-play, where it costs 7% of all decisions).
+Both nets make the same mistakes: they attack into a deadly counterattack, and start spells they then cancel (26% of casts there; in c08's
+own self-play 10% of spells and 36% of abilities, which costs 7% of all decisions).
 
 ## Verdict
 No gain worth its time: 0.496 to 0.518 against c08 in rounds 6 to 11 (mean 0.508 ±0.009), after about a million copied decisions. The rule
