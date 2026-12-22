@@ -60,6 +60,12 @@ estimate, or the result, minus the estimate now), by squared error, same folds. 
 | `qgae0.7` | 3,500 | 0.50 | 1.66 ± 0.17 | 0.97 ± 0.06 |
 | `qgae0.85` | 9,000 | 0.66 | 1.21 ± 0.09 | 0.71 ± 0.08 |
 
+**Where the action critic sees something** (`results/by_kind.txt`, held-out, all 2.2 million decisions): share of the one-step
+change explained by the action taken: priority 3.0% (correlation 0.17), attacks 0.8%, blocks 0.3%, targets and mulligans nothing;
+game turns 1-6 3.7%, 7-12 2.4%, 13+ 1.1%. So its gain comes from priority decisions. Attack and block steps, which carry half of an
+update's real gain (`2026-12-22-mtg-credit-by-kind-keep`), stay nearly unreadable one creature at a time: what one creature's
+step is worth depends on the others'.
+
 ## Verdict
 **Passes the rule:** the action critic's advantage has 1.51 ± 0.12 times the real gain of the best plain row from the same fit,
 and 2.56 ± 0.43 times the plan's setting. Half of a 660-game update is signal, against 13,500 games today. It is worth building
@@ -77,6 +83,8 @@ Limits: play-steps i00080 (no floor), FDN; the Adam scaling is per variant; one 
   (`2026-12-22-mtg-credit-lambda-ab` has the base arms).
 - If it holds in training, mixing a little of the result back in (`qgae0.3`) costs only 8% of the measured gain and is the safer
   setting.
+
+- Combat needs another fix than this one: judge the whole declaration (attackers as a set), not each creature's step.
 
 ## Sources
 - `mtg/data.nosync/lab/credit/crit-q` (V, Q per record), `g-q` (gradients), `base` (the judge).
