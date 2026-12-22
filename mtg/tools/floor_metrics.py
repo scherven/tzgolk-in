@@ -22,6 +22,8 @@ Per agent (the event's agent label of the seat):
   the valid attackers' power reaches its life; converted when the attacker
   wins on that turn (a fog, lifegain or removal at instant speed can stop
   it, so a few misses are not the attacker's fault);
+- cast rate by card type: of the nonland cards a player drew (or started
+  with), the share it cast; and the cards it most often drew and never cast;
 - casts per game by card type, and notes by the type of the card chosen
   (instant, sorcery, enchantment, artifact, creature, planeswalker,
   ability, land, combat, other).
@@ -53,6 +55,18 @@ def card_info():
 TYPE_ORDER = ["Planeswalker", "Instant", "Sorcery", "Enchantment", "Artifact", "Creature", "Battle", "Land"]
 
 
+def cast_name(option):
+    """The card a "CastSpell: NAME, NAME, type=..." option casts. Names can
+    hold commas ("Krenko, Mob Boss"), so the repeated name is split in half."""
+    if not option.startswith("CastSpell: "):
+        return None
+    body = re.sub(r", type=.*$", "", option[len("CastSpell: "):])
+    half = (len(body) - 2) // 2
+    if len(body) >= 3 and body[half:half + 2] == ", " and body[:half] == body[half + 2:]:
+        return body[:half]
+    return body.split(",")[0].strip()
+
+
 def kind_of(option, info):
     """The kind of card or action a traced option string names."""
     if option.startswith(("DeclareAttackers", "DeclareBlockers")):
@@ -61,13 +75,23 @@ def kind_of(option, info):
         return "ability"
     if option.startswith("PlayLand"):
         return "land"
-    m = re.match(r"CastSpell: ([^,]+),", option)
-    if m:
-        types = info.get(m.group(1).strip().lower(), (0, 0, []))[2]
+    name = cast_name(option)
+    if name:
+        types = info.get(name.lower(), (0, 0, []))[2]
         for t in TYPE_ORDER:
             if t in types:
                 return t.lower()
     return "other"
+
+
+def cast_rates(drawn, cast, info):
+    by = collections.defaultdict(lambda: [0, 0])
+    for n, k in drawn.items():
+        types = info.get(n.lower(), (0, 0, []))[2]
+        t = next((t.lower() for t in TYPE_ORDER if t in types), "other")
+        by[t][0] += k
+        by[t][1] += cast[n]
+    return {t: [d, round(c / d, 3) if d else None] for t, (d, c) in sorted(by.items())}
 
 
 def main():
@@ -79,6 +103,8 @@ def main():
     is_land = lambda n: info.get(n.lower(), (False, 0, []))[0]
     mv = lambda n: info.get(n.lower(), (False, 99, []))[1]
     casts = collections.defaultdict(collections.Counter)
+    card_drawn = collections.defaultdict(collections.Counter)
+    card_cast = collections.defaultdict(collections.Counter)
     notes_by_kind = collections.defaultdict(collections.Counter)
     A = collections.defaultdict(lambda: collections.Counter())
     notes = collections.defaultdict(collections.Counter)
@@ -98,6 +124,20 @@ def main():
                         elif g["winner"] == g["seats"][p]:
                             A[ag]["score"] += 1
                     by_turn = collections.defaultdict(list)
+                    cast_now = [collections.Counter(), collections.Counter()]
+                    for d in g["decisions"]:
+                        t = d.get("t")
+                        if t and isinstance(d["c"], int) and d["c"] < len(t["options"]):
+                            name = cast_name(t["options"][d["c"]])
+                            if name:
+                                cast_now[d["p"]][name] += 1
+                    for p in (0, 1):
+                        ag = seat_agent[p]
+                        drawn = collections.Counter(n for n in g.get("drawn", [[], []])[p] if not is_land(n))
+                        card_drawn[ag].update(drawn)
+                        # A card counts as cast once per copy drawn at most
+                        # (a cast that was then cancelled shows up too).
+                        card_cast[ag].update({n: min(k, drawn[n]) for n, k in cast_now[p].items() if n in drawn})
                     for d in g["decisions"]:
                         ag = seat_agent[d["p"]]
                         A[ag]["decisions"] += 1
@@ -185,6 +225,8 @@ def main():
             "missed_per_100_games": {k: round(100 * v / g, 1) for k, v in sorted(missed.items())},
             "broke_per_100_games": {k: round(100 * v / g, 1) for k, v in sorted(broke.items())},
             "casts_per_game": {k: round(v / g, 2) for k, v in sorted(casts[ag].items())},
+            "cast_rate_by_type": cast_rates(card_drawn[ag], card_cast[ag], info),
+            "never_cast": [(n, k) for n, k in card_drawn[ag].most_common() if card_cast[ag][n] == 0 and k >= 20][:12],
             "notes_by_kind_per_100": {f"{a} {k}": round(100 * v / g, 1) for (a, k), v in sorted(notes_by_kind[ag].items())},
         }
     text = json.dumps(out, indent=1)

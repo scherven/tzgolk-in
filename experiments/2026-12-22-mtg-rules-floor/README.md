@@ -3,9 +3,9 @@ id: 2026-12-22-mtg-rules-floor
 title: mtg rules floor (obvious plays first, the net only at real decisions)
 area: mtg
 kind: pilot
-status: running
+status: done
 started: 2026-12-22
-ended: 
+ended: 2026-12-22
 machine: pc
 asked_by: user
 recorded: live
@@ -105,12 +105,55 @@ Otherwise report what fails and fix before any training on top.
 
 ## Results
 
+All from trainctl job `floor-final` (code/final-steps.json), binary at commit
+df4c1e7 (iter profile), 500 traced games per pairing, 3 runs per puzzle.
+Full write-up: `reports/Rules floor 2026-12-22.md`.
+
+Decisions reach the net: self-play mode 4, 40 games: 3051 records = 3051 open
+decisions (1268 forced moves unrecorded); ppo.py --mode 4 two iterations,
+parity 1.5e-4, 66-70 records per game (steps mode 103-111); puzzles/open.json
+6/6 (instant or sorcery, player or planeswalker, target, mode, block).
+
+Puzzles solved every run (easy/medium/hard of 20): net i00080+floor 20/18/16,
+floor 20/16/15, phase 17/17/16, net 15/16/15, heuristic 11/15/13,
+floor:random 20/10/8. Unsolved by all: H04 H05 H06 H09 M05.
+
+Games (score %, s.e. ~2.2): floor vs heuristic 67.2 (EE) 66.2 (HH); floor vs
+phase 57.2 EE, 59.5 EH, 44.2 HE, 43.8 HH; heuristic vs phase 38.2, 38.0,
+27.6, 26.6; net vs floor 66.8/67.2, vs heuristic 78.4, vs phase 68.6 EE /
+63.3 HH; net+floor vs net 48.7, vs floor 64.0, vs heuristic 78.9, vs phase
+66.8 EE / 65.2 HH; floor:random vs heuristic 41.8, vs phase 23.4.
+
+Mistakes: land missed % of turns floor 0.2, net 12.8, net+floor 0.3, phase
+0.0, heuristic 0.1; cancels/game net 5.5, others ~0; auditor missed-lethal per
+100 games heuristic 17.8, phase 11.4, net 2.2, floor 0; does-nothing casts per
+100 games heuristic 54.2, net 27.2, phase 10.5. Open-board lethal missed:
+floor 2/650, net 13/564, phase 1/1058.
+
+Cost: collect 15.3 games/s in mode 4 vs 42.8 in mode 1 (14 threads, same net).
+
+Engine: phase's viewer filter strips trigger-firing carriers, so exploring a
+trigger's target/mode choice or a delayed-trigger install from a player's view
+panics (triggers.rs:17205, :1401); the floor skips/catches these. Legitimate
+Businessperson is in the human deck sample but not in card data (never castable).
 
 ## Verdict
 
+The floor does what it was built for: it forces the obvious, strikes the
+clearly wrong, and only open decisions reach the net (checked by count, by
+PPO parity and by the open checks). It passes the decision rule except "even
+with phase" on human decks (44%). It does not make the play-steps net win more
+(48.7% head to head) but removes its land misses, cancels and cast loops and
+lifts its puzzles from 46 to 54/60. The net is still the strongest player.
 
 ## Next
 
+- Train a mode-4 net from i00080 (user's call); speed up the floor's
+  look-ahead first (budget, caching) since collect is 2.8x slower.
+- Use net+floor as the reference "old AI".
+- More hard puzzles around what everything fails.
+- Report the viewer-filter / trigger issue upstream; drop Legitimate
+  Businessperson from the deck sample.
 
 ## Sources
 
