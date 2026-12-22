@@ -27,8 +27,11 @@
 //!   passing (by [`value`]: creatures' power and toughness left, other
 //!   permanents, life) is struck; so is a target that leaves the seat worse
 //!   off than doing nothing while another target doesn't.
+//! - **LandColour**: of two different lands, one that leaves fewer different
+//!   spells castable this turn is struck.
 //! - **Cancel**: cancelling a cast at its targets is struck while a target
-//!   that isn't harmful is left.
+//!   that isn't harmful is left. Modes, X, optional costs and optional
+//!   effects (up to 12 options) are judged as targets are.
 //! - **Unused mana**: in the seat's own second main phase with an empty stack,
 //!   passing is struck while a sorcery-speed spell is castable and the seat has
 //!   nothing it could do at instant speed instead.
@@ -76,6 +79,7 @@ pub enum Why {
     Idle,
     Land,
     LandFirst,
+    LandColour,
     Nothing,
     Harmful,
     Cancel,
@@ -86,8 +90,8 @@ pub enum Why {
 }
 
 impl Why {
-    pub const ALL: [Why; 14] = [
-        Why::First, Why::Mulligan, Why::Keep, Why::Wins, Why::Idle, Why::Land, Why::LandFirst, Why::Nothing, Why::Harmful,
+    pub const ALL: [Why; 15] = [
+        Why::First, Why::Mulligan, Why::Keep, Why::Wins, Why::Idle, Why::Land, Why::LandFirst, Why::LandColour, Why::Nothing, Why::Harmful,
         Why::Cancel, Why::Unused, Why::Lethal, Why::SwingBack, Why::Survive,
     ];
 
@@ -100,6 +104,7 @@ impl Why {
             Why::Idle => "idle_step",
             Why::Land => "land",
             Why::LandFirst => "land_first",
+            Why::LandColour => "land_colour",
             Why::Nothing => "does_nothing",
             Why::Harmful => "harmful",
             Why::Cancel => "cancel",
@@ -285,6 +290,14 @@ impl Explorer {
 /// `skip`: the object whose own change doesn't count (the card cast, or the
 /// source of an ability). None when nothing could be resolved.
 pub fn explore(view: &GameState, me: PlayerId, action: &GameAction, skip: ObjectId, cast: bool, budget: usize) -> Option<Outcome> {
+    // The copy is a player's view of the game: hidden cards are stand-ins, and
+    // the engine can trip over one of its own invariants there (seen with an
+    // ETB trigger's target choice). A panic in the copy means "unknown",
+    // never the end of the real game.
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| explore_inner(view, me, action, skip, cast, budget))).ok().flatten()
+}
+
+fn explore_inner(view: &GameState, me: PlayerId, action: &GameAction, skip: ObjectId, cast: bool, budget: usize) -> Option<Outcome> {
     let before = view.stack.is_empty().then(|| fingerprint(view, skip));
     let mut copy = view.clone();
     apply_as_current(&mut copy, action.clone()).ok()?;
@@ -338,6 +351,17 @@ pub fn judge(view: &GameState, me: PlayerId, candidates: &[CandidateAction], ste
             WaitingFor::MulliganDecision { .. } => mulligan(view, me, candidates, &mut v),
             WaitingFor::Priority { .. } => priority(view, me, candidates, &mut v),
             WaitingFor::TargetSelection { .. } | WaitingFor::TriggerTargetSelection { .. } => targets(view, me, candidates, &mut v),
+            // The other choices made while a spell is cast or resolves: the
+            // same rules as for targets, where the options are few.
+            WaitingFor::ModeChoice { .. }
+            | WaitingFor::AbilityModeChoice { .. }
+            | WaitingFor::ChooseXValue { .. }
+            | WaitingFor::OptionalCostChoice { .. }
+            | WaitingFor::OptionalEffectChoice { .. }
+                if candidates.len() <= 12 =>
+            {
+                targets(view, me, candidates, &mut v)
+            }
             _ => {}
         }
     }
@@ -400,6 +424,15 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
             for i in (0..n).filter(|i| !lands.contains(i)) {
                 v.strike(i, Why::LandFirst);
             }
+            // A land that leaves fewer different spells castable this turn
+            // than another land would is struck.
+            let casts: Vec<usize> = lands.iter().map(|&i| castable_after(view, me, &candidates[i].action)).collect();
+            let most = casts.iter().copied().max().unwrap_or(0);
+            for (k, &i) in lands.iter().enumerate() {
+                if casts[k] < most {
+                    v.strike(i, Why::LandColour);
+                }
+            }
         }
         return;
     }
@@ -435,6 +468,27 @@ fn priority(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &
     }
 }
 
+/// How many different cards I could cast right after this land.
+fn castable_after(view: &GameState, me: PlayerId, land: &GameAction) -> usize {
+    let mut copy = view.clone();
+    if apply_as_current(&mut copy, land.clone()).is_err() {
+        return 0;
+    }
+    if !matches!(copy.waiting_for, WaitingFor::Priority { player } if player == me) {
+        return 0;
+    }
+    let mut ids: Vec<ObjectId> = legal_actions(&copy)
+        .into_iter()
+        .filter_map(|c| match c {
+            GameAction::CastSpell { object_id, .. } => Some(object_id),
+            _ => None,
+        })
+        .collect();
+    ids.sort();
+    ids.dedup();
+    ids.len()
+}
+
 fn targets(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &mut Verdict) {
     let n = candidates.len();
     let cancel = candidates.iter().position(|c| matches!(c.action, GameAction::CancelCast));
@@ -444,6 +498,9 @@ fn targets(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &m
         if Some(i) != cancel {
             outs[i] = explore(view, me, &c.action, ObjectId(u64::MAX), false, BUDGET);
         }
+    }
+    if std::env::var_os("MTG_FLOOR_DEBUG").is_some() {
+        eprintln!("floor targets now {now}: {:?}", outs.iter().map(|o| o.map(|o| (o.wins, o.nothing, o.best))).collect::<Vec<_>>());
     }
     if let Some(i) = outs.iter().position(|o| o.is_some_and(|o| o.wins)) {
         v.force(i, Why::Wins);
@@ -456,6 +513,24 @@ fn targets(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &m
     for (i, o) in outs.iter().enumerate() {
         if o.is_some() && !ok(o) {
             v.strike(i, Why::Harmful);
+        }
+    }
+    // A choice that makes the spell do nothing (X=0, a target it can't
+    // affect) is struck while a choice that does something is left. With the
+    // spell already on the stack there is no "before" to compare with, so a
+    // target or X that leaves the board's value where it is counts as nothing
+    // when another one raises it.
+    let does = |o: &Option<Outcome>| ok(o) && o.is_some_and(|o| !o.nothing);
+    let plain = matches!(
+        view.waiting_for,
+        WaitingFor::TargetSelection { .. } | WaitingFor::TriggerTargetSelection { .. } | WaitingFor::ChooseXValue { .. }
+    );
+    let raises = plain && outs.iter().any(|o| o.is_some_and(|o| o.best >= now + 0.5));
+    if outs.iter().any(does) || raises {
+        for (i, o) in outs.iter().enumerate() {
+            if o.is_some_and(|o| o.nothing || (raises && (o.best - now).abs() < 0.01)) {
+                v.strike(i, Why::Nothing);
+            }
         }
     }
     if let Some(c) = cancel {

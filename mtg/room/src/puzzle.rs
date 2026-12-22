@@ -6,7 +6,8 @@
 //! (it played a land), `cast:NAME` (NAME left its hand), `keep:NAME` (NAME is
 //! still in its hand), `kill:NAME` (the opponent's NAME is off the
 //! battlefield), `alive:NAME` (its own NAME is on the battlefield),
-//! `pt:NAME:P/T` (its own NAME has that power and toughness).
+//! `pt:NAME:P/T` (its own NAME has that power and toughness). Sides may
+//! also start with cards in the graveyard.
 //!
 //! The position is set up from a real game: both decks hold the puzzle's
 //! cards plus filler basics, the game is started and played to the first
@@ -21,6 +22,7 @@ use std::collections::HashMap;
 
 use engine::ai_support::legal_actions;
 use engine::game::engine::apply_as_current;
+use engine::types::actions::DebugAction;
 use engine::types::actions::{GameAction, MulliganChoice};
 use engine::types::card_type::CoreType;
 use engine::types::game_state::{GameState, WaitingFor};
@@ -59,6 +61,8 @@ pub struct Side {
     pub hand: Vec<String>,
     #[serde(default)]
     pub battlefield: Vec<Card>,
+    #[serde(default)]
+    pub graveyard: Vec<String>,
     /// Library filler (default: 20 basics of the side's first basic on the battlefield, else Plains).
     #[serde(default)]
     pub library: Vec<String>,
@@ -96,6 +100,7 @@ const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 fn deck(side: &Side) -> Vec<String> {
     let mut d: Vec<String> = side.hand.clone();
     d.extend(side.battlefield.iter().map(|c| c.name().to_string()));
+    d.extend(side.graveyard.iter().cloned());
     if side.library.is_empty() {
         let basic = side.battlefield.iter().map(Card::name).find(|n| BASICS.contains(n)).unwrap_or("Plains");
         d.extend(std::iter::repeat_n(basic.to_string(), 20));
@@ -111,28 +116,16 @@ fn find(s: &GameState, owner: PlayerId, zone: Zone, name: &str) -> Option<Object
     ids.first().copied()
 }
 
-/// Move a card between library, hand and battlefield by editing the zone
-/// lists, as a card already there would be (no triggers, no replacement
-/// effects: phase keeps its zone mover to itself outside test builds).
-fn relocate(s: &mut GameState, id: ObjectId, owner: PlayerId, to: Zone) {
-    let k = owner.0 as usize;
-    let Some(from) = s.objects.get(&id).map(|o| o.zone) else { return };
-    match from {
-        Zone::Library => s.players[k].library.retain(|x| *x != id),
-        Zone::Hand => s.players[k].hand.retain(|x| *x != id),
-        Zone::Battlefield => s.battlefield.retain(|x| *x != id),
-        _ => return,
-    }
-    match to {
-        Zone::Library => s.players[k].library.push_back(id),
-        Zone::Hand => s.players[k].hand.push_back(id),
-        Zone::Battlefield => s.battlefield.push_back(id),
-        _ => return,
-    }
-    if let Some(o) = s.objects.get_mut(&id) {
-        o.zone = to;
-        o.controller = owner;
-    }
+/// Move a card to another zone with the engine's own debug move, as raw
+/// placement: no triggers, replacements or state-based actions, but every
+/// side table the engine keeps for a zone change stays consistent.
+fn relocate(s: &mut GameState, id: ObjectId, _owner: PlayerId, to: Zone) -> Result<(), String> {
+    let was = s.debug_mode;
+    s.debug_mode = true;
+    let action = GameAction::Debug(DebugAction::MoveToZone { object_id: id, to_zone: to, library_position: None, simulate: false });
+    let r = engine::game::engine::apply(s, PlayerId(0), action);
+    s.debug_mode = was;
+    r.map(|_| ()).map_err(|e| format!("debug move refused: {e:?}"))
 }
 
 /// The puzzle's position, and the two decks it was set up from.
@@ -169,15 +162,19 @@ pub fn build(cards: &CardPool, p: &Puzzle, seed: u64) -> Result<(GameState, [Vec
         // Everything back to the library, then the puzzle's cards out of it.
         let hand: Vec<ObjectId> = s.players[k].hand.iter().copied().collect();
         for id in hand {
-            relocate(&mut s, id, me, Zone::Library);
+            relocate(&mut s, id, me, Zone::Library)?;
         }
         for name in &side.hand {
             let id = find(&s, me, Zone::Library, name).ok_or(format!("{}: no {name} for the hand", p.name))?;
-            relocate(&mut s, id, me, Zone::Hand);
+            relocate(&mut s, id, me, Zone::Hand)?;
         }
         for c in &side.battlefield {
             let id = find(&s, me, Zone::Library, c.name()).ok_or(format!("{}: no {} for the battlefield", p.name, c.name()))?;
-            relocate(&mut s, id, me, Zone::Battlefield);
+            relocate(&mut s, id, me, Zone::Battlefield)?;
+        }
+        for name in &side.graveyard {
+            let id = find(&s, me, Zone::Library, name).ok_or(format!("{}: no {name} for the graveyard", p.name))?;
+            relocate(&mut s, id, me, Zone::Graveyard)?;
         }
         // CR 302.6: creatures here since the start of the turn can attack.
         let mut tapped: HashMap<&str, usize> = HashMap::new();

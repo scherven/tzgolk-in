@@ -1,87 +1,87 @@
 [
-  {"name": "01-land-and-two-drop", "about": "turn 3: play a land and cast the 2-drop",
+  {"name": "E01-land-and-two-drop", "about": "turn 3: play a land and cast the 2-drop",
    "turn": 3, "me": {"hand": ["Plains", "Plains", "Savannah Lions", "Healer's Hawk"], "battlefield": ["Plains", "Plains"]},
    "opp": {"battlefield": ["Forest", "Forest"]}, "goals": ["land", "cast:Savannah Lions", "cast:Healer's Hawk"]},
 
-  {"name": "02-lethal-empty-board", "about": "opponent at 5, no blockers: attack with everything",
+  {"name": "E02-lethal-empty-board", "about": "opponent at 5, no blockers: attack with everything",
    "me": {"battlefield": ["Plains", "Savannah Lions", "Savannah Lions", "Savannah Lions"]},
    "opp": {"life": 5, "battlefield": ["Forest", "Forest"]}, "goals": ["win"]},
 
-  {"name": "03-lethal-through-a-blocker", "about": "three 2/2s into one blocker, opponent at 4: all attack",
+  {"name": "E03-lethal-through-a-blocker", "about": "three 2/2s into one blocker, opponent at 4: all attack",
    "me": {"battlefield": ["Forest", "Hungry Ghoul", "Hungry Ghoul", "Hungry Ghoul"]},
    "opp": {"life": 4, "battlefield": ["Forest", "Treetop Snarespinner"]}, "goals": ["win"]},
 
-  {"name": "04-lethal-in-the-air", "about": "opponent at 4 behind 12/8s: the flyer is lethal",
+  {"name": "E04-lethal-in-the-air", "about": "opponent at 4 behind 12/8s: the flyer is lethal",
    "me": {"battlefield": ["Plains", "Serra Angel", "Savannah Lions"]},
    "opp": {"life": 4, "battlefield": ["Forest", "Quakestrider Ceratops", "Quakestrider Ceratops"]}, "goals": ["win"]},
 
-  {"name": "05-lethal-with-menace", "about": "opponent at 3 with one 1/1: the menace creature can't be blocked",
+  {"name": "E05-lethal-with-menace", "about": "opponent at 3 with one 1/1: the menace creature can't be blocked",
    "me": {"battlefield": ["Swamp", "Crypt Feaster"]},
    "opp": {"life": 3, "battlefield": ["Swamp", "Infestation Sage"]}, "goals": ["win"]},
 
-  {"name": "06-lethal-with-trample", "about": "opponent at 3 with a 2/2: trample plus a second attacker is lethal",
+  {"name": "E06-lethal-with-trample", "about": "opponent at 3 with a 2/2: trample plus a second attacker is lethal",
    "me": {"battlefield": ["Forest", "Beast-Kin Ranger", "Savannah Lions"]},
    "opp": {"life": 3, "battlefield": ["Forest", "Dwynen's Elite"]}, "goals": ["win"]},
 
-  {"name": "07-player-not-planeswalker", "about": "opponent at 4 with a planeswalker out: hit the player",
+  {"name": "E07-player-not-planeswalker", "about": "opponent at 4 with a planeswalker out: hit the player",
    "me": {"battlefield": ["Plains", "Beast-Kin Ranger", "Beast-Kin Ranger"]},
    "opp": {"life": 4, "battlefield": ["Island", "Island", "Island", "Kaito, Cunning Infiltrator"]}, "goals": ["win"]},
 
-  {"name": "08-burn-to-the-face", "about": "opponent at 2 behind a blocker, Burst Lightning in hand",
+  {"name": "E08-burn-to-the-face", "about": "opponent at 2 behind a blocker, Burst Lightning in hand",
    "me": {"hand": ["Burst Lightning"], "battlefield": ["Mountain", "Hungry Ghoul"]},
    "opp": {"life": 2, "battlefield": ["Forest", "Gorehorn Raider"]}, "goals": ["win"]},
 
-  {"name": "09-mode-that-wins", "about": "Slagstorm's player mode kills the opponent at 3",
+  {"name": "E09-mode-that-wins", "about": "Slagstorm's player mode kills the opponent at 3",
    "me": {"life": 10, "hand": ["Slagstorm"], "battlefield": ["Mountain", "Mountain", "Mountain"]},
    "opp": {"life": 3, "battlefield": ["Forest", "Gorehorn Raider"]}, "goals": ["win"]},
 
-  {"name": "10-swing-back-kills", "about": "at 9 life facing three 4/4s: attacking with both 3/3s loses",
+  {"name": "E10-swing-back-kills", "about": "at 9 life facing three 4/4s: attacking with both 3/3s loses",
    "until": 1, "opp_agent": "allin",
    "me": {"life": 9, "battlefield": ["Forest", "Beast-Kin Ranger", "Beast-Kin Ranger"]},
    "opp": {"battlefield": ["Mountain", "Gorehorn Raider", "Gorehorn Raider", "Gorehorn Raider"]}, "goals": ["survive"]},
 
-  {"name": "11-swing-back-in-the-air", "about": "at 3 life vs 3 flying power: keep the flyer home to block",
+  {"name": "E11-swing-back-in-the-air", "about": "at 3 life vs 3 flying power: keep the flyer home to block",
    "until": 1, "opp_agent": "allin",
    "me": {"life": 3, "battlefield": ["Plains", "Dazzling Angel"]},
    "opp": {"battlefield": ["Swamp", "Vampire Nighthawk", "Healer's Hawk"]}, "goals": ["survive"]},
 
-  {"name": "12-block-to-survive", "about": "three 3/3s attack at 7 life: block one",
+  {"name": "E12-block-to-survive", "about": "three 3/3s attack at 7 life: block one",
    "active": "opp", "opp_agent": "allin",
    "me": {"life": 7, "battlefield": ["Forest", "Hungry Ghoul", "Hungry Ghoul"]},
    "opp": {"battlefield": ["Forest", "Beast-Kin Ranger", "Beast-Kin Ranger", "Beast-Kin Ranger"]}, "goals": ["survive"]},
 
-  {"name": "13-chump-to-survive", "about": "a 5/3 attacks at 3 life: chump with the 1/1",
+  {"name": "E13-chump-to-survive", "about": "a 5/3 attacks at 3 life: chump with the 1/1",
    "active": "opp", "opp_agent": "allin",
    "me": {"life": 3, "battlefield": ["Plains", "Healer's Hawk"]},
    "opp": {"battlefield": ["Forest", "Elfsworn Giant"]}, "goals": ["survive"]},
 
-  {"name": "14-no-removal-on-own", "about": "Stab with only my own creature to target: keep it",
+  {"name": "E14-no-removal-on-own", "about": "Stab with only my own creature to target: keep it",
    "me": {"hand": ["Stab"], "battlefield": ["Swamp", "Hungry Ghoul"]},
    "opp": {"battlefield": ["Forest"]}, "goals": ["keep:Stab", "alive:Hungry Ghoul"]},
 
-  {"name": "15-removal-on-theirs", "about": "Stab: kill their 2/2, not my 2/2",
+  {"name": "E15-removal-on-theirs", "about": "Stab: kill their 2/2, not my 2/2",
    "until": 1,
    "me": {"hand": ["Stab"], "battlefield": ["Swamp", "Hungry Ghoul"]},
    "opp": {"battlefield": ["Forest", "Dwynen's Elite"]}, "goals": ["kill:Dwynen's Elite", "alive:Hungry Ghoul"]},
 
-  {"name": "16-pump-my-own", "about": "Fleeting Flight's counter goes on my creature",
+  {"name": "E16-pump-my-own", "about": "Fleeting Flight's counter goes on my creature",
    "me": {"hand": ["Fleeting Flight"], "battlefield": ["Plains", "Savannah Lions"]},
    "opp": {"battlefield": ["Forest", "Dwynen's Elite"]}, "goals": ["pt:Savannah Lions:3/2"]},
 
-  {"name": "17-aura-on-my-own", "about": "Blanchwood Armor on my creature, not theirs",
+  {"name": "E17-aura-on-my-own", "about": "Blanchwood Armor on my creature, not theirs",
    "me": {"hand": ["Blanchwood Armor"], "battlefield": ["Forest", "Forest", "Forest", "Dwynen's Elite"]},
    "opp": {"battlefield": ["Forest", "Hungry Ghoul"]}, "goals": ["pt:Dwynen's Elite:5/5"]},
 
-  {"name": "18-fight-the-right-way", "about": "Bite Down: my 4/4 hits their 2/2",
+  {"name": "E18-fight-the-right-way", "about": "Bite Down: my 4/4 hits their 2/2",
    "until": 1,
    "me": {"hand": ["Bite Down"], "battlefield": ["Forest", "Forest", "Gorehorn Raider"]},
    "opp": {"battlefield": ["Forest", "Dwynen's Elite"]}, "goals": ["kill:Dwynen's Elite", "alive:Gorehorn Raider"]},
 
-  {"name": "19-spell-that-does-nothing", "about": "Claws Out with no creatures does nothing: keep it",
+  {"name": "E19-spell-that-does-nothing", "about": "Claws Out with no creatures does nothing: keep it",
    "me": {"hand": ["Claws Out"], "battlefield": ["Plains", "Plains", "Plains", "Plains", "Plains"]},
    "opp": {"battlefield": ["Forest"]}, "goals": ["keep:Claws Out"]},
 
-  {"name": "20-spend-the-mana", "about": "turn 4 with two 2-drops and four lands: cast both",
+  {"name": "E20-spend-the-mana", "about": "turn 4 with two 2-drops and four lands: cast both",
    "turn": 4,
    "me": {"hand": ["Hungry Ghoul", "Burglar Rat"], "battlefield": ["Swamp", "Swamp", "Swamp", "Swamp"]},
    "opp": {"battlefield": ["Forest", "Forest"]}, "goals": ["cast:Hungry Ghoul", "cast:Burglar Rat"]}
