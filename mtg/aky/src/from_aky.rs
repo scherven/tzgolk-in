@@ -67,11 +67,10 @@ pub fn view(layer: &Layer, deck: &Arc<Vec<(Name, u32)>>) -> View {
         }
         let o = &state.objects[id];
         let source = o.ability.map_or(Some(id), |a| state.current_object(a.source));
-        // The source may lie where `me` can't look: in the opponent's hand, in a library.
-        if let Some(s) = source.filter(|&s| look.is_hidden(&state.objects[s])) {
-            all.push((look.id(s), s));
-        }
-        stack.push(Entry { controller: o.controller.0, source: source.map(|s| look.id(s)), name: source.map(|s| look.name(s)) });
+        // The source may lie where `me` can't look, in the opponent's hand or a library:
+        // then it is no card of the view, and "Hidden Card" by name.
+        let known = source.filter(|&s| !look.is_hidden(&state.objects[s]));
+        stack.push(Entry { controller: o.controller.0, source: known.map(|s| look.id(s)), name: source.map(|s| look.name(s)) });
     }
 
     all.sort_unstable_by_key(|x| x.0);
