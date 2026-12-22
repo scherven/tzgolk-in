@@ -145,6 +145,9 @@ The other test programs didn't run again after the last repairs.
 
 4,800 different games. No program ended with an error. Both sources were compared with their commits after the run. Speed wasn't timed on this base. Elapsed time of the replays in step B, start-up included and with other runs beside them: NEW 0.44 of OLD (geometric mean of 48 pairs, 0.36 to 0.70), a rough number.
 
+**After the merge, 11:19 to 11:30** (`code/merge-rebuild.sh`; the user said yes at about 11:18). `tzgolk/base` fast-forwarded to 67b16c33ba, `play-undisplayed.patch` committed as a8cf1ac, programs rebuilt (6 min 8 s). All mtg-room and mtg-ai tests pass. Old programs against new, from the same player sources (the play session's uncommitted floor work included): rooms equal (heuristic and `phase:hard`), 200 of 200 net games equal (FDN, mode 1, no floor, seed 777). Processor time for those games 63.1 s and 34.1 s, one run each, start-up included, other work on the machine. The queue step ended with rc 1 because the script lacked `MTG_FORMAT` and called `mtg-play` instead of `mtg` for the net games; both are repaired in the script, and that part was run by hand.
+A trap: `phase_commit` in a game log is read from the `phase.nosync` folder at run time, so the old programs' logs name 67b16c33ba too.
+
 On the side:
 
 **Our own code: a deck's cards kept between games** (`mtg/research/bridge2/patches/room-keep-deck-cards.patch`, `mtg/room` only). Measured, no gain visible, not landed; worth one more look only on a quiet machine. The coordinator built and ran it on 0.146 (`mtg-play13` against `mtg-play13-keep`; runs in `mtg/data.nosync/lab/perfws/keep/`):
@@ -167,8 +170,7 @@ I had expected 5% of the cycles. The noise is larger than that, so it can't be r
 **Yes: about 2.5 times as fast on one thread and 2.2 times on ten, with no game changed in the sets tested.** Both rules are met: A to D found no difference on the final commit, and self-play in mode 1 needs 0.41 ± 0.13 of the cycles (the rule asked for less than 0.95). The timing is from before the last base change and the last repairs. Not covered: other sets, four players, the PC.
 
 ## Next
-- The user decides whether `tzgolk/perf` is merged into `tzgolk/base`, and whether the keyword-order fix is taken. Both are recommended.
-- The player then needs its one-line change (`mtg/research/bridge2/patches/play-undisplayed.patch`).
+- Done on 2026-12-22: merged into `tzgolk/base` with the keyword-order fix, and the player's change made.
 - Before the next large run: time OLD and NEW once more on the merged base, and on the PC.
 - The next place to look for speed is applying actions (48% of NEW's time).
 
