@@ -50,7 +50,7 @@ Can our phase engine take upstream's 132 new commits without losing our fixes, a
 |---|---|
 | ORI | 23 (unchanged) |
 | FDN | 0 |
-| DSK | 4 by my count, which was wrong: the same data flags 8 (see Fixes) |
+| DSK | 4 counting front halves only; 8 with the back halves of two-part cards |
 
 **Fixes** (branch `tzgolk/fix-ori`, 26 commits, HEAD 14c2535128; finished 04:45, not merged). The commit subjects say "untested" because they were written before each test batch; batches 9 and 10 tested them.
 
@@ -65,7 +65,7 @@ Coverage, counting every card in the set and not just the draft pool:
 - Across all 36,354 cards: 25 became supported, none lost support (coordinator's comparison of the two coverage files). 39 cards' parses changed.
 - **Fixed in ORI:** Swift Reckoning, Chandra's Fury, Chandra Fire of Kaladesh, Prism Ring, Gilt-Leaf Winnower, Goblin Glory Chaser, Honored Hierarch, Enshrouding Mist, Suppression Bonds, Vine Snare, Touch of Moonglove, Nissa Sage Animist, Kothophed, Erebos's Titan, Jace Telepath Unbound.
 - **False flags cleared:** Joraga Invocation, Sentinel of the Eternal Watch, Send to Sleep.
-- **Fixed in FDN:** Secluded Courtyard, Divine Resilience's cast refusal. Midnight Snack's refusal could not be reproduced.
+- **Fixed in FDN:** Secluded Courtyard, and Divine Resilience's castability in a test (but see the play check). Midnight Snack's refusal could not be reproduced.
 - **Fixed in DSK:** Weight Room, Slimy Aquarium, Rickety Gazebo.
 - **Tests:** full workspace 65,362 passed, 2 failed (the known phase-ai pair). One test was skipped, `game_state_stack_budget`: it overflows the stack on base too.
 - **A regression found and fixed on the way:** the retained-type fix made phase's AI repeat a pointless land activation (`production_scorer_rejects_a_redundant_repeat_under_an_umbra`); fixed in 14c2535128. `cargo ai-gate` was not run.
@@ -74,15 +74,36 @@ Coverage, counting every card in the set and not just the draft pool:
   - The 10 FDN cards with occasional CastNotCompletable refusals: not investigated.
   - The other unsupported cards each need something the engine lacks, such as a scope on regenerate, a source filter on can't-be-targeted, or spell mastery's "instead" on a later line.
 
-**Play check before merging:** queued 05:20 as night-queue steps `306-a-room-build` and `306-b-room-check` (`code/room-build.sh`, `code/room-check.sh`), to run after the other session's timings.
-- 50 rooms (600 games) of heuristic agents per set and arm: the fix branch with its still-unsupported cards banned (ORI, FDN, DSK), the fix branch with nothing banned (ORI, DSK), and base b0bbee8ebc (ORI, FDN).
-- The program is an `iter` build (32 code units, shared generics), not a release build, so compare its refusals and unfinished games with base, not its speed.
+**Play check** (07:26 to 07:40; `code/room-check.sh`, comparison in `code/room-compare.py`): 50 rooms, 600 games of heuristic agents, per row. Passes.
+
+| Engine | Set | Banned | Unfinished | Refusals per 100 games |
+|---|---|---|---|---|
+| fix 14c2535128 | ORI | 7 | 0 | 0 |
+| fix | ORI | none | 0 | 0 |
+| fix | FDN | none | 0 | 12 ± 24 |
+| fix | DSK | 4 | 0 | 36.8 ± 13 |
+| fix | DSK | none | 0 | 40.2 ± 15 |
+| base b0bbee8ebc | ORI | 23 | 0 | 0 |
+| base | FDN | none | 0 | 12 ± 24 |
+| base | DSK | 4 | 0 | 36.8 ± 13 |
+
+- **FDN and DSK games are identical on both engines**, all 600 each, move for move. So the fixes broke nothing there, but these games don't exercise them either: the fixed DSK door halves are rarely drawn (1 to 3 games each) and Secluded Courtyard never was.
+- **FDN refusals:** 72 of them are Midnight Snack in one game, the rest single CastNotCompletable. Divine Resilience has none on either engine (drawn in 49 games), so its earlier 292 refusals can't be credited to this branch.
+- **DSK refusals:** 1 game in 10 has one. Most are paying for Fear of Exposure and Fear of Isolation (additional costs), then choosing a half of a two-part room. Also on base, so not new.
+- The first run (night-queue step 306-b) ended with rc 4 because the night job sets MTG_PHASE to old card data that the vocabulary program can't read. The games were fine; the script now unsets it.
+
+**Ban rule bug found:** the room program looked only at the front of a two-part card, so 63 such cards in the draft pools (4 in DSK, 3 in ORI) were let in although their back half is flagged. That is why the play check bans 4 DSK cards while coverage flags 8. Fixed in `mtg/room/src/cards.rs`; its test is queued (`code/room-ban-test.sh`).
 
 ## Verdict
 
+The branch meets the rule for merging into base: no test that passed before fails, the remaining ORI gaps are explained, and the no-ban ORI check has 0 unfinished games and 0 refusals. The merge waits until the other session's engine checks no longer need `phase.nosync` where it is.
 
 ## Next
 
+- Merge `tzgolk/fix-ori` into `tzgolk/base`, install its card data, append new rules tokens and rebuild the mtg programs.
+- DSK's additional-cost refusals (Fear of Exposure, Fear of Isolation) and the two-part room choice, before any DSK training.
+- FDN: Midnight Snack's repeated refusal, and the CastNotCompletable cards.
+- First life gain each turn (Cat Collector, Vanguard Seraph).
 
 ## Sources
 

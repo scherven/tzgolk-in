@@ -46,7 +46,7 @@ def label(fmt: str) -> str:
 
 
 def vocabulary(fmt: str, names_bin: str) -> set:
-    out = subprocess.run([names_bin, "cards"], env={**os.environ, "MTG_FORMAT": fmt}, capture_output=True, text=True, check=True).stdout
+    out = subprocess.run([names_bin, "cards"], env={**os.environ, "MTG_FORMAT": fmt}, stdout=subprocess.PIPE, text=True, check=True).stdout
     return set(json.loads(out))
 
 
