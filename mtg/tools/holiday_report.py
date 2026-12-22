@@ -2,6 +2,7 @@
 """Fills the data files of the holiday report page (mtg/HOLIDAY_PLAN.md), in mtg/data.nosync/holiday/report.
 
 usage: python3.12 mtg/tools/holiday_report.py collect            # needs, run, progress, signs, fixes, health (about 10 s)
+       python3.12 mtg/tools/holiday_report.py decide "WHAT" --why "..." [--instead "..."] [--by "Card sweep"]
        python3.12 mtg/tools/holiday_report.py puzzles NET --name "Cycle 1"      # NET.safetensors plays all puzzles
        python3.12 mtg/tools/holiday_report.py puzzles --baseline                # the players a net is compared with
 
@@ -13,6 +14,8 @@ collect writes
   signs.json     the warning signs of MODEL_TRAINING_PLAN.md, each "fine", "look at this", "too early" or "not measured"
   fixes.json     what became of the card fixes handed to the tester
   health.json    both computers
+decide adds a decision to holiday/decisions.jsonl, which only grows, and writes decisions.json (newest first). collect says
+so when the newest check-in has no decision: leaving everything as it is counts as one.
 puzzles writes puzzles.json (one row per player, solved in all three tries) and keeps the names in holiday/puzzles-solved.json.
 
 A file that can't be filled (the PC doesn't answer) keeps its old content, and the program says so and ends with code 1.
@@ -145,7 +148,7 @@ def run_rows(m: str, r: dict, log: list, evals: list) -> tuple:
 
 # ---------------------------------------------------------------- warning signs
 
-def signs(log: list, prog: list, puzzles: list, solved: dict) -> list:
+def signs(log: list, prog: list, puzzles: list, solved: dict, habits: dict) -> list:
     """Thresholds are deliberately wide: they catch a broken run, not a mediocre one."""
     rows, last = [], log[-3:]
     early = len(log) < 5
@@ -159,7 +162,14 @@ def signs(log: list, prog: list, puzzles: list, solved: dict) -> list:
     else:
         add("Always or never passing", "look at this" if p < 0.05 or p > 0.95 else "fine", f"It passes {p:.0%} of the times it could also do something.")
 
-    add("Always attacking", "not measured", "The training log doesn't record how often it attacks.")
+    played = [(n, h) for n, h in habits.items() if h["kind"] == "cycle"]
+    if not played:
+        add("Always attacking", "too early", "Measured in recorded games once a run has finished.")
+    else:
+        n, h = played[-1]
+        none = h["combat"]["none"]
+        add("Always attacking", "not measured" if none is None else "look at this" if none < 0.03 or none > 0.6 else "fine",
+            "It never had an attack to decide." if none is None else f"{n} stays home in {none:.0%} of the turns it could attack.")
 
     ent = {k: mean([(x.get("kinds") or {}).get(k, {}).get("ent") for x in last]) for k in KINDS}
     before = {k: mean([(x.get("kinds") or {}).get(k, {}).get("ent") for x in log[-13:-10]]) for k in KINDS}
@@ -185,6 +195,14 @@ def signs(log: list, prog: list, puzzles: list, solved: dict) -> list:
     else:
         e = past[-1]
         add("Losing to its own earlier version", "look at this" if e["win"] + e["ci"] < 0.5 else "fine", f"It wins {e['win']:.1%} (±{100 * e['ci']:.1f}) of games against it.")
+
+    if len(played) < 2:
+        add("More obvious mistakes than before", "too early", "Needs two finished runs to compare.")
+    else:
+        (a, x), (b, y) = [(n, h["mistakes"]["all"]) for n, h in played[-2:]]
+        games = [h["games"] for _, h in played[-2:]]
+        se = math.sqrt(100 * x / games[0] + 100 * y / games[1])  # per 100 games, counts as Poisson
+        add("More obvious mistakes than before", "look at this" if y - x > 3 * se else "fine", f"{b} makes {y:.0f} per 100 games, {a} made {x:.0f}.")
 
     nets = [r["player"] for r in puzzles if r["kind"] == "cycle"]
     if len(nets) < 2:
@@ -216,6 +234,38 @@ def fixes() -> list:
     return [{"state": k, "fixes": n, "cards": c} for k, (n, c) in count.items() if n or k in always]
 
 
+# ---------------------------------------------------------------- decisions
+
+def decide(what: str, why: str, instead: str = "", by: str = "Check-in", when: str = ""):
+    if not what.strip() or not why.strip():
+        sys.exit("a decision needs what and --why")
+    if when:
+        time.strptime(when, "%Y-%m-%d %H:%M")
+    row = {"when": when or time.strftime("%Y-%m-%d %H:%M"), "by": by, "decision": what.strip(), "why": why.strip(), "instead": instead.strip() or None}
+    HOLIDAY.mkdir(parents=True, exist_ok=True)
+    with (HOLIDAY / "decisions.jsonl").open("a") as f:
+        f.write(json.dumps(row) + "\n")
+    write("decisions.json", decisions())
+    print(json.dumps(row))
+
+
+def decisions() -> list:
+    try:
+        rows = [json.loads(l) for l in (HOLIDAY / "decisions.jsonl").read_text().splitlines() if l.strip()]
+    except FileNotFoundError:
+        return []
+    return sorted(reversed(rows), key=lambda r: r["when"], reverse=True)
+
+
+def undecided() -> str | None:
+    """The newest check-in, if no decision was logged in the three hours before it or since."""
+    rows = read(OUT / "checkins.json", [])
+    if not rows:
+        return None
+    t = lambda s: time.mktime(time.strptime(s, "%Y-%m-%d %H:%M"))
+    return None if any(t(d["when"]) > t(rows[0]["when"]) - 3 * 3600 for d in decisions()) else rows[0]["when"]
+
+
 # ---------------------------------------------------------------- all of it
 
 def collect() -> int:
@@ -232,6 +282,7 @@ def collect() -> int:
     part("needs", lambda: needs(s))
     part("health", lambda: hs.health_rows(s))
     part("fixes", fixes)
+    part("decisions", decisions)
     try:
         m, r, log = current(cfg, s)
         if log:
@@ -239,7 +290,7 @@ def collect() -> int:
             now, prog = run_rows(m, r, log, evals)
             part("run", lambda: [now])
             part("progress", lambda: prog)
-            part("signs", lambda: signs(log, prog, read(OUT / "puzzles.json", []), read(HOLIDAY / "puzzles-solved.json", {})))
+            part("signs", lambda: signs(log, prog, read(OUT / "puzzles.json", []), read(HOLIDAY / "puzzles-solved.json", {}), read(HOLIDAY / "habits.json", {})))
         else:
             failed.append("run, progress, signs: no training run found")
     except Exception as e:
@@ -248,6 +299,8 @@ def collect() -> int:
         print(f"{n}: {json.dumps(read(OUT / f'{n}.json', None))[:1500]}")
     for f in failed:
         print("NOT UPDATED", f)
+    if (w := undecided()):
+        print(f"NO DECISION LOGGED for the check-in of {w}. Add each one with `decide`, also when everything stays as it is, then run collect again.")
     return 1 if failed else 0
 
 
@@ -301,6 +354,12 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("collect")
+    p = sub.add_parser("decide")
+    p.add_argument("what")
+    p.add_argument("--why", required=True)
+    p.add_argument("--instead", default="", help="what else was considered, and why not")
+    p.add_argument("--by", default="Check-in")
+    p.add_argument("--when", default="", help="YYYY-MM-DD HH:MM, if it was decided earlier")
     p = sub.add_parser("puzzles")
     p.add_argument("net", nargs="?", type=Path)
     p.add_argument("--name")
@@ -309,4 +368,7 @@ if __name__ == "__main__":
     a = ap.parse_args()
     if a.cmd == "collect":
         sys.exit(collect())
+    if a.cmd == "decide":
+        decide(a.what, a.why, a.instead, a.by, a.when)
+        sys.exit()
     puzzles(a)

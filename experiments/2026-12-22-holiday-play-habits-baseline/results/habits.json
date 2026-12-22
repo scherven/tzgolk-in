@@ -1,0 +1,329 @@
+{
+ "The old net, with the rules": {
+  "kind": "baseline",
+  "games": 400,
+  "win": 0.865,
+  "turns": 17.5,
+  "mistakes": {
+   "all": 62.6,
+   "win": 0.0,
+   "death": 0.0,
+   "counter": 0.5,
+   "wasted": 4.0,
+   "land": 9.2,
+   "colour": 5.5,
+   "mana": 6.0,
+   "early": 37.2,
+   "hand": 0.2
+  },
+  "instants": {
+   "per_game": 1.95,
+   "used": 0.7952,
+   "main": 0.6179,
+   "combat": 0.1821,
+   "theirs": 0.0808,
+   "answer": 0.1192,
+   "wasted": 0.0026,
+   "held": 0.7778,
+   "flash": 174,
+   "flash_theirs": 0.046
+  },
+  "combat": {
+   "none": 0.1856,
+   "some": 0.1287,
+   "all": 0.6856,
+   "bad": 0.0121,
+   "blocks": 0.4725
+  },
+  "examples": [
+   {
+    "kind": "counter",
+    "says": "Turn 23, at 3 life against 19: it attacked with 1 creature and left itself open to a deadly counter-attack."
+   },
+   {
+    "kind": "counter",
+    "says": "Turn 25, at 3 life against 16: it attacked with 2 creatures and left itself open to a deadly counter-attack."
+   },
+   {
+    "kind": "wasted",
+    "says": "Turn 11, at 21 life against 5: it used Abrade, which looked worse than doing nothing."
+   },
+   {
+    "kind": "wasted",
+    "says": "Turn 19, at 10 life against 21: it used Luminous Rebuke, which looked worse than doing nothing."
+   },
+   {
+    "kind": "land",
+    "says": "Turn 11, at 22 life against 16: it ended its turn with a land it could have played."
+   },
+   {
+    "kind": "land",
+    "says": "Turn 13, at 26 life against 12: it ended its turn with a land it could have played."
+   },
+   {
+    "kind": "colour",
+    "says": "Turn 1, at 20 life against 20: it played Forest although another land would have let it cast more."
+   },
+   {
+    "kind": "colour",
+    "says": "Turn 1, at 20 life against 20: it played Thornwood Falls although another land would have let it cast more."
+   },
+   {
+    "kind": "mana",
+    "says": "Turn 21, at 8 life against 16: it passed with enough mana to cast something from its hand."
+   },
+   {
+    "kind": "mana",
+    "says": "Turn 19, at 1 life against 21: it passed with enough mana to cast something from its hand."
+   },
+   {
+    "kind": "early",
+    "says": "Turn 11, at 21 life against 2: it used Loot, Exuberant Explorer in its upkeep step, where waiting costs nothing."
+   },
+   {
+    "kind": "early",
+    "says": "Turn 11, at 18 life against 8: it used Stroke of Midnight in its upkeep step, where waiting costs nothing."
+   },
+   {
+    "kind": "hand",
+    "says": "Turn 1, at 20 life against 20: it kept an opening hand of 7 cards with 1 land."
+   }
+  ]
+ },
+ "The old net, without the rules": {
+  "kind": "baseline",
+  "games": 400,
+  "win": 0.825,
+  "turns": 17.7,
+  "mistakes": {
+   "all": 279.8,
+   "win": 2.0,
+   "death": 1.8,
+   "counter": 1.2,
+   "wasted": 29.0,
+   "land": 82.5,
+   "colour": 21.8,
+   "mana": 9.5,
+   "early": 125.8,
+   "hand": 6.2
+  },
+  "instants": {
+   "per_game": 1.9,
+   "used": 0.7908,
+   "main": 0.4487,
+   "combat": 0.3461,
+   "theirs": 0.0816,
+   "answer": 0.1237,
+   "wasted": 0.0118,
+   "held": 0.8009,
+   "flash": 174,
+   "flash_theirs": 0.0172
+  },
+  "combat": {
+   "none": 0.188,
+   "some": 0.1348,
+   "all": 0.6773,
+   "bad": 0.0146,
+   "blocks": 0.4979
+  },
+  "examples": [
+   {
+    "kind": "win",
+    "says": "Turn 11, at 19 life against 10: it could have won but passed."
+   },
+   {
+    "kind": "win",
+    "says": "Turn 19, at 10 life against 4: it could have won but attacked with nothing."
+   },
+   {
+    "kind": "death",
+    "says": "Turn 22, at 6 life against 16: it passed and lost, though another choice kept it alive."
+   },
+   {
+    "kind": "death",
+    "says": "Turn 14, at 12 life against 16: it blocked badly and lost, though another choice kept it alive."
+   },
+   {
+    "kind": "counter",
+    "says": "Turn 19, at 7 life against 5: it attacked with 3 creatures and left itself open to a deadly counter-attack."
+   },
+   {
+    "kind": "counter",
+    "says": "Turn 17, at 4 life against 12: it attacked with 2 creatures and left itself open to a deadly counter-attack."
+   },
+   {
+    "kind": "wasted",
+    "says": "Turn 11, at 21 life against 5: it used Abrade, which looked worse than doing nothing."
+   },
+   {
+    "kind": "wasted",
+    "says": "Turn 7, at 22 life against 19: it used Eaten Alive, which looked worse than doing nothing."
+   },
+   {
+    "kind": "land",
+    "says": "Turn 11, at 22 life against 16: it ended its turn with a land it could have played."
+   },
+   {
+    "kind": "land",
+    "says": "Turn 13, at 26 life against 12: it ended its turn with a land it could have played."
+   },
+   {
+    "kind": "colour",
+    "says": "Turn 1, at 20 life against 20: it played Forest although another land would have let it cast more."
+   },
+   {
+    "kind": "colour",
+    "says": "Turn 1, at 20 life against 20: it played Forest although another land would have let it cast more."
+   },
+   {
+    "kind": "mana",
+    "says": "Turn 2, at 20 life against 20: it passed with enough mana to cast something from its hand."
+   },
+   {
+    "kind": "mana",
+    "says": "Turn 21, at 8 life against 25: it passed with enough mana to cast something from its hand."
+   },
+   {
+    "kind": "early",
+    "says": "Turn 11, at 18 life against 20: it used Hero's Downfall in its upkeep step, where waiting costs nothing."
+   },
+   {
+    "kind": "early",
+    "says": "Turn 13, at 21 life against 17: it used Bake into a Pie in its upkeep step, where waiting costs nothing."
+   },
+   {
+    "kind": "hand",
+    "says": "Turn 1, at 20 life against 20: it kept an opening hand of 7 cards with 1 land."
+   },
+   {
+    "kind": "hand",
+    "says": "Turn 1, at 20 life against 20: it kept an opening hand of 7 cards with 1 land."
+   }
+  ]
+ },
+ "The rules alone": {
+  "kind": "baseline",
+  "games": 400,
+  "win": 0.6562,
+  "turns": 19.5,
+  "mistakes": {
+   "all": 0.0,
+   "win": 0.0,
+   "death": 0.0,
+   "counter": 0.0,
+   "wasted": 0.0,
+   "land": 0.0,
+   "colour": 0.0,
+   "mana": 0.0,
+   "early": 0.0,
+   "hand": 0.0
+  },
+  "instants": {
+   "per_game": 2.09,
+   "used": 0.8079,
+   "main": 0.8626,
+   "combat": 0.0466,
+   "theirs": 0.0251,
+   "answer": 0.0657,
+   "wasted": 0.0,
+   "held": 0.7419,
+   "flash": 207,
+   "flash_theirs": 0.0097
+  },
+  "combat": {
+   "none": 0.142,
+   "some": 0.1208,
+   "all": 0.7372,
+   "bad": 0.0157,
+   "blocks": 0.6032
+  },
+  "examples": []
+ },
+ "Phase's AI": {
+  "kind": "baseline",
+  "games": 400,
+  "win": 0.515,
+  "turns": 19.8,
+  "mistakes": {
+   "all": 406.3,
+   "win": 7.0,
+   "death": 8.0,
+   "counter": 10.2,
+   "wasted": 58.8,
+   "land": 0.0,
+   "colour": 61.8,
+   "mana": 0.0,
+   "early": 260.5,
+   "hand": 0.0
+  },
+  "instants": {
+   "per_game": 2.16,
+   "used": 0.8382,
+   "main": 0.1584,
+   "combat": 0.7561,
+   "theirs": 0.0347,
+   "answer": 0.0509,
+   "wasted": 0.0913,
+   "held": 1.0,
+   "flash": 211,
+   "flash_theirs": 0.0
+  },
+  "combat": {
+   "none": 0.1601,
+   "some": 0.1181,
+   "all": 0.7218,
+   "bad": 0.012,
+   "blocks": 0.5892
+  },
+  "examples": [
+   {
+    "kind": "win",
+    "says": "Turn 19, at 6 life against 1: it could have won but attacked with 1 creature."
+   },
+   {
+    "kind": "win",
+    "says": "Turn 17, at 17 life against 2: it could have won but attacked with nothing."
+   },
+   {
+    "kind": "death",
+    "says": "Turn 17, at 11 life against 20: it blocked badly and lost, though another choice kept it alive."
+   },
+   {
+    "kind": "death",
+    "says": "Turn 19, at 7 life against 10: it blocked badly and lost, though another choice kept it alive."
+   },
+   {
+    "kind": "counter",
+    "says": "Turn 17, at 7 life against 28: it attacked with 2 creatures and left itself open to a deadly counter-attack."
+   },
+   {
+    "kind": "counter",
+    "says": "Turn 28, at 8 life against 11: it attacked with 1 creature and left itself open to a deadly counter-attack."
+   },
+   {
+    "kind": "wasted",
+    "says": "Turn 3, at 20 life against 20: it used Fleeting Flight, which looked worse than doing nothing."
+   },
+   {
+    "kind": "wasted",
+    "says": "Turn 5, at 21 life against 20: it used Abrade, which looked worse than doing nothing."
+   },
+   {
+    "kind": "colour",
+    "says": "Turn 8, at 20 life against 20: it played Scoured Barrens although another land would have let it cast more."
+   },
+   {
+    "kind": "colour",
+    "says": "Turn 6, at 20 life against 20: it played Swiftwater Cliffs although another land would have let it cast more."
+   },
+   {
+    "kind": "early",
+    "says": "Turn 10, at 17 life against 20: it used Stroke of Midnight in its draw step, where waiting costs nothing."
+   },
+   {
+    "kind": "early",
+    "says": "Turn 14, at 16 life against 20: it used Celestial Armor in its draw step, where waiting costs nothing."
+   }
+  ]
+ }
+}
