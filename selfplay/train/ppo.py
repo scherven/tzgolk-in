@@ -631,6 +631,10 @@ def main():
                     help="while critic_ev <= this, advantages ignore the critic (see above)")
     ap.add_argument("--adv-keep", dest="adv_keep", type=float, default=1.0,
                     help="share of decisions, those with the largest |advantage|, that steer the policy (see above)")
+    ap.add_argument("--qadv", type=float, default=None,
+                    help="advantages from an action-value critic (qadv.py): Q - V of the action taken plus this share of what "
+                         "came after it (0 = the action critic alone, 1 = the result minus V). Off when not given")
+    ap.add_argument("--qadv-window", dest="qadv_window", type=int, default=10, help="updates of games the action critic trains on")
     ap.add_argument("--avg", type=int, default=0,
                     help="keep a running average of the weights over about the last N iterations and evaluate that (0 = off)")
     ap.add_argument("--fresh", action="append", default=None, metavar="ENV=HOURS",
@@ -820,6 +824,7 @@ def main():
     prof = PhaseTimer(dev)
     inputs = Inputs(run)
     fed: dict = {}
+    qadv_state = [None]  # --qadv: the action critic, made at the first update that uses it
     while it < total and STOP["n"] == 0:
         if stop_at and time.time() >= stop_at:
             say("reached --stop-at", log)
@@ -1008,6 +1013,8 @@ def main():
         phi = np.zeros(n, dtype=np.float32) if shaper is not None else None
         aux_pred = np.zeros((n, len(spec["aux_names"])), dtype=np.float32) if sty else None
         ent_k = np.zeros(n, dtype=np.float32)
+        qadv_on = cfg.get("qadv") is not None and not searching and afeat_r is not None and dev_gather
+        qadv_pi = []
         with torch.no_grad():
             for i in range(0, n, 8192):
                 sl = slice(i, min(i + 8192, n))
@@ -1019,6 +1026,8 @@ def main():
                 v_m[sl] = cn[:, P_] if lead_t else margin_rel(cn, b["n"][sl])
                 pe = lp.exp()
                 ent_k[sl] = (-(pe * lp.masked_fill(~lmask, 0)).sum(1)).cpu().numpy()
+                if qadv_on:
+                    qadv_pi.append(pe[lmask])
                 if shaper is not None:
                     rr = np.arange(sl.start, sl.stop)
 
@@ -1050,6 +1059,21 @@ def main():
             adv, ret = gae(b["game"], b["mover"], real, np.zeros_like(v_m), 1.0, phi, cfg.get("shape_coef", 0.0))
         else:
             adv, ret = gae(b["game"], b["mover"], real, v_m, cfg["gae"], phi, cfg.get("shape_coef", 0.0))
+        qadv_stats = {}
+        if qadv_on and not sty and shaper is None:
+            # The action critic judges this update's games before it trains on them (qadv.py). `ret`, the critic's
+            # target, stays as plain GAE made it.
+            if qadv_state[0] is None:
+                from qadv import QAdv
+                qadv_state[0] = QAdv(spec, dev, window=cfg.get("qadv_window", 10))
+            from qadv import q_gae, seat_next
+            QB = qadv_state[0].batch(obs, hid, afeat_d.flat, legal_d.flat, legal_d.count, act, torch.cat(qadv_pi),
+                                     seat_next(b["game"], b["mover"], real, v_m) - v_m)
+            a_q = qadv_state[0].judge(QB)
+            if a_q is not None and not fallback:
+                adv = q_gae(b["game"], b["mover"], real, v_m, v_m + a_q, cfg["qadv"])
+            qadv_state[0].learn(QB)
+            qadv_stats = dict(qadv_state[0].stats, q_used=int(a_q is not None and not fallback))
         advn = (adv - adv.mean()) / (adv.std() + 1e-8)
         t_adv = torch.from_numpy(advn.astype(np.float32)).to(dev)
 
@@ -1295,7 +1319,7 @@ def main():
         prof.mark("stats")
         row = {"iter": it, "host": os.environ.get("TRAINCTL_MACHINE") or socket.gethostname(), "games": coll["games"], "records": n, "dec_per_game": n / max(1, coll["games"]),
                "mean_score": float(score_new[:, 0].mean()), "abs_margin": float(np.abs(real * scale).mean()),
-               "critic_ev": float(ev), **ev_after,
+               "critic_ev": float(ev), **ev_after, **qadv_stats,
                **({"adv_fallback": int(fallback)} if cfg.get("adv_fallback") is not None else {}),
                "ent_act": float(ent_k[acts_main].mean()) if acts_main.any() else 0.0,
                "ent_sub": float(ent_k[~acts_main].mean()) if (~acts_main).any() else 0.0,
