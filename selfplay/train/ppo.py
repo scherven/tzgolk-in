@@ -102,6 +102,11 @@ iteration of games and 3 epochs the critic memorises each game's result):
      (GAE with no critic, lambda 1), so a critic worse than none can't add
      noise to the policy gradient. Logged as adv_fallback.
 
+Inputs from other jobs (--fresh ENV=HOURS): every row of log.jsonl carries a
+fingerprint of each file the run's environment names (decks, reward models),
+and ppo.log says when one changes. With --fresh MTG_HUMAN_DECKS=12 the run
+stops when that file has not been written for 12 hours.
+
 Weight averaging (--avg N): the weights of one iteration carry the noise of
 the last few updates; their running average over about the last N iterations
 does not. It plays no part in training: it is exported to
@@ -126,7 +131,9 @@ iteration is kept). selfplay/tools/trainctl.py moves runs between machines.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import math
 import os
 try:
     import resource  # POSIX only
@@ -464,6 +471,40 @@ def keep_logs(d: Path, dst: Path):
     os.replace(tmp, dst)
 
 
+class Inputs:
+    """The files a run's environment names (decks, reward models: `env.json`), by fingerprint. Each iteration's row
+    in log.jsonl carries them, so a feed that stopped is visible: one run trained 1,966 iterations on the first
+    day's decks because the job that should have refreshed them never did."""
+
+    def __init__(self, run: Path):
+        try:
+            keys = json.loads((run / "env.json").read_text())
+        except (OSError, ValueError):
+            keys = []
+        self.files = {k: Path(os.environ[k]) for k in keys if os.environ.get(k) and Path(os.environ[k]).is_file()}
+        self.seen: dict = {}
+
+    def read(self) -> dict:
+        for k, f in self.files.items():
+            try:
+                st = f.stat()
+                if self.seen.get(k, (None,))[0] != (st.st_size, st.st_mtime_ns):
+                    self.seen[k] = ((st.st_size, st.st_mtime_ns), hashlib.sha1(f.read_bytes()).hexdigest()[:8])
+            except OSError:
+                pass  # being replaced: the next iteration reads it
+        return {k: v[1] for k, v in self.seen.items()}
+
+    def stale(self, limits: list[str]) -> str | None:
+        """The first `ENV=HOURS` of --fresh whose file has not been written for longer than that."""
+        for lim in limits:
+            k, h = lim.split("=")
+            f = self.files.get(k)
+            age = (time.time() - f.stat().st_mtime) / 3600 if f and f.exists() else math.inf
+            if age > float(h):
+                return f"{k} should be refreshed every {h} hours, but " + (f"was last written {age:.1f} hours ago" if f else "names no file")
+        return None
+
+
 EVAL_THREADS = 2  # per evaluation arena
 ARENAS: list = []  # this process's evaluation arenas that may still be running
 
@@ -580,6 +621,8 @@ def main():
                     help="while critic_ev <= this, advantages ignore the critic (see above)")
     ap.add_argument("--avg", type=int, default=0,
                     help="keep a running average of the weights over about the last N iterations and evaluate that (0 = off)")
+    ap.add_argument("--fresh", action="append", default=None, metavar="ENV=HOURS",
+                    help="stop when the file this environment variable names (say MTG_HUMAN_DECKS) is older than HOURS: whatever should refresh it has broken")
     ap.add_argument("--stop-at", type=float, default=None,
                     help="unix time: stop after the iteration that passes it (also respected on resume)")
     a = ap.parse_args()
@@ -760,10 +803,19 @@ def main():
     total = cfg["iters"]
     stop_at = cfg.get("stop_at")
     prof = PhaseTimer(dev)
+    inputs = Inputs(run)
+    fed: dict = {}
     while it < total and STOP["n"] == 0:
         if stop_at and time.time() >= stop_at:
             say("reached --stop-at", log)
             break
+        if why := inputs.stale(cfg.get("fresh") or []):
+            say(f"STOPPED: {why}. Mend the feed (or edit \"fresh\" in config.json), then start again.", log)
+            break
+        now = inputs.read()
+        if now != fed:
+            say("reads " + ", ".join(f"{k} {fed[k] + ' -> ' if k in fed else ''}{v}" for k, v in now.items() if fed.get(k) != v), log)
+            fed = now
         t0 = time.time()
         for g in opt.param_groups:
             g["lr"] = lr_at(it)
@@ -1203,7 +1255,7 @@ def main():
                "parity_max_abs": parity, "lr": lr_at(it - 1), "collect_s": round(t1 - t0, 1),
                "update_s": round(time.time() - t1 + bench_extra, 1), "games_per_s": coll["games_per_s"],
                **({"update_scaled_from": f"{mb_done}/{mb_total} minibatches"} if bench_extra else {}),
-               **({"phases": prof.out} if prof.on else {}),
+               **({"phases": prof.out} if prof.on else {}), **({"inputs": fed} if fed else {}),
                **{kk: round(v, 5) for kk, v in stats.items()}, "groups": groups,
                **{f"games_on_{kk}": vv for kk, vv in (coll.get("by_machine") or {}).items()},
                **{kk: coll[kk] for kk in ("opp_games", "opp_margin", "opp_seat_margin", "explore_games", "start_games") if coll.get(kk)},
