@@ -13,7 +13,7 @@ REPO = next(p for p in Path(__file__).resolve().parents if (p / "selfplay").is_d
 D = REPO / "mtg/data.nosync"
 OUT = D / "lab/compile"
 ENV = {**os.environ, "MTG_FORMAT": "set:FDN", "MTG_HUMAN_DECKS": str(D / "runs/bridge/decks/current.jsonl"),
-       "MTG_DECK_MODEL": str(D / "bridge/s-current.json"), "MTG_PHASE": str(REPO / "mtg/phase.nosync"), "MTG_MAX_GAME_SECS": "1000"}
+       "MTG_DECK_MODEL": str(D / "bridge/s-current.json"), "MTG_PHASE": str(REPO / "mtg/phase.nosync"), "MTG_MAX_GAME_SECS": "1000", "MTG_DRAFT_POOLS": str(REPO / "mtg/data/draft-pools.json")}
 WORK = {"play": ("mtg-play", D / "runs/bridge-play/nets/i01960.safetensors", 2, 1), "draft": ("mtg-draft", D / "runs/bridge-draft/nets/i03080.safetensors", 8, 8)}
 
 

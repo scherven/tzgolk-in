@@ -3,9 +3,9 @@ id: 2026-12-22-infra-compile-time
 title: Shorter compiles - what our MTG builds need, what they waste
 area: infra
 kind: test
-status: running
+status: done
 started: 2026-12-22
-ended: 
+ended: 2026-12-22
 machine: mac
 asked_by: user
 recorded: live
@@ -87,12 +87,19 @@ Written 2026-12-22 00:38, before any measurement here.
 - Rooms (`code/room_check.py`, release against `units32`, one room each with `heuristic`/`random` and `phase:hard`/`heuristic`, `--trace` on): every line equal except clock times and
   a debug text (`t.waiting`) that also differs between two runs of the same program; all replays exact.
 - 06:04: `units32` made the default in `mtg/Cargo.toml` (`release` and `iter`), the old release build kept as `lto`. Step 305e builds it in the real folder and repeats the room check.
+- Step 305e, 06:51: the new default in `mtg/target.nosync`: 382 s wall, 2,349 s user CPU, from nothing, with speed tests beside it. Room check against the old release build: equal.
+- On the side, the engine speedups with `speed_bench.py` (rounds 6 and 7): new/old cycles 0.43 and 0.39, instructions 0.37 and 0.36, equal logs. The logs of round 6 differ between
+  `units32` and both engine builds: the engine check's copy of our sources is from before 55f1759 (30 new rules tokens), most likely the cause, since that is the only input that differs.
 
 ## Verdict
+Done, `units32` without link-time optimisation is the default for `release` and `iter`. Our seven programs build in 5.6 to 6.4 minutes instead of 40 (CPU -52%), our own changes in 10 s,
+engine changes in 2.8 minutes. Same games; 2.5% more cycles in play (0% to 5% by round). `-Zshare-generics` compiles faster still but costs 11% to 13% of play speed. No source cut inside
+phase reaches 10%.
 
 
 ## Next
-
+- For a training run of days, `codegen-units = 16` may pay (play 1.008 against 1.025, rebuild after an engine change 194 s against 171 s). Measure with more rounds first.
+- Not tried: `opt-level = 2`, no incremental with 64 units, Windows.
 
 ## Sources
-
+Raw data: `mtg/data.nosync/lab/compile/{steps,speed}.jsonl` (copies in `results/`). Report: `mtg/SPEEDUP_REPORT.md`.

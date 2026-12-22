@@ -1,12 +1,12 @@
 # Speedups: compiling and the rules engine
 
-Night of 2026-12-21 to 22, on the Mac only. State: 06:20. **The engine part is not finished; the open numbers are marked OPEN.**
+Night of 2026-12-21 to 22, on the Mac only. State: 07:00. Two extra timings and phase's own tests are still running; they are marked OPEN.
 
 ## Short answer
 
 1. **Compiling: done.** All seven programs from nothing take **5.6 minutes instead of 40**. A change in our own code takes 10 seconds instead of 8.5 minutes. The games are the same, and play is about 2.5% slower. It is the default on main now.
-2. **Rules engine: works, not ready to merge.** Speed: OPEN (timing runs until about 08:00). The first check found five games of thousands whose stored state differed. None of them is a rules difference. The repaired check is running: OPEN.
-3. **Your decision, once both are in:** merge the faster engine, and with it a small fix for a random order inside phase.
+2. **Rules engine: about 2.6 times as fast.** It needs **38% of the old processor time** (95% interval 35% to 41%), measured over self-play and replays. We had expected 60%. In 8,460 checked games it plays exactly like the old one.
+3. **Your decision:** merge the faster engine, and with it a small fix for a random order inside phase. My advice: yes, once phase's own tests have passed on it.
 
 ## Compiling
 
@@ -39,7 +39,7 @@ One build per row, on the busy Mac. Speed is the cycles per game against the old
 ### Does everything still work?
 - **Equal to the old build:** self-play and draft logs; rooms with the simple bots and with phase's AI; replays; the logs our visualizer reads (all but clock times and one debug text whose order is random in every build).
 - **Not tried:** opening such a log in the visualizer, Windows.
-- **OPEN:** the same check on the real project folder.
+- **In the real project folder** the new default built everything in 6.4 minutes (06:51, with other tests beside it), and the rooms were equal again.
 
 ### What isn't worth cutting
 No engine part that we could leave out reaches 10%. Coverage reports, interface views and deck checks are under 1% each. Loop analysis (5%) and the card-text parser are used during play. Saving and loading code is large (59% of the engine once repeats are gone), but phase undoes a cancelled spell through it.
@@ -52,15 +52,30 @@ No engine part that we could leave out reaches 10%. Coverage reports, interface 
 ## Rules engine
 
 ### Speed
-OPEN. Before tonight: an estimate of about 40% less engine time, from profiles.
+Old and new engine with the same build setting, one thread, alternating old, new, old; new against old, with 95% intervals:
+
+| Work | Processor time | Cycles | Pairs |
+|---|---|---|---|
+| Replaying logged games | 0.354 ± 0.014 | 0.354 ± 0.014 | 8 |
+| Self-play, attackers and blockers one at a time | 0.411 ± 0.066 | 0.408 ± 0.064 | 8 |
+| Self-play, whole attacks at once | 0.376 ± 0.014 | 0.373 ± 0.008 | 2 |
+| **All** | **0.382 ± 0.029** | **0.380 ± 0.028** | 18 |
+| Old against itself | 1.001 ± 0.007 | 1.001 ± 0.006 | 18 |
+
+- **Checked a second way,** with my own speed test and our final play net: 300 games took 19 to 20 s of processor time instead of 47 to 48, the same games. That includes the net's own work.
+- **Why so much better than the 40% saving we expected is not known yet.** The estimate came from the older engine, 0.146. The new version 0.149 does more work per tap, which one of the speedups avoids. The profile that would show it is queued.
+- **What it means for training:** more games per hour, but not 2.6 times, because the update on the graphics card stays as it is.
+- OPEN: search, and games per second on 10 threads.
 
 ### Does it play the same?
 First check, 05:31: self-play 1,800 of 1,800 games equal. Of the replays, five Duskmourn games differed in the stored state. In all five the offered moves, the net's inputs and the scores were equal.
 - **Four: chance inside phase.** A creature with a flying and a lifelink counter gets the two keywords in random order. The old engine differs from itself there too. A two-place fix is ready.
-- **One: ours.** One speedup skips two values that only a screen shows, and phase's undo list for a payment then lacks them. OPEN: whether a spell that is cancelled halfway leaves something stale.
+- **One: ours.** One speedup skips two values that only a screen shows, and phase's undo list for a payment then lacks them. It leaves nothing stale when a spell is cancelled halfway: 15 cancels in logged games and 18 forced ones ended equal. That is a small sample.
 - **A crash in our own code** came up on the way: our simple bot, when it declares attackers or blockers one creature at a time. From reading the code, training, matches and rooms never ask it to.
 
-Second check with these points settled: OPEN.
+**Second check, 06:30: everything equal.** 1,800 games of self-play, 3,600 replays, 2,100 games with the mana shortcuts against the long way, 960 games with the whole state and view. Both engines had the fix for the random order, and the check ignores the two screen values inside undo lists.
+
+Not covered: phase's own tests on the new engine (queued, OPEN), and sets other than FDN, DSK and KTK.
 
 ## Records
 `experiments/2026-12-22-infra-compile-time`, `experiments/2026-12-21-infra-engine-speedups`, `mtg/research/bridge2/08-engine.md`.
