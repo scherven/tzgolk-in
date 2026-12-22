@@ -13,6 +13,7 @@ You are the only phase engine agent running. The repo is /Users/simonchervenak/D
   - `CARGO_BUILD_JOBS=4`, `nice -n 15`, `--test-threads 4`.
   - Never release builds. Targeted tests only (`-p phase-parser`, `-p phase-engine --test <file>`, name filters).
   - No full workspace test run until the end of a batch of sets.
+- **Build flags:** set `RUSTFLAGS=""` for every cargo command (in a queue file: `"env": {"RUSTFLAGS": ""}`). Since 2026-12-22 `mtg/.cargo/config.toml` adds `-Zthreads=8`, which would rebuild the test cache once and use far more than 4 threads.
 - **Swap:** check with `sysctl vm.swapusage`. Don't start a build above 10 GB; if it passes 11 GB while you compile, stop your build by PID.
 - **Processes:** kill only processes you started, by PID.
 - **Scope:** don't touch other `tzgolk/*` branches, `tzgolk/perf*`, mtg/room, mtg/ai, or anything outside phase except your experiment record.
