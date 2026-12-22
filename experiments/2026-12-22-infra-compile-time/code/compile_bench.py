@@ -31,6 +31,8 @@ VARIANTS = {  # name: (profile, environment[, more cargo arguments])
     "units16-share": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8 -Zshare-generics=y", P + "CODEGEN_UNITS": "16"}),
     "units32-share": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8 -Zshare-generics=y", P + "CODEGEN_UNITS": "32"}),
     "units256-share": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8 -Zshare-generics=y"}),
+    # today's release build, only without optimising the engine again into every program
+    "nolto": ("release", {"CARGO_PROFILE_RELEASE_DEBUG": "none", "RUSTFLAGS": "-Zthreads=8"}, ["--config", "profile.release.lto=false"]),
     "ast-s": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8"}, AST_S),
     "inline50": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8 -Cllvm-args=-inline-threshold=50"}),
 }

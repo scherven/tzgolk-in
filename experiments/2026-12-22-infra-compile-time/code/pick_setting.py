@@ -34,6 +34,8 @@ for v in VARIANTS:
     if v == "release" and c:
         print(f"release        cold {c['wall']:6.0f} s ({c['cpu']:6.0f} CPU, {c['rustc_gb']:4.1f} GB, -j {c['jobs']})")
         continue
+    if v == "nolto" and c and not e:   # timed cold only so far
+        e = {"wall": float("inf"), "cpu": float("inf"), "jobs": c["jobs"]}
     if not (c and e):
         print(f"{v:14s} incomplete: " + ", ".join(k for k in ("cold", "edit-ours", "edit-engine") if (v, k) not in wall))
         continue
@@ -43,7 +45,7 @@ for v in VARIANTS:
             for u in (("wall",) if x["jobs"] == b["jobs"] else ("cpu",))]
     cut = max(cuts, default=None)
     ok = bool(v != "release" and same and same2 and play <= 1.03 and draft <= 1.03 and cut is not None and cut >= 0.25)
-    out.append((v, e["wall"], ok, same is not False and same2 is not False))
+    out.append((v, e["wall"], ok, bool(same and same2 and play <= 1.08 and draft <= 1.08)))
     f = lambda x: "  -  " if x is None else f"{x:5.3f}"
     print(f"{v:14s} cold {c['wall']:6.0f} s ({c['cpu']:6.0f} CPU, {c['rustc_gb']:4.1f} GB, -j {c['jobs']})  ours {o['wall'] if o else 0:5.0f} s  engine {e['wall']:5.0f} s  "
           f"play {f(play)}  draft {f(draft)}  same games {same}/{same2}  {'passes' if ok else ''}")
@@ -52,7 +54,7 @@ pool = good or [x for x in out if x[3] and x[0] != "release"]
 if not pool:
     sys.exit("nothing to choose from")
 win = min(pool, key=lambda x: x[1])[0]
-print(f"\n{win}: " + ("passes rule 1 with the shortest rebuild after an engine change" if good else "NO setting passes rule 1; taken only for the engine check"))
+print(f"\n{win}: " + ("passes rule 1 with the shortest rebuild after an engine change" if good else "NO setting passes rule 1; the best for development by rule 2 (at most 8% slower)"))
 if "--write" in sys.argv:
     profile, env, more = (*VARIANTS[win], [])[:3]
     tmp = E / "setting.tmp"

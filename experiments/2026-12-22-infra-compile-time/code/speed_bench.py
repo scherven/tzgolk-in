@@ -21,6 +21,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--variants", default="")
     ap.add_argument("--rounds", type=int, default=3)
+    ap.add_argument("--first", type=int, default=0, help="number of the first round")
     ap.add_argument("--games", type=int, default=300)
     a = ap.parse_args()
     vs = a.variants.split(",") if a.variants else sorted(p.name[4:] for p in OUT.glob("bin-*"))
@@ -28,7 +29,7 @@ def main():
     rows = [json.loads(l) for l in open(res)] if res.exists() else []
     start = {(r["variant"], r["work"]) for r in rows if r["round"] == "start"}
     done = {(r["variant"], r["work"], r["round"], r["games"]) for r in rows}
-    for k in range(a.rounds):
+    for k in range(a.first, a.first + a.rounds):
         for w, (exe, net, players, div) in WORK.items():
             for v in vs[k % len(vs):] + vs[:k % len(vs)]:
                 g = max(8, a.games // div)

@@ -68,6 +68,19 @@ Written 2026-12-22 00:38, before any measurement here.
 - `units32-share`: cold 270 s / 1,690 s CPU / 8.4 GB, our change 7 s, engine change 148 s. `units256-share`: 313 s / 2,396 s / 6.1 GB, 8 s, **136 s**.
 - The speed comparison (step 309) failed at once: the copied sources had no `mtg/data` beside them. It runs again as step 311a, without `units16` and `units32`, which
   their shared versions beat. So the choice in step 310 was made without speeds: `units256-share` is taken for the engine check only.
+- Speed (step 305a, 3 rounds, cycles against release; every variant played the same games as release in all rounds):
+
+  | Setting | Play | Drafts |
+  |---|---|---|
+  | iter | 1.057 | 1.002 |
+  | threads | 1.051 | 1.019 |
+  | units16-share | 1.108 | 1.071 |
+  | units32-share | 1.122 | 1.100 |
+  | units256-share | 1.129 | 1.101 |
+
+  So shared generic code costs 11% to 13% in play, and none of these passes rule 1. `units16` and `units32` had been left out on the wrong guess that sharing beats them.
+- 05:40, added before their speeds were known: speeds of `units16` and `units32`, and `nolto` (today's release profile, only without link-time optimisation), then the choice
+  by the rules again. The engine timing runs with that choice instead of the shared one, since sharing changes how clones are called, and clones are what the speedups avoid.
 
 ## Verdict
 
