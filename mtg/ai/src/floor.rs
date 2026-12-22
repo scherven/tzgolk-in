@@ -439,6 +439,8 @@ struct Source {
     counters: u32,
     loyalty: u32,
     size: i32,
+    /// Untapping takes one off instead (CR 122.1d).
+    stun: u32,
 }
 
 impl Source {
@@ -449,6 +451,7 @@ impl Source {
             counters: o.counters(Reader::Outside).values().sum(),
             loyalty: o.loyalty(Reader::Outside).unwrap_or(0),
             size: o.power(Reader::Outside).unwrap_or(0) + o.toughness(Reader::Outside).unwrap_or(0),
+            stun: o.counters(Reader::Outside).iter().filter(|(k, _)| format!("{k:?}").eq_ignore_ascii_case("stun")).map(|(_, n)| *n).sum(),
         })
     }
 
@@ -459,6 +462,7 @@ impl Source {
         self.counters > was.counters
             || self.loyalty > was.loyalty
             || self.size > was.size
+            || (self.stun < was.stun && self.zone == was.zone)
             || (self.zone != was.zone && matches!(self.zone, Zone::Battlefield | Zone::Hand))
     }
 }
@@ -468,7 +472,9 @@ impl Effects {
         Effects {
             seen: fingerprint(s, skip),
             libraries: s.players.iter().map(|p| p.library.iter().copied().collect()).collect(),
-            shields: s.pending_damage_replacements.len(),
+            // Regeneration waits on the permanent itself (CR 701.15a).
+            shields: s.pending_damage_replacements.len()
+                + s.objects.values().filter(|o| o.zone == Zone::Battlefield).map(|o| o.replacement_definitions.iter_unchecked().count()).sum::<usize>(),
             source: Source::of(s, skip),
         }
     }
@@ -539,7 +545,8 @@ impl Start {
     fn effect(&self, s: &GameState) -> Effect {
         let Some(b) = &self.before else { return Effect::None };
         let now = Effects::of(s, self.skip);
-        let attacked = s.combat.as_ref().is_some_and(|c| !c.attackers.is_empty());
+        // Something a shield may be for: an attack, or a spell of theirs.
+        let attacked = s.combat.as_ref().is_some_and(|c| !c.attackers.is_empty()) || self.view.stack.iter().any(|e| e.controller != self.me);
         // The fingerprint leaves mana sources' tapping out, as it is how costs
         // are paid; untapping one is an effect.
         let untaps = self.seen.iter().any(|(id, a)| a.mine && a.tapped && s.objects.get(id).is_some_and(|o| o.zone == Zone::Battlefield && !o.tapped));
