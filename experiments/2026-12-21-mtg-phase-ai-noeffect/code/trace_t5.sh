@@ -1,0 +1,3 @@
+# Recovered verbatim from session transcript 4a81ad7f-9073-40bc-a519-02e939b02a63.jsonl (Bash tool call at 2026-12-21T05:13:44.771Z UTC).
+# 12 traced phase rooms with the committed (choice-exploring) no-effect check, then waste.py.
+cp target.nosync/iter/mtg data.nosync/heur-lab/bin/mtg7 && rm -f data.nosync/blue-trace/t5.jsonl; s=$(date +%s); nice -n 10 data.nosync/heur-lab/bin/mtg7 run --format set:FDN --agents 'phase:hard:play=1:hdraft:noeffect*8' --rooms 12 --seed 778 --threads 4 --trace --out data.nosync/blue-trace/t5.jsonl 2>&1 | tail -1 | cut -c1-50; echo "$(( $(date +%s)-s ))s"; nice -n 15 python3.12 /private/tmp/claude-501/s/619014157578/scratchpad/waste.py data.nosync/blue-trace/t5.jsonl

@@ -1,0 +1,6 @@
+# RECOVERED VERBATIM from session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/agent-ae043faafcbd8e8a9.jsonl
+# line 76, 2026-09-08T08:38:24.987Z (UTC); written by heredoc to $S/mc/jobs/w19-ridge3.txt
+# (scratchpad file, never committed; shell variables in job lists were expanded at write time, unexpanded here)
+$(mk 'mcts:4096:heuristic:cp=0.02' x-4096cp002 1600)
+$(mk 'mcts:4096:heuristic:cp=0.04' x-4096cp004 1600)
+$(mk 'mcts:2048:heuristic:cp=0.02' x-2048cp002 1600)

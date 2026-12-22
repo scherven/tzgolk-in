@@ -1,0 +1,3 @@
+# Recovered verbatim from session transcript 4a81ad7f-9073-40bc-a519-02e939b02a63.jsonl (Bash tool call at 2026-12-21T04:36:31.655Z UTC).
+# Time per room at default, budget=0, depth=6:nodes=400:budget=0.
+B=/private/tmp/claude-501/s/619014157578/scratchpad/mtg-probe; D=/private/tmp/claude-501/s/619014157578/scratchpad/speed; mkdir -p $D; rm -f $D/*.jsonl; for cfg in "" ":budget=0" ":depth=6:nodes=400:budget=0"; do s=$(python3.12 -c 'import time;print(time.time())'); nice -n 10 $B run --format set:FDN --agents "phase:hard:play=1:hdraft$cfg*8" --rooms 4 --seed 991 --threads 4 --out "$D/r$cfg.jsonl" 2>&1 | tail -1 | cut -c1-60; e=$(python3.12 -c "import time;print(round(time.time()-$s,1))"); echo "cfg '$cfg': ${e}s for 4 rooms"; done

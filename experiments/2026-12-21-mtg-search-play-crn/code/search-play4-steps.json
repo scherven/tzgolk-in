@@ -1,0 +1,67 @@
+{
+ "out": "{repo}/mtg/data.nosync/search-play4",
+ "steps": [
+  {
+   "name": "crn32-vs-c00-s23",
+   "cmd": [
+    "/usr/bin/env",
+    "MTG_FORMAT=set:FDN",
+    "MTG_HUMAN_DECKS={repo}/mtg/data.nosync/bridge/decks-current.jsonl",
+    "MTG_DECK_MODEL={repo}/mtg/data.nosync/bridge/s-current.json",
+    "nice",
+    "-n",
+    "15",
+    "{repo}/mtg/data.nosync/heur-lab/bin/mtg-play7",
+    "arena",
+    "--a",
+    "search:{repo}/mtg/data.nosync/bridge/nets/play-accepted-c01.safetensors@sims=32,k=4,end=1,same=1,cs=0.3",
+    "--b",
+    "net:{repo}/mtg/data.nosync/bridge/nets/play-accepted-c00.safetensors",
+    "--deals",
+    "100",
+    "--players",
+    "2",
+    "--threads",
+    "6",
+    "--seed",
+    "23",
+    "--quiet",
+    "--out",
+    "{out}/crn32-vs-c00-s23.json",
+    "--log",
+    "{out}/crn32-vs-c00-s23.bin.zst"
+   ]
+  },
+  {
+   "name": "net-vs-c00-s23",
+   "cmd": [
+    "/usr/bin/env",
+    "MTG_FORMAT=set:FDN",
+    "MTG_HUMAN_DECKS={repo}/mtg/data.nosync/bridge/decks-current.jsonl",
+    "MTG_DECK_MODEL={repo}/mtg/data.nosync/bridge/s-current.json",
+    "nice",
+    "-n",
+    "15",
+    "{repo}/mtg/data.nosync/heur-lab/bin/mtg-play7",
+    "arena",
+    "--a",
+    "net:{repo}/mtg/data.nosync/bridge/nets/play-accepted-c01.safetensors",
+    "--b",
+    "net:{repo}/mtg/data.nosync/bridge/nets/play-accepted-c00.safetensors",
+    "--deals",
+    "100",
+    "--players",
+    "2",
+    "--threads",
+    "6",
+    "--seed",
+    "23",
+    "--quiet",
+    "--out",
+    "{out}/net-vs-c00-s23.json",
+    "--log",
+    "{out}/net-vs-c00-s23.bin.zst"
+   ]
+  }
+ ]
+}

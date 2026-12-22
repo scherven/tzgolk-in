@@ -1,0 +1,3 @@
+# Recovered verbatim from session transcript 4a81ad7f-9073-40bc-a519-02e939b02a63.jsonl (Bash tool call at 2026-12-21T04:50:11.339Z UTC).
+# 30 traced rooms of the play net (c01) in every seat, seed 778.
+N=$PWD/data.nosync/bridge/nets/play-accepted-c01.safetensors; rm -f data.nosync/blue-trace/net.jsonl; nice -n 10 data.nosync/heur-lab/bin/mtg6 run --format set:FDN --agents "net:play=$N*8" --rooms 30 --seed 778 --threads 4 --trace --out data.nosync/blue-trace/net.jsonl 2>&1 | tail -1 | cut -c1-60; nice -n 15 python3.12 /private/tmp/claude-501/s/619014157578/scratchpad/timing.py data.nosync/blue-trace/net.jsonl | grep -E "ALL|Aetherize|Time Stop|Spectral|Brineborn|Essence|Refute|Offer"

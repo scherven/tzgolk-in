@@ -1,0 +1,70 @@
+{
+ "out": "{repo}/mtg/data.nosync/heur-lab/r2",
+ "steps": [
+  {
+   "name": "values-comb",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/values_file.py",
+    "{repo}/mtg/data.nosync/heur-lab/scores/sp-net-phase-iwd.json",
+    "{repo}/mtg/data.nosync/heur-lab/ref-card-value.json",
+    "{repo}/mtg/data.nosync/heur-lab/values/sp-comb-iwd.json"
+   ]
+  },
+  {
+   "name": "draft-oracle17l-nl",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/oracle17l-nl.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-oracle17l-nl-quota",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/oracle17l-nl.json:creatures=16:twos=5:lands=curve*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-rules2-nl-quota",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/rules2-nl.json:creatures=16:twos=5:lands=curve*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-sp-comb-iwd",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/sp-comb-iwd.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-sp-heur-quota",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/sp-heur.json:creatures=16:twos=5:lands=curve*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+{
+ "out": "{repo}/mtg/data.nosync/net-timing",
+ "steps": [
+  {
+   "name": "net-noeffect",
+   "rooms": {
+    "agents": "net:play={repo}/mtg/data.nosync/bridge/nets/play-accepted-c01.safetensors+noeffect*4,net:play={repo}/mtg/data.nosync/bridge/nets/play-accepted-c01.safetensors*4",
+    "rooms": 1500,
+    "seed": 7001,
+    "threads": 8,
+    "chunk": 250,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg8"
+   }
+  },
+  {
+   "name": "net-timing",
+   "rooms": {
+    "agents": "net:play={repo}/mtg/data.nosync/bridge/nets/play-accepted-c01.safetensors+timing*4,net:play={repo}/mtg/data.nosync/bridge/nets/play-accepted-c01.safetensors*4",
+    "rooms": 1500,
+    "seed": 7002,
+    "threads": 8,
+    "chunk": 250,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg8"
+   }
+  }
+ ]
+}

@@ -1,0 +1,64 @@
+{
+ "out": "{repo}/mtg/data.nosync/heur-lab/tune-phase",
+ "steps": [
+  {
+   "name": "tune",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/tune_phase.py",
+    "{repo}/mtg/data.nosync/heur-lab/tune-phase/cma",
+    "--gens",
+    "20",
+    "--lam",
+    "12",
+    "--rooms",
+    "60",
+    "--threads",
+    "4"
+   ]
+  },
+  {
+   "name": "final",
+   "cmd": [
+    "{py}",
+    "-c",
+    "import shutil,sys; shutil.copy(sys.argv[1], sys.argv[2])",
+    "{repo}/mtg/data.nosync/heur-lab/tune-phase/cma/final-cfg.json",
+    "{repo}/mtg/data.nosync/heur-lab/tune-phase/final-cfg.json"
+   ]
+  },
+  {
+   "name": "val-vs-untuned",
+   "rooms": {
+    "agents": "phase:hard:play=1:hdraft:cfg={repo}/mtg/data.nosync/heur-lab/tune-phase/final-cfg.json*4,phase:hard:play=1:hdraft*4",
+    "rooms": 600,
+    "seed": 9900,
+    "threads": 4,
+    "chunk": 100,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg3"
+   }
+  },
+  {
+   "name": "val-tuned-vs-heur",
+   "rooms": {
+    "agents": "phase:hard:play=1:hdraft:cfg={repo}/mtg/data.nosync/heur-lab/tune-phase/final-cfg.json*4,heuristic*4",
+    "rooms": 600,
+    "seed": 9900,
+    "threads": 4,
+    "chunk": 100,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg3"
+   }
+  },
+  {
+   "name": "val-untuned-vs-heur",
+   "rooms": {
+    "agents": "phase:hard:play=1:hdraft*4,heuristic*4",
+    "rooms": 600,
+    "seed": 9900,
+    "threads": 4,
+    "chunk": 100,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg3"
+   }
+  }
+ ]
+}

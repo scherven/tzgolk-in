@@ -1,0 +1,15 @@
+# RECOVERED VERBATIM from session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c4bd7590-6b82-4185-8b9a-4915817d4c60/subagents/agent-a143972e5db09fc5b.jsonl
+# line 66, 2026-09-07T02:11:38.657Z (UTC); written by heredoc to $SP/probe/Cargo.toml; version 1 of 1
+# (scratchpad file, never committed)
+[package]
+name = "probe"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tzolkin = { path = "/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs" }
+rand = { version = "0.8", features = ["std", "std_rng", "small_rng"] }
+smallvec = { version = "1", features = ["union", "const_generics"] }
+
+[profile.release]
+debug = false

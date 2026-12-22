@@ -1,0 +1,3 @@
+# Recovered verbatim from session transcript 4a81ad7f-9073-40bc-a519-02e939b02a63.jsonl (Bash tool call at 2026-12-21T04:28:05.338Z UTC).
+# Hard vs VeryHard scores on three decisions.
+sed -n "$(grep -n 'AiDifficulty::VeryHard =>' phase.nosync/crates/phase-ai/src/config.rs | head -1 | cut -d: -f1),+25p" phase.nosync/crates/phase-ai/src/config.rs | grep -E "max_depth|max_nodes|rollout|^\s+[0-9.]+,"; for d in veryhard; do for a in "6 8722095049402942868 236" "13 10525806984610623208 333" "3 2729549232737581858 221"; do set -- $a; echo "## $d room $1"; nice -n 10 target.nosync/iter/mtg probe data.nosync/blue-trace/t2.jsonl --room $1 --seed $2 --at $3 --why $d 2>&1 | grep -E "rank" | cut -c1-160; done; done

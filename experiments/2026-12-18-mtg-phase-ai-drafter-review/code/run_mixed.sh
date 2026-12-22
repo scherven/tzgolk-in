@@ -1,0 +1,3 @@
+# Recovered verbatim from session transcript 4a81ad7f-9073-40bc-a519-02e939b02a63.jsonl (Bash tool call at 2026-12-19T04:39:42.244Z UTC).
+# Mixed rooms rerun with a big stack, plus 40 mixdraft rooms (phase drafts, heuristic plays both sides).
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg && S=/private/tmp/claude-501/s/619014157578/scratchpad/phase && B=target.nosync/iter/mtg; time RUST_MIN_STACK=268435456 $B run --format set:FDN --agents "phase:hard:play*4,heuristic*4" --rooms 10 --seed 4242 --threads 3 --out $S/mixed.jsonl 2>&1 | tail -1; $B run --format set:FDN --agents "phase:hard*4,heuristic*4" --rooms 40 --seed 4242 --threads 3 --out $S/mixdraft.jsonl 2>&1 | tail -1; cd $S && python3 analyze.py mixed.jsonl mixdraft.jsonl 2>&1 | grep -v "pack \|human"

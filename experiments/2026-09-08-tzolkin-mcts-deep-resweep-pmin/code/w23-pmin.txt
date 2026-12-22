@@ -1,0 +1,4 @@
+# RECOVERED VERBATIM from session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/agent-ae043faafcbd8e8a9.jsonl
+# line 1546, 2026-09-08T09:13:04.810Z (UTC); written by heredoc to $S/mc/jobs/w23-pmin.txt
+# (scratchpad file, never committed; shell variables in job lists were expanded at write time, unexpanded here)
+$(mk $A6 'mcts:32768:heuristic:cp=0.02,pmin=2' x-32768pmin2 1600 2)

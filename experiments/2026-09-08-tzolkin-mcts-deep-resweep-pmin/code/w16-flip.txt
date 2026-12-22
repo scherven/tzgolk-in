@@ -1,0 +1,13 @@
+# RECOVERED VERBATIM from session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/agent-ae043faafcbd8e8a9.jsonl
+# line 76, 2026-09-08T08:38:24.987Z (UTC); written by heredoc to $S/mc/jobs/w16-flip.txt
+# (scratchpad file, never committed; shell variables in job lists were expanded at write time, unexpanded here)
+$(mk 'mcts:8192:heuristic:cp=0.02,fpu=0.0'      d-fpu00   1200)
+$(mk 'mcts:8192:heuristic:cp=0.02,noreuse'      d-noreuse 1200)
+$(mk 'mcts:8192:heuristic:cp=0.02,nocap'        d-nocap   1200)
+$(mk 'mcts:8192:heuristic:cp=0.02,k=8'          d-k8      1200)
+$(mk 'mcts:8192:heuristic:cp=0.02,pmin=2'       d-pmin2   1200)
+$(mk 'mcts:8192:heuristic:cp=0.02,q0=1.0,qn=16' d-qn16    1200)
+$(mk 'mcts:8192:heuristic:cp=0.02,pick=q'       d-pickq   1200)
+$(mk 'mcts:8192:heuristic:cp=0.02,priors=mixed' d-mixed2  1200)
+$(mk 'mcts:8192:heuristic:cp=0.02,cpb=1000'     d-cpb1e3  1200)
+$(mk 'mcts:8192:heuristic:cp=0.02,pmarg'        d-pmarg   1200)

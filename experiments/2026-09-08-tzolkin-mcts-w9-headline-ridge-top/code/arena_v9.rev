@@ -1,0 +1,17 @@
+# RECOVERED VERBATIM from session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/agent-a2302a516aea81354.jsonl
+# line 68, 2026-09-09T00:12:59.943Z (UTC); written by heredoc to $S/mc/bin/arena_v9.rev
+# (scratchpad file, never committed; shell variables in job lists were expanded at write time, unexpanded here)
+arena_v9 built $(date '+%Y-%m-%d %H:%M:%S %Z')
+git HEAD: $(cd /Users/simonchervenak/Documents/GitHub/tzgolk-in && git rev-parse HEAD)
+working tree: $(cd /Users/simonchervenak/Documents/GitHub/tzgolk-in && git status --porcelain | wc -l | tr -d ' ') modified files
+eval.rs sha:    $(shasum -a1 src/eval.rs | cut -d' ' -f1)
+mcts.rs sha:    $(shasum -a1 src/mcts.rs | cut -d' ' -f1)
+options.rs sha: $(shasum -a1 src/options.rs | cut -d' ' -f1)
+moves.rs sha:   $(shasum -a1 src/moves.rs | cut -d' ' -f1)
+tree.rs sha:    $(shasum -a1 src/tree.rs | cut -d' ' -f1)
+phase.rs sha:   $(shasum -a1 src/phase.rs | cut -d' ' -f1)
+record.rs sha:  $(shasum -a1 src/record.rs | cut -d' ' -f1)
+arena binary:   $(shasum -a1 $S/mc/bin/arena_v9 | cut -d' ' -f1)
+sprobe binary:  $(shasum -a1 $S/mc/bin/sprobe_v9 | cut -d' ' -f1)
+platform: $(uname -sr) $(uname -m) / $(sysctl -n machdep.cpu.brand_string)
+DIFF FROM v8: eval.rs (c949bcf BOARD_SCALE 0.65->0.80), mcts.rs (5619893 'deeper' sugar). NOT POOLABLE WITH v8 ROWS.

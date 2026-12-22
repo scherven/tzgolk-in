@@ -1,0 +1,19 @@
+# Tool output recovered from c022ad4d-2e63-463b-bc70-9327f34a42b4.jsonl line 2111 (2026-09-08T04:08Z): the quality-prior race summary
+############ mcts:2048:heuristic:quality  vs  heuristic:full ############
+  metric                  value        95% CI              null
+  ----------------------------------------------------------------
+  mean centred score      11.122   ( +8.883, +13.360)  +    0.00
+  points vs baseline      14.829   (+11.845, +17.814)  +    0.00
+  margin vs best rival   -11.883   (-14.986,  -8.779)        n/a
+  win rate                 0.403   ( +0.354,  +0.451)  +    0.25
+  ----------------------------------------------------------------
+  candidate mean score     27.07                        baseline   12.25
+  STRONGER. The candidate's centred score is +11.12 and the interval 
+  Read the win rate against a null of 25%, not 50%: one seat of four is 
+  `margin vs best rival` has no null column on purpose: it is one score 
+  Two-sided p for centred score = 0: 0.0000 (one look; see docs/TRAINING.md).
+
+=== blocks ===
+     100 /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/vs_greedy/default.jsonl
+     100 /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/vs_greedy/quality.jsonl
+     200 total

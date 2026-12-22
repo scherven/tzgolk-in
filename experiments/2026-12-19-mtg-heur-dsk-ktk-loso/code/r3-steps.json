@@ -1,0 +1,114 @@
+{
+ "out": "{repo}/mtg/data.nosync/heur-lab/r3",
+ "steps": [
+  {
+   "name": "sp-dsk-heur",
+   "rooms": {
+    "agents": "heuristic*8",
+    "format": "set:DSK",
+    "rooms": 6000,
+    "seed": 4004,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "sp-ktk-heur",
+   "rooms": {
+    "agents": "heuristic*8",
+    "format": "set:KTK",
+    "rooms": 6000,
+    "seed": 4004,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "sp-dsk-phase",
+   "rooms": {
+    "agents": "phase:hard:play=1:hdraft*8",
+    "format": "set:DSK",
+    "rooms": 900,
+    "seed": 4004,
+    "threads": 12,
+    "chunk": 100,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "sp-ktk-phase",
+   "rooms": {
+    "agents": "phase:hard:play=1:hdraft*8",
+    "format": "set:KTK",
+    "rooms": 900,
+    "seed": 4004,
+    "threads": 12,
+    "chunk": 100,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "gih-dsk-heur",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/selfplay_gih.py",
+    "{repo}/mtg/data.nosync/heur-lab/r3/sp-dsk-heur.jsonl",
+    "--out",
+    "{repo}/mtg/data.nosync/heur-lab/r3/sp-dsk-heur.gih.json"
+   ]
+  },
+  {
+   "name": "gih-ktk-heur",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/selfplay_gih.py",
+    "{repo}/mtg/data.nosync/heur-lab/r3/sp-ktk-heur.jsonl",
+    "--out",
+    "{repo}/mtg/data.nosync/heur-lab/r3/sp-ktk-heur.gih.json"
+   ]
+  },
+  {
+   "name": "gih-dsk-phase",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/selfplay_gih.py",
+    "{repo}/mtg/data.nosync/heur-lab/r3/sp-dsk-phase.jsonl",
+    "--out",
+    "{repo}/mtg/data.nosync/heur-lab/r3/sp-dsk-phase.gih.json"
+   ]
+  },
+  {
+   "name": "gih-ktk-phase",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/selfplay_gih.py",
+    "{repo}/mtg/data.nosync/heur-lab/r3/sp-ktk-phase.jsonl",
+    "--out",
+    "{repo}/mtg/data.nosync/heur-lab/r3/sp-ktk-phase.gih.json"
+   ]
+  },
+  {
+   "name": "report-loso",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/text_value.py",
+    "--selfplay-set",
+    "FDN:heur={repo}/mtg/data.nosync/heur-lab/sp/sp-heur.gih.json",
+    "--selfplay-set",
+    "DSK:heur={repo}/mtg/data.nosync/heur-lab/r3/sp-dsk-heur.gih.json",
+    "--selfplay-set",
+    "KTK:heur={repo}/mtg/data.nosync/heur-lab/r3/sp-ktk-heur.gih.json",
+    "--selfplay-set",
+    "FDN:phase={repo}/mtg/data.nosync/heur-lab/sp/sp-phase.gih.json",
+    "--selfplay-set",
+    "DSK:phase={repo}/mtg/data.nosync/heur-lab/r3/sp-dsk-phase.gih.json",
+    "--selfplay-set",
+    "KTK:phase={repo}/mtg/data.nosync/heur-lab/r3/sp-ktk-phase.gih.json",
+    "--out",
+    "{repo}/mtg/data.nosync/heur-lab/report-loso.json"
+   ]
+  }
+ ]
+}

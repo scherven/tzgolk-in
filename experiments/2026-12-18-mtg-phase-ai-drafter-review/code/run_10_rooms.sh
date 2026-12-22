@@ -1,0 +1,3 @@
+# Recovered verbatim from session transcript 4a81ad7f-9073-40bc-a519-02e939b02a63.jsonl (Bash tool call at 2026-12-19T04:27:15.307Z UTC).
+# 10 all-phase, 10 all-heuristic, 10 mixed rooms, seed 4242 (the mixed batch crashed with a stack overflow; rerun below).
+S=/private/tmp/claude-501/s/619014157578/scratchpad/phase && B=target.nosync/iter/mtg; for x in "phase:phase:hard:play*8" "heur:heuristic*8" "mixed:phase:hard:play*4,heuristic*4"; do n=${x%%:*}; a=${x#*:}; T=""; [ $n = phase ] && T=--trace; $B run --format set:FDN --agents "$a" --rooms 10 --seed 4242 --threads 3 $T --out $S/$n.jsonl 2>&1 | tail -1; done; ls -la $S

@@ -1,0 +1,713 @@
+{
+ "made": "2026-12-19 06:12:50",
+ "rows": [
+  {
+   "evaluator": "REFERENCE human pick order (ATA)",
+   "set": "FDN",
+   "cards": 277,
+   "spearman_vs_17L_gih": 0.706,
+   "ci95": [
+    0.638,
+    0.759
+   ],
+   "spearman_vs_human_pick_order": 1.0,
+   "note": ""
+  },
+  {
+   "evaluator": "REFERENCE human pick order (ATA)",
+   "set": "DSK",
+   "cards": 271,
+   "spearman_vs_17L_gih": 0.705,
+   "ci95": [
+    0.626,
+    0.767
+   ],
+   "spearman_vs_human_pick_order": 1.0,
+   "note": ""
+  },
+  {
+   "evaluator": "REFERENCE human pick order (ATA)",
+   "set": "KTK",
+   "cards": 239,
+   "spearman_vs_17L_gih": 0.683,
+   "ci95": [
+    0.593,
+    0.76
+   ],
+   "spearman_vs_human_pick_order": 1.0,
+   "note": ""
+  },
+  {
+   "evaluator": "rules2 (text, hand-written)",
+   "set": "FDN",
+   "cards": 277,
+   "spearman_vs_17L_gih": 0.351,
+   "ci95": [
+    0.249,
+    0.454
+   ],
+   "spearman_vs_human_pick_order": 0.275,
+   "note": ""
+  },
+  {
+   "evaluator": "rules2 (text, hand-written)",
+   "set": "DSK",
+   "cards": 271,
+   "spearman_vs_17L_gih": 0.228,
+   "ci95": [
+    0.109,
+    0.348
+   ],
+   "spearman_vs_human_pick_order": 0.228,
+   "note": ""
+  },
+  {
+   "evaluator": "rules2 (text, hand-written)",
+   "set": "KTK",
+   "cards": 239,
+   "spearman_vs_17L_gih": 0.346,
+   "ci95": [
+    0.227,
+    0.453
+   ],
+   "spearman_vs_human_pick_order": 0.239,
+   "note": ""
+  },
+  {
+   "evaluator": "rules2 (text, hand-written)",
+   "set": "KHM",
+   "cards": 274,
+   "spearman_vs_17L_gih": 0.272,
+   "ci95": [
+    0.145,
+    0.382
+   ],
+   "spearman_vs_human_pick_order": null,
+   "note": ""
+  },
+  {
+   "evaluator": "baseline: mana value (higher=better)",
+   "set": "FDN",
+   "cards": 277,
+   "spearman_vs_17L_gih": 0.071,
+   "ci95": [
+    -0.039,
+    0.177
+   ],
+   "spearman_vs_human_pick_order": 0.281,
+   "note": ""
+  },
+  {
+   "evaluator": "baseline: mana value (higher=better)",
+   "set": "DSK",
+   "cards": 271,
+   "spearman_vs_17L_gih": -0.058,
+   "ci95": [
+    -0.173,
+    0.058
+   ],
+   "spearman_vs_human_pick_order": 0.131,
+   "note": ""
+  },
+  {
+   "evaluator": "baseline: mana value (higher=better)",
+   "set": "KTK",
+   "cards": 239,
+   "spearman_vs_17L_gih": 0.01,
+   "ci95": [
+    -0.108,
+    0.124
+   ],
+   "spearman_vs_human_pick_order": 0.016,
+   "note": ""
+  },
+  {
+   "evaluator": "baseline: mana value (higher=better)",
+   "set": "KHM",
+   "cards": 274,
+   "spearman_vs_17L_gih": 0.109,
+   "ci95": [
+    -0.002,
+    0.223
+   ],
+   "spearman_vs_human_pick_order": null,
+   "note": ""
+  },
+  {
+   "evaluator": "baseline: is creature",
+   "set": "FDN",
+   "cards": 277,
+   "spearman_vs_17L_gih": 0.137,
+   "ci95": [
+    0.029,
+    0.256
+   ],
+   "spearman_vs_human_pick_order": 0.22,
+   "note": ""
+  },
+  {
+   "evaluator": "baseline: is creature",
+   "set": "DSK",
+   "cards": 271,
+   "spearman_vs_17L_gih": 0.009,
+   "ci95": [
+    -0.106,
+    0.135
+   ],
+   "spearman_vs_human_pick_order": 0.071,
+   "note": ""
+  },
+  {
+   "evaluator": "baseline: is creature",
+   "set": "KTK",
+   "cards": 239,
+   "spearman_vs_17L_gih": 0.179,
+   "ci95": [
+    0.057,
+    0.306
+   ],
+   "spearman_vs_human_pick_order": 0.121,
+   "note": ""
+  },
+  {
+   "evaluator": "baseline: is creature",
+   "set": "KHM",
+   "cards": 274,
+   "spearman_vs_17L_gih": 0.132,
+   "ci95": [
+    0.024,
+    0.25
+   ],
+   "spearman_vs_human_pick_order": null,
+   "note": ""
+  },
+  {
+   "evaluator": "selfplay heur gih_wr",
+   "set": "FDN",
+   "cards": 237,
+   "spearman_vs_17L_gih": 0.172,
+   "ci95": [
+    0.041,
+    0.299
+   ],
+   "spearman_vs_human_pick_order": 0.273,
+   "note": "95943 games"
+  },
+  {
+   "evaluator": "selfplay heur iwd",
+   "set": "FDN",
+   "cards": 237,
+   "spearman_vs_17L_gih": 0.233,
+   "ci95": [
+    0.095,
+    0.367
+   ],
+   "spearman_vs_human_pick_order": 0.261,
+   "note": "95943 games"
+  },
+  {
+   "evaluator": "selfplay heur gih_wr",
+   "set": "DSK",
+   "cards": 216,
+   "spearman_vs_17L_gih": 0.13,
+   "ci95": [
+    -0.009,
+    0.26
+   ],
+   "spearman_vs_human_pick_order": 0.279,
+   "note": "72000 games"
+  },
+  {
+   "evaluator": "selfplay heur iwd",
+   "set": "DSK",
+   "cards": 216,
+   "spearman_vs_17L_gih": 0.097,
+   "ci95": [
+    -0.046,
+    0.232
+   ],
+   "spearman_vs_human_pick_order": 0.171,
+   "note": "72000 games"
+  },
+  {
+   "evaluator": "selfplay heur gih_wr",
+   "set": "KTK",
+   "cards": 160,
+   "spearman_vs_17L_gih": 0.489,
+   "ci95": [
+    0.361,
+    0.594
+   ],
+   "spearman_vs_human_pick_order": 0.397,
+   "note": "72000 games"
+  },
+  {
+   "evaluator": "selfplay heur iwd",
+   "set": "KTK",
+   "cards": 160,
+   "spearman_vs_17L_gih": 0.431,
+   "ci95": [
+    0.291,
+    0.546
+   ],
+   "spearman_vs_human_pick_order": 0.353,
+   "note": "72000 games"
+  },
+  {
+   "evaluator": "selfplay phase gih_wr",
+   "set": "FDN",
+   "cards": 221,
+   "spearman_vs_17L_gih": 0.401,
+   "ci95": [
+    0.288,
+    0.506
+   ],
+   "spearman_vs_human_pick_order": 0.464,
+   "note": "17954 games"
+  },
+  {
+   "evaluator": "selfplay phase iwd",
+   "set": "FDN",
+   "cards": 221,
+   "spearman_vs_17L_gih": 0.533,
+   "ci95": [
+    0.421,
+    0.623
+   ],
+   "spearman_vs_human_pick_order": 0.508,
+   "note": "17954 games"
+  },
+  {
+   "evaluator": "selfplay phase gih_wr",
+   "set": "DSK",
+   "cards": 180,
+   "spearman_vs_17L_gih": 0.125,
+   "ci95": [
+    -0.024,
+    0.27
+   ],
+   "spearman_vs_human_pick_order": 0.284,
+   "note": "10800 games"
+  },
+  {
+   "evaluator": "selfplay phase iwd",
+   "set": "DSK",
+   "cards": 180,
+   "spearman_vs_17L_gih": 0.095,
+   "ci95": [
+    -0.049,
+    0.243
+   ],
+   "spearman_vs_human_pick_order": 0.133,
+   "note": "10800 games"
+  },
+  {
+   "evaluator": "selfplay phase gih_wr",
+   "set": "KTK",
+   "cards": 138,
+   "spearman_vs_17L_gih": 0.612,
+   "ci95": [
+    0.495,
+    0.707
+   ],
+   "spearman_vs_human_pick_order": 0.491,
+   "note": "10035 games"
+  },
+  {
+   "evaluator": "selfplay phase iwd",
+   "set": "KTK",
+   "cards": 138,
+   "spearman_vs_17L_gih": 0.598,
+   "ci95": [
+    0.476,
+    0.699
+   ],
+   "spearman_vs_human_pick_order": 0.491,
+   "note": "10035 games"
+  },
+  {
+   "evaluator": "text->selfplay heur gih_wr LOSO",
+   "set": "FDN",
+   "cards": 277,
+   "spearman_vs_17L_gih": 0.257,
+   "ci95": [
+    0.148,
+    0.365
+   ],
+   "spearman_vs_human_pick_order": 0.34,
+   "note": "trained on DSK+KTK self-play"
+  },
+  {
+   "evaluator": "rules2 tuned by selfplay heur gih_wr LOSO",
+   "set": "FDN",
+   "cards": 277,
+   "spearman_vs_17L_gih": 0.193,
+   "ci95": [
+    0.075,
+    0.316
+   ],
+   "spearman_vs_human_pick_order": 0.301,
+   "note": "trained on DSK+KTK self-play"
+  },
+  {
+   "evaluator": "text->selfplay heur gih_wr LOSO",
+   "set": "DSK",
+   "cards": 271,
+   "spearman_vs_17L_gih": 0.061,
+   "ci95": [
+    -0.064,
+    0.183
+   ],
+   "spearman_vs_human_pick_order": 0.242,
+   "note": "trained on FDN+KTK self-play"
+  },
+  {
+   "evaluator": "rules2 tuned by selfplay heur gih_wr LOSO",
+   "set": "DSK",
+   "cards": 271,
+   "spearman_vs_17L_gih": 0.009,
+   "ci95": [
+    -0.109,
+    0.123
+   ],
+   "spearman_vs_human_pick_order": 0.168,
+   "note": "trained on FDN+KTK self-play"
+  },
+  {
+   "evaluator": "text->selfplay heur gih_wr LOSO",
+   "set": "KTK",
+   "cards": 239,
+   "spearman_vs_17L_gih": 0.263,
+   "ci95": [
+    0.123,
+    0.384
+   ],
+   "spearman_vs_human_pick_order": 0.178,
+   "note": "trained on FDN+DSK self-play"
+  },
+  {
+   "evaluator": "rules2 tuned by selfplay heur gih_wr LOSO",
+   "set": "KTK",
+   "cards": 239,
+   "spearman_vs_17L_gih": 0.226,
+   "ci95": [
+    0.102,
+    0.347
+   ],
+   "spearman_vs_human_pick_order": 0.166,
+   "note": "trained on FDN+DSK self-play"
+  },
+  {
+   "evaluator": "text->selfplay heur gih_wr LOSO",
+   "set": "KHM",
+   "cards": 274,
+   "spearman_vs_17L_gih": 0.098,
+   "ci95": [
+    -0.024,
+    0.226
+   ],
+   "spearman_vs_human_pick_order": null,
+   "note": "trained on FDN+DSK+KTK self-play"
+  },
+  {
+   "evaluator": "rules2 tuned by selfplay heur gih_wr LOSO",
+   "set": "KHM",
+   "cards": 274,
+   "spearman_vs_17L_gih": 0.175,
+   "ci95": [
+    0.058,
+    0.29
+   ],
+   "spearman_vs_human_pick_order": null,
+   "note": "trained on FDN+DSK+KTK self-play"
+  },
+  {
+   "evaluator": "text->selfplay heur iwd LOSO",
+   "set": "FDN",
+   "cards": 277,
+   "spearman_vs_17L_gih": 0.216,
+   "ci95": [
+    0.098,
+    0.329
+   ],
+   "spearman_vs_human_pick_order": 0.28,
+   "note": "trained on DSK+KTK self-play"
+  },
+  {
+   "evaluator": "rules2 tuned by selfplay heur iwd LOSO",
+   "set": "FDN",
+   "cards": 277,
+   "spearman_vs_17L_gih": 0.201,
+   "ci95": [
+    0.091,
+    0.317
+   ],
+   "spearman_vs_human_pick_order": 0.3,
+   "note": "trained on DSK+KTK self-play"
+  },
+  {
+   "evaluator": "text->selfplay heur iwd LOSO",
+   "set": "DSK",
+   "cards": 271,
+   "spearman_vs_17L_gih": 0.055,
+   "ci95": [
+    -0.068,
+    0.171
+   ],
+   "spearman_vs_human_pick_order": 0.207,
+   "note": "trained on FDN+KTK self-play"
+  },
+  {
+   "evaluator": "rules2 tuned by selfplay heur iwd LOSO",
+   "set": "DSK",
+   "cards": 271,
+   "spearman_vs_17L_gih": 0.002,
+   "ci95": [
+    -0.111,
+    0.12
+   ],
+   "spearman_vs_human_pick_order": 0.136,
+   "note": "trained on FDN+KTK self-play"
+  },
+  {
+   "evaluator": "text->selfplay heur iwd LOSO",
+   "set": "KTK",
+   "cards": 239,
+   "spearman_vs_17L_gih": 0.202,
+   "ci95": [
+    0.068,
+    0.331
+   ],
+   "spearman_vs_human_pick_order": 0.157,
+   "note": "trained on FDN+DSK self-play"
+  },
+  {
+   "evaluator": "rules2 tuned by selfplay heur iwd LOSO",
+   "set": "KTK",
+   "cards": 239,
+   "spearman_vs_17L_gih": 0.214,
+   "ci95": [
+    0.085,
+    0.343
+   ],
+   "spearman_vs_human_pick_order": 0.123,
+   "note": "trained on FDN+DSK self-play"
+  },
+  {
+   "evaluator": "text->selfplay heur iwd LOSO",
+   "set": "KHM",
+   "cards": 274,
+   "spearman_vs_17L_gih": 0.018,
+   "ci95": [
+    -0.103,
+    0.143
+   ],
+   "spearman_vs_human_pick_order": null,
+   "note": "trained on FDN+DSK+KTK self-play"
+  },
+  {
+   "evaluator": "rules2 tuned by selfplay heur iwd LOSO",
+   "set": "KHM",
+   "cards": 274,
+   "spearman_vs_17L_gih": 0.188,
+   "ci95": [
+    0.074,
+    0.301
+   ],
+   "spearman_vs_human_pick_order": null,
+   "note": "trained on FDN+DSK+KTK self-play"
+  },
+  {
+   "evaluator": "text->selfplay phase gih_wr LOSO",
+   "set": "FDN",
+   "cards": 277,
+   "spearman_vs_17L_gih": 0.192,
+   "ci95": [
+    0.083,
+    0.312
+   ],
+   "spearman_vs_human_pick_order": 0.27,
+   "note": "trained on DSK+KTK self-play"
+  },
+  {
+   "evaluator": "rules2 tuned by selfplay phase gih_wr LOSO",
+   "set": "FDN",
+   "cards": 277,
+   "spearman_vs_17L_gih": 0.193,
+   "ci95": [
+    0.07,
+    0.311
+   ],
+   "spearman_vs_human_pick_order": 0.283,
+   "note": "trained on DSK+KTK self-play"
+  },
+  {
+   "evaluator": "text->selfplay phase gih_wr LOSO",
+   "set": "DSK",
+   "cards": 271,
+   "spearman_vs_17L_gih": 0.089,
+   "ci95": [
+    -0.03,
+    0.202
+   ],
+   "spearman_vs_human_pick_order": 0.179,
+   "note": "trained on FDN+KTK self-play"
+  },
+  {
+   "evaluator": "rules2 tuned by selfplay phase gih_wr LOSO",
+   "set": "DSK",
+   "cards": 271,
+   "spearman_vs_17L_gih": 0.065,
+   "ci95": [
+    -0.052,
+    0.184
+   ],
+   "spearman_vs_human_pick_order": 0.202,
+   "note": "trained on FDN+KTK self-play"
+  },
+  {
+   "evaluator": "text->selfplay phase gih_wr LOSO",
+   "set": "KTK",
+   "cards": 239,
+   "spearman_vs_17L_gih": 0.327,
+   "ci95": [
+    0.203,
+    0.447
+   ],
+   "spearman_vs_human_pick_order": 0.186,
+   "note": "trained on FDN+DSK self-play"
+  },
+  {
+   "evaluator": "rules2 tuned by selfplay phase gih_wr LOSO",
+   "set": "KTK",
+   "cards": 239,
+   "spearman_vs_17L_gih": 0.279,
+   "ci95": [
+    0.155,
+    0.395
+   ],
+   "spearman_vs_human_pick_order": 0.23,
+   "note": "trained on FDN+DSK self-play"
+  },
+  {
+   "evaluator": "text->selfplay phase gih_wr LOSO",
+   "set": "KHM",
+   "cards": 274,
+   "spearman_vs_17L_gih": 0.195,
+   "ci95": [
+    0.087,
+    0.307
+   ],
+   "spearman_vs_human_pick_order": null,
+   "note": "trained on FDN+DSK+KTK self-play"
+  },
+  {
+   "evaluator": "rules2 tuned by selfplay phase gih_wr LOSO",
+   "set": "KHM",
+   "cards": 274,
+   "spearman_vs_17L_gih": 0.229,
+   "ci95": [
+    0.122,
+    0.332
+   ],
+   "spearman_vs_human_pick_order": null,
+   "note": "trained on FDN+DSK+KTK self-play"
+  },
+  {
+   "evaluator": "text->selfplay phase iwd LOSO",
+   "set": "FDN",
+   "cards": 277,
+   "spearman_vs_17L_gih": 0.181,
+   "ci95": [
+    0.074,
+    0.306
+   ],
+   "spearman_vs_human_pick_order": 0.249,
+   "note": "trained on DSK+KTK self-play"
+  },
+  {
+   "evaluator": "rules2 tuned by selfplay phase iwd LOSO",
+   "set": "FDN",
+   "cards": 277,
+   "spearman_vs_17L_gih": 0.242,
+   "ci95": [
+    0.132,
+    0.357
+   ],
+   "spearman_vs_human_pick_order": 0.307,
+   "note": "trained on DSK+KTK self-play"
+  },
+  {
+   "evaluator": "text->selfplay phase iwd LOSO",
+   "set": "DSK",
+   "cards": 271,
+   "spearman_vs_17L_gih": 0.052,
+   "ci95": [
+    -0.069,
+    0.175
+   ],
+   "spearman_vs_human_pick_order": 0.125,
+   "note": "trained on FDN+KTK self-play"
+  },
+  {
+   "evaluator": "rules2 tuned by selfplay phase iwd LOSO",
+   "set": "DSK",
+   "cards": 271,
+   "spearman_vs_17L_gih": 0.084,
+   "ci95": [
+    -0.03,
+    0.205
+   ],
+   "spearman_vs_human_pick_order": 0.162,
+   "note": "trained on FDN+KTK self-play"
+  },
+  {
+   "evaluator": "text->selfplay phase iwd LOSO",
+   "set": "KTK",
+   "cards": 239,
+   "spearman_vs_17L_gih": 0.253,
+   "ci95": [
+    0.115,
+    0.387
+   ],
+   "spearman_vs_human_pick_order": 0.123,
+   "note": "trained on FDN+DSK self-play"
+  },
+  {
+   "evaluator": "rules2 tuned by selfplay phase iwd LOSO",
+   "set": "KTK",
+   "cards": 239,
+   "spearman_vs_17L_gih": 0.248,
+   "ci95": [
+    0.119,
+    0.375
+   ],
+   "spearman_vs_human_pick_order": 0.148,
+   "note": "trained on FDN+DSK self-play"
+  },
+  {
+   "evaluator": "text->selfplay phase iwd LOSO",
+   "set": "KHM",
+   "cards": 274,
+   "spearman_vs_17L_gih": 0.192,
+   "ci95": [
+    0.069,
+    0.311
+   ],
+   "spearman_vs_human_pick_order": null,
+   "note": "trained on FDN+DSK+KTK self-play"
+  },
+  {
+   "evaluator": "rules2 tuned by selfplay phase iwd LOSO",
+   "set": "KHM",
+   "cards": 274,
+   "spearman_vs_17L_gih": 0.21,
+   "ci95": [
+    0.096,
+    0.32
+   ],
+   "spearman_vs_human_pick_order": null,
+   "note": "trained on FDN+DSK+KTK self-play"
+  }
+ ]
+}

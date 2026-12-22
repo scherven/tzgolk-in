@@ -1,0 +1,7 @@
+# RECOVERED VERBATIM from session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/agent-a2302a516aea81354.jsonl
+# line 128, 2026-09-09T00:20:04.303Z (UTC); written by heredoc to $S/mc/jobs/w9deep.txt
+# (scratchpad file, never committed; shell variables in job lists were expanded at write time, unexpanded here)
+./bin/arena_v9 --candidate mcts:8192:heuristic:cp=0.02 --baseline mcts:2048:heuristic:quality --games 2400 --seed 3000000 --resume --quiet --concurrency 1 --out runs/w9-8192cp002.jsonl
+./bin/arena_v9 --candidate mcts:8192:heuristic:deeper --baseline mcts:2048:heuristic:quality --games 2400 --seed 3000000 --resume --quiet --concurrency 1 --out runs/w9-8192pmin2.jsonl
+./bin/arena_v9 --candidate mcts:32768:heuristic:cp=0.02 --baseline mcts:2048:heuristic:quality --games 1200 --seed 3000000 --resume --quiet --concurrency 1 --out runs/w9-32768cp002.jsonl
+./bin/arena_v9 --candidate mcts:32768:heuristic:deeper --baseline mcts:2048:heuristic:quality --games 1200 --seed 3000000 --resume --quiet --concurrency 1 --out runs/w9-32768pmin2.jsonl

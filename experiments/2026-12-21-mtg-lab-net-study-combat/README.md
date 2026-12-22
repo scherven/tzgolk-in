@@ -41,6 +41,19 @@ If not, the bytes are enough. If six times the training or a bigger net closes t
 | + creature bytes | +0.68 [0.48, 0.89] | +0.74 [0.39, 1.11] | +0.45 [0.33, 0.58] | +0.06 [-0.23, 0.35] |
 | + computed facts | **+1.57 [1.28, 1.83]** | **+1.79 [1.33, 2.27]** | **+1.25 [1.10, 1.41]** | **+0.79 [0.45, 1.15]** |
 
+**Correction, 21:00: these gains are for a player that draws its moves, and part of them is only "less random".** c08 merely made less
+random gains too, and the player that takes its top move gets nothing from that. Attacks scored again at the same step size (mean KL
+0.02 over attack decisions, 5,000 test games, 3 seeds; `code/scratch/combat_top.py`), points of win rate per player and game:
+
+| Scores learned from | Drawn moves, by value nets | Top-move player, by value nets | Top-move player, by results |
+|---|---|---|---|
+| c08 less random (nothing learned) | +0.55 [0.46, 0.63] | 0 | 0 |
+| today | +0.57 [0.43, 0.72] | +0.42 [0.18, 0.69] | +0.29 [-0.58, 1.08] |
+| + creature bytes | +0.54 [0.36, 0.72] | +0.50 [0.25, 0.76] | +0.27 [-0.56, 1.07] |
+| + computed facts | +1.29 [1.14, 1.47] | **+1.05 [0.81, 1.29]** | +0.61 [-0.20, 1.41] |
+
+Blocks have to be fitted again for this (the first runs did not keep the scores); queued.
+
 All rows per seed: `results/fit.jsonl` (copied from `mtg/data.nosync/lab/net-study/combat/fit.jsonl`).
 
 ## Verdict

@@ -1,0 +1,10 @@
+# RECOVERED VERBATIM from session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/agent-a162a80f17c9e919f.jsonl
+# line 122, 2026-09-08T04:08:28.407Z (UTC); written by heredoc to $S/mc/jobs/w1-sims.txt
+# (scratchpad file, never committed; shell variables in job lists were expanded at write time, unexpanded here)
+$B --candidate mcts:32768:heuristic:quality --baseline mcts:2048:heuristic:quality --games 800  --seed 3000000 --concurrency 2 --quiet --resume --out $R/sims-32768.jsonl > $S/mc/logs/sims-32768.txt 2>&1
+$B --candidate mcts:16384:heuristic:quality --baseline mcts:2048:heuristic:quality --games 1000 --seed 3000000 --concurrency 2 --quiet --resume --out $R/sims-16384.jsonl > $S/mc/logs/sims-16384.txt 2>&1
+$B --candidate mcts:8192:heuristic:quality  --baseline mcts:2048:heuristic:quality --games 1200 --seed 3000000 --concurrency 2 --quiet --resume --out $R/sims-8192.jsonl  > $S/mc/logs/sims-8192.txt 2>&1
+$B --candidate mcts:4096:heuristic:quality  --baseline mcts:2048:heuristic:quality --games 1600 --seed 3000000 --concurrency 1 --quiet --resume --out $R/sims-4096.jsonl  > $S/mc/logs/sims-4096.txt 2>&1
+$B --candidate mcts:1024:heuristic:quality  --baseline mcts:2048:heuristic:quality --games 1600 --seed 3000000 --concurrency 1 --quiet --resume --out $R/sims-1024.jsonl  > $S/mc/logs/sims-1024.txt 2>&1
+$B --candidate mcts:512:heuristic:quality   --baseline mcts:2048:heuristic:quality --games 1600 --seed 3000000 --concurrency 1 --quiet --resume --out $R/sims-512.jsonl   > $S/mc/logs/sims-512.txt 2>&1
+$B --candidate mcts:256:heuristic:quality   --baseline mcts:2048:heuristic:quality --games 1600 --seed 3000000 --concurrency 1 --quiet --resume --out $R/sims-256.jsonl   > $S/mc/logs/sims-256.txt 2>&1

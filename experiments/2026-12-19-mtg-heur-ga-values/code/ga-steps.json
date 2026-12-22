@@ -1,0 +1,105 @@
+{
+ "out": "{repo}/mtg/data.nosync/heur-lab/ga",
+ "steps": [
+  {
+   "name": "ga-rules",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/ga_values.py",
+    "{repo}/mtg/data.nosync/heur-lab/ga/rules",
+    "--genome",
+    "rules",
+    "--pop",
+    "20",
+    "--gens",
+    "15",
+    "--rooms",
+    "200",
+    "--threads",
+    "6"
+   ]
+  },
+  {
+   "name": "ga-cards",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/ga_values.py",
+    "{repo}/mtg/data.nosync/heur-lab/ga/cards",
+    "--genome",
+    "cards",
+    "--pop",
+    "20",
+    "--gens",
+    "15",
+    "--rooms",
+    "200",
+    "--threads",
+    "6"
+   ]
+  },
+  {
+   "name": "best-rules",
+   "cmd": [
+    "{py}",
+    "-c",
+    "import json,glob,sys; b=sorted(glob.glob(sys.argv[1]+'/best-g*.json'))[-1]; json.dump(json.load(open(b))['values'], open(sys.argv[2],'w')); print(b)",
+    "{repo}/mtg/data.nosync/heur-lab/ga/rules",
+    "{repo}/mtg/data.nosync/heur-lab/values/ga-rules.json"
+   ]
+  },
+  {
+   "name": "best-cards",
+   "cmd": [
+    "{py}",
+    "-c",
+    "import json,glob,sys; b=sorted(glob.glob(sys.argv[1]+'/best-g*.json'))[-1]; json.dump(json.load(open(b))['values'], open(sys.argv[2],'w')); print(b)",
+    "{repo}/mtg/data.nosync/heur-lab/ga/cards",
+    "{repo}/mtg/data.nosync/heur-lab/values/ga-cards.json"
+   ]
+  },
+  {
+   "name": "val-ga-rules",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/ga-rules.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 7007,
+    "threads": 6,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "val-ga-cards",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/ga-cards.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 7007,
+    "threads": 6,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "val-rules2-nl",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/rules2-nl.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 7007,
+    "threads": 6,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "val-sp-heur",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/sp-heur.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 7007,
+    "threads": 6,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  }
+ ]
+}

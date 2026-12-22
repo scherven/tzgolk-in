@@ -21,8 +21,9 @@ shift needed?" (2026-12-21 18:06 local, session c33f5133).
 - Code (uncommitted when recorded; snapshots in `code/`): `mtg/tools/net_study.py` (fits value/policy nets from logged games;
   `base`, `run --batch`), `net_study_adv.py`, `net_study_aux.py`, `net_study_blocks.py`, `net_study_tokens.py`. Batch specs
   `mtg/data.nosync/lab/net-study/batches/*.json` copied to `code/batches/`. Committed: `gen_selfplay.py`, `mtg-play extras` (`7000577`).
-- Data: training games `mtg/data.nosync/lab/sp-c08` (20,000 c08 games); test games `lab/net-study/hold-c08` (3,000 games,
-  `cpu/022-netstudy-hold-3k` + `022-netstudy-hold-4-extras`); the doc's test set is 4,000 games / 322,475 decisions.
+- Data: c08 against itself. Training: `mtg/data.nosync/lab/sp-c08/c000-c017` (18,000 games). Choice of the stopping point:
+  `lab/net-study/hold-c08/c000` (1,000 games). Test: `sp-c08/c018-c019` + `hold-c08/c001-c002` (4,000 games, 322,475 decisions).
+  (`hold-c08`: `cpu/022-netstudy-hold-3k` + `022-netstudy-hold-4-extras`.) Recipe search (r1-r4): `sp-c08/c000-c007` only.
 - Steps (`code/queue-steps/`, GPU lane): `050-netstudy-smoke1` (rc 1: empty id list, fixed), `050-netstudy-smoke2`, `050-netstudy-r1a`,
   `050-netstudy-r2a`, `045-netstudy-r3a`, `045-netstudy-base`, `045-netstudy-v1a`, `045-netstudy-a2`; CPU data steps above.
 - Arms: value nets 128x2 (2.0M), 256x6 (3.3M), 1024x12 (31M) at 2k/5k/10k/18k games; c08 fine-tunes (r1); entity/dense inputs with
@@ -59,8 +60,8 @@ Explained variance of the final result on the test games (95% paired intervals i
 - All fits: `results/results.jsonl`, `results/base.json` (copied from `mtg/data.nosync/lab/net-study/`).
 
 ## Verdict
-Rule 1 (so far): size does not pay - 15x the weights are within ~0.005 EV, while more games and better targets do. Value heads are
-under-trained relative to what the data allows. Rules 2-5 and 7 are not settled: the policy-size and input batches were still
+Rule 1 (so far): size does not pay - 15x the weights are within ~0.005 EV, while more games do. Extra targets gained nothing in the
+first try (5,000 games: 0.3634 with, 0.3631 without). Value heads are under-trained relative to what the data allows. Rules 2-5 and 7 are not settled: the policy-size and input batches were still
 queued or running. Unverified: these are offline fits, not arena strength.
 
 ## Next

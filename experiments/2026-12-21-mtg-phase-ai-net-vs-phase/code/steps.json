@@ -1,0 +1,27 @@
+{
+ "out": "{repo}/mtg/data.nosync/net-vs-phase",
+ "steps": [
+  {
+   "name": "net-vs-phase",
+   "rooms": {
+    "agents": "net:play={repo}/mtg/data.nosync/bridge/nets/play-accepted-c01.safetensors*4,phase:hard:play=1:hdraft*4",
+    "rooms": 300,
+    "seed": 6001,
+    "threads": 8,
+    "chunk": 50,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg7"
+   }
+  },
+  {
+   "name": "net-vs-phasenoeff",
+   "rooms": {
+    "agents": "net:play={repo}/mtg/data.nosync/bridge/nets/play-accepted-c01.safetensors*4,phase:hard:play=1:hdraft:noeffect*4",
+    "rooms": 300,
+    "seed": 6001,
+    "threads": 8,
+    "chunk": 50,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg7"
+   }
+  }
+ ]
+}
