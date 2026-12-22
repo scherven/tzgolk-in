@@ -56,7 +56,7 @@ Amended 2026-12-22 01:00, still before any changed engine had played a game:
 - Both arms are built with one setting, the winner of `2026-12-22-infra-compile-time`. The first NEW build (`iter`, 256 units) is kept as `bin/new-iter256` and is not used for the verdict.
 - Added, reported only: search-like work on one thread, and games per second on 10 threads (`speed_extra.py`). The verdict stays with cycles per game in mode 1.
 
-Amended 2026-12-22 06:10, after the first check had failed and its causes were known, before the second check (`code/check2.sh`):
+Amended 2026-12-22 06:01, after the first check had failed and its causes were known, before the second check (`code/check2.sh`):
 - **Old arm:** no longer the unmodified base. Both arms get the same small fix (`patches/counter-keywords-in-a-fixed-order.patch`), because the unmodified engine differs from itself without it. The rule stays strict: one difference fails the set.
 - **Screen fields** are now also left out of the undo lists that phase keeps while a cast or an activation is being paid for. They were always allowed to differ; the first check only looked for them on the objects.
 - **Heuristic in the sampled worlds:** no longer panics in mode 1. It now plays on in the five games that broke off, in both arms.
@@ -71,7 +71,7 @@ The merged engine compiles (2026-12-22 00:50, 993 s, 15.0 GB at most, `results/c
 | DSK-1-5 #53 and #64, DSK-1-6 #26, DSK-0-5 #57 | order of "Flying" and "Lifelink" in one creature's `keywords`; all else equal | chance, in the old program too: keyword counters are read in a hash map's order. In 0.146 as well |
 | DSK-0-1 #26 | `spell_cast_reversal`: the old program's undo lists also hold `has_mana_ability` and `mana_ability_index` of the creatures tapped for convoke; without these entries the lists are equal, and so is all else | commit a8696ef75f doesn't work these screen fields out |
 
-Five of the 100 games with sampled worlds panicked in both programs: our `heuristic_bot` (`mtg/ai/src/play.rs`) looked up a candidate that isn't there when combat is declared one creature at a time. Read, not tested: arenas and training ask that bot in mode 0, so they don't reach it.
+Five of the 100 games with sampled worlds panicked in both programs: our `heuristic_bot` (`mtg/ai/src/play.rs`) looked up a candidate that isn't there when combat is declared one creature at a time. Read, not tested: arenas and training ask that bot in mode 0, so they don't reach it. Fixed on main with one line, which is safe: where the candidate is there, the bot chooses as before. Where it isn't, the bot panicked; now it skips the question of who starts, which a combat step never asks, and takes the move with the best score.
 
 On the side:
 

@@ -1311,7 +1311,7 @@ fn heuristic_bot(g: &PlayGame, legal: &[u16], _rng: &mut SmallRng) -> usize {
     // human does (the scores tie here, and the earliest candidate is seat 0,
     // so without this the bot as seat 1 would always choose to draw).
     if let Some(k) = (0..legal.len()).find(|&k| {
-        d.index_of(legal[k]).is_some_and(|i| matches!(p.contract.candidates[i].action,
+        d.index_of(legal[k]).and_then(|i| p.contract.candidates.get(i)).is_some_and(|c| matches!(c.action,
             GameAction::ChooseStartingPlayer { player } if player == p.actor))
     }) {
         return k;
