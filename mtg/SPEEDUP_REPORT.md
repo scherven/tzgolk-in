@@ -1,12 +1,12 @@
 # Speedups: compiling and the rules engine
 
-Night of 2026-12-21 to 22, on the Mac only. State: 07:25. All timings are in. Phase's own tests on the faster engine and a last check with today's sources are still OPEN.
+Night of 2026-12-21 to 22, on the Mac only. State: 09:26. All timings are in; they were taken before the card fixes. Two last checks of the faster engine, combined with the card fixes, are still OPEN: all of phase's engine and AI tests (running), and the check for identical games (next).
 
 ## Short answer
 
 1. **Compiling: done.** All seven programs from nothing take **5.6 minutes instead of 40**. A change in our own code takes 10 seconds instead of 8.5 minutes. The games are the same, and play is about 2.5% slower. It is the default on main now.
 2. **Rules engine: about 2.2 times the games per hour** on the Mac with 10 threads (122 games per second instead of 56). Counted in processor time it needs 38% of the old engine (95% interval 33% to 43%); we had expected 60%. In a check of 8,460 games it played like the old one, move for move; what that check leaves out is listed below.
-3. **Your decision:** merge the faster engine, and with it a small fix for a random order inside phase. My advice: yes, once phase's own tests have passed on it.
+3. **Your decision:** merge the faster engine, and with it a small fix for a random order inside phase. My advice: yes, once the two last checks have passed.
 
 ## Compiling
 
@@ -86,7 +86,9 @@ First check, 05:31: self-play 1,800 of 1,800 games equal. Of the replays, five D
 
 **Second check, 06:30: everything equal.** 1,800 games of self-play, 3,600 replays, 2,100 games with the mana shortcuts against the long way, 960 games with the whole state and view. Both engines had the fix for the random order, and the check ignores the two screen values inside undo lists.
 
-Not covered: phase's own tests on the new engine (queued, OPEN), and sets other than FDN, DSK and KTK.
+**With the card fixes (from 07:30).** `tzgolk/base` moved to 14c2535128, and the faster engine was combined with it.
+- **Phase's tests of the parts we changed:** 6,061 passed, 2 failed; the old engine passed the same two. One was the order in a debug printout, the other an internal performance counter. Both are fixed; the fixed version is being tested now.
+- **OPEN:** all engine and AI tests on the fixed version, then the check for identical games with FDN, DSK, KTK and ORI. Other sets are not covered.
 
 ## Measured or estimated?
 - **Measured:** all build times (one build each), all speeds, equal games.
