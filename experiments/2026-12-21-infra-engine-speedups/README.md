@@ -73,6 +73,35 @@ The merged engine compiles (2026-12-22 00:50, 993 s, 15.0 GB at most, `results/c
 
 Five of the 100 games with sampled worlds panicked in both programs: our `heuristic_bot` (`mtg/ai/src/play.rs`) looked up a candidate that isn't there when combat is declared one creature at a time. Read, not tested: arenas and training ask that bot in mode 0, so they don't reach it. Fixed on main with one line, which is safe: where the candidate is there, the bot chooses as before. Where it isn't, the bot panicked; now it skips the question of who starts, which a combat step never asks, and takes the move with the best score.
 
+**Second check, 06:24 to 06:30: PASS** (`results/check2-summary.txt`), NEW at 66ad1631e7:
+
+| Step | Games | Decisions | Result |
+|---|---|---|---|
+| A, self-play, all record files | 1,800 | 201,775 | equal |
+| B, replays: moves, inputs, results | 3,600 | 1,576,055 | equal |
+| C, payment shortcuts against the long way | 2,100 | 1,093,390 | equal |
+| D, whole state and view, sampled worlds | 960 | 769,438 | equal |
+
+The steps share games: 3,600 different ones were played, plus sampled worlds.
+
+**Spells cancelled halfway** (phase then puts back what its undo list holds, so a stale screen field could come back):
+- As they occur (`code/cancels.py`, `code/after_cancel.py`; 300 games of seed 1, mode 0): 15 cancels in 11 games. Of the 2,681 lists of moves, 908 inputs and 896 views after them, none differed. The state differed at two decisions, through the undo list explained above.
+- Forced (`code/cancel.sh`; the first 40 games of 18 logs): on a copy, every half-paid spell with entries in its list was cancelled and the heuristic played up to 20 decisions on. 18 cancels, all in DSK, 11 with screen fields in OLD's list. All equal. A first run over all games was stopped by me, because one huge game took too long.
+
+**Timing** (`results/timing-*`; NEW over OLD, start-up taken off, intervals over workloads because repeats are nearly equal; the main timing used the programs of the first check, search and threads those of the second):
+
+| Work | Cycles | n |
+|---|---|---|
+| Self-play, mode 1 (rule 2) | 0.41 ± 0.13 | 4 |
+| Self-play, mode 0 | 0.37 | 1 |
+| Replays | 0.35 ± 0.03 | 4 |
+| All of these | 0.38 ± 0.05 | 9 |
+| Search-like work | 0.38 ± 0.02 | 4 |
+
+Games per second on 10 threads (FDN, mode 1): 55.7 and 121.5, a factor of 2.18 ± 0.02 (6 seeds of 1,000 games). OLD against itself: 1.00 in cycles, 1.02 ± 0.03 in games per second. One FDN workload gained less (0.53): game 99 loops up to the cap of 6,000 decisions. Etali offers Joust Through Exile, and the net picks and cancels it over and over. One of 3,600 games does this.
+
+**Profiles of both on 0.149** (`code/prof.py`, `code/hot.py`, `results/profile-old-new.txt`; without the looping game, NEW needs 37% of OLD's time). Points of OLD's time saved: pay 16.5, object map 12.7, keywords 6.9, type names 4.1, land mana 3.2, costs 3.0, undisplayed 2.8, turn ledgers 1.5, trigger sources 1.2, activations 1.2, spread over the rest 10.2. The guess of 38 was low: more of each hot spot went than I had assumed, two commits weren't in the sum, and the last 10 points weren't foreseen. OLD isn't slowed by the test: its engine differs from b0bbee8ebc only by the keyword fix, and the hooks take 0.0% of its samples.
+
 On the side:
 
 **Our own code: a deck's cards kept between games** (`mtg/research/bridge2/patches/room-keep-deck-cards.patch`, `mtg/room` only). Measured, no gain visible, not landed; worth one more look only on a quiet machine. The coordinator built and ran it on 0.146 (`mtg-play13` against `mtg-play13-keep`; runs in `mtg/data.nosync/lab/perfws/keep/`):

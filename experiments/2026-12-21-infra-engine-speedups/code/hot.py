@@ -31,7 +31,11 @@ def load(f):
 GROUPS = [("pay 9108e042f6", ["auto_tap_probe", "spell_has_legal_targets_with_probe", "payment_plan"]), ("keywords dd841e97cb", ["effective_off_zone_keyword"]),
           ("object map 3076ab5cd3", ["visibility::hide_card", "object_map", "hamt::Iter<(types::identifiers::ObjectId", "ObjectId, rcs::arc::Arc<game::game_object::GameObject>"]),
           ("undisplayed a8696ef75f", ["derive_display_state"]), ("costs 8b22becc63", ["costs::can_pay"]), ("trigger sources 93c4a9af7f", ["trigger_source_context_for_latch"]),
-          ("activations c7d4d3b3b7", ["activated_ability_definitions"]), ("turn ledgers a529aaebcb", ["ZoneChangeRecord>", "shared_rows"])]
+          ("activations c7d4d3b3b7", ["activated_ability_definitions"]), ("turn ledgers a529aaebcb", ["ZoneChangeRecord>", "shared_rows"]),
+          ("land mana 7d0f60c181", ["mana_sources::land_mana_options", "mana_sources::scan_mana_abilities", "could_produce::"]), ("type names 06179ac7ce", ["<vec::Vec<string::String> as clone::Clone>::clone"]),
+          ("rest: copying the state", ["<types::game_state::GameState as clone::Clone>::clone"]), ("rest: freeing the state", ["drop_glue::<types::game_state::GameState>"]),
+          ("rest: copying a card", ["<game::game_object::GameObject as clone::Clone>::clone"]), ("rest: view for the seat", ["filter_state_for_scope"]), ("rest: layers", ["layers::flush_layers", "layers::evaluate_all_layers"]),
+          ("rest: collecting triggers", ["collect_pending_triggers"]), ("rest: listing plays", ["AiDecisionContract>::issue"]), ("rest: start of a game", ["Game>::reset", "Game>::new", "mtg_room::", "deck_loading::"]), ("rest: applying", ["apply_ai_action_proposal"]), ("rest: our encoder and net", ["mtg_ai::play::PlayDecision", "mtg_ai::encode", "selfplay::net", "Net>"])]
 def tops(n, out):
     for c in n[2]:
         (out.append(c) if "selfplay" in c[0] and "runner" in c[0] else tops(c, out))
@@ -39,7 +43,9 @@ def count(root):
     out = []; tops(root, out); inc, self_, grp = (collections.Counter() for _ in range(3)); total = sum(c[1] for c in out)
     def walk(n, seen, g):
         name, k, kids = n; mine = k - sum(c[1] for c in kids)
-        if g is None: g = next((t for t, keys in GROUPS if any(x in name for x in keys)), None)
+        if g is None or g.startswith("rest"):
+            h = next((t for t, keys in GROUPS if any(x in name for x in keys)), None)
+            if h and (g is None or not h.startswith("rest") or g in ("rest: listing plays", "rest: applying")): g = h
         self_[name] += mine; grp[g or "everything else"] += mine
         if name not in seen: inc[name] += k; seen = seen | {name}
         for c in kids: walk(c, seen, g)

@@ -1,0 +1,75 @@
+FDN new/old 0.382; samples old 27539, new 27671
+DSK new/old 0.374; samples old 27430, new 27797
+KTK new/old 0.344; samples old 27907, new 27886
+
+by commit (topmost hot spot on the stack), % of OLD's time
+  17.9 ->   1.3  saved  16.5   pay 9108e042f6
+  17.9 ->   5.2  saved  12.7   object map 3076ab5cd3
+   7.2 ->   0.3  saved   6.9   keywords dd841e97cb
+   4.7 ->   0.7  saved   4.1   type names 06179ac7ce
+   3.3 ->   0.1  saved   3.2   land mana 7d0f60c181
+   4.3 ->   1.3  saved   3.0   costs 8b22becc63
+   2.9 ->   0.0  saved   2.8   undisplayed a8696ef75f
+   3.6 ->   1.4  saved   2.3   rest: layers
+   9.8 ->   7.5  saved   2.3   rest: applying
+   2.4 ->   0.9  saved   1.5   turn ledgers a529aaebcb
+   1.2 ->   0.0  saved   1.2   activations c7d4d3b3b7
+   3.9 ->   2.7  saved   1.2   rest: our encoder and net
+   3.4 ->   2.2  saved   1.2   rest: view for the seat
+   1.8 ->   0.6  saved   1.2   trigger sources 93c4a9af7f
+   7.7 ->   6.6  saved   1.1   rest: listing plays
+   2.2 ->   1.2  saved   0.9   rest: copying the state
+   3.1 ->   2.6  saved   0.5   rest: collecting triggers
+   1.2 ->   0.8  saved   0.4   rest: freeing the state
+   0.6 ->   0.5  saved   0.2   everything else
+   0.1 ->   0.0  saved   0.1   rest: copying a card
+
+inclusive, largest savings
+ 100.0 ->  36.7  saved  63.3   selfplay::runner::play::<mtg_ai::play::PlayGame, selfplay::cli::run_parallel<mtg_ai::play::PlayGame>::{closure#1}::{closure#0}::{closure#1}>
+  74.0 ->  24.6  saved  49.4   <mtg_ai::play::PlayGame as selfplay::game::Game>::to_move
+  74.0 ->  24.6  saved  49.4   <mtg_ai::play::PlayGame>::to_move_inner
+  40.8 ->   0.0  saved  40.8   game::off_zone_characteristics::with_off_zone_keyword_scope::<vec::Vec<ai_support::candidates::CandidateAction>, ai_support::candidates::candidate_actions_broad_with_probe::{closure#0}>
+  35.0 ->   0.0  saved  35.0   ai_support::context::apply_ai_action_proposal
+  42.2 ->  10.9  saved  31.4   game::casting::with_untap_witness_search_scope::<vec::Vec<ai_support::candidates::CandidateAction>, <ai_support::context::AiDecisionContract>::issue::{closure#0}>
+  42.2 ->  10.9  saved  31.4   <ai_support::context::AiDecisionContract>::issue
+  41.0 ->   9.6  saved  31.4   ai_support::candidates::semantic_candidate_actions_with_probe
+  41.0 ->   9.6  saved  31.4   ai_support::candidates::candidate_actions_for_semantic_owner_with_probe
+  40.8 ->   9.5  saved  31.3   ai_support::candidates::candidate_actions_broad_with_probe
+  40.8 ->   9.5  saved  31.3   game::casting::with_untap_witness_search_scope::<vec::Vec<ai_support::candidates::CandidateAction>, ai_support::candidates::priority_actions_with_probe::{closure#0}>
+  40.8 ->   9.5  saved  31.3   ai_support::candidates::priority_actions_with_probe_inner
+  29.6 ->   0.0  saved  29.6   game::apply_interaction_with_rejection
+  27.5 ->   0.0  saved  27.5   game::casting::castable_spell_payment_mode_with_probe
+  27.4 ->   4.7  saved  22.6   game::casting::castable_spell_verdict
+  23.4 ->   2.3  saved  21.1   game::casting::can_cast_prepared_now_with_probe
+  38.6 ->  17.9  saved  20.7   <mtg_ai::play::PlayGame>::apply_index
+  38.4 ->  17.8  saved  20.6   <mtg_ai::play::PlayGame>::submit
+  35.9 ->  17.7  saved  18.3   game::apply_action_boundary_with_stack_limit
+  17.9 ->   1.3  saved  16.5   game::casting::auto_tap_probe
+  17.6 ->   1.9  saved  15.7   game::casting_costs::auto_tap_mana_sources_inner
+  16.0 ->   0.7  saved  15.4   game::casting::can_pay_mana_cost_after_auto_tap_with_context_and_cache
+  15.3 ->   0.0  saved  15.3   <im::nodes::hamt::Iter<(phase_ast::types::identifiers::ObjectId, rcs::arc::Arc<game::game_object::GameObject>)> as iter::traits::iterator::Iterator>::next
+  16.2 ->   1.4  saved  14.8   game::casting::feasibly_payable_without_x
+  16.0 ->   1.4  saved  14.7   game::casting::can_feasibly_pay_harmonize_mana_cost_with_probe
+  29.9 ->  15.4  saved  14.5   game::apply_action_boundary_core
+  13.9 ->   0.4  saved  13.4   <bitmaps::bitmap::Iter<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UTerm, typenum::bit::B1>, typen
+  17.1 ->   5.5  saved  11.6   _platform_memmove
+  20.1 ->   8.5  saved  11.6   <mtg_ai::play::PlayGame as selfplay::game::Game>::apply
+  10.6 ->   0.0  saved  10.6   game::off_zone_characteristics::effective_off_zone_keyword_contributions
+  10.5 ->   1.3  saved   9.2   game::mana_abilities::continue_mana_ability_cost_payment_in_node
+  10.4 ->   1.3  saved   9.2   game::mana_abilities::execute_prepared_mana_ability
+  18.5 ->   9.4  saved   9.1   <mtg_ai::play::PlayGame>::forced_or_seat
+  12.6 ->   4.0  saved   8.6   game::visibility::filter_state_for_scope
+  12.3 ->   4.1  saved   8.2   game::triggers::collect_pending_triggers_with_collection
+   8.9 ->   1.1  saved   7.8   game::mana_abilities::finish_mana_ability_cost_payment
+   7.2 ->   0.0  saved   7.2   <rcs::arc::Arc<game::game_object::GameObject>>::clone_from_ref_in
+  14.0 ->   6.9  saved   7.1   game::apply_non_priority_pass_action
+   8.0 ->   1.6  saved   6.4   <types::game_state::GameState as clone::Clone>::clone
+   7.9 ->   1.5  saved   6.4   <string::String as clone::Clone>::clone
+   6.4 ->   0.1  saved   6.3   game::off_zone_characteristics::effective_off_zone_keyword
+   6.2 ->   0.0  saved   6.2   game::keywords::object_has_effective_keyword_kind
+   6.9 ->   0.7  saved   6.2   game::casting::spell_has_legal_targets_for_declaration_with_probe
+  13.1 ->   7.0  saved   6.1   game::pass_priority_once_with_pipeline_for
+   6.0 ->   0.0  saved   6.0   game::visibility::hide_card
+   7.0 ->   1.0  saved   6.0   <vec::Vec<string::String> as clone::Clone>::clone
+   6.3 ->   0.4  saved   5.9   game::mana_sources::scan_mana_abilities
+  12.8 ->   6.9  saved   5.9   game::pass_installed_auto_pass_priority
