@@ -1,191 +1,159 @@
 # 08. Making the rules engine faster without changing a game
 
-2026-12-22 00:45, interim. Engine: phase at b0bbee8ebc (`tzgolk/base`, 0.149). Branch `tzgolk/perf` (HEAD e7c298832d), worktree `mtg/phase-wt.nosync/perf`, never pushed. The state before the merge, on 0.146, stays on `tzgolk/perf-0146` (7d0f60c181).
+2026-12-22, 11:16. Engine: phase 0.149 with the card fixes of 22 December (`tzgolk/base`, 14c2535128). The changes are on branch `tzgolk/perf` (67b16c33ba), worktree `mtg/phase-wt.nosync/perf`. Nothing is merged or pushed.
 
 ## Short answer
 
-**Interim. The builds, the check for identical play and the timing run on the Mac tonight; this text will be replaced by their results. The PC section stays for later use.**
+**The changed engine plays the same games about 2.5 times as fast.** In self-play with combat one creature at a time, a game takes 0.41 ± 0.13 of the processor cycles it took before (four sets of 100 games). The rule set beforehand asked for less than 0.95.
 
-**All ten changes are carried over to phase 0.149, and they pass the compiler's type check there. They should cut the engine's CPU time by about 40%, so about 1.6 times as many games per hour. That is an estimate from profiles of 0.146. The changed engine has never been run, so neither its speed nor identical play is shown.**
+- **Same games:** no difference in 4,800 self-play games and their replays (2.1 million decisions), in FDN, DSK, KTK and ORI. In 1,280 games the whole state was compared at every decision as well.
+- **Two decisions for you:** the merge itself, and a small fix to phase that the comparison needed. See "Decisions".
+- **Open:** the speed wasn't measured again after the card fixes of 22 December, and nothing was built on the PC.
 
-- **The merge needed one real repair.** In 0.149, tapping a permanent can change what other cards do. The shortcut for "can this be paid?" didn't know that. It now steps aside when such a card is in play.
-- **Next step:** build the old and the new engine on the PC and run `mtg/tools/engine_check.py`. It says PASS or FAIL for identical play, then times both. The commands are under "On the PC" below.
-- **Don't merge before it passes.** If play differs anywhere, find the commit, then repair or drop it.
-- **The estimate deserves doubt.** The one saving I predicted that has been measured so far, a change in our own code (5% expected), didn't show. See "Our own code" below.
+## Speed
 
-## The ten changes
+New engine divided by old, start-up left out. Smaller is better. The interval is 95%, over different workloads. Repeats of one workload differ by about 1%. Timed on phase 0.149 before the card fixes of 22 December (b0bbee8ebc), and not repeated after them.
 
-The shares are of the unmodified 0.146 engine's time in self-play with combat one creature at a time (120 games, 13,836 profile samples, so at most ±0.6 points of sampling error). How much of a hot spot really goes away is my judgement, and that is the larger uncertainty. Savings overlap, so they don't add up. No profile of 0.149 was taken.
-
-| Commit | What it does | Hot spot | Should save |
-|---|---|---|---|
-| 9108e042f6 | Answers "can this be paid?" from the payment plan. Before, it paid on a copy of the game | 18.5% | 14% |
-| 3076ab5cd3 | Keeps the game's objects in flat lists instead of a tree, in the same order. Remembers each card's hidden form for the other seat's view | 14.5% | 14% |
-| dd841e97cb | Uses a card's printed keywords when nothing changes them (cards outside the battlefield) | 8.0% | 7% |
-| a8696ef75f | Adds `apply_ai_action_proposal_undisplayed`, which skips what only a screen shows | 3.1% | 3% |
-| 06179ac7ce | Shares one list of creature type names between all copies of the state | 2.7% | up to 2.7% |
-| 8b22becc63 | Doesn't try an ability on a copy when its mana can't be found | 3.2% | 2% |
-| 7d0f60c181 | Reads a plain land's mana straight off its ability | about 2% | up to 2% |
-| a529aaebcb | Shares the rows of this turn's records between copies | 2.1% | 2% |
-| 93c4a9af7f | Describes a trigger's source only when one of its triggers can match | 2.3% | 1% |
-| c7d4d3b3b7 | Lists a permanent's abilities without copying the skipped ones | 1.3% | 1% |
-| **Together**, without 06179ac7ce and 7d0f60c181 | | | **38%** |
-
-- The same sum for replayed games is 40% (167 games of c08) and 44% (82 games with combat one creature at a time).
-- The sum holds only these engine changes. The change in our own code was never part of it.
-- a8696ef75f only helps with a one-line change in our player: `patches/play-undisplayed.patch`, now made against a2af269.
-- Size: 27 files, 2,156 lines added and 562 removed, in `crates/engine` apart from one comment in `phase-ai`. The object map (660 added) and the payment plan (about 440 added) are the largest.
-
-## The move to 0.149
-
-Upstream's 132 commits change 253 engine files. My ten commits change 165 functions, and 12 of these changed upstream too. For each commit I read what could break its assumptions:
-
-| Change | What I looked at | What I had to change |
+| Work | Cycles, new / old | Measured on |
 |---|---|---|
-| "Can this be paid?" from the plan | The way from a tap to the mana pool, the payment planner, payment permissions, the new search for costs that untap creatures, restricted mana, everything that watches a tap or mana | **A tap now refreshes continuous effects when one in play reads "tapped"** (38 cards have one; in our three sets only Paradise Druid in FDN and The Wandering Rescuer in DSK). The plan is not used while one is in play. See "What would show the tapped fault". Upstream's new target check for kicked spells is asked after the payment, like the others |
-| Flat object lists, hidden forms | The new setters and `counters_mut`, new places that hide a card, the versions of the tree library and its hash | Nothing in the lists: a setter needs write access, and every write access drops the remembered form. The function that hides a card uses the setters |
-| Printed keywords | Readers of keywords outside the battlefield | Nothing. No new readers |
-| Undisplayed actions | Readers of the skipped fields, and what the display step works out | Nothing |
-| Creature type names | Who writes the list | Nothing |
-| Ability tried on a copy | `can_pay`, mana that is paid first, the new checks for untap costs | Nothing |
-| Plain land's mana | `mana_sources.rs`, `could_produce.rs` | Nothing |
-| This turn's records | New records, and code that edits a row | Upstream now edits a row in place for face-down piles. Merged by hand |
-| Trigger sources | Every change in `triggers.rs`, new fields of the record that describes a move | That record's construction, merged by hand |
-| List of abilities | The printed and granted ability lists | Nothing |
+| **Self-play, combat one creature at a time** (the deciding number) | **0.41 ± 0.13** | 4 workloads of 100 games: FDN twice, DSK, KTK |
+| Self-play, combat from phase's list | 0.37 (one workload, so no interval) | 100 games, FDN |
+| Replaying logged games | 0.35 ± 0.03 | 4 logs of 100 games |
+| Work as in search: sampled worlds, 20 decisions each | 0.38 ± 0.02 | 4 logs, 40 games each |
 
-0.149 also has a new search for costs that untap something, with a limit on its work that one listing of plays shares. My changes could shift the moment when that limit is reached. Only 22 cards have such a cost, none of them in FDN, DSK or KTK.
-
-A real tap got dearer in 0.149, because each one looks for cards that read "tapped". So paying on a copy costs more too, and the first change may save a little more than the table says. Not measured.
-
-### What would show the tapped fault
-
-- **No card I know of.** The fault would be a wrong yes or no to "can this be paid?". For that, a tap has to change another mana source. I read the texts of all 38 cards: they change power, toughness and abilities such as hexproof, never a mana ability or a land's type.
-- **So steps A and B can't show it,** in these three sets or any other. The repair is a precaution, for cards to come. What A to D do cover is the way round it. Paradise Druid is in 156 of the 51,200 FDN decks and The Wandering Rescuer in 182 of the 8,000 DSK decks, and while one is in play both builds pay on a copy.
-- **A test that fails without the repair:** `a_static_that_reads_tapped_status_turns_payment_plans_off` in `casting_costs.rs`. It has a land and a creature with Giant Tortoise's text ("gets +0/+3 as long as it's untapped"). It isn't in the branch yet, because it has not been compiled or run.
-
-## On the PC
-
-Nothing here changes the PC's own checkouts of our repo or of phase, or their target folders. Git only gets new objects and two new branches; everything is checked out and built under `C:\b`. Don't use `trainctl.py sync-code` for it, because that one moves both checkouts.
-
-**1. On the Mac,** in the repo's root. trainctl mirrors a folder under `runs/` to the PC within about 5 minutes (385 MB) once it has a `config.json`, so that file comes last:
-
-```bash
-R=mtg/data.nosync/runs/engine-check
-python3.12 mtg/tools/engine_check.py --pack $R/pack
-git bundle create $R/pack/main.bundle a2af269..main
-git -C mtg/phase-wt.nosync/perf bundle create "$PWD/$R/pack/perf.bundle" b0bbee8ebc..tzgolk/perf
-printf mac > $R/OWNER; echo '{"kind": "job", "cmd": ["{py}", "-c", "pass"]}' > $R/config.json
-```
-
-**2. On the PC,** in PowerShell. Sources first:
-
-```powershell
-$P = "C:\src\tzgolk-in\mtg\data.nosync\runs\engine-check\pack"
-cd C:\src\tzgolk-in
-git fetch $P\main.bundle main:engine-check
-git -c core.autocrlf=false worktree add --detach C:\b\main engine-check
-git -C mtg\phase.nosync fetch $P\perf.bundle tzgolk/perf:tzgolk/perf
-git -C mtg\phase.nosync -c core.autocrlf=false worktree add --detach C:\b\phase-old b0bbee8ebc
-git -C mtg\phase.nosync -c core.autocrlf=false worktree add --detach C:\b\phase-new tzgolk/perf   # e7c298832d
-cd C:\b\main
-py -3.12 mtg\tools\engine_check.py --workspace C:\b\old --engine C:\b\phase-old --variant old
-py -3.12 mtg\tools\engine_check.py --workspace C:\b\new --engine C:\b\phase-new --variant new
-```
-
-**3. Build** both programs, one after the other:
-
-```powershell
-cd C:\b\old\mtg; cargo build --profile iter --bin mtg-play --target-dir C:\b\target
-copy C:\b\target\iter\mtg-play.exe C:\b\old.exe
-cd C:\b\new\mtg; cargo build --profile iter --bin mtg-play --target-dir C:\b\target
-copy C:\b\target\iter\mtg-play.exe C:\b\new.exe
-```
-
-**4. Run.** `--tiny` first, then A to D, then E with nothing else running:
-
-```powershell
-cd C:\b\main
-$A = "--old","C:\b\old.exe","--new","C:\b\new.exe","--data",$P
-py -3.12 mtg\tools\engine_check.py $A --out C:\b\tiny --threads 4 --tiny
-py -3.12 mtg\tools\engine_check.py $A --out C:\b\check --threads 14 --steps "A,B,C,D"
-py -3.12 mtg\tools\engine_check.py $A --out C:\b\check --threads 14 --steps E
-```
-
-The verdict is in `C:\b\check\summary.txt`. The same command goes on after a stop. Keep `--out` away from `runs\`: the mirror deletes there what the Mac doesn't have.
-
-| Step | What it does | CPU time | On 14 threads |
+| On 10 threads | Old | New | Factor |
 |---|---|---|---|
-| Build | two engines, profile `iter` | not known | not known; allow an hour for both |
-| A | 1,800 games of self-play by each build | 0.5 h | about 5 min |
-| B | 3,600 games replayed by both, 1,800 of them played first | 1 h | about 5 to 10 min |
-| C | payment shortcuts against the long way, 1,800 games and sampled worlds | 0.5 h | about 5 min |
-| D | whole state and view at every decision, 180 games and sampled worlds | 1 h | about 5 to 10 min |
-| E | timing, one program at a time | 40 min | 40 min, alone on the machine |
+| Self-play, FDN, combat one creature at a time | 55.7 games per second | 121.5 | **2.18 ± 0.02** (6 seeds of 1,000 games) |
 
-These are estimates from the Mac's timings of 0.146 (0.5 s for a game of self-play), and the PC has never run the script. The compiler process for the engine may need 8 to 14 GB of memory, and the two builds about 25 GB of disk (the Mac's folder for one was 11 GB).
+- **On 10 threads the gain is smaller** than on one (2.2 instead of about 2.5 times). I didn't look into the reason. The 2.2 is the number to plan with on this Mac.
 
-## Our own code: measured, no gain visible, not landed
+- **Why the interval for combat one creature at a time is wide:** one of its four workloads gained less (0.53; the others 0.34 to 0.38). It holds a game that goes round in a loop for 5,581 of its 6,000 decisions. See "Seen on the way".
+- **Memory:** the same (0.84 GB in both).
+- The programs were built with the setting `units32` (32 code units, no link-time optimisation), which is now the default on main.
 
-`patches/room-keep-deck-cards.patch` keeps a deck's cards between games. I had expected 5%, all of it from waiting for memory. The coordinator built and measured it on 0.146 (`mtg-play13` against `mtg-play13-keep`):
+### Why the gain is larger than my estimate
 
-- **Same games:** equal in 60 games of c08 (5,147 decisions) and 60 of steps-start (6,580 decisions).
-- **Speed** (60 games, seeds 1 and 2, 3 repeats): instructions x0.999, with x0.998 between two runs of the old build. Cycles x0.997, with single runs from x0.80 to x1.09, against 0.96 to 1.01 between runs of the old build. As means of the six pairs with 95% intervals I get 1.000 ± 0.004 and 0.98 ± 0.13.
-- So a saving of 5% isn't visible, and on the loaded Mac it couldn't have been: the noise is larger. Worth one more look only on a quiet machine.
+I had expected 38% less time. Both engines were profiled in the same way on 0.149 (3 sets, 40 seconds each, about 83,000 samples per engine). Without the game that loops, the new engine takes 37% of the old one's time, so 63 points are gone:
+
+| Part | Expected | Saved |
+|---|---|---|
+| The eight commits in my sum | 38 | 45.8 |
+| The two I had left out of it (creature type names, land mana) | up to 4.7 | 7.3 |
+| Spread over the rest of the engine | not expected | 10.2 |
+
+- I had guessed that more of each hot spot would remain.
+- The last 10 points belong to no single commit. My guess is the flat object list, because nearly all engine code reads through it. Not tested.
+- **The old engine isn't slowed by the test:** its source differs from phase's only by the keyword fix, my measuring hooks take 0.0% of its time, and the coordinator found that a plain build costs about as much.
 
 ## What was checked
 
+Checks A to D ran on the engine as it is now. The two rows about cancelled spells come from the version before the merge with the card fixes, on FDN, DSK and KTK.
+
 | Check | Result |
 |---|---|
-| The merged engine, `phase-ai`, `draft-core` and our player with the measuring hooks pass the type check | yes. 4.5 minutes with 2 jobs, 6.5 GB at most |
-| The functions my changes call, old upstream against new | read where they differ. Nothing else to repair |
-| The new object map keeps the old order: 180 random runs of 3,000 steps against the old one | equal (0.146, an earlier version of the file) |
-| The method raises no false alarm: old engine against itself, 1,800 self-play games and 1,701 replays | equal (0.146) |
-| `engine_check.py` in its new form, from start to end | works with small stand-in programs, and finds each of seven planted faults. **Not tried with a real build of 0.149** |
-| Platform-specific code in the ten commits | none found |
-| **Identical play of the changed engine** | **not checked** |
-| **phase's own tests for the touched files**, and the new ones in the ten commits | **not run** |
-| **Speed** | **not measured** |
+| A. Self-play with the same seeds, all record files | equal: 2,400 games, 258,761 decisions |
+| B. The old engine's games replayed: moves offered, the net's inputs, results | equal: 4,800 games, 2,081,453 decisions |
+| C. The payment shortcuts against paying the long way | equal: 2,800 games, 1,453,017 decisions |
+| D. The whole state and what the seat sees, plus sampled worlds as in search | equal: 1,280 games, 1,000,982 decisions |
+| Spells cancelled halfway, as they occur | equal: 15 cancels in 11 of 300 games, and all 2,681 lists of moves after them |
+| Spells cancelled halfway, forced on a copy, then up to 20 more decisions | equal: 18 cancels in 720 games. A small sample |
+| phase's own tests | Final commit: `phase-engine --lib` 16,542 passed and `integration_2` 5,200 passed, none failed. The other programs ran before the last repairs (9da982dc5a): only two `tactical_gate` tests failed, and they fail on the base too |
 
-## What costs most after this
+"Equal" leaves out eight fields per card, and one per player, that only a screen reads. The new engine doesn't work these out for the AI player. The rooms still do.
 
-Shares of the time that should be left, from the same profile of 0.146, same caution. They overlap.
+**Sets:** FDN, DSK, KTK and ORI. ORI was played with FDN's nets carried over, because it has none of its own. Other sets and games with four players were not played. The four checks share games: A to D cover 4,800 different ones.
 
-| Cost | Share | What could be done |
-|---|---|---|
-| Applying actions | 47% | Forced passes are 19%. One call through a run of forced windows would save about 2.5% of today's time |
-| Listing the legal plays | 19% | |
-| Starting a game | 13% | 8 of the 13 points look up the deck's cards again. The patch above avoids that, without a visible gain |
-| Copying the whole state | 11% | Nearly half is the copy kept for undoing a refused action |
-| Building the seat's view | up to 10% | Give the net its inputs without a filtered copy |
-| Collecting triggers | 8% | |
-| Continuous effects (layers) | 8% | |
+**Left out of phase's tests:** `game_state_stack_budget`, which overflows its stack on the base too.
 
-phase's combat proposals and block checks take under 0.1% in combat one creature at a time. Nothing to gain there.
+### The first check failed, and why
 
-## Compile memory
+It found differences in five games, all DSK. None was a difference in the rules.
 
-| Settings | Stopped at | After |
-|---|---|---|
-| 6 front-end threads, no incremental files | 10.0 GB | 219 s |
-| 4 front-end threads, no incremental files | 14.0 GB | 1,167 s |
+- **Four games, chance:** a creature with a flying counter and a lifelink counter got the two keywords in an order that changes from run to run. The old engine differs from itself in the same way. I sorted them, in both engines, for the second check.
+- **One game, my change:** while a spell is being paid for, phase keeps a list of what to put back if it is cancelled. The old engine's list also held two of the screen fields. The check now leaves them out there too.
+- **Also repaired:** our simple rule-based player crashed in five sampled worlds, in both engines. It is a fault in our own code, fixed on main (733c09d). By reading, training, arenas and rooms never reach it.
 
-I had left out the incremental files to save memory. By my reading of the compiler that was a mistake: without them it keeps the engine's 256 code units in memory until all are ready. The standard settings weren't tried. My guess for them is 8 to 10 GB.
+These three changes to the check were written into the record before the second run, which passed A to D (3,600 games). So the "old" engine since then is phase plus the keyword fix. Then the base moved to 14c2535128, and the final check in the table above ran on that.
 
-## Build options
+### What phase's own tests found
 
-Neither profile-guided optimisation nor `target-cpu=native` was measured. Profile-guided optimisation needs no installation here: Xcode's `llvm-profdata` can't read this compiler's profiles, but `/opt/homebrew/opt/llvm@23/bin/llvm-profdata` can. A tiny program went through all its steps.
+Running all tests of the engine and its AI turned up five faults in my commits. From reading the code, none changed a game. All are repaired, and the final check ran after the repairs.
 
-## Which types reach the allocator's slow path
+| Fault | Repair |
+|---|---|
+| The payment shortcut gathered all mana sources before asking whether it may be used. When it may not, that work was wasted | It asks first (ac80c47e79) |
+| The object list's debug text came in play order, not by id | By id again (6cb5a9701b) |
+| A performance counter also counted the shortcut's own source lists | Counted apart (9da982dc5a) |
+| The new list type for this turn's records wasn't registered for the comparison that detects loops | It compares by content, like the plain list. Registered, with a test (67b16c33ba) |
+| A write of the prompt had moved into a function that phase's list of allowed writers doesn't name | Moved back (e07905c6aa) |
 
-None through their alignment: the engine has no type with a raised alignment (`repr(align)`). The `mimalloc` crate (0.1.52) sends every request through `mi_malloc_aligned`. By my reading, its slow path takes requests over 1,024 bytes that don't fit a power-of-two block, and any request when the page's free list is empty. It holds about 2% of today's time. Nothing was changed there.
+One test expected 12 copies of the state and found none, which is the saving I wanted. It now checks both cases: no copy when the plan can answer, 12 when it can't.
+
+## Decisions
+
+1. **Merge `tzgolk/perf` into `tzgolk/base`?** I recommend it. It changes 29 files (2,306 lines added, 604 removed), so future updates from phase will need a little more merging by hand. In the move to 0.149, 12 of the 165 changed functions had also changed upstream. The card fixes of 22 December merged without a conflict.
+2. **Take the keyword fix?** It is part of the branch, and also a patch of its own: `patches/counter-keywords-in-a-fixed-order.patch`. I recommend it. Without it, the same seed can give two different states. I know of no effect on play, but I haven't checked every place that reads that list.
+
+Our player needs one changed line to get the full gain (`patches/play-undisplayed.patch`).
+
+## The ten changes
+
+Points of the old engine's time in self-play with combat one creature at a time. A moment that belongs to two hot spots is counted once. None is under the 1% that I was to report as small.
+
+| Commit | What it does | Expected | Saved |
+|---|---|---|---|
+| 9108e042f6 | Answers "can this be paid?" from the payment plan. Before, it paid on a copy of the game | 14 | 16.5 |
+| 3076ab5cd3 | Keeps the game's objects in flat lists instead of a tree, in the same order. Remembers each card's hidden form for the other seat's view | 14 | 12.7 |
+| dd841e97cb | Uses a card's printed keywords when nothing changes them (cards outside the battlefield) | 7 | 6.9 |
+| 06179ac7ce | Shares one list of creature type names between all copies of the state | up to 2.7 | 4.1 |
+| 7d0f60c181 | Reads a plain land's mana straight off its ability | up to 2 | 3.2 |
+| 8b22becc63 | Doesn't try an ability on a copy when its mana can't be found | 2 | 3.0 |
+| a8696ef75f | Skips what only a screen shows | 3 | 2.8 |
+| a529aaebcb | Shares the rows of this turn's records between copies | 2 | 1.5 |
+| 93c4a9af7f | Describes a trigger's source only when one of its triggers can match | 1 | 1.2 |
+| c7d4d3b3b7 | Lists a permanent's abilities without copying the skipped ones | 1 | 1.2 |
+| | Spread over the rest | | 10.2 |
+
+These are shares of a profile, not separate measurements of each commit.
+
+Seven more commits: the keyword fix (66ad1631e7), a unit test (678ea7e4f7), and the five repairs after phase's tests (see above).
+
+## What costs most now
+
+Shares of the new engine's own time, from the same profile. They overlap.
+
+| Cost | Share |
+|---|---|
+| Applying actions | 48%, of which passing priority 19% |
+| Listing the legal plays | 30% |
+| Collecting triggers | 11% |
+| The seat's view | 11% |
+| Continuous effects (layers) | 10% |
+| Freeing copies of the state | 6% |
+| Making them | 4% |
+
+The next target is applying actions. One call through a run of forced passes would be a first step. I haven't estimated it on the new profile.
+
+## What is open
+
+- **Speed on the new base:** the timing above is from before the card fixes and before the last repairs. The final check's replays took 0.44 of the old engine's time (48 pairs, 0.36 to 0.70), but that is a rough number: elapsed time, start-up included, with other runs beside it.
+- **Permanents that care about being tapped:** in 0.149, tapping a permanent can change other cards. The payment shortcut steps aside while such a card is in play. No card I know of could show a fault there, so the games can't prove it. A unit test shows that the shortcut does step aside for such a card.
+- **A search limit in phase:** 0.149 has a new search for costs that untap something, with a limit on its work. My changes could shift the moment it is reached. 22 cards have such a cost, none in FDN, DSK or KTK. I didn't look it up for ORI.
+- **The PC:** nothing was built or timed there.
+- **Build options:** profile-guided optimisation and `target-cpu=native` were not measured.
+
+## Our own code: measured, no gain visible, not landed
+
+`patches/room-keep-deck-cards.patch` keeps a deck's cards between games. On 0.146: same games, instructions 1.000 ± 0.004, cycles 0.98 ± 0.13 (six pairs). A saving of a few percent could hide in that noise.
 
 ## Seen on the way
 
-- The unmodified engine can't replay game 68 of `lab/sp-c08/c000/games-01.bin.zst` ("over before action 38"). I don't know why.
-- In 300 DSK games on the unmodified engine, the player noted 248 refusals of the same action: unlocking the right door of Funeral Room.
-- The player stops a game after 5 seconds of real time (`MTG_MAX_GAME_SECS`). So load, and engine speed, can change which games finish. The check sets the limit to 1,000 seconds.
+- **A loop in play:** in one of the second check's 3,600 games, the net is offered Joust Through Exile for free (from Etali, Primal Storm), picks it, cancels at the choice of a target, and is offered it again, until the game is cut off at 6,000 decisions. Not changed: a repair would change games.
+- The old engine can't replay game 68 of `lab/sp-c08/c000/games-01.bin.zst` (seen on 0.146). I don't know why.
+- The player stops a game after 5 seconds of real time (`MTG_MAX_GAME_SECS`), so load and engine speed can change which games finish. The check used 1,000 seconds. With the faster engine fewer games should be cut off, so training data can shift slightly.
 
 ## Where things are
 
-- Record, with the rule set before any result: `experiments/2026-12-21-infra-engine-speedups/`. Hooks and scratch scripts are in its `code/` (the estimates come from `split.py` and `names.py`).
-- Check: `mtg/tools/engine_check.py`.
+- Record, with the rule set before any result and all changes to it: `experiments/2026-12-21-infra-engine-speedups/`. Scripts are in its `code/`.
+- Check: `mtg/tools/engine_check.py`. Its results: `mtg/data.nosync/lab/perfws/e149/check-last/summary.txt` (the second check: `e149/check2/summary.txt`). phase's tests: `e149/tests/`. Timing: `e149/timing/summary.txt` and `e149/check2/extra.json`. Profiles: `e149/prof/`.
+- How to run it on the PC: in the header of `engine_check.py`.
