@@ -13,6 +13,10 @@ the paired games.
 
 usage: python mtg/tools/ablate.py --out DIR [--decks 200] [--cards 5]
        [--opps 4] [--deals 10] [--workers 4] [--threads 2] [--stop FILE]
+       [--set DSK --net NET --pool DECKS.jsonl --scorer SCORER.json]
+
+The net, decks and scorer default to the FDN bridge run's; another set needs
+its own.
 
 Resumable: one line per (deck, variant, opponent) in DIR/games.jsonl; a rerun
 skips what is there. Then DIR/ablate.json and ablate.md hold:
@@ -23,15 +27,19 @@ skips what is there. Then DIR/ablate.json and ablate.md hold:
                the decks it appears in (Spearman-Brown corrected): is a card's
                value a stable thing a model could learn?
   scorer       correlation of each name's mean value with its weight in the
-               current deck scorer (bridge/s-current.json)
+               deck scorer (--scorer)
 """
 import argparse, collections, json, math, os, random, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "mtg/tools"))
+import set_files  # noqa: E402
+
 D = REPO / "mtg/data.nosync"
-NET = D / "runs/bridge-play/nets/i01960.safetensors"
+FDN = {"net": D / "runs/bridge-play/nets/i01960.safetensors", "pool": D / "runs/bridge/decks/current.jsonl",
+       "scorer": D / "bridge/s-current.json"}
 BASICS = {"W": "Plains", "U": "Island", "B": "Swamp", "R": "Mountain", "G": "Forest"}
 
 
@@ -46,9 +54,16 @@ def main():
     ap.add_argument("--threads", type=int, default=2)
     ap.add_argument("--stop", help="stop taking new work when this file exists")
     ap.add_argument("--play-bin", default=str(D / "heur-lab/bin/mtg-play7"))
+    ap.add_argument("--set", default="FDN", help="set code, or a format as MTG_FORMAT writes it")
+    for k in FDN:
+        ap.add_argument(f"--{k}", default=None)
     a = ap.parse_args()
+    set_files.fill(ap, a, FDN)
+    set_files.check_model(a.scorer, a.set)
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
-    pool = [json.loads(l)["deck"] for l in open(D / "runs/bridge/decks/current.jsonl")]
+    set_files.same_set(out, a.set)
+    (out / "meta.json").write_text(json.dumps({"format": set_files.fmt(a.set)}))
+    pool = [json.loads(l)["deck"] for l in open(a.pool)]
     rng = random.Random(12345)
     picks = rng.sample(range(len(pool)), a.decks)
     tasks = []
@@ -72,7 +87,7 @@ def main():
     todo = [t for t in tasks if key(t) not in done]
     print(f"{len(tasks)} tasks, {len(todo)} to do", flush=True)
     lock, n_done, t0 = threading.Lock(), [0], time.time()
-    env = dict(os.environ, MTG_FORMAT="set:FDN")
+    env = dict(os.environ, MTG_FORMAT=set_files.fmt(a.set))
     env.pop("MTG_DECK_MODEL", None); env.pop("MTG_HUMAN_POOLS", None)
 
     def work(t):
@@ -81,7 +96,7 @@ def main():
         with tempfile.TemporaryDirectory() as td:
             df, rf = Path(td) / "d.jsonl", Path(td) / "r.jsonl"
             df.write_text(json.dumps({"deck": t["cards"]}) + "\n" + json.dumps({"deck": pool[t["opp"]]}) + "\n")
-            p = subprocess.run([a.play_bin, "arena", "--a", f"net:{NET}", "--b", f"net:{NET}", "--deals", str(a.deals), "--players", "2",
+            p = subprocess.run([a.play_bin, "arena", "--a", f"net:{a.net}", "--b", f"net:{a.net}", "--deals", str(a.deals), "--players", "2",
                                 "--threads", str(a.threads), "--seed", str(t["seed"]), "--quiet", "--once", "--results", str(rf)],
                                env=dict(env, MTG_HUMAN_DECKS=str(df)), capture_output=True, text=True)
             if p.returncode != 0:
@@ -104,7 +119,7 @@ def main():
         list(ex.map(work, todo))
     if a.stop and Path(a.stop).exists():
         sys.exit(3)
-    analyse(out)
+    analyse(out, a.scorer)
 
 
 def corr(x, y):
@@ -116,7 +131,7 @@ def corr(x, y):
     return sum((u - mx) * (v - my) for u, v in zip(x, y)) / (sx * sy) if sx and sy else float("nan")
 
 
-def analyse(out: Path):
+def analyse(out: Path, scorer):
     rows = [json.loads(l) for l in open(out / "games.jsonl")]
     base = {(r["deck"], r["oi"]): {(g[0], g[1]): g[2] for g in r["games"]} for r in rows if r["card"] is None}
     per = collections.defaultdict(list)  # (deck, card) -> paired diffs, one per (opp, deal): both seats averaged
@@ -152,7 +167,7 @@ def analyse(out: Path):
             v = v[:]; rng.shuffle(v); k = len(v) // 2
             h1.append(sum(v[:k]) / k); h2.append(sum(v[k:]) / (len(v) - k))
     r_half = corr(h1, h2); rel = 2 * r_half / (1 + r_half) if r_half == r_half and r_half > -1 else float("nan")
-    W = json.load(open(D / "bridge/s-current.json"))["model"]["weights"]
+    W = json.load(open(scorer))["model"]["weights"]
     names = [c for c in by_name if c in W]
     r_scorer = corr([sum(by_name[c]) / len(by_name[c]) for c in names], [W[c] for c in names])
     top = sorted(((sum(v) / len(v), len(v), c) for c, v in by_name.items() if len(v) >= 3), reverse=True)

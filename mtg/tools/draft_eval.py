@@ -3,7 +3,7 @@
 when a judge play net plays both? Like draft_real_games.py, for any drafter
 spec (search included), with arena --results instead of log replays.
 
-usage: python3.12 mtg/tools/draft_eval.py OUT_DIR ARM_SPEC JUDGE_NET
+usage: python3.12 mtg/tools/draft_eval.py OUT_DIR ARM_SPEC JUDGE_NET [--set FDN]
        [--base SPEC] [--draft-deals 100] [--play-deals 6000] [--threads N]
 
 1. Draft arena: ARM in one seat vs BASE in seven (MTG_DECK_MODEL is the
@@ -24,10 +24,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "mtg/tools"))
+import set_files  # noqa: E402
 from scorer_gen import full  # noqa: E402
 
 EXE = ".exe" if os.name == "nt" else ""
-H = REPO / "mtg/data.nosync/human"
 
 
 def main():
@@ -35,7 +35,8 @@ def main():
     ap.add_argument("out")
     ap.add_argument("arm")
     ap.add_argument("judge")
-    ap.add_argument("--base", default=f"net:{REPO / 'mtg/data.nosync/pretrain/fdn-pick/net.safetensors'}")
+    ap.add_argument("--set", default="FDN", help="set code, or a format as MTG_FORMAT writes it")
+    ap.add_argument("--base", default=None, help="default: the drafter trained on human picks (FDN has one), else bot:heuristic")
     ap.add_argument("--draft-deals", type=int, default=100)
     ap.add_argument("--play-deals", type=int, default=6000)
     ap.add_argument("--threads", type=int, default=os.cpu_count())
@@ -44,10 +45,14 @@ def main():
     ap.add_argument("--play-bin", default=str(REPO / f"mtg/target.nosync/release/mtg-play{EXE}"))
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
-    cards = json.loads((H / "fdn-cards.json").read_text())
-    env = dict(os.environ, MTG_FORMAT="set:FDN", MTG_HUMAN_DECKS=str(H / "fdn-decks.jsonl"), MTG_HUMAN_POOLS=str(H / "fdn-pools.jsonl"))
-    env.setdefault("MTG_DECK_MODEL", str(H / "fdn-deck-model.json"))
-    (out / "meta.json").write_text(json.dumps({**vars(a), "deck_model": env["MTG_DECK_MODEL"]}, indent=1))
+    set_files.same_set(out, a.set)
+    cards = set_files.cards(a.set)
+    env = set_files.env(a.set)
+    deck_model = env.get("MTG_DECK_MODEL") or "heuristic card values"
+    if a.base is None:
+        pre = set_files.pick_net(a.set)
+        a.base = f"net:{pre}" if pre else "bot:heuristic"
+    (out / "meta.json").write_text(json.dumps({"format": env["MTG_FORMAT"], **vars(a), "deck_model": deck_model}, indent=1))
     dlog, darena = out / "draft.bin.zst", out / "draft_arena.json"
     if not darena.exists():
         r = subprocess.run([a.draft_bin, "arena", "--a", a.arm, "--b", a.base, "--deals", str(a.draft_deals), "--players", "8",
@@ -95,7 +100,7 @@ def main():
         arm_seat = 0 if x % 2 == 0 else 1
         k += int((s0 > s1) == (arm_seat == 0)); m += 1
     pred = json.loads(darena.read_text())
-    result = {"arm": a.arm, "deck_model": env["MTG_DECK_MODEL"], "predicted_margin": pred["margin"], "predicted_ci95": pred["margin_ci95"],
+    result = {"arm": a.arm, "deck_model": deck_model, "predicted_margin": pred["margin"], "predicted_ci95": pred["margin_ci95"],
               "arm_win": round(k / max(m, 1), 4), "ci95": round(1.96 * (0.25 / max(m, 1)) ** 0.5, 4), "mixed_games": m, "same_side_games": same}
     (out / "result.json").write_text(json.dumps(result, indent=1))
     print(json.dumps(result))

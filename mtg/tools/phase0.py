@@ -3,6 +3,10 @@
 resumable trainctl job on the Mac.
 
 usage: python mtg/tools/phase0.py --job RUN_DIR [--out DIR] [--threads N]
+       [--set DSK --play-net NET --draft-net NET --state STATE.pt --decks DECKS.jsonl --scorer S.json]
+
+Nets, decks and scorer default to the FDN bridge run's; another set needs its
+own. OUT defaults to bridge/phase0, for another set to bridge-SET/phase0.
 
 Pieces, each kept in OUT and skipped on a rerun (a stopped job resumes):
   dep-*        idea 2: search-guided self-play with the final play state
@@ -23,20 +27,23 @@ import argparse, json, os, shutil, signal, subprocess, sys, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import set_files  # noqa: E402
 from bridge_final import room_wr  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 D = REPO / "mtg/data.nosync"
-FINAL_PLAY = D / "runs/bridge-play/nets/i01960.safetensors"
-FINAL_DRAFT = D / "runs/bridge-draft/nets/i03080.safetensors"
-STATE = D / "runs/bridge-play/state.pt"
+FDN = {"play_net": D / "runs/bridge-play/nets/i01960.safetensors", "draft_net": D / "runs/bridge-draft/nets/i03080.safetensors",
+       "state": D / "runs/bridge-play/state.pt", "decks": D / "runs/bridge/decks/current.jsonl", "scorer": D / "bridge/s-current.json"}
 SEARCH = "k=4,end=1,same=1,cs=0.3"
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--job", required=True)
-    ap.add_argument("--out", default=str(D / "bridge/phase0"))
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--set", default="FDN", help="set code, or a format as MTG_FORMAT writes it")
+    for k in FDN:
+        ap.add_argument(f"--{k.replace('_', '-')}", default=None)
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--rooms", type=int, default=1000)
     ap.add_argument("--dep-games", type=int, default=600)
@@ -45,15 +52,19 @@ def main():
     ap.add_argument("--mtg-bin", default=str(D / "heur-lab/bin/mtg8"))
     ap.add_argument("--play-bin", default=str(D / "heur-lab/bin/mtg-play7"))
     a = ap.parse_args()
-    job, out = Path(a.job), Path(a.out)
+    set_files.fill(ap, a, FDN)
+    fmt, FINAL_PLAY, STATE = set_files.fmt(a.set), a.play_net, a.state
+    job, out = Path(a.job), Path(a.out or set_files.bridge_dir(a.set) / "phase0")
     out.mkdir(parents=True, exist_ok=True)
+    set_files.same_set(out, a.set)
+    (out / "meta.json").write_text(json.dumps({"format": fmt}))
     (job / "ppo.pid").write_text(str(os.getpid()))
     stop = job / "STOP"
     t = str(a.threads)
-    env = dict(os.environ, MTG_FORMAT="set:FDN", MTG_HUMAN_DECKS=str(D / "runs/bridge/decks/current.jsonl"))
+    env = dict(os.environ, MTG_FORMAT=fmt, MTG_HUMAN_DECKS=a.decks)
     env.pop("MTG_DECK_MODEL", None); env.pop("MTG_HUMAN_POOLS", None)
 
-    joint, hd = f"net:pick={FINAL_DRAFT}+play={FINAL_PLAY}", f"net:play={FINAL_PLAY}"
+    joint, hd = f"net:pick={a.draft_net}+play={FINAL_PLAY}", f"net:play={FINAL_PLAY}"
     pieces = [("dep-collect", None), ("dep-analyse", None)]
     for nm, ag in (("self-j4h4", f"{joint}*4,heuristic*4"), ("self-j7h1", f"{joint}*7,heuristic*1"),
                    ("self-j1d7", f"{joint}*1,{hd}*7"), ("self-j4d4", f"{joint}*4,{hd}*4"), ("self-j7d1", f"{joint}*7,{hd}*1")):
@@ -118,7 +129,9 @@ def main():
                 res.write_text(json.dumps({"report": str(out / "departures.md")}))
         elif name == "ablate":
             rc = run([sys.executable, REPO / "mtg/tools/ablate.py", "--out", out / "ablate", "--decks", a.ablate_decks,
-                      "--workers", max(1, a.threads // 2), "--threads", 2, "--stop", stop], out / f"{name}.log")
+                      "--workers", max(1, a.threads // 2), "--threads", 2, "--stop", stop,
+                      "--set", a.set, "--net", a.play_net, "--pool", a.decks, "--scorer", a.scorer,
+                      "--play-bin", a.play_bin], out / f"{name}.log")
             if rc == 3:
                 rc = None  # stopped: resumes from ablate/games.jsonl
             if rc == 0:
@@ -128,7 +141,7 @@ def main():
             done = lambda: sum(1 for l in open(f) if l.strip().endswith("}")) if f.exists() else 0
             while rc == 0 and done() < a.rooms:
                 n = min(a.rooms, done() + 100)
-                rc = run([a.mtg_bin, "run", "--format", "set:FDN", "--agents", what[1], "--rooms", n,
+                rc = run([a.mtg_bin, "run", "--format", fmt, "--agents", what[1], "--rooms", n,
                           "--seed", 9600, "--threads", t, "--out", f], out / f"{name}.log")
                 status(f"{name}: rooms {done()}/{a.rooms}", k)
             if rc == 0:

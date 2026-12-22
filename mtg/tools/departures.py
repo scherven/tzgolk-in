@@ -16,18 +16,19 @@ Action ids (mtg/ai/src/play.rs `assign_ids`): 0 = pass priority; 1..63 =
 positional (unnamed); 64 + card * 8 + kind = an action about one card, kind
 0 land, 1 cast, 2 activate, 3 target own, 4 target opponent's, 5 attack
 with, 6 block with, 7 select. Card ids follow the game's vocabulary: ""
-then the sorted FDN card list with basics (mtg/room/src/vocab.rs), rebuilt
-here from the card names in a pod log and checked against the spec.
+then the sorted card list with basics (mtg/room/src/vocab.rs) of the set the
+binary plays (MTG_FORMAT), from set_files.py.
 """
-import argparse, collections, glob, json, sys
+import argparse, collections, json, sys
 from pathlib import Path
 
 import numpy as np
 import torch
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "selfplay/train"))
+sys.path[:0] = [str(REPO / "mtg/tools"), str(REPO / "selfplay/train")]
 import expert  # noqa: E402
+import set_files  # noqa: E402
 from shards import load_iteration  # noqa: E402
 
 N_POS, N_SEM = 64, 8
@@ -37,16 +38,10 @@ PHASES = ["Untap", "Upkeep", "Draw", "Main1", "BeginCombat", "Attackers", "Block
 
 
 def vocab(spec):
-    names = set()
-    for f in glob.glob(str(REPO / "mtg/data.nosync/bridge/final/pod-*.jsonl")):
-        for line in open(f):
-            for seat in json.loads(line)["packs"]:
-                for pack in seat:
-                    names.update(pack)
-    names |= {"Plains", "Island", "Swamp", "Mountain", "Forest"}
-    v = [""] + sorted(names)
+    fmt = spec["game"].partition(":")[2]
+    v = [""] + sorted(set_files.cards(fmt))
     if len(v) + 1 != spec["entity"]["n_rows"]:
-        sys.exit(f"vocab rebuild gives {len(v)} names, spec has {spec['entity']['n_rows'] - 1}")
+        sys.exit(f"{fmt} has {len(v)} names in its card file, but the binary's spec has {spec['entity']['n_rows'] - 1}")
     return v
 
 

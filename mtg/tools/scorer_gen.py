@@ -2,14 +2,16 @@
 """Scorer data: drafts from a mix of drafters, decks built from every pool,
 and real games between those decks played by one frozen play net.
 
-usage: python3.12 mtg/tools/scorer_gen.py OUT_DIR PLAY_NET [--drafters SPEC,...]
-       [--deals 50] [--games-per-deck 8] [--threads N] [--hours H]
+usage: python3.12 mtg/tools/scorer_gen.py OUT_DIR PLAY_NET [--set FDN]
+       [--drafters SPEC,...] [--deals 50] [--games-per-deck 8] [--threads N] [--hours H]
 
 Each batch OUT/bNNNNN/ (written atomically: a batch without `done` is
 redone):
 1. Draft arena (mtg-draft, the deck model in MTG_DECK_MODEL builds the decks):
    drafter A in one seat, drafter B in seven, DEALS deals x 8 rotations; A/B
-   cycle through --drafters pairs batch by batch ("A|B,A|B,...").
+   cycle through --drafters pairs batch by batch ("A|B,A|B,..."). The default
+   pairs use the drafter trained on human picks (FDN has one); a set without
+   it needs --drafters, e.g. "bot:heuristic|random".
 2. Every seat's pool -> the builder's spells + basics split by colour (40).
 3. Play arena (mtg-play, PLAY_NET vs itself) on those decks, about
    GAMES_PER_DECK games per deck, with --results (no log replay).
@@ -35,8 +37,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 EXE = ".exe" if os.name == "nt" else ""
-H = REPO / "mtg/data.nosync/human"
-sys.path.insert(0, str(REPO / "selfplay/train"))
+sys.path[:0] = [str(REPO / "mtg/tools"), str(REPO / "selfplay/train")]
+import set_files  # noqa: E402
 from model import replace_file  # noqa: E402  (os.replace, retried while Windows has the file open)
 BASIC = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
 
@@ -64,6 +66,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
     ap.add_argument("play_net")
+    ap.add_argument("--set", default="FDN", help="set code, or a format as MTG_FORMAT writes it")
     ap.add_argument("--drafters", default=None, help="pairs A|B separated by commas (arena policy specs)")
     ap.add_argument("--deals", type=int, default=50)
     ap.add_argument("--games-per-deck", type=int, default=8)
@@ -76,16 +79,19 @@ def main():
     ap.add_argument("--play-bin", default=str(REPO / f"mtg/target.nosync/release/mtg-play{EXE}"))
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
-    cards = json.loads((H / "fdn-cards.json").read_text())
-    pre = REPO / "mtg/data.nosync/pretrain/fdn-pick/net.safetensors"
+    cards = set_files.cards(a.set)
+    pre = set_files.pick_net(a.set)
+    if not a.drafters and not pre:
+        ap.error(f"{set_files.fmt(a.set)} has no drafter trained on human picks: give --drafters")
     pairs = [p.split("|") for p in a.drafters.split(",")] if a.drafters else [
         [f"net:{pre}@1", f"net:{pre}@1"],   # sampled imitation everywhere
         [f"net:{pre}", f"net:{pre}@1"],
         ["bot:heuristic", f"net:{pre}@1"],
     ]
-    env = dict(os.environ, MTG_FORMAT="set:FDN", MTG_HUMAN_DECKS=str(H / "fdn-decks.jsonl"), MTG_HUMAN_POOLS=str(H / "fdn-pools.jsonl"))
-    env.setdefault("MTG_DECK_MODEL", str(H / "fdn-deck-model.json"))
-    meta = {"play_net": a.play_net, "pairs": pairs, "deck_model": env["MTG_DECK_MODEL"], "games_per_deck": a.games_per_deck}
+    set_files.same_set(out, a.set)
+    env = set_files.env(a.set)
+    meta = {"format": env["MTG_FORMAT"], "play_net": a.play_net, "pairs": pairs, "deck_model": env.get("MTG_DECK_MODEL") or "heuristic card values",
+            "games_per_deck": a.games_per_deck}
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
     job = Path(a.job) if a.job else None
     if job:

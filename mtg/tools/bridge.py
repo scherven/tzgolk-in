@@ -2,7 +2,10 @@
 """The bridge run's cycle driver (mtg/BRIDGE_RUN.md, Phase 1), as a trainctl
 job on the Mac.
 
-usage: python3.12 mtg/tools/bridge.py CONFIG.json --job RUN_DIR
+usage: python3.12 mtg/tools/bridge.py CONFIG.json --job RUN_DIR [--set FDN]
+
+The set is --set, else the config's "set", else FDN. The runs it drives, the
+folder and the scorer must be of that set, or it stops at once.
 
 Each cycle k, every step resumable (state in DIR/state.json, DIR = the
 config's "dir"):
@@ -58,12 +61,13 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
 EXE = ".exe" if os.name == "nt" else ""
-H = REPO / "mtg/data.nosync/human"
 sys.path.insert(0, str(REPO / "selfplay/train"))
 sys.path.insert(0, str(REPO / "selfplay/tools"))
 sys.path.insert(0, str(REPO / "mtg/tools"))
 from model import replace_file  # noqa: E402
 import peer_pull  # noqa: E402
+import set_files  # noqa: E402
+from trainctl import run_format  # noqa: E402
 
 CFG = json.loads((Path.home() / ".trainctl.json").read_text())
 
@@ -94,11 +98,12 @@ class Bridge:
     def __init__(self, cfg: dict, job: Path):
         self.c = cfg
         self.job = job
+        self.set = set_files.fmt(cfg.get("set", "FDN"))
         self.dir = Path(R(cfg["dir"]))
         self.dir.mkdir(parents=True, exist_ok=True)
         self.sf = self.dir / "state.json"
         self.st = json.loads(self.sf.read_text()) if self.sf.exists() else {
-            "cycle": 0, "done": [], "S": R(cfg["s0"]), "play": R(cfg["play0"]), "draft": R(cfg["draft0"]),
+            "format": self.set, "cycle": 0, "done": [], "S": R(cfg["s0"]), "play": R(cfg["play0"]), "draft": R(cfg["draft0"]),
             "draft_vs_heur": None, "play_plateau": 0, "play_regress": 0, "draft_reject": 0,
             "play_frozen": False, "draft_frozen": False, "t0": time.time()}
         # State copied from the other computer names its paths: map them here.
@@ -107,6 +112,14 @@ class Bridge:
             if here != self.st[key]:
                 self.st[key] = here
         self.threads = str(cfg.get("threads", os.cpu_count()))
+        # Another set's scorer or runs would train without any error.
+        if self.st.setdefault("format", "set:FDN") != self.set:  # states before 2026-12-21 don't say: FDN's
+            sys.exit(f"{self.dir} holds a bridge run on {self.st['format']}, not {self.set}")
+        set_files.check_model(self.st["S"], self.set)
+        for run in (cfg["play_run"], cfg["draft_run"]):
+            rd = Path(R(cfg["runs"])) / run
+            if (rd / "env.json").exists() and set_files.fmt(run_format(rd)) != self.set:
+                sys.exit(f"{run} is a run on {run_format(rd)}, not {self.set}")
         cur = self.dir / "s-current.json"
         if not cur.exists():
             shutil.copy(self.st["S"], cur)
@@ -171,17 +184,14 @@ class Bridge:
     # ------------------------------------------------------------ steps
 
     def env(self, **kw) -> dict:
-        e = dict(os.environ, MTG_FORMAT="set:FDN", MTG_HUMAN_DECKS=str(H / "fdn-decks.jsonl"),
-                 MTG_HUMAN_POOLS=str(H / "fdn-pools.jsonl"), MTG_DECK_MODEL=str(self.dir / "s-current.json"))
-        e.update({k: str(v) for k, v in kw.items()})
-        return e
+        return set_files.env(self.set, **{"MTG_DECK_MODEL": self.dir / "s-current.json", **kw})
 
     def decks_file(self) -> Path:
         f = self.job / "decks/current.jsonl"
         return f if f.exists() else Path(R(self.c["decks0"]))
 
     def arena(self, a: str, b: str, deals: int, seed: int) -> dict:
-        env = self.env(MTG_HUMAN_DECKS=self.decks_file()); env.pop("MTG_HUMAN_POOLS")
+        env = self.env(MTG_HUMAN_DECKS=self.decks_file()); env.pop("MTG_HUMAN_POOLS", None)
         out = self.run([REPO / f"mtg/target.nosync/release/mtg-play{EXE}", "arena", "--a", a, "--b", b, "--deals", deals,
                         "--players", "2", "--threads", self.threads, "--seed", seed, "--quiet"], env, capture=True)
         return json.loads(out)
@@ -262,7 +272,7 @@ class Bridge:
     def step_labels(self, k: int):
         out = self.dir / f"gen/c{k:02d}"
         sj = self.job / f"steps/labels-c{k:02d}"; sj.mkdir(parents=True, exist_ok=True)
-        self.run([sys.executable, REPO / "mtg/tools/scorer_gen.py", out, self.st["play"], "--drafters", self.drafters(),
+        self.run([sys.executable, REPO / "mtg/tools/scorer_gen.py", out, self.st["play"], "--set", self.set, "--drafters", self.drafters(),
                   "--batches", self.c["label_batches"], "--seed-base", 100000 * (k + 1), "--threads", self.threads,
                   "--deals", self.c.get("label_deals", 50), "--games-per-deck", self.c.get("games_per_deck", 8),
                   "--job", sj], self.env(), log=sj / "out.log")
@@ -285,11 +295,11 @@ class Bridge:
     def step_refit(self, k: int):
         import scorer_fit as sf
         new = self.dir / f"s-c{k + 1:02d}.json"
-        self.run([sys.executable, REPO / "mtg/tools/scorer_fit.py", *self.gen_dirs(k), "--out", new,
+        self.run([sys.executable, REPO / "mtg/tools/scorer_fit.py", *self.gen_dirs(k), "--set", self.set, "--out", new,
                   "--report", new.with_suffix(".report.json"), "--C", self.c.get("fit_C", 0.1),
                   "--holdout-every", self.c.get("holdout_every", 4)], capture=True)
         # Both scorers on cycle k's held-out batches (never fitted by either).
-        cards = json.loads((H / "fdn-cards.json").read_text())
+        cards = set_files.cards(self.set)
         pools, G = sf.load([str(self.dir / f"gen/c{k:02d}")])  # rows (a, b, win_a, batch), draws dropped
         he = self.c.get("holdout_every", 4)
         G = G[G[:, 3] % he == he - 1]
@@ -327,7 +337,7 @@ class Bridge:
 
     def draft_eval(self, out: Path, arm: str, base: str, **env) -> dict:
         if not (out / "result.json").exists():
-            self.run([sys.executable, REPO / "mtg/tools/draft_eval.py", out, arm, self.st["play"], "--base", base,
+            self.run([sys.executable, REPO / "mtg/tools/draft_eval.py", out, arm, self.st["play"], "--set", self.set, "--base", base,
                       "--play-deals", self.c["gate_play_deals"], "--threads", self.threads], self.env(**env), log=out.parent / f"{out.name}.log")
         return json.loads((out / "result.json").read_text())
 
@@ -407,10 +417,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("config")
     ap.add_argument("--job", required=True)
+    ap.add_argument("--set", default=None, help="set code, or a format as MTG_FORMAT writes it (default: the config's \"set\", else FDN)")
     a = ap.parse_args()
     job = Path(a.job)
     (job / "ppo.pid").write_text(str(os.getpid()))
-    b = Bridge(json.loads(Path(a.config).read_text()), job)
+    cfg = json.loads(Path(a.config).read_text())
+    if a.set:
+        cfg["set"] = a.set
+    b = Bridge(cfg, job)
     try:
         b.loop()
     except Stop:
