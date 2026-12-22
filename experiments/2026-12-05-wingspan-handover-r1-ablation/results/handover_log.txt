@@ -1,0 +1,177 @@
+xarena: mcts:200:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data/runs/c3b/nets/gen0009.safetensors,mix=0.5,greedy3=0,blas=1,fastdet=1,xp=0.3 vs net, 100 pairs = 200 games, 0 already done
+  151 games done, 30s
+{
+  "fallback_by": {
+    "EndTurnDiscard": 4,
+    "LayEggs": 9,
+    "Power(GainAll": 1,
+    "Power(MoveBird": 1
+  },
+  "fallback_rate": 0.0004491555874955084,
+  "games": 200,
+  "our_margin": [
+    -18.745,
+    2.4052838551485736
+  ],
+  "our_mean_score": 72.455,
+  "our_win_share": [
+    0.1125,
+    0.04314372854924937
+  ],
+  "their_decisions": 33396.0,
+  "their_mean_score": 91.2
+}
+xarena: mcts:200:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data/runs/c3b/nets/gen0009.safetensors,mix=0.5,greedy3=0,blas=1,fastdet=1,xp=0.3 vs net handover theirs:1, 100 pairs = 200 games, 0 already done
+  166 games done, 30s
+{
+  "fallback_by": {
+    "LayEggs": 12,
+    "Power(GainAll": 1,
+    "Power(MoveBird": 3
+  },
+  "fallback_rate": 0.00040897704616328406,
+  "games": 200,
+  "our_margin": [
+    -11.605,
+    1.4664846249284431
+  ],
+  "our_mean_score": 77.82,
+  "our_win_share": [
+    0.235,
+    0.050616566138733346
+  ],
+  "their_decisions": 39122.0,
+  "their_mean_score": 89.425
+}
+xarena: mcts:200:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data/runs/c3b/nets/gen0009.safetensors,mix=0.5,greedy3=0,blas=1,fastdet=1,xp=0.3 vs net handover theirs:2, 100 pairs = 200 games, 0 already done
+  179 games done, 30s
+{
+  "fallback_by": {
+    "EndTurnDiscard": 2,
+    "LayEggs": 32,
+    "Power(GainAll": 1,
+    "Power(MoveBird": 7
+  },
+  "fallback_rate": 0.0009105098855359001,
+  "games": 200,
+  "our_margin": [
+    -6.92,
+    1.0480878103392952
+  ],
+  "our_mean_score": 81.355,
+  "our_win_share": [
+    0.3825,
+    0.04695526669828499
+  ],
+  "their_decisions": 46128.0,
+  "their_mean_score": 88.275
+}
+xarena: mcts:200:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data/runs/c3b/nets/gen0009.safetensors,mix=0.5,greedy3=0,blas=1,fastdet=1,xp=0.3 vs net handover theirs:3, 100 pairs = 200 games, 0 already done
+  192 games done, 30s
+{
+  "fallback_by": {
+    "EndTurnDiscard": 2,
+    "LayEggs": 30,
+    "Power(GainAll": 1,
+    "Power(MoveBird": 8
+  },
+  "fallback_rate": 0.0007560112110930816,
+  "games": 200,
+  "our_margin": [
+    -3.32,
+    0.7195462386080199
+  ],
+  "our_mean_score": 84.83,
+  "our_win_share": [
+    0.4475,
+    0.035713307086159114
+  ],
+  "their_decisions": 54232.0,
+  "their_mean_score": 88.15
+}
+xarena: mcts:200:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data/runs/c3b/nets/gen0009.safetensors,mix=0.5,greedy3=0,blas=1,fastdet=1,xp=0.3 vs net handover ours:1, 100 pairs = 200 games, 0 already done
+{
+  "fallback_by": {
+    "EndTurnDiscard": 3,
+    "LayEggs": 19,
+    "Power(GainAll": 1,
+    "Power(MoveBird": 13
+  },
+  "fallback_rate": 0.0006980532071666796,
+  "games": 200,
+  "our_margin": [
+    -11.455,
+    2.2296632185787226
+  ],
+  "our_mean_score": 77.91,
+  "our_win_share": [
+    0.2,
+    0.05743120610211344
+  ],
+  "their_decisions": 51572.0,
+  "their_mean_score": 89.365
+}
+xarena: mcts:200:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data/runs/c3b/nets/gen0009.safetensors,mix=0.5,greedy3=0,blas=1,fastdet=1,xp=0.3 vs net handover ours:2, 100 pairs = 200 games, 0 already done
+{
+  "fallback_by": {
+    "EndTurnDiscard": 5,
+    "LayEggs": 24,
+    "Power(GainAll": 1,
+    "Power(MoveBird": 6
+  },
+  "fallback_rate": 0.0007924453542891104,
+  "games": 200,
+  "our_margin": [
+    -14.0,
+    2.0415538150629238
+  ],
+  "our_mean_score": 76.48,
+  "our_win_share": [
+    0.1675,
+    0.05214355766593418
+  ],
+  "their_decisions": 45429.0,
+  "their_mean_score": 90.48
+}
+xarena: mcts:200:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data/runs/c3b/nets/gen0009.safetensors,mix=0.5,greedy3=0,blas=1,fastdet=1,xp=0.3 vs net handover ours:3, 100 pairs = 200 games, 0 already done
+  168 games done, 30s
+{
+  "fallback_by": {
+    "EndTurnDiscard": 5,
+    "LayEggs": 17,
+    "Power(GainAll": 1,
+    "Power(MoveBird": 5
+  },
+  "fallback_rate": 0.000719609354921614,
+  "games": 200,
+  "our_margin": [
+    -16.33,
+    2.270070318316375
+  ],
+  "our_mean_score": 74.505,
+  "our_win_share": [
+    0.135,
+    0.05184737118687796
+  ],
+  "their_decisions": 38910.0,
+  "their_mean_score": 90.835
+}
+xarena: theirs vs net, 100 pairs = 200 games, 0 already done
+{
+  "fallback_by": {
+    "EndTurnDiscard": 2,
+    "LayEggs": 49,
+    "Power(GainAll": 2,
+    "Power(MoveBird": 8
+  },
+  "fallback_rate": 0.0009915958190418908,
+  "games": 200,
+  "seat0_mean": 87.235,
+  "seat1_mean": 87.915,
+  "their_decisions": 61517.0,
+  "their_mean_score": [
+    87.575,
+    1.1677197527885832
+  ]
+}
+done

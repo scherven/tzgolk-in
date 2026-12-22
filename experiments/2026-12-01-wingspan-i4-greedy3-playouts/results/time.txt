@@ -1,0 +1,6 @@
+time calibration: 300 states (greedy3 self-play, 4p, sets core+european+oceania+asia+americas+promo-us+promo-ca+promo-uk+promo-nz+promo-europe+promo-asia), single thread, seed 7
+agent                                  sims   ms.mean ms.median      ms@sims/2     fit a+b*sims    eq.sims
+mcts:200:rollout                        200     34.95     37.68      17.13@100    -0.69+0.1782s        200
+mcts:200:rollout,greedy3=0              200     62.08     56.72      30.96@100    -0.15+0.3111s        113
+mcts:200:rollout,greedy3=0.1            200     62.59     58.46      31.13@100    -0.33+0.3146s        112
+eq.sims: sims at which this agent's fitted time equals the first agent's mean (34.95 ms).

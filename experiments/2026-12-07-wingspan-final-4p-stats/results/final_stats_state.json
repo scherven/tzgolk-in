@@ -1,0 +1,19 @@
+{
+ "done": [
+  "wait",
+  "stop",
+  "freeze",
+  "collect",
+  "rank",
+  "stats",
+  "probe-action",
+  "probe-gift",
+  "probe-habitat",
+  "probe-draw",
+  "probe-dice",
+  "probe-bonus",
+  "probe-brown",
+  "report"
+ ],
+ "net_from": "i02420.safetensors"
+}

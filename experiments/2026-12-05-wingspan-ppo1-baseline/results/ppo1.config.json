@@ -1,0 +1,34 @@
+{
+ "kind": "ppo",
+ "run": "ppo1",
+ "games": 1000,
+ "iters": 100000,
+ "width": 256,
+ "blocks": 6,
+ "lr": 0.0003,
+ "epochs": 3,
+ "minibatch": 4096,
+ "clip": 0.2,
+ "ent": 0.01,
+ "vcoef": 1.0,
+ "uvcoef": 0.5,
+ "gae": 0.95,
+ "past_prob": 0.2,
+ "eval_every": 25,
+ "eval_pairs": 50,
+ "device": "mps",
+ "threads": 10,
+ "seed": 1,
+ "schema_from": "data/runs/c4a/replay/g0007",
+ "lr_final": 3e-05,
+ "anneal_start": 1714,
+ "anneal_iters": 1500,
+ "changes": [
+  {
+   "when": "2026-12-06 11:10:56",
+   "lr_final": 3e-05,
+   "anneal_start": 1714,
+   "anneal_iters": 1500
+  }
+ ]
+}

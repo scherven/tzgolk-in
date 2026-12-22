@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where c2d Loses Points</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a diagnosis report for the person training the net
+   IDEA a scorepad tally: our column against theirs, category by category
+   PICTURE diverging bars of the points gap per scoring category, tucked cards dominating
+   COLOUR white ground, ink, our net slate blue, their net amber, gap red
+   TYPE Instrument Sans throughout, weights for contrast
+   LAYOUT finding and figures over the main chart; then engine, choices, upgrades, cause, next steps; one column on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#16181b,#e9ebee);--mut:light-dark(#5d6269,#9aa1a9);--rule:light-dark(#e3e5e8,#2a2e33);--panel:light-dark(#f5f6f7,#1a1d21);--us:light-dark(#2f5d8a,#7fb0e0);--them:light-dark(#d9771a,#f0a24f);--neg:light-dark(#c2362b,#f0776c);--pos:light-dark(#2f7d4f,#6fc492)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font-size:clamp(30px,4.4vw,46px);line-height:1.06;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance;font-weight:700}
+h2{font-size:24px;line-height:1.15;letter-spacing:-.01em;margin:0 0 10px;text-wrap:balance}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:17px;color:var(--ink)}
+.mut{color:var(--mut);font-size:14px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,4vw,56px);align-items:start}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin:18px 0 6px}
+.fig1{border-top:2px solid var(--ink);padding-top:8px}
+.fig1 b{display:block;font-size:clamp(26px,3vw,34px);line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fig1 span{font-size:14px;color:var(--mut)}
+.key{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;color:var(--mut);margin:6px 0 14px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.div{display:grid;grid-template-columns:7.5em minmax(0,1fr) minmax(0,1fr) 4.2em;align-items:center;gap:0 6px;font-size:15px}
+.div .lab{padding:9px 0;border-bottom:1px solid var(--rule)}
+.div .l,.div .r{height:100%;display:flex;align-items:center;border-bottom:1px solid var(--rule)}
+.div .l{justify-content:flex-end;border-right:1px solid var(--mut)}
+.div .bar{height:22px;border-radius:2px}
+.div .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding:9px 0;border-bottom:1px solid var(--rule);font-weight:600}
+.div .tot{font-weight:700;border-bottom:2px solid var(--ink)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,48px)}
+.panel{background:var(--panel);border-radius:6px;padding:18px}
+.pair{margin:0 0 14px}
+.pair .nm{display:flex;justify-content:space-between;gap:8px;font-size:15px;margin-bottom:4px}
+.pair .nm b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.track{position:relative;height:10px;background:var(--rule);border-radius:5px;margin:3px 0}
+.track .f{position:absolute;left:0;top:0;bottom:0;border-radius:5px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--mut);font-size:14px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mix{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px}
+.stackbar{display:flex;height:24px;border-radius:3px;overflow:hidden}
+.stackbar div{display:flex;align-items:center;justify-content:center;font-size:12.5px;color:#fff;white-space:nowrap;overflow:hidden}
+.c-bird{background:#2f7d4f}.c-food{background:#b5651d}.c-eggs{background:#7a5aa6}.c-cards{background:#3a7ca5}
+ol{padding-left:1.2em;margin:0}
+ol li{margin:0 0 10px;max-width:72ch}
+.hl{background:color-mix(in srgb,var(--them) 18%,transparent);padding:0 3px;border-radius:2px}
+@media(max-width:760px){.top,.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.div{grid-template-columns:5.6em minmax(0,1fr) minmax(0,1fr) 3.6em;font-size:13px}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap top">
+<div>
+<h1>c2d loses to bmboucher's net mainly by never building a tuck engine</h1>
+<p class="lede">Over 1,000 games against bmboucher's net, c2d (gen 20–29) trails by 19 points a game. Almost half of that is tucked cards: they score 11.4 from tucks, we score 2.8, and our number has not moved since gen 1, while bird points closed from −12.6 to −4.3.</p>
+<p class="mut">Pure self-play diagnosis; their net is only an opponent here. Gen 29 at 200 simulations, mix 0.5.</p>
+<div class="figs">
+<div class="fig1"><b>−19.2</b><span>points a game, gens 20–29</span></div>
+<div class="fig1"><b>−8.6</b><span>of it from tucked cards</span></div>
+<div class="fig1"><b>1.2 vs 0.3</b><span>tuck birds on the board a game, theirs vs ours</span></div>
+</div>
+</div>
+<div>
+<h2>Points gap by scoring category</h2>
+<div class="key"><span><i style="background:var(--neg)"></i>we score less</span><span><i style="background:var(--pos)"></i>we score more</span></div>
+<div class="div" id="gap"></div>
+<p class="mut" style="margin-top:10px">Mean of our score minus theirs, 1,000 games (watcher runs, gens 20–29). 95% intervals about ±0.5 per row, ±1.2 on the total.</p>
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap grid2">
+<div>
+<h2>Their engine runs twice as often</h2>
+<p>Their net puts more birds out and fills them with brown powers that pay every time a row is used. It tucks a card from hand eight times a game; we do it once.</p>
+<div class="key"><span><i style="background:var(--us)"></i>ours (c2d gen 29)</span><span><i style="background:var(--them)"></i>bmboucher's net</span></div>
+<div id="engine"></div>
+<p class="mut">Per game, 200–600 games of gen 29 with final boards and decision logs.</p>
+</div>
+<div>
+<h2>Which birds feed their tucks</h2>
+<div class="scroll"><table id="tuckt"><thead><tr><th>Bird</th><th class="n">Their tucks</th><th class="n">They play</th><th class="n">We play</th></tr></thead><tbody></tbody></table></div>
+<p class="mut">Cards tucked behind each bird and times played, per game (249 games). Most are the "tuck a card from hand, then draw" family.</p>
+</div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap grid2">
+<div>
+<h2>From their positions, our search turns those birds down</h2>
+<p>At every one of their 33,660 choices in 200 games, our gen-29 search ran from the same position. When they played a tuck bird, our search agreed 31% of the time; for other birds, 57%. Our net's prior on those birds is lower too, so the policy itself has learned to avoid them.</p>
+<div class="scroll"><table id="shadowt"><thead><tr><th>Their move</th><th class="n">Times</th><th class="n">We agree</th><th class="n">Our prior on it</th></tr></thead><tbody></tbody></table></div>
+<p class="mut">"Agree" means our 200-simulation search picks the same move. "Tuck birds" are the 18 flocking birds that tuck cards from hand or the deck.</p>
+</div>
+<div>
+<h2>We spend food for eggs and hoard eggs</h2>
+<p>The mat bonuses show the same short-term habit. We pay a food for an extra egg three times as readily, then keep the egg instead of trading it for a card. Our search makes the same calls from their exact positions, so it is a preference, not the board.</p>
+<div class="scroll"><table id="upt"><thead><tr><th>Mat bonus</th><th class="n">We take</th><th class="n">They take</th><th class="n">Our search, their spot</th></tr></thead><tbody></tbody></table></div>
+<p class="mut">Share of offers taken. Our and their rates from 200 games each side; the last column from 200 shadow games.</p>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap grid2">
+<div>
+<h2>Main action by round</h2>
+<p>We take the food action twice as often in round 2 (35% vs 16%), the food our egg upgrades burned, and play fewer birds in round 4.</p>
+<div class="key"><span><i class="c-bird"></i>play a bird</span><span><i class="c-food"></i>food</span><span><i class="c-eggs"></i>eggs</span><span><i class="c-cards"></i>cards</span></div>
+<div class="mix" id="mix"></div>
+<p class="mut" style="margin-top:10px">Share of turns, 200 games, actual choices by each net.</p>
+</div>
+<div>
+<h2>Likely cause: our playouts cannot see an engine</h2>
+<p>Half of every leaf value (mix 0.5) comes from a greedy playout. Its rules play the playable bird with the <span class="hl">most printed points</span>, lay eggs whenever there is room, and draw cards only as a last resort. Tuck birds are worth 1–3 points, and their payoff comes from repeated activations that a greedy playout never sets up. So the search is steered toward eggs and big birds, the net learns from those searches, and self-play never punishes it, because both seats share the blind spot. This fits the c2 history: bird points improved generation after generation, tucked points never moved.</p>
+<p class="mut">Still a hypothesis; the tests below can confirm or rule it out.</p>
+</div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+<h2>What to try next, all pure self-play</h2>
+<ol>
+<li><b>Lower the playout weight.</b> Arena c2d gen 29 at mix 0.25 against mix 0.5, at equal time, and check whether tuck birds get played more. The value head is better now (q50), so the earlier rejection of mix 0 may not hold at 0.25.</li>
+<li><b>Make the playout engine-aware.</b> Have greedy3 score a bird by points plus a small value for its brown power (tuck-and-draw, cache), and stop paying food for eggs while birds in hand still need food. A change to playout code only, measured by arena first.</li>
+<li><b>Explore bird choices in self-play.</b> More root noise or temperature on which bird to play in rounds 1–2, so tuck lines actually appear in the training games.</li>
+<li><b>Re-run this diagnosis per change.</b> <code>xarena --shadow</code> now logs both nets' choices; the tucked-points and agreement numbers here are the yardstick.</li>
+</ol>
+<p class="mut" style="margin-top:14px">Data: data/experiments/c2-tuck-diag (gen29 boards, shadow29 and shadow29b logs). c2d is stopped at gen 29.</p>
+</div></section>
+
+<script>
+{
+const gap=[["Tucked cards",-8.6],["Bird points",-4.3],["Bonus cards",-3.6],["Round goals",-2.5],["Eggs",-1.5],["Cached food",1.3]];
+const tot=-19.2,mx=9;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=v=>(v>0?"+":"−")+Math.abs(v).toFixed(1);
+document.getElementById("gap").innerHTML=gap.map(([k,v])=>`<div class="lab">${esc(k)}</div><div class="l">${v<0?`<div class="bar" style="width:${Math.abs(v)/mx*100}%;background:var(--neg)"></div>`:""}</div><div class="r">${v>0?`<div class="bar" style="width:${v/mx*100}%;background:var(--pos)"></div>`:""}</div><div class="v">${fmt(v)}</div>`).join("")+`<div class="lab tot">Total</div><div class="l tot"></div><div class="r tot"></div><div class="v tot">${fmt(tot)}</div>`;
+const eng=[["Brown powers used",14.6,27.4],["Birds on the board",7.4,8.5],["Cards tucked from hand",1.0,8.3],["Tuck birds played",0.33,1.16],["Bonus cards held",1.6,2.0]];
+document.getElementById("engine").innerHTML=eng.map(([k,u,t])=>{const m=Math.max(u,t)*1.05;return `<div class="pair"><div class="nm"><span>${esc(k)}</span><b>${u} vs ${t}</b></div><div class="track"><div class="f" style="width:${u/m*100}%;background:var(--us)"></div></div><div class="track"><div class="f" style="width:${t/m*100}%;background:var(--them)"></div></div></div>`}).join("");
+const tuck=[["Barn Swallow",1.30,0.17,0.03],["House Finch",1.07,0.14,0.04],["Purple Martin",1.04,0.15,0.00],["American Robin",1.01,0.14,0.03],["Violet-Green Swallow",0.78,0.10,0.01],["Dark-Eyed Junco",0.61,0.10,0.01],["Swainson's Hawk",0.53,0.12,0.09],["Northern Harrier",0.45,0.10,0.04],["Red-Tailed Hawk",0.42,0.13,0.04],["Red-Winged Blackbird",0.41,0.07,0.01]];
+document.querySelector("#tuckt tbody").innerHTML=tuck.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${r[1].toFixed(2)}</td><td class="n">${r[2].toFixed(2)}</td><td class="n">${r[3].toFixed(2)}</td></tr>`).join("");
+const sh=[["Any tuck bird",245,31,0.27],["Any other bird",1464,57,0.36],["Chihuahuan Raven",31,7,0.16],["Common Raven",38,18,0.19],["Violet-Green Swallow",26,19,0.18],["Purple Martin",34,21,0.27],["Dark-Eyed Junco",14,21,0.18],["American Robin",34,27,0.27],["Killdeer",32,28,0.24]];
+document.querySelector("#shadowt tbody").innerHTML=sh.map((r,i)=>`<tr${i==1?' style="border-bottom:2px solid var(--ink)"':''}><td>${i<2?"<b>"+esc(r[0])+"</b>":esc(r[0])}</td><td class="n">${r[1]}</td><td class="n">${r[2]}%</td><td class="n">${r[3].toFixed(2)}</td></tr>`).join("");
+const up=[["Forest: discard a card for a food",49,62,54],["Grassland: pay a food for an egg",77,36,62],["Wetland: discard an egg for a card",67,88,54]];
+document.querySelector("#upt tbody").innerHTML=up.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${r[1]}%</td><td class="n">${r[2]}%</td><td class="n">${r[3]}%</td></tr>`).join("");
+const mix={ours:[[31.5,21.6,24.8,22.1],[30.1,35.1,19.2,15.6],[28.8,26.8,35.7,8.7],[18.4,16.1,59.9,5.6]],theirs:[[34.2,15.2,28.9,21.7],[30.7,16.1,35.1,18.1],[32.1,10.7,45.8,11.4],[31.0,7.8,55.6,5.6]]};
+const cls=["c-bird","c-food","c-eggs","c-cards"];
+let h="";
+for(let r=0;r<4;r++){for(const [who,lab] of [["ours","Ours"],["theirs","Theirs"]]){h+=`<div>${who=="ours"?"Round "+(r+1)+" ":""}<span class="mut">${lab}</span></div><div class="stackbar">${mix[who][r].map((v,i)=>`<div class="${cls[i]}" style="width:${v}%">${v>=9?Math.round(v)+"%":""}</div>`).join("")}</div>`}}
+document.getElementById("mix").innerHTML=h;
+}
+</script>
+</body>
+</html>

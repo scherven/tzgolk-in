@@ -1,0 +1,13 @@
+calib: 300 decision states from greedy3 self-play
+calib: timed mcts:200:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data.nosync/experiments/tier1/reference/ref.safetensors,mix=0.5,blas=1,fastdet=1
+calib: timed mcts:200:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data.nosync/experiments/tier1/reference/ref.safetensors,mix=0.5,greedy3=0,blas=1,fastdet=1
+calib: timed mcts:200:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data.nosync/experiments/tier1/reference/ref.safetensors,mix=0.5
+calib: timed mcts:200:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data.nosync/experiments/tier1/reference/ref.safetensors,mix=0.5,greedy3=0
+time calibration: 300 states (greedy3 self-play, 4p, sets core+european+oceania+asia+americas+promo-us+promo-ca+promo-uk+promo-nz+promo-europe+promo-asia), single thread, seed 7
+agent                                  sims   ms.mean ms.median      ms@sims/2     fit a+b*sims    eq.sims
+mcts:200:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data.nosync/experiments/tier1/reference/ref.safetensors,mix=0.5,blas=1,fastdet=1    200     18.32     19.47       9.11@100    -0.09+0.0920s        200
+mcts:200:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data.nosync/experiments/tier1/reference/ref.safetensors,mix=0.5,greedy3=0,blas=1,fastdet=1    200     20.15     19.27      10.11@100     0.08+0.1004s        182
+mcts:200:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data.nosync/experiments/tier1/reference/ref.safetensors,mix=0.5    200     18.21     18.86       9.12@100     0.04+0.0908s        201
+mcts:200:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data.nosync/experiments/tier1/reference/ref.safetensors,mix=0.5,greedy3=0    200     20.19     19.01      10.19@100     0.18+0.1000s        181
+eq.sims: sims at which this agent's fitted time equals the first agent's mean (18.32 ms).
+calib: wrote /Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data.nosync/experiments/retime/time.json.tmp

@@ -1,0 +1,4 @@
+{"name": "d_roll_v1", "agent": "mcts:200:rollout", "players": 4, "sets": "all", "full_prob": 0.25,
+ "train_games": 20000, "test_games": 2000, "train_seed": 101, "test_seed": 202,
+ "commit": "6d314dff7d68bc61ec7e0ed6ea9087899d8e5e78", "dirty": "0 files in src",
+ "selfplay_sha256": "896c1e4999109d88e4a91ab04ecdfbc95cf6623ffebfc3ddb647247ecea0f3a5", "created": "2026-12-01 09:14:05"}

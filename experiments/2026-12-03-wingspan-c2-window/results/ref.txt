@@ -1,0 +1,1 @@
+ref data/runs/c2c/nets/gen0014.safetensors

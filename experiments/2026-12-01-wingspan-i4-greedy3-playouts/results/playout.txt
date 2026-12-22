@@ -1,0 +1,9 @@
+playout calibration: 500 positions from greedy3:0.1, k=64, 4p, sets core+european+oceania+asia+americas+promo-us+promo-ca+promo-uk+promo-nz+promo-europe+promo-asia, seed 7
+caveat: realized outcomes are the greedy3:0.1 continuation; bias is relative to that player.
+policy             u.bias  u.rmse u.corr   u.sd1 |  s.bias s.rmse s.corr  s.sd1 |  ms/play
+random            -0.0058  0.2942  0.614  0.2550 |   -9.62  13.48 0.568   6.13 |    0.254
+greedy            -0.0092  0.3046  0.580  0.2434 |   -7.61  12.16 0.597   6.57 |    0.294
+greedy2:0.25      -0.0110  0.2937  0.616  0.2553 |   -3.36   8.24 0.715   7.11 |    0.513
+greedy3           -0.0117  0.2829  0.652  0.2390 |   +1.26   6.84 0.776   5.77 |    0.419
+greedy3:0.1       -0.0093  0.2847  0.646  0.2445 |   +0.04   6.76 0.773   6.02 |    0.417
+[equal share]     -0.0183  0.3731    (predict 1/n; realized mover utility mean 0.2683, score mean 71.30)

@@ -1,0 +1,65 @@
+                           rollout   them(rollout)          g1mix0    them(g1mix0)         g11mix0   them(g11mix0)             g11       them(g11)
+pts_birds                   23.480          35.295          23.025          35.360          29.910          35.695          31.910          34.720
+pts_bonus                    2.570           6.975           2.295           7.110           3.255           6.700           3.670           6.810
+pts_goals                   13.220          16.320          12.125          16.830          13.055          16.070          13.975          15.205
+pts_eggs                    13.455          18.420          12.925          18.045          16.905          18.985          17.755          18.820
+pts_cached                   1.225           2.135           3.025           1.645           3.210           1.820           3.135           1.730
+pts_tucked                   3.335          11.060           4.815          11.690           3.725          11.985           3.240          11.885
+pts_total                   57.285          90.205          58.210          90.680          70.060          91.255          73.685          89.170
+birds_on_board               5.945           8.495           6.095           8.505           7.285           8.490           7.445           8.455
+hab_Forest                   1.995           2.150           2.110           2.145           2.615           2.150           2.635           2.195
+hab_Grassland                1.640           3.800           1.980           3.775           2.585           3.695           2.555           3.780
+hab_Wetland                  2.310           2.545           2.005           2.585           2.085           2.645           2.255           2.480
+r1_bird                      0.265           0.340           0.294           0.347           0.328           0.347           0.330           0.345
+r1_food                      0.281           0.161           0.204           0.161           0.208           0.156           0.241           0.151
+r1_eggs                      0.232           0.282           0.205           0.278           0.236           0.284           0.242           0.284
+r1_cards                     0.222           0.217           0.297           0.214           0.229           0.213           0.187           0.221
+r2_bird                      0.198           0.311           0.228           0.309           0.280           0.309           0.284           0.311
+r2_food                      0.296           0.186           0.288           0.155           0.351           0.153           0.342           0.153
+r2_eggs                      0.294           0.327           0.259           0.359           0.194           0.361           0.206           0.359
+r2_cards                     0.212           0.176           0.225           0.178           0.175           0.176           0.168           0.176
+r3_bird                      0.221           0.331           0.206           0.313           0.282           0.325           0.288           0.321
+r3_food                      0.264           0.127           0.279           0.107           0.289           0.118           0.293           0.113
+r3_eggs                      0.317           0.420           0.310           0.459           0.319           0.430           0.291           0.446
+r3_cards                     0.198           0.122           0.205           0.120           0.109           0.127           0.128           0.121
+r4_bird                      0.217           0.301           0.176           0.318           0.195           0.297           0.211           0.300
+r4_food                      0.164           0.084           0.235           0.076           0.225           0.089           0.185           0.087
+r4_eggs                      0.492           0.560           0.339           0.544           0.481           0.556           0.536           0.563
+r4_cards                     0.127           0.055           0.250           0.062           0.099           0.058           0.068           0.050
+turns_choose                26.000          26.000          26.000          26.000          26.000          26.000          26.000          26.000
+up_forest                    0.658           0.593           0.524           0.603           0.261           0.607           0.393           0.613
+up_grass                     0.684           0.356           0.657           0.342           0.678           0.335           0.733           0.339
+up_wet                       0.579           0.869           0.513           0.908           0.647           0.866           0.686           0.903
+brown_yes                    0.688           0.873           0.918           0.856           0.906           0.874           0.896           0.881
+brown_used_pg                9.735          26.840          15.565          27.175          15.440          27.445          15.400          27.705
+setup_birds_kept             2.830           1.895           1.875           1.895           2.665           1.895           2.815           1.895
+
+bird-choice similarity (cosine of birds-on-board frequency):
+rollout                      1.000           0.687           0.888           0.666           0.894           0.689           0.887           0.684
+them(rollout)                0.687           1.000           0.713           0.967           0.723           0.970           0.712           0.965
+g1mix0                       0.888           0.713           1.000           0.667           0.911           0.703           0.888           0.692
+them(g1mix0)                 0.666           0.967           0.667           1.000           0.703           0.957           0.694           0.967
+g11mix0                      0.894           0.723           0.911           0.703           1.000           0.718           0.938           0.711
+them(g11mix0)                0.689           0.970           0.703           0.957           0.718           1.000           0.708           0.958
+g11                          0.887           0.712           0.888           0.694           0.938           0.708           1.000           0.708
+them(g11)                    0.684           0.965           0.692           0.967           0.711           0.958           0.708           1.000
+
+style distance (L1 over action-mix/upgrade rates):
+rollout                       0.00            2.14            1.18            2.27            1.41            2.22            1.37            2.29
+them(rollout)                 2.14            0.00            2.48            0.29            2.05            0.17            1.83            0.23
+g1mix0                        1.18            2.48            0.00            2.67            1.31            2.59            1.50            2.66
+them(g1mix0)                  2.27            0.29            2.67            0.00            2.24            0.20            2.01            0.16
+g11mix0                       1.41            2.05            1.31            2.24            0.00            2.16            0.55            2.22
+them(g11mix0)                 2.22            0.17            2.59            0.20            2.16            0.00            1.92            0.13
+g11                           1.37            1.83            1.50            2.01            0.55            1.92            0.00            2.01
+them(g11)                     2.29            0.23            2.66            0.16            2.22            0.13            2.01            0.00
+
+birds: top 12 per player (per game)
+  rollout: Common Merganser 0.11, Red-Eyed Vireo 0.10, Black-Chinned Hummingbird 0.09, Snowy Egret 0.09, Osprey 0.08, Grasshopper Sparrow 0.07, Chipping Sparrow 0.07, Willet 0.07, Canvasback 0.07, Northern Flicker 0.07, Bronzed Cowbird 0.07, Forster's Tern 0.07
+  them(rollout): Common Raven 0.18, House Finch 0.17, Purple Martin 0.17, Chihuahuan Raven 0.17, Franklin's Gull 0.16, Black-Crowned Night-Heron 0.15, American Robin 0.15, Fish Crow 0.15, American Crow 0.15, Swainson's Hawk 0.14, Black-Chinned Hummingbird 0.14, Whooping Crane 0.14
+  g1mix0: Black-Chinned Hummingbird 0.12, American Kestrel 0.11, Yellow-Rumped Warbler 0.10, Black Vulture 0.09, Mountain Chickadee 0.09, Black-Billed Magpie 0.09, Red-Eyed Vireo 0.09, Ring-Billed Gull 0.09, Downy Woodpecker 0.09, Mississippi Kite 0.09, Wilson's Snipe 0.09, Grasshopper Sparrow 0.09
+  them(g1mix0): Fish Crow 0.21, House Finch 0.18, Barn Swallow 0.18, Bell's Vireo 0.18, Franklin's Gull 0.17, American Crow 0.17, Chihuahuan Raven 0.15, American Robin 0.15, Purple Martin 0.14, Common Raven 0.14, Black-Chinned Hummingbird 0.14, Swainson's Hawk 0.14
+  g11mix0: Grasshopper Sparrow 0.13, Greater Roadrunner 0.13, Black-Chinned Hummingbird 0.12, Bell's Vireo 0.12, American Kestrel 0.11, Northern Flicker 0.11, Broad-Winged Hawk 0.10, Red-Eyed Vireo 0.10, Black Vulture 0.09, Black-Billed Magpie 0.09, Chipping Sparrow 0.09, Forster's Tern 0.09
+  them(g11mix0): Purple Martin 0.23, House Finch 0.17, Barn Swallow 0.16, American Crow 0.16, Swainson's Hawk 0.15, Common Raven 0.14, Clark's Grebe 0.14, Whooping Crane 0.14, Black-Chinned Hummingbird 0.14, Chihuahuan Raven 0.14, Blue-Winged Warbler 0.14, Greater Roadrunner 0.14
+  g11: American Kestrel 0.12, Grasshopper Sparrow 0.12, Black-Chinned Hummingbird 0.11, Broad-Winged Hawk 0.10, American Goldfinch 0.10, Black-Billed Magpie 0.10, Chipping Sparrow 0.10, Painted Whitestart 0.09, Red-Eyed Vireo 0.09, Baltimore Oriole 0.09, Northern Flicker 0.09, American Woodcock 0.09
+  them(g11): Franklin's Gull 0.20, American Crow 0.20, Fish Crow 0.19, American Robin 0.19, House Finch 0.18, Purple Martin 0.16, Barn Swallow 0.14, Common Raven 0.13, Bell's Vireo 0.12, Whooping Crane 0.12, Greater Roadrunner 0.12, Trumpeter Swan 0.12

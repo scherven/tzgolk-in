@@ -1,0 +1,195 @@
+== base 20:26:31
+xarena: policy:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data/experiments/ppo1-final/net.safetensors vs net, 500 pairs = 1000 games, 0 already done
+  495 games done, 30s
+{
+  "fallback_by": {
+    "EndTurnDiscard": 22,
+    "LayEggs": 86,
+    "Power(GainAll": 2,
+    "Power(MoveBird": 31
+  },
+  "fallback_rate": 0.0009079669268217293,
+  "games": 1000,
+  "our_margin": [
+    -2.028,
+    0.7952521771247426
+  ],
+  "our_mean_score": 85.763,
+  "our_win_share": [
+    0.4455,
+    0.026707893934131005
+  ],
+  "their_decisions": 155292.0,
+  "their_mean_score": 87.791
+}
+== s32 20:27:29
+xarena: mcts:32:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data/experiments/ppo1-final/net.safetensors,mix=0.5,greedy3=0,blas=1,fastdet=1,xp=0.3 vs net, 300 pairs = 600 games, 0 already done
+  464 games done, 30s
+{
+  "fallback_by": {
+    "EndTurnDiscard": 10,
+    "LayEggs": 44,
+    "Power(GainAll": 1,
+    "Power(MoveBird": 20
+  },
+  "fallback_rate": 0.0008045742729330487,
+  "games": 600,
+  "our_margin": [
+    -1.7633333333333334,
+    1.0115618326630518
+  ],
+  "our_mean_score": 86.33166666666666,
+  "our_win_share": [
+    0.4608333333333333,
+    0.03522806150434818
+  ],
+  "their_decisions": 93217.0,
+  "their_mean_score": 88.095
+}
+== s200 20:28:08
+xarena: mcts:200:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data/experiments/ppo1-final/net.safetensors,mix=0.5,greedy3=0,blas=1,fastdet=1,xp=0.3 vs net, 150 pairs = 300 games, 0 already done
+  134 games done, 30s
+  284 games done, 60s
+{
+  "fallback_by": {
+    "EndTurnDiscard": 6,
+    "LayEggs": 26,
+    "Power(MoveBird": 15
+  },
+  "fallback_rate": 0.0010113181563885182,
+  "games": 300,
+  "our_margin": [
+    -1.3133333333333332,
+    1.26131529724939
+  ],
+  "our_mean_score": 86.62333333333333,
+  "our_win_share": [
+    0.4716666666666667,
+    0.04716495273603163
+  ],
+  "their_decisions": 46474.0,
+  "their_mean_score": 87.93666666666667
+}
+== all 20:29:10
+xarena: policy:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data/experiments/ppo1-final/net.safetensors vs net handover theirs:4, 300 pairs = 600 games, 0 already done
+  264 games done, 30s
+  552 games done, 60s
+{
+  "fallback_by": {
+    "EndTurnDiscard": 29,
+    "LayEggs": 116,
+    "Power(GainAll": 4,
+    "Power(MoveBird": 31
+  },
+  "fallback_rate": 0.0009693940748479936,
+  "games": 600,
+  "our_margin": [
+    0.04833333333333333,
+    0.09608000653177928
+  ],
+  "our_mean_score": 86.71833333333333,
+  "our_win_share": [
+    0.5016666666666667,
+    0.005664336854652359
+  ],
+  "their_decisions": 185683.0,
+  "their_mean_score": 86.67
+}
+== gather 20:30:16
+xarena: policy:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data/experiments/ppo1-final/net.safetensors vs net handover theirs:4 frames TakeDice,DrawCards,LayEggs,FoodBonus,CardBonus,EggBonus,OfferBrown,Power(,EndTurnDiscard, 300 pairs = 600 games, 0 already done
+  252 games done, 30s
+  524 games done, 60s
+{
+  "fallback_by": {
+    "EndTurnDiscard": 33,
+    "LayEggs": 101,
+    "Power(GainAll": 12,
+    "Power(MoveBird": 19
+  },
+  "fallback_rate": 0.0010080214067091462,
+  "games": 600,
+  "our_margin": [
+    -1.315,
+    1.0423550000725008
+  ],
+  "our_mean_score": 85.835,
+  "our_win_share": [
+    0.45666666666666667,
+    0.035581504512829584
+  ],
+  "their_decisions": 163687.0,
+  "their_mean_score": 87.15
+}
+== r1 20:31:24
+xarena: policy:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data/experiments/ppo1-final/net.safetensors vs net handover theirs:1, 300 pairs = 600 games, 0 already done
+  436 games done, 30s
+{
+  "fallback_by": {
+    "EndTurnDiscard": 16,
+    "LayEggs": 50,
+    "Power(GainAll": 5,
+    "Power(MoveBird": 18
+  },
+  "fallback_rate": 0.000774552891519081,
+  "games": 600,
+  "our_margin": [
+    -2.095,
+    0.7119272010996289
+  ],
+  "our_mean_score": 85.81,
+  "our_win_share": [
+    0.45916666666666667,
+    0.02949438275160512
+  ],
+  "their_decisions": 114905.0,
+  "their_mean_score": 87.905
+}
+== r12 20:32:05
+xarena: policy:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data/experiments/ppo1-final/net.safetensors vs net handover theirs:2, 300 pairs = 600 games, 0 already done
+  365 games done, 30s
+{
+  "fallback_by": {
+    "EndTurnDiscard": 27,
+    "LayEggs": 85,
+    "Power(GainAll": 3,
+    "Power(MoveBird": 25
+  },
+  "fallback_rate": 0.001012131114356357,
+  "games": 600,
+  "our_margin": [
+    -1.825,
+    0.47746400052241794
+  ],
+  "our_mean_score": 85.7,
+  "our_win_share": [
+    0.44583333333333336,
+    0.024096075735462165
+  ],
+  "their_decisions": 138322.0,
+  "their_mean_score": 87.525
+}
+== r123 20:32:53
+xarena: policy:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data/experiments/ppo1-final/net.safetensors vs net handover theirs:3, 300 pairs = 600 games, 0 already done
+  290 games done, 30s
+{
+  "fallback_by": {
+    "EndTurnDiscard": 30,
+    "LayEggs": 86,
+    "Power(GainAll": 2,
+    "Power(MoveBird": 32
+  },
+  "fallback_rate": 0.0009170049395999413,
+  "games": 600,
+  "our_margin": [
+    -1.2416666666666667,
+    0.3067940522350585
+  ],
+  "our_mean_score": 85.69,
+  "our_win_share": [
+    0.47333333333333333,
+    0.01967270054633024
+  ],
+  "their_decisions": 163576.0,
+  "their_mean_score": 86.93166666666667
+}
+done

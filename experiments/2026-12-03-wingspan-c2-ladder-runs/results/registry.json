@@ -1,0 +1,285 @@
+{
+ "made": "2026-12-05 13:05",
+ "runs": [
+  {
+   "run": "c2a",
+   "sets": "core",
+   "state": "not running",
+   "generations": 5,
+   "accepted": 5,
+   "best": "gen0005",
+   "best_vs_rollout": {
+    "win_share": 0.9,
+    "ci95": 0.08001666493091716,
+    "points": 8.02
+   },
+   "last_generation": "2026-12-03 13:10:10",
+   "net": "w128 b3",
+   "sims": 200,
+   "bench": {},
+   "ratings": []
+  },
+  {
+   "run": "c2b",
+   "sets": "core",
+   "state": "stopped (STOP)",
+   "generations": 8,
+   "accepted": 8,
+   "best": "gen0008",
+   "best_vs_rollout": {
+    "win_share": 0.89,
+    "ci95": 0.08041575301726232,
+    "points": 8.36
+   },
+   "last_generation": "2026-12-03 14:33:02",
+   "net": "w128 b3",
+   "sims": 400,
+   "bench": {},
+   "ratings": []
+  },
+  {
+   "run": "c2c",
+   "sets": "core",
+   "state": "not running",
+   "generations": 14,
+   "accepted": 11,
+   "best": "gen0014",
+   "best_vs_rollout": {
+    "win_share": 1.0,
+    "ci95": 0.0,
+    "points": 14.3
+   },
+   "last_generation": "2026-12-03 17:04:06",
+   "net": "w256 b6",
+   "sims": 200,
+   "bench": {},
+   "ratings": []
+  },
+  {
+   "run": "c2d",
+   "sets": "core",
+   "state": "stopped (STOP)",
+   "generations": 29,
+   "accepted": 18,
+   "best": "gen0029",
+   "best_vs_rollout": {
+    "win_share": 0.96,
+    "ci95": 0.05426994257106474,
+    "points": 15.94
+   },
+   "last_generation": "2026-12-04 08:11:24",
+   "net": "w256 b6",
+   "sims": 200,
+   "bench": {},
+   "ratings": []
+  },
+  {
+   "run": "c3a",
+   "sets": "core",
+   "state": "not running",
+   "generations": 13,
+   "accepted": 9,
+   "best": "gen0013",
+   "best_vs_rollout": {
+    "win_share": 0.94,
+    "ci95": 0.06500584589096585,
+    "points": 15.62
+   },
+   "last_generation": "2026-12-04 16:03:33",
+   "net": "w256 b6",
+   "sims": 200,
+   "bench": {},
+   "ratings": []
+  },
+  {
+   "run": "c3b",
+   "sets": "core",
+   "state": "not running",
+   "generations": 9,
+   "accepted": 6,
+   "best": "gen0009",
+   "best_vs_rollout": {
+    "win_share": 1.0,
+    "ci95": 0.0,
+    "points": 15.0
+   },
+   "last_generation": "2026-12-05 10:00:57",
+   "net": "w256 b6",
+   "sims": 200,
+   "bench": {},
+   "ratings": []
+  },
+  {
+   "run": "c3c",
+   "sets": "core",
+   "state": "not running",
+   "generations": 2,
+   "accepted": 2,
+   "best": "gen0002",
+   "best_vs_rollout": {
+    "win_share": 0.89,
+    "ci95": 0.08041575301726232,
+    "points": 8.42
+   },
+   "last_generation": "2026-12-05 07:07:48",
+   "net": "w256 b6",
+   "sims": 800,
+   "bench": {},
+   "ratings": []
+  },
+  {
+   "run": "c3d",
+   "sets": "core",
+   "state": "not running",
+   "generations": 7,
+   "accepted": 7,
+   "best": "gen0007",
+   "best_vs_rollout": {
+    "win_share": 0.94,
+    "ci95": 0.06500584589096586,
+    "points": 11.56
+   },
+   "last_generation": "2026-12-05 09:34:49",
+   "net": "w256 b6",
+   "sims": 200,
+   "bench": {},
+   "ratings": []
+  },
+  {
+   "run": "c3e",
+   "sets": "core",
+   "state": "not running",
+   "generations": 4,
+   "accepted": 3,
+   "best": "gen0004",
+   "best_vs_rollout": {
+    "win_share": 0.93,
+    "ci95": 0.06646683383462763,
+    "points": 7.14
+   },
+   "last_generation": "2026-12-05 08:09:10",
+   "net": "w256 b6",
+   "sims": 200,
+   "bench": {},
+   "ratings": []
+  },
+  {
+   "run": "c3m",
+   "sets": "core",
+   "state": "not running",
+   "generations": 13,
+   "accepted": 9,
+   "best": "gen0013",
+   "best_vs_rollout": {
+    "win_share": 0.94,
+    "ci95": 0.06500584589096585,
+    "points": 15.62
+   },
+   "last_generation": "2026-12-04 16:03:33",
+   "net": "w256 b6",
+   "sims": 200,
+   "bench": {},
+   "ratings": []
+  },
+  {
+   "run": "c4a",
+   "sets": "core",
+   "state": "running",
+   "generations": 1,
+   "accepted": 1,
+   "best": "gen0001",
+   "best_vs_rollout": {
+    "win_share": 0.88,
+    "ci95": 0.08061455617112001,
+    "points": 8.02
+   },
+   "last_generation": "2026-12-05 13:04:22",
+   "net": "w256 b6",
+   "sims": 200,
+   "bench": {},
+   "ratings": []
+  },
+  {
+   "run": "v2-ceo",
+   "sets": "core+european+oceania",
+   "state": "set up, not started",
+   "generations": 0,
+   "accepted": 0,
+   "best": "rollout",
+   "best_vs_rollout": null,
+   "last_generation": null,
+   "net": "w128 b3",
+   "sims": 200,
+   "bench": {
+    "data/bench/d_roll_ceo_v1/train": "missing",
+    "data/bench/d_roll_ceo_v1/test": "missing"
+   },
+   "ratings": []
+  },
+  {
+   "run": "v2-core-c2c",
+   "sets": "core",
+   "state": "stopped (STOP)",
+   "generations": 26,
+   "accepted": 17,
+   "best": "gen0025",
+   "best_vs_rollout": {
+    "win_share": 0.875,
+    "ci95": 0.07484873635094538,
+    "points": 16.459999999999997
+   },
+   "last_generation": "2026-12-04 07:58:52",
+   "net": "w256 b6",
+   "sims": 200,
+   "bench": {},
+   "ratings": [
+    {
+     "run": "v2-core-c2c",
+     "net": "gen0025",
+     "sets": "core",
+     "games": 10000,
+     "made": "2026-12-04 10:49",
+     "birds": 180
+    }
+   ]
+  },
+  {
+   "run": "v2a",
+   "sets": "all",
+   "state": "not running",
+   "generations": 16,
+   "accepted": 7,
+   "best": "gen0016",
+   "best_vs_rollout": {
+    "win_share": 0.86,
+    "ci95": 0.07527522832911233,
+    "points": 17.543333333333337
+   },
+   "last_generation": "2026-12-03 13:44:26",
+   "net": "w128 b3",
+   "sims": 200,
+   "bench": {
+    "data/bench/d_roll_v1/train": "ready",
+    "data/bench/d_roll_v1/test": "ready"
+   },
+   "ratings": [
+    {
+     "run": "v2a",
+     "net": "gen0012",
+     "sets": "all",
+     "games": 1000,
+     "made": "2026-12-03 12:58",
+     "birds": 707
+    },
+    {
+     "run": "v2a",
+     "net": "gen0012-2k",
+     "sets": "all",
+     "games": 2000,
+     "made": "2026-12-03 17:35",
+     "birds": 707
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+Spearman (top-20 overlap) between rankings
+                             ppo4-final         ppo1-2p          bmb-2p   pilot-c2c-g25  old:v2-core-c2
+ppo4-final                            —      0.68 (16)      0.63 (15)      0.48 ( 9)      0.36 ( 7)
+ppo1-2p                      0.68 (16)               —      0.62 (17)      0.46 ( 7)      0.23 ( 6)
+bmb-2p                       0.63 (15)      0.62 (17)               —      0.41 ( 5)      0.15 ( 4)
+pilot-c2c-g25                0.48 ( 9)      0.46 ( 7)      0.41 ( 5)               —      0.69 ( 8)
+old:v2-core-c2c/gen0025      0.36 ( 7)      0.23 ( 6)      0.15 ( 4)      0.69 ( 8)               —
+
+within each ranking: Spearman of the agent's keep rate vs the measured dealt value
+  ppo4-final               0.76
+  ppo1-2p                  0.69
+  bmb-2p                   0.80
+  pilot-c2c-g25            0.65

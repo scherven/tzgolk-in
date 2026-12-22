@@ -1,0 +1,53 @@
+                               c2d       them(c2d)             c3a       them(c3a)
+pts_birds                   31.225          34.875          31.910          34.720
+pts_bonus                    3.465           7.135           3.670           6.810
+pts_goals                   14.415          15.005          13.975          15.205
+pts_eggs                    18.355          18.725          17.755          18.820
+pts_cached                   2.915           1.530           3.135           1.730
+pts_tucked                   3.010          11.885           3.240          11.885
+pts_total                   73.385          89.155          73.685          89.170
+birds_on_board               7.340           8.440           7.445           8.455
+hab_Forest                   2.655           2.115           2.635           2.195
+hab_Grassland                2.560           3.795           2.555           3.780
+hab_Wetland                  2.125           2.530           2.255           2.480
+r1_bird                      0.315           0.342           0.330           0.345
+r1_food                      0.216           0.152           0.241           0.151
+r1_eggs                      0.248           0.289           0.242           0.284
+r1_cards                     0.221           0.217           0.187           0.221
+r2_bird                      0.301           0.307           0.284           0.311
+r2_food                      0.351           0.161           0.342           0.153
+r2_eggs                      0.192           0.351           0.206           0.359
+r2_cards                     0.156           0.181           0.168           0.176
+r3_bird                      0.288           0.321           0.288           0.321
+r3_food                      0.268           0.107           0.293           0.113
+r3_eggs                      0.357           0.458           0.291           0.446
+r3_cards                     0.087           0.114           0.128           0.121
+r4_bird                      0.184           0.310           0.211           0.300
+r4_food                      0.161           0.078           0.185           0.087
+r4_eggs                      0.599           0.556           0.536           0.563
+r4_cards                     0.056           0.056           0.068           0.050
+turns_choose                26.000          26.000          26.000          26.000
+up_forest                    0.486           0.615           0.393           0.613
+up_grass                     0.766           0.357           0.733           0.339
+up_wet                       0.668           0.878           0.686           0.903
+brown_yes                    0.861           0.863           0.896           0.881
+brown_used_pg               14.590          27.390          15.400          27.705
+setup_birds_kept             3.105           1.895           2.815           1.895
+
+bird-choice similarity (cosine of birds-on-board frequency):
+c2d                          1.000           0.667           0.952           0.709
+them(c2d)                    0.667           1.000           0.676           0.963
+c3a                          0.952           0.676           1.000           0.708
+them(c3a)                    0.709           0.963           0.708           1.000
+
+style distance (L1 over action-mix/upgrade rates):
+c2d                           0.00            1.84            0.57            1.88
+them(c2d)                     1.84            0.00            2.00            0.16
+c3a                           0.57            2.00            0.00            2.01
+them(c3a)                     1.88            0.16            2.01            0.00
+
+birds: top 12 per player (per game)
+  c2d: American Kestrel 0.14, Greater Roadrunner 0.13, Red-Eyed Vireo 0.11, Grasshopper Sparrow 0.10, Black-Billed Magpie 0.10, Painted Whitestart 0.10, Ruby-Throated Hummingbird 0.10, American Woodcock 0.10, Eastern Phoebe 0.10, Ferruginous Hawk 0.10, Belted Kingfisher 0.09, Northern Flicker 0.09
+  them(c2d): Purple Martin 0.21, House Finch 0.18, American Crow 0.18, American Robin 0.18, Franklin's Gull 0.17, Barn Swallow 0.17, Blue-Winged Warbler 0.16, Black-Crowned Night-Heron 0.15, Killdeer 0.15, Fish Crow 0.15, Chihuahuan Raven 0.15, Common Raven 0.14
+  c3a: American Kestrel 0.12, Grasshopper Sparrow 0.12, Black-Chinned Hummingbird 0.11, Broad-Winged Hawk 0.10, American Goldfinch 0.10, Black-Billed Magpie 0.10, Chipping Sparrow 0.10, Painted Whitestart 0.09, Red-Eyed Vireo 0.09, Baltimore Oriole 0.09, Northern Flicker 0.09, American Woodcock 0.09
+  them(c3a): Franklin's Gull 0.20, American Crow 0.20, Fish Crow 0.19, American Robin 0.19, House Finch 0.18, Purple Martin 0.16, Barn Swallow 0.14, Common Raven 0.13, Bell's Vireo 0.12, Whooping Crane 0.12, Greater Roadrunner 0.12, Trumpeter Swan 0.12

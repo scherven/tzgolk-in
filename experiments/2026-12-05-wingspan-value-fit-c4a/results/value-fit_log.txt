@@ -1,0 +1,7 @@
+== base --steps 20000 18:00:06
+== drop0 --steps 20000 --card-drop 0 18:09:31
+== vw2 --steps 20000 --value-weight 2 18:20:03
+== pergame --steps 20000 --value-per-game 1 18:30:37
+== big --steps 20000 --width 512 --blocks 8 18:40:59
+== long --steps 60000 18:53:11
+done 19:25:32

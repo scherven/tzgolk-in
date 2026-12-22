@@ -1,0 +1,4 @@
+{"name": "d_g3_v1", "agent": "mcts:200:rollout,greedy3=0", "players": 4, "sets": "all", "full_prob": 0.25,
+ "train_games": 10000, "test_games": 0, "train_seed": 101, "test_seed": 202,
+ "commit": "b9395ab277719f498e54084c9474829c6d88f851", "dirty": "0 files in src",
+ "selfplay_sha256": "4886f9ccf73877ebc8ef7cfc75c7976dda8f63a921e0f62a995a84af94cd19b4", "created": "2026-12-02 12:07:42"}

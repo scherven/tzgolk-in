@@ -1,0 +1,37 @@
+{
+ "kind": "ppo",
+ "run": "ppo4",
+ "games": 500,
+ "iters": 100000,
+ "width": 512,
+ "blocks": 8,
+ "lr": 0.0003,
+ "lr_final": 3e-05,
+ "anneal_start": 1620,
+ "anneal_iters": 800,
+ "epochs": 3,
+ "minibatch": 4096,
+ "clip": 0.2,
+ "ent": 0.01,
+ "vcoef": 1.0,
+ "uvcoef": 0.5,
+ "gae": 0.95,
+ "past_prob": 0.2,
+ "eval_every": 25,
+ "eval_pairs": 50,
+ "device": "mps",
+ "threads": 12,
+ "seed": 1,
+ "players": 4,
+ "sets": "core",
+ "eval_baseline": "policy:/Users/simonchervenak/Documents/GitHub/tzgolk-in/wingspan/data/runs/ppo4/eval-baseline-c2c-gen0025.safetensors,blas=1",
+ "schema_from": "data/runs/c4a/replay/g0007",
+ "changes": [
+  {
+   "when": "2026-12-07 17:40:43",
+   "lr_final": 3e-05,
+   "anneal_start": 1620,
+   "anneal_iters": 800
+  }
+ ]
+}
