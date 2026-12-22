@@ -1,13 +1,13 @@
 # After the bridge run: what to speed up, what to change, what to run next
 
-2026-12-21. **Draft: parts marked (running) wait for results.** Details are in `mtg/research/bridge2/` (01 to 07) and in `experiments/`.
+2026-12-21. **Draft: parts marked (running) wait for results.** Details are in `mtg/research/bridge2/` (01 to 08) and in `experiments/`.
 ± and [ ] are 95% intervals. A "point" is one percentage point of win rate.
 
 ## Short answers
 
 | You asked | Answer |
 |---|---|
-| Can it go faster? | Yes. A quarter of the CPU per game is already gone. A faster rules engine is built and being checked (running). |
+| Can it go faster? | Yes. A quarter of the CPU per game is already gone. Ten changes to the rules engine are written and should cut its CPU by about 40%. They still need a compile and a check. |
 | What worked in the bridge run? | The first 6 hours of play training (+70 Elo) and the first 3 hours of draft training (66% against the start drafter). |
 | What didn't? | Almost everything after that. The draft loop took 22 more hours and gained nothing. |
 | Is it smart to train all three together? | Let them use each other's newest decks and games, yes. Make them wait for each other in a loop, no. |
@@ -41,12 +41,13 @@ inputs say, for every attack, how much the counterattack does at least and wheth
 | Change | Effect | State |
 |---|---|---|
 | Our self-play code | a quarter less CPU per decision (a fixed test fell from 60.5 to 41.8 seconds) | in use |
-| Rules engine, ten changes | a guess from the profile: 35 to 45% less CPU per game | (running) built and being checked for identical games |
-| Cards kept from one game to the next | about 5% (a guess) | (running) |
-| Search that looks four turns ahead instead of playing to the end | several times cheaper per playout, and less noisy | (running) |
+| Rules engine, ten changes | estimated from the profile: 38 to 44% less engine CPU, so about 1.6 times the games per hour | written and type-checked, never run. The compile needs 10 to 14 GB, so it belongs on the PC |
+| Cards kept from one game to the next | nothing: same instructions, same time | tried and dropped |
+| Search that looks four turns ahead instead of playing to the end | 0.545 ±0.048 against the net alone after 100 deals, at 29 CPU seconds a game | (running) |
 | No separate label games | saves 82 of the 250 minutes of a draft cycle | ready, see "Feedback" |
 | Draft passes of 150 iterations instead of 400 | saves about 40 minutes a cycle | for the next run |
 | No game played twice | the last run lost 7.7 hours to exact copies in its label and gate games | for the next run |
+| Playing and training at the same time | nothing: on the PC, training is 2 of the 30 seconds of an iteration | not worth building |
 | Training counts its evaluations toward its thread limit | the Mac no longer runs over 14 threads | in use |
 | Fewer spells started and taken back | the net takes back 1 in 10 spells and 1 in 3 abilities, mostly as soon as it sees the targets. That costs 7% of all decisions | an idea, not built |
 
@@ -103,8 +104,10 @@ The last three findings explain why it stopped:
 - **Drafting and card values don't carry over,** but they are cheap: about an hour per set.
 - **What ties a net to one set** is its list of cards. The way out is one list for all training sets, the rules text of every card, and games of
   several sets in every iteration. The tools for that exist (`multi_set.py`, `net_to_set.py`).
-- **Fix first, about half a day:** the text part of our nets dies in training (2 of 256 units are left), two-part card names are unknown to the
-  play net, and a net for one set loads into a run for another without a warning.
+- **Fix first:** six repairs are written and wait for their checks. The worst error: on Duskmourn the net is told a wrong library in 9% of its
+  decisions, because it doesn't recognise two-part cards once they are drawn. Also, a net for one set loaded into a run for another without a warning.
+- **Still to build, about half a day:** the text part of our nets dies in training (2 of 256 units are left), and the second half of a two-part
+  card has no rules text.
 - Human data isn't needed. The net trained on human picks was no better a start than the heuristic drafter (0.670 against 0.666).
 
 ## Bigger nets, more training, or something else?
@@ -115,7 +118,8 @@ The last three findings explain why it stopped:
   That is now in the net's inputs.
 - **More training: yes, but calmer.** Our updates are 9 to 48 times hotter per decision than those of three strong runs. The new run keeps a running
   average, and lowers its learning rate once the average stops gaining.
-- **More data later.** The closest published match needed 1.3 to 2.1 billion decisions. Our run had 0.17 billion.
+- **More data later.** The closest published match needed 1.3 to 2.1 billion decisions. Our run had 0.17 billion. On your PC that
+  is 4 to 7 days of play now, and 3 to 4 with the faster rules engine.
 - **Search while playing: promising, but we measured it too kindly.** It gained about 9 points, but it knew the opponent's exact 40 cards. A real
   player doesn't. A fair version, which guesses the deck from the cards seen so far, is written and waits for its test (running).
 - **A paradigm shift: no.** Plain self-play like ours took others to the top in similar games. What we lacked was the full game, calm updates
@@ -143,3 +147,42 @@ Same three parts, in stages. Each stage starts when the one before it has earned
 | Every stage | phase's AI and the heuristic as fixed opponents, plus Duskmourn with no extra training | | |
 
 What it needs from the PC: stages 1 and 4 at about 40 games a second, 7 hours per million games before the engine speedup.
+
+## Running tonight
+
+One job, `night`, works through these in order on the Mac, one at a time, with at most 14 threads. All of it shows on the dashboard. To stop
+everything: `python3.12 selfplay/tools/trainctl.py stop night --now`. Nothing is lost by stopping.
+
+| Step | About | What it settles |
+|---|---|---|
+| Deck games for the scorer study | 15 min | does the scorer fitted on free games build better decks? Did the drafter go backwards after its first cycle? |
+| Two drafters, `draft-F` and `draft-L`, then 40,000 games between their decks | 1.5 h | does the new feedback path (free games as the reward) get the drafter moving again? |
+| `play-steps` | 5 h | does training with full combat give a stronger player? |
+| Search arenas | 4 h | is search worth having when it doesn't know the opponent's deck? |
+
+## Decisions for you
+
+1. **May this work use the PC?** It has been free since 21:33 and is the better place for all of it: it can compile the engine, and it plays
+   faster. It needs three steps from you there, listed below. After that I can build, check the engine speedups and move `play-steps` from here.
+2. **The faster rules engine.** It changes 26 files of our copy of phase, which will collide with some later updates. I'd merge it if the checks
+   pass and it saves at least a quarter of the CPU, and otherwise keep only the three biggest changes.
+3. **The next run's plan above.** Nothing after stage 1 starts without your OK.
+4. **`phase0`'s last piece** (search with 128 playouts): I'd drop it. That search knows the opponent's deck, so its result can't be used.
+5. **Your shell profile** starts a new `ssh-agent` in every shell (`~/.bash_profile`, line 271). Thousands of them piled up today and hit the
+   limit on processes. I haven't touched the file.
+
+Steps for the PC, in PowerShell, in `C:\src\tzgolk-in`:
+
+```powershell
+py -3.12 selfplay\tools\trainctl.py sync-code mac
+py -3.12 selfplay\tools\trainctl.py sync-data mac
+cd mtg; $env:CARGO_TARGET_DIR="target.nosync"; cargo build --release -p mtg-room -p mtg-ai
+```
+
+## What I couldn't settle
+
+- **How strong our nets are against people.** Every number here is against our own nets, our bot or phase's AI. A few evenings of you playing
+  against the net would tell more about its blunders than another arena.
+- **Whether one net for several sets learns as well as one per set.** The tools are ready; no such run has been made.
+- **Whether one shared net for drafting, building and playing beats separate ones.** I only have one outside test, in a simpler game.
+- **How much faster the new engine really is.** The 40% comes from profiles.
