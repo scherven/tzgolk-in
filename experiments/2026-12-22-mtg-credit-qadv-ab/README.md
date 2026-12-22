@@ -31,6 +31,15 @@ return".) If yes, it belongs in the model's recipe before the long run.
 - Job `credit-lab` on the PC, steps `102`, `111`, `202`, `211`, and `3012`, `3022` against phase's AI.
 - Matches: q30 against g85 of the same seed, 2,000 deals, each from both seats, averaged nets; each against `bot:phase`, 300 deals.
 
+**Added 17:40, after seed 1's match** (q30 lost to base, 0.444 +- 0.012; inside the run the action critic's correlation with the
+one-step change fell from 0.06 to 0.01, entropy fell to 0.23 against base's 0.36, KL per update 0.03 to 0.04 against 0.02):
+- `code/qadv_stream.py`: the same class fed a fixed policy's games chunk by chunk, to tell "the class can't learn online" from
+  "the run undoes it".
+- Three more queue steps, seed 1 only, not part of the decision rule above: `cl-cg85-s1` and `cl-cq30-s1` continue base's
+  seed-1 run (`--init`, 50 updates, lr 1e-4 to 3e-5), without and with `--qadv 0.3`, the setting nearest the offline measure
+  (a trained net); `cl-q70-s1` from random weights with `--qadv 0.7`, where the action critic only removes noise and most of the
+  step is still plain GAE. Matches `cq30-vs-cg85-s1`, `q70-vs-g85-s1`, 2,000 deals.
+
 ## Decision rule
 Set before the start; the four-arm test's rule. `--qadv 0.3` goes into the recipe if it beats the base by more than 2 standard
 errors pooled over the two seeds and is ahead in both. If the base wins by that rule, the offline measure doesn't carry over to

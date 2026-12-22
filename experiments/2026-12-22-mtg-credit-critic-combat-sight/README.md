@@ -4,8 +4,8 @@ title: Is a critic over entity tokens still blind in combat?
 area: mtg
 kind: probe
 status: done
-started: 2026-12-22 17:28
-ended: 2026-12-22 17:50
+started: 2026-12-22 17:25
+ended: 2026-12-22 17:32
 machine: pc
 asked_by: user
 recorded: live

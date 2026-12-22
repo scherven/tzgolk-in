@@ -27,7 +27,7 @@ for arm in ("g50", "q30", "q00"):
         win, se = sum(x["win"] for x in r) / 2, math.sqrt(sum(x["se"] ** 2 for x in r)) / 2
         v = "better" if win - 0.5 > 2 * se and all(x["win"] > 0.5 for x in r) else "worse" if 0.5 - win > 2 * se and all(x["win"] < 0.5 for x in r) else "no clear difference"
         print(f"{arm} vs g85 pooled: {win:.4f} +- {2 * se:.4f}: {v}")
-for p in sorted(res.glob("*-vs-phase-*.jsonl")):
+for p in sorted(res.glob("*-vs-phase-*.jsonl")) + [res / "cq30-vs-cg85-s1.jsonl", res / "q70-vs-g85-s1.jsonl"]:
     x = read(p)
     if x:
         print(f"{p.stem}: {x['win']:.4f} +- {2 * x['se']:.4f}, {x['deals']} deals")
