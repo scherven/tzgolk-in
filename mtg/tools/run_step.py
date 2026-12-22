@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """A training run as one step of a queue (mtg/tools/lab_queue.py): start it, wait until its last iteration.
 
-usage: python3.12 mtg/tools/run_step.py RUN [--threads N] [--swap-gb 7]
+usage: python3.12 mtg/tools/run_step.py RUN [--threads N]
 
 The trainer starts with the program pinned in RUN/bin and the environment in RUN/env.json. `trainctl.py start`
 would replace that program by the newest build on this computer, which may hold another engine version.
-Before it starts, the step waits until no rules engine is being compiled and at most --swap-gb of swap is in use.
 
 - The run shows and pauses on the dashboard like any other. While it is paused there (RUN/STOP) this step waits,
   and the queue behind it with it.
@@ -15,7 +14,6 @@ Before it starts, the step waits until no rules engine is being compiled and at 
 import argparse
 import json
 import os
-import re
 import signal
 import subprocess
 import sys
@@ -58,24 +56,11 @@ def iteration(run):
         return 0
 
 
-def busy(limit_gb):
-    """Why the computer has no room for a run now, or None."""
-    if sys.platform != "darwin":
-        return None
-    m = re.search(r"used = ([\d.]+)M", subprocess.run(["sysctl", "-n", "vm.swapusage"], capture_output=True, text=True).stdout)
-    if m and float(m[1]) > 1024 * limit_gb:
-        return f"{float(m[1]) / 1024:.1f} GB of swap in use"
-    if "--crate-name engine" in subprocess.run(["ps", "-axo", "command="], capture_output=True, text=True).stdout:
-        return "a rules engine is being compiled"
-    return None
-
-
 def main():
     global child
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run", type=Path)
     ap.add_argument("--threads", type=int, default=os.cpu_count())
-    ap.add_argument("--swap-gb", type=float, default=7)
     a = ap.parse_args()
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
@@ -86,7 +71,7 @@ def main():
         sys.exit(f"{program} is missing")
     env = {**os.environ, **{k: v.replace("{repo}", str(REPO)) for k, v in json.loads((run / "env.json").read_text()).items()}}
     cmd = [sys.executable, str(REPO / "selfplay/train/ppo.py"), "--run", str(run), "--bin", str(program), "--threads", str(a.threads), "--device", cfg["device"]]
-    tries, before, waiting = 0, -1, None
+    tries, before = 0, -1
     (run / "STOP").unlink(missing_ok=True)  # this step is the order to start
     while True:
         last = json.loads((run / "config.json").read_text())["iters"]
@@ -96,14 +81,6 @@ def main():
         if alive(run) or (run / "STOP").exists():
             time.sleep(3)
             continue
-        why = busy(a.swap_gb)
-        if why:
-            if why.split()[-1] != waiting:
-                waiting = why.split()[-1]
-                say(f"waiting: {why}")
-            time.sleep(10)
-            continue
-        waiting = None
         tries = 1 if now > before else tries + 1
         before = now
         if tries > 3:
