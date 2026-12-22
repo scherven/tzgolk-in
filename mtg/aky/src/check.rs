@@ -43,8 +43,12 @@ pub const EXPECTED: [(&str, &str); 3] = [
 ];
 
 pub fn main(args: &[String]) {
-    let _ = args;
-    todo!("W4")
+    let rest = args.get(1..).unwrap_or_default();
+    match args.first().map(String::as_str) {
+        Some("encoder") => crate::check_encoder::encoder(rest),
+        Some("golden") => crate::check_encoder::golden(rest),
+        _ => todo!("W4"),
+    }
 }
 
 /// A game between two seats of a bot, whose moves are random here.

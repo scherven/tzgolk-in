@@ -419,6 +419,10 @@ impl View {
         self.objs.iter().filter(move |o| o.on_battlefield() && o.controller == seat)
     }
 
+    pub fn lands_in_hand(&self) -> usize {
+        self.objs.iter().filter(|o| o.zone == Zone::Hand && o.owner == self.me && o.is_land()).count()
+    }
+
     /// A side's creatures, in the order of [`View::order`].
     pub fn creatures(&self, seat: u8) -> impl ExactSizeIterator<Item = &Obj> + Clone {
         self.order[seat as usize].iter().map(|&i| &self.objs[i as usize])

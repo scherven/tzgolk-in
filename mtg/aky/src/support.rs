@@ -48,6 +48,8 @@ use crate::view::{Id, Step, View};
 use crate::waiting::Waiting;
 use crate::{eng, steps};
 
+mod there;
+
 /// A position and how to come to the question from it. JSON as in puzzles, so
 /// `tests/positions.json` can be read and extended by hand.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -228,14 +230,13 @@ impl Position {
     /// real game, the cards moved into place) with `more` and the library in the order
     /// of the position, or for `opening` a game just started, at its first mulligan.
     pub fn phase_start(&self) -> Result<GameState, String> {
-        todo!("W1")
+        there::start(self)
     }
 
     /// One move there: the candidate (`from_phase::act`) that [`Do::fits`], as in
     /// [`play`]; decisions with one option answered on the way.
     pub fn phase_play(state: &mut GameState, m: &Do) -> Result<(), String> {
-        let _ = (state, m);
-        todo!("W1")
+        there::play(state, m)
     }
 
     /// phase's state at the question, and before the moves.
@@ -245,6 +246,7 @@ impl Position {
         for (k, m) in self.there.as_ref().unwrap_or(&self.moves).iter().enumerate() {
             Position::phase_play(&mut s, m).map_err(|e| format!("phase, move {k} {m:?}: {e}"))?;
         }
+        there::settle(&mut s).map_err(|e| format!("phase, at the end: {e}"))?;
         Ok((s, start))
     }
 
@@ -564,8 +566,21 @@ pub struct Golden {
 impl Golden {
     /// The line for one of phase's decisions: its view and floor, its own bytes.
     pub fn of(d: &mtg_ai::play::PlayDecision, steps: &[usize]) -> Result<Golden, String> {
-        let _ = (d, steps);
-        todo!("W2")
+        let b = crate::check_encoder::Bytes::of(d);
+        Ok(Golden {
+            view: crate::from_phase::view(d)?,
+            mode: d.mode,
+            steps: steps.to_vec(),
+            advice: d.advice.iter().map(|w| w.map(|w| w.name().to_string())).collect(),
+            struck: (0..d.ids.len()).filter(|&i| d.ids[i] == u16::MAX).collect(),
+            kind: d.kind(),
+            ids: d.ids.clone(),
+            obs: hex(&b.obs),
+            sparse: b.sparse,
+            rows: hex(&b.rows),
+            hidden: hex(&b.hidden),
+            hidden_sparse: b.hidden_sparse,
+        })
     }
 
     /// Our decision from the view, with the steps, advice and strikes put on, and

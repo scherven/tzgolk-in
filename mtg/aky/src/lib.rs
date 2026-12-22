@@ -16,6 +16,7 @@ pub mod act;
 pub mod answers;
 pub mod cards;
 pub mod check;
+pub mod check_encoder;
 pub mod differences;
 pub mod encode;
 pub mod eng;
