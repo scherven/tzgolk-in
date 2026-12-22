@@ -40,6 +40,13 @@ When they hold, the small tests (`2026-12-22-mtg-model-small-tests`, arms and ru
 ## Results
 Started 2026-12-22, about 15:00.
 
+**Tools** (commits ca892e7, adc6d54). Runs, matches, reports and code sync work with both programs, and none mixes them silently.
+- `selfplay/tools/trainctl_test.py`: 26 tests pass, with two computers played on the Mac: first set-up of Antikythera on the second one, cut-off attempts, own commits and edits kept, PC update with a stand-in for cargo, runs changing hands. Six deliberate faults in the sync were each caught.
+- `mtg/tools/engine_tools_test.py`: 14 tests pass. For phase, `model_tests.py` writes the same arms and matches as before, plus one check of the programs.
+- The real Antikythera checkout (33,496 files) came over in 3 s between two folders on the Mac, with no file different.
+- Not tested: anything on Windows, and a real `aky-play`, which didn't exist yet. A two-iteration trial used phase's `mtg-play` under that name.
+- Found on the way: sampled games that hit phase's clock were shown as "unknown" on the dashboard; now as `time_cap`.
+
 
 ## Verdict
 
