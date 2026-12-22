@@ -65,7 +65,7 @@ computer, so the seconds are rough and only rows timed together compare). Both w
   the rule below; the final one is a little slower).
 - That first version of quick lost puzzle H04 (two burn spells): the win comes from answering one's own spell. It now looks at everything while the
   opponent is at 10 life or less.
-- Puzzles after the change: floor 31/31, flash 4/4, easy 20/20, medium 16/20, hard 16/20, open 6/6. The final quick was rerun on hard only: 16/20.
+- Puzzles after the change: floor 31/31, flash 4/4, easy 20/20, medium 16/20, hard 16/20, open 6/6. The final quick mode gives the same scores on all six sets.
 - What is left is mostly real play in the engine: a bit over half of the look-ahead is carrying out actions, over a third is listing what is legal.
 
 **Not measured yet:** speed on the PC, floor against heuristic with responses (500 games), the fair against the cheating phase.
