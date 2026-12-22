@@ -52,6 +52,19 @@ Written 2026-12-22 00:38, before any measurement here.
   Dropped for time (the other session's tests share the queue): `nodebug`, `opt2`, `noincr`, and the early speed comparison. The sources are frozen now.
 - `units16` (02:30 to 02:40; also no debug info and `-Zthreads=8`): cold 376 s wall, 2,232 s CPU, 7.3 GB; our change 10.5 s; engine change **194 s, 753 s CPU, 9.3 GB**.
   Against `iter`: cold -25% wall and -39% CPU, but the engine change is 22% slower. `mtg-play` is 208 MB instead of 354 MB. One build each.
+- All builds, one each (wall s / CPU s / largest compiler process; then rebuild after our change / after an engine change, wall s):
+
+  | Setting | Cold | Our change | Engine change |
+  |---|---|---|---|
+  | release, `-j 2` | 2,414 / 4,896 / 9.2 GB | - | - |
+  | iter, `-j 8` | 504 / 3,635 / 6.6 GB | 11 | 159 |
+  | threads (256 units, no debug info, `-Zthreads=8`) | 410 / 3,200 / 6.9 GB | 11 | 146 |
+  | units32 | 338 / 2,338 / 6.2 GB | 10 | 171 |
+  | units16 | 376 / 2,232 / 7.3 GB | 10 | 194 |
+  | units16-share (`-Zshare-generics=y`) | **279 / 1,550** / 8.7 GB | 7 | 172 |
+
+  Release was stopped for swap with `-j 8` and with `-j 4`; only `-j 2` fits beside what else runs on this Mac. So its wall time is not a like-for-like number, its CPU is.
+- 03:55, before any speed was measured: `units32-share` and `units256-share` added, since sharing helped most.
 
 ## Verdict
 

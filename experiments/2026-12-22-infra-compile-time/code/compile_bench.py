@@ -29,6 +29,8 @@ VARIANTS = {  # name: (profile, environment[, more cargo arguments])
     "units16": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8", P + "CODEGEN_UNITS": "16"}),
     "units32": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8", P + "CODEGEN_UNITS": "32"}),
     "units16-share": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8 -Zshare-generics=y", P + "CODEGEN_UNITS": "16"}),
+    "units32-share": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8 -Zshare-generics=y", P + "CODEGEN_UNITS": "32"}),
+    "units256-share": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8 -Zshare-generics=y"}),
     "ast-s": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8"}, AST_S),
     "inline50": ("iter", {**I0, "RUSTFLAGS": "-Zthreads=8 -Cllvm-args=-inline-threshold=50"}),
 }
