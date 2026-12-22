@@ -464,6 +464,16 @@ def keep_logs(d: Path, dst: Path):
     os.replace(tmp, dst)
 
 
+EVAL_THREADS = 2  # per evaluation arena
+ARENAS: list = []  # this process's evaluation arenas that may still be running
+
+
+def game_threads(total: int) -> int:
+    """Threads for collect: running evaluations come out of the run's own share, so it never uses more than TOTAL."""
+    ARENAS[:] = [p for p in ARENAS if p.poll() is None]
+    return max(1, total - EVAL_THREADS * len(ARENAS))
+
+
 def run_arena(bin_: Path, a: str, b: str, deals: int, players: int, out: Path, threads: int, seed: int):
     """Detached arena; writes OUT (JSON) when done."""
     out.parent.mkdir(exist_ok=True)
@@ -478,8 +488,8 @@ def run_arena(bin_: Path, a: str, b: str, deals: int, players: int, out: Path, t
           "    os.replace(out + '.tmp', out)\n"
           "    os.remove(out + '.err')\n")
     kw = {"creationflags": 0x00000200 | 0x00000008} if os.name == "nt" else {"start_new_session": True}
-    subprocess.Popen([sys.executable, "-c", py, str(out), *cmd], stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, **kw)
+    ARENAS.append(subprocess.Popen([sys.executable, "-c", py, str(out), *cmd], stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, **kw))
 
 
 def main():
@@ -780,7 +790,7 @@ def main():
                 d.mkdir(parents=True)
                 atomic_write(pick_f, json.dumps(pick))
             cmd = [str(pinned), "collect", "--net", str(net), "--out", str(d), "--games", str(cfg["games"]),
-                   "--players", str(cfg["players"]), "--threads", str(a.threads), "--lanes", str(a.lanes),
+                   "--players", str(cfg["players"]), "--threads", str(game_threads(a.threads)), "--lanes", str(a.lanes),
                    "--seed", str(cfg["seed"] * 1_000_003 + it)]
             if cfg.get("search"):
                 cmd += ["--search", cfg["search"]]
@@ -1253,14 +1263,13 @@ def main():
                 enet = run / "nets-avg" / enet.name
                 enet.parent.mkdir(exist_ok=True)
                 export_avg(enet)
-            ev_threads = 2
             run_arena(pinned, f"net:{enet}", resolve_spec(cfg["eval_vs"], run), cfg["eval_deals"], cfg["players"],
-                      run / "eval" / eval_name(it, cfg["eval_vs"]), ev_threads, 7)
+                      run / "eval" / eval_name(it, cfg["eval_vs"]), EVAL_THREADS, 7)
             panel = [p for p in PANEL if p < it and (run / "nets" / f"i{p:05d}.safetensors").exists()]
             if panel:
                 pn = run / "nets" / f"i{panel[-1]:05d}.safetensors"
                 run_arena(pinned, f"net:{enet}", f"net:{pn}", cfg["eval_deals"], cfg["players"],
-                          run / "eval" / f"i{it:05d}-vs-i{panel[-1]:05d}.json", ev_threads, 8)
+                          run / "eval" / f"i{it:05d}-vs-i{panel[-1]:05d}.json", EVAL_THREADS, 8)
         # Keep only past-pool nets, eval nets and panel nets. Windows refuses to
         # delete a file another process has open (trainctl serving it to a
         # mirror, a watch room): leave it, and a later iteration's sweep takes it.
