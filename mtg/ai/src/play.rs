@@ -27,7 +27,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use engine::ai_support::{
-    ai_decision_state, apply_ai_action_proposal, candidate_actions, ActionMetadata, AiDecisionContract, AiProposalApplication, BasicLegalityFilter,
+    ai_decision_state, apply_ai_action_proposal_undisplayed, candidate_actions, ActionMetadata, AiDecisionContract, AiProposalApplication, BasicLegalityFilter,
     CandidateAction, CandidateFilter, TacticalClass,
 };
 use engine::game::combat::AttackTarget;
@@ -1048,7 +1048,7 @@ impl PlayGame {
         let site = Site::of(&self.full);
         self.steps += 1;
         let t = std::time::Instant::now();
-        let applied = apply_ai_action_proposal(&mut self.full, &p.contract, p.actor, action.clone(), 0);
+        let applied = apply_ai_action_proposal_undisplayed(&mut self.full, &p.contract, p.actor, action.clone(), 0);
         self.note_slow("apply", t, site, None, Some(&action));
         match applied {
             AiProposalApplication::AppliedAction { .. } | AiProposalApplication::AppliedStackPass { .. } => {
