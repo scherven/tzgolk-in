@@ -255,3 +255,52 @@ did it.
 - **Prefer short experiments that end in a decision.** Write down, before
   running, which result would change the next step. A 15-minute ladder and a
   3-hour judge check answered more than multi-day runs did.
+
+## Before trusting a run: options, feedback, noise (MTG bridge run, 2026-12-21)
+
+What happened: a two-day run that trained draft, build and play for Magic
+ended with a play net 2.5 points weaker than the average of its own last
+nets. It had learned a cut-down game (attack with nobody, one creature or
+everybody), on decks that never changed although the drafter did. None of
+this showed in the run's own curves.
+
+- **Check that the offered moves cover the game's legal moves, before
+  training.** The engine's list for its AI held "attack with nobody, with one,
+  or with everybody" and at most one blocker. Its own planner used something
+  else in 67% of games. The net learned to attack with everybody 82% of the
+  time; asked one creature at a time, the same net does so in 32%.
+  - How: record a full-strength player's (or a human's) moves, and count how
+    often the chosen move is not on the list the agent gets.
+  - Then count the moves the agent cannot tell apart: same inputs, different
+    result. Here, 30% of the blocks.
+- **Prove that every feedback path carries something.** The play run read a
+  deck file that a side job should have refreshed and never did: 1,966
+  iterations on the first day's decks.
+  - Log a hash of every input file in each iteration's line. Stop the run if
+    a file that should change has not.
+- **Measure one update on games it did not train on.** An update of 1,000
+  games and three passes gained 38 points on its own games and −0.2 ±0.2 on
+  others. 4% of such a gradient was signal. The curve looked like a plateau;
+  it was a cloud of steps around a better centre.
+  - Keep a running average of the weights and deploy that (+2.5 ±1.2).
+  - "Heat" = learning rate × passes / √(minibatch) is one knob. Let it fall
+    once the averaged net stops gaining, not before.
+- **Use "the same net, only less random" as a control** for every claim that
+  an update or a new input helps. Sampled play is worth 3.4 points less than
+  the net's top move, so much of what looks like learning is only sharpening,
+  and a player that takes its top move gets nothing from it.
+- **A refitted reward promises more than it gives.** Each refit of the deck
+  scorer on 150,000 games promised +1.4 to +3.6 points and delivered 0, twice
+  a loss: the drafter fits the scorer's luck.
+  - Judge with a second scorer fitted on other games, put 500,000 games
+    behind the one you train on, and go back to the accepted weights after a
+    rejection.
+- **Look for free labels first.** The play run's own training games gave as
+  good a deck scorer as 12.6 hours of games played for the purpose.
+- **Deterministic players repeat themselves.** Two players that always take
+  their top move play the same game twice from the same deal: half of the
+  gate and label games were exact copies. Count distinct games.
+- **Write units next to numbers.** 0.024 nats was reported as "2.4 points"
+  (it is a typical edge of 11), and a win was counted as a margin of 1 where
+  the arena counts 2, which doubled every gain. Test each analysis script on
+  a case with a known answer.
