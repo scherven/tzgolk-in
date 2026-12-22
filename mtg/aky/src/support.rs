@@ -118,8 +118,13 @@ fn five() -> u32 {
 pub enum Do {
     /// Both players pass priority, and attack and block with nothing, until the
     /// turn is at this step ("Upkeep", "BeginCombat", ... as `view::Step`) and a
-    /// question is open, however many turns that takes. At least one pass.
+    /// question is open, however many turns that takes; nothing if it is so already.
     PassTo(String),
+    /// Both pass priority while something is on the stack, until it is empty or
+    /// anything else is asked. Whoever has nothing to do isn't asked at all, so this
+    /// is safer than counting passes.
+    Resolve,
+    /// Once, by whoever is asked.
     Pass,
     Keep,
     Mulligan,
@@ -386,21 +391,22 @@ pub fn pair(ours: &[Placed], theirs: &[Placed]) -> Result<Vec<(u32, u32)>, Strin
 
 /// One move on our layer.
 pub fn play(l: &mut Layer, m: &Do) -> Result<(), String> {
-    let mut passed = false;
     loop {
         let Status::Ask(_) = l.settle(MOST) else { return Err("the game is over".into()) };
         let w = l.waiting();
         let declares = matches!(w, Waiting::DeclareAttackers | Waiting::DeclareBlockers);
         if let Do::PassTo(step) = m {
             let step: Step = serde_json::from_value(step.as_str().into()).map_err(|e| e.to_string())?;
-            if passed && crate::from_aky::step(eng::shown(&l.engine).step) == step {
+            if crate::from_aky::step(eng::shown(&l.engine).step) == step {
                 return Ok(());
             }
-            passed = true;
             if declares {
                 l.declare_nothing()?;
                 continue;
             }
+        }
+        if *m == Do::Resolve && (w != Waiting::Priority || eng::shown(&l.engine).stack.is_empty()) {
+            return Ok(());
         }
         let find = |name: &str, seat: u8| -> Result<Id, String> {
             let s = eng::shown(&l.engine);
@@ -424,14 +430,15 @@ pub fn play(l: &mut Layer, m: &Do) -> Result<(), String> {
         }
         let s = eng::shown(&l.engine);
         let name = |id: Id| l.object(s, id).map_or("?".into(), |o| s.name_of(o).to_string());
-        let want = if matches!(m, Do::PassTo(_)) { &Do::Pass } else { m };
+        let on = matches!(m, Do::PassTo(_) | Do::Resolve);
+        let want = if on { &Do::Pass } else { m };
         let nth = if let Do::ActivateNth(_, n) = m { *n } else { 0 };
         let Some(o) = l.options().iter().filter(|o| want.fits(&o.act, &name)).nth(nth) else {
             return Err(format!("at {w:?} there is only {:?}", l.options().iter().map(|o| &o.act).collect::<Vec<_>>()));
         };
         let mv = o.mv.clone();
         l.take(&mv)?;
-        if !matches!(m, Do::PassTo(_)) {
+        if !on {
             return Ok(());
         }
     }
