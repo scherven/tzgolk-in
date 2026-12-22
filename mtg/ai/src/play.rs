@@ -7,7 +7,8 @@
 //! Dense (`D_OBS` bytes): turn, phase, the pending decision kind; per side
 //! life, zone sizes, lands and mana by colour, creature totals; up to 12
 //! creatures per side (P/T, tapped, damage, summoning sickness, keywords);
-//! the stack; with MTG_COMBAT_OBS=1, attackers and blockers per side.
+//! the stack; with MTG_COMBAT_OBS=1, attackers and blockers per side. Seats
+//! that declare combat in steps also see the combat itself (`combat::encode`).
 //! Sparse ids: vocabulary × zone slot (my hand, battlefields tapped and
 //! untapped, graveyards, exiles, stack, my library by deduction from my own
 //! decklist, opponent cards seen earlier in the match).
@@ -18,6 +19,9 @@
 //! positional id (0 = pass, then list order). Action features describe the
 //! action generically (kind, the card's features, attack/block totals, the
 //! target) plus the heuristic agent's score for it.
+//!
+//! Combat is a choice from phase's short list, or for seats in mode
+//! `combat::STEPS` one choice per creature (see [`crate::combat`]).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -26,6 +30,7 @@ use engine::ai_support::{
     ai_decision_state, apply_ai_action_proposal, candidate_actions, AiDecisionContract, AiProposalApplication, BasicLegalityFilter, CandidateAction,
     CandidateFilter,
 };
+use engine::game::combat::AttackTarget;
 use engine::game::filter_state_for_viewer;
 use engine::game::game_object::GameObject;
 use engine::types::ability::TargetRef;
@@ -44,6 +49,7 @@ use rand08::rngs::SmallRng;
 use rand_chacha::ChaCha8Rng;
 use selfplay::game::{BotFn, Game, Spec};
 
+use crate::combat::{self, Declaration, To};
 use crate::ctx::ctx;
 use crate::encoder::{bytes, Encoder};
 
@@ -57,8 +63,11 @@ pub const N_POS: usize = 64;
 pub const N_SEM: usize = 8;
 pub const SLOTS: u32 = 14;
 const HIDDEN_SLOT: u32 = 13;
-pub const D_OBS: usize = 448;
-pub const D_ACT: usize = 72;
+/// Inputs of a seat that chooses from phase's list; the rest are combat's.
+const LISTED_OBS: usize = 448;
+const LISTED_ACT: usize = 72;
+pub const D_OBS: usize = LISTED_OBS + combat::OBS;
+pub const D_ACT: usize = LISTED_ACT + combat::FACTS;
 pub const D_HIDDEN: usize = 4;
 pub const MAX_DECISIONS: usize = mtg_room::game::MAX_DECISIONS;
 /// Engine calls slower than this are recorded in the game's notes.
@@ -71,7 +80,7 @@ const PHASES: [&str; 13] = [
 const CREATURE_KW: [&str; 8] = ["Flying", "FirstStrike", "DoubleStrike", "Deathtouch", "Lifelink", "Vigilance", "Trample", "Reach"];
 const SIDE: usize = 24;
 const CRE: usize = 14;
-const CRE_SLOTS: usize = 12;
+pub const CRE_SLOTS: usize = 12;
 
 /// One decision of one seat, encoded from its filtered view.
 #[derive(Clone)]
@@ -87,6 +96,10 @@ pub struct PlayDecision {
     /// Opponent's hand names, for the critic only (empty outside selfplay).
     pub hidden_opp_hand: Vec<String>,
     pub heuristic: Vec<f32>,
+    /// How the seat is asked (`combat::STEPS` fills the combat inputs).
+    pub mode: u8,
+    /// The declaration this decision is a step of: the candidates are its options.
+    pub step: Option<Declaration>,
 }
 
 pub(crate) fn kw_head(k: &impl std::fmt::Debug) -> String {
@@ -108,9 +121,20 @@ impl PlayDecision {
         hidden_opp_hand: Vec<String>,
     ) -> PlayDecision {
         let heuristic = mtg_room::heuristic::score_actions(&view, me, &candidates);
-        let mut d = PlayDecision { view: Arc::new(view), me, candidates, ids: Vec::new(), deck, opp_seen, hidden_opp_hand, heuristic };
+        let mut d = PlayDecision { view: Arc::new(view), me, candidates, ids: Vec::new(), deck, opp_seen, hidden_opp_hand, heuristic, mode: combat::LISTED, step: None };
         d.ids = d.assign_ids();
         d
+    }
+
+    /// Ask about the next creature of declaration `d` instead.
+    pub fn step_to(&mut self, d: Declaration) {
+        self.candidates = d.candidates();
+        self.heuristic = mtg_room::heuristic::score_actions(&self.view, self.me, &self.candidates);
+        // The options hold the whole declaration so far: score this creature only.
+        let without = self.heuristic[0];
+        self.heuristic.iter_mut().for_each(|h| *h -= without);
+        self.step = Some(d);
+        self.ids = self.assign_ids();
     }
 
     /// A decision with one candidate left: no view or scores (it is applied
@@ -120,7 +144,7 @@ impl PlayDecision {
         static EMPTY: std::sync::OnceLock<Arc<GameState>> = std::sync::OnceLock::new();
         let n = candidates.len();
         PlayDecision { view: Arc::clone(EMPTY.get_or_init(Default::default)), me, candidates, ids: (0..n as u16).collect(), deck, opp_seen: Vec::new(),
-            hidden_opp_hand: Vec::new(), heuristic: vec![0.0; n] }
+            hidden_opp_hand: Vec::new(), heuristic: vec![0.0; n], mode: combat::LISTED, step: None }
     }
 
     fn obj(&self, id: ObjectId) -> Option<&GameObject> {
@@ -155,12 +179,22 @@ impl PlayDecision {
         let mut used = vec![false; N_POS];
         let mut sem_used = std::collections::HashSet::new();
         let mut ids = Vec::with_capacity(self.candidates.len());
-        for c in &self.candidates {
+        let steps = self.step.as_ref().map(|d| (d.asked(), d.options()));
+        for (i, c) in self.candidates.iter().enumerate() {
             let mut id = None;
+            let semantic = match &steps {
+                None => self.semantic(&c.action),
+                // An attack names the creature asked about, a block the attacker.
+                Some((asked, to)) => match to[i] {
+                    To::Stay => None,
+                    To::Attack(_) => asked.and_then(|x| self.name(x)).map(|n| (n, 5)),
+                    To::Block(a) => self.name(a).map(|n| (n, 6)),
+                },
+            };
             if matches!(c.action, GameAction::PassPriority) && !used[0] {
                 used[0] = true;
                 id = Some(0u16);
-            } else if let Some((name, kind)) = self.semantic(&c.action) {
+            } else if let Some((name, kind)) = semantic {
                 let v = vocab.id(name) as usize;
                 let sid = N_POS + v * N_SEM + kind;
                 if v != 0 && sem_used.insert(sid) {
@@ -236,14 +270,7 @@ impl PlayDecision {
     }
 
     fn creatures(&self, p: PlayerId, out: &mut [u8]) {
-        let mut list: Vec<&GameObject> = self
-            .view
-            .objects
-            .values()
-            .filter(|o| o.zone == Zone::Battlefield && o.controller == p && is_type(o, CoreType::Creature))
-            .collect();
-        list.sort_by_key(|o| (std::cmp::Reverse(o.power.unwrap_or(0)), std::cmp::Reverse(o.toughness.unwrap_or(0)), o.id.0));
-        for (slot, o) in list.iter().take(CRE_SLOTS).enumerate() {
+        for (slot, o) in combat::creatures(&self.view, p).into_iter().take(CRE_SLOTS).enumerate() {
             let r = &mut out[slot * CRE..(slot + 1) * CRE];
             r[0] = (o.power.unwrap_or(0) + 1).clamp(0, 255) as u8;
             r[1] = (o.toughness.unwrap_or(0) + 1).clamp(0, 255) as u8;
@@ -360,6 +387,8 @@ impl Encoder for PlayDecision {
             action_scale[k] = 1.0 / 6.0;
         }
         action_scale[66] = 1.0 / 16.0;
+        obs_scale[LISTED_OBS..].copy_from_slice(&combat::encode_scale());
+        action_scale[LISTED_ACT..].copy_from_slice(&combat::facts_scale());
         Spec {
             game: format!("mtg-play:{}", ctx().format.spec.label()),
             rules_version: 1,
@@ -424,6 +453,9 @@ impl Encoder for PlayDecision {
             let blocks = |mine: bool| c.blocker_to_attacker.keys().filter(|b| self.obj(**b).is_some_and(|o| (o.controller == self.me) == mine)).count();
             obs[440] = bytes(blocks(true));
             obs[441] = bytes(blocks(false));
+        }
+        if self.mode == combat::STEPS {
+            combat::encode(v, self.me, self.step.as_ref(), &mut obs[LISTED_OBS..]);
         }
     }
 
@@ -498,13 +530,21 @@ impl Encoder for PlayDecision {
 
     fn action_features(&self, legal: &[u16], out: &mut [u8]) {
         let vocab = &ctx().vocab;
+        let steps = self.step.as_ref().map(|d| (d, d.options()));
         for (k, &id) in legal.iter().enumerate() {
             let row = &mut out[k * D_ACT..(k + 1) * D_ACT];
             row.fill(0);
             let Some(i) = self.index_of(id) else { continue };
             let action = &self.candidates[i].action;
             row[Self::group(action)] = 1;
-            if let Some(o) = self.primary(action).and_then(|p| self.obj(p)) {
+            let primary = match &steps {
+                None => self.primary(action),
+                Some((d, to)) => {
+                    row[LISTED_ACT..].copy_from_slice(&d.facts(to[i]));
+                    d.asked().filter(|_| to[i] != To::Stay)
+                }
+            };
+            if let Some(o) = primary.and_then(|p| self.obj(p)) {
                 row[16..16 + CARD_F].copy_from_slice(vocab.feat(&o.name));
                 row[68] = u8::from(o.zone == Zone::Battlefield);
                 row[69] = u8::from(o.controller == self.me);
@@ -589,6 +629,10 @@ pub struct PlayGame {
     mulligans: [u8; 2],
     /// Each player's combat decisions, for `stats` (game length checks).
     combat: [Combat; 2],
+    /// Per seat, how it declares combat (`combat::LISTED`, ...).
+    modes: [u8; 2],
+    /// The engine refused the declaration made in steps: ask from its list.
+    list_next: bool,
 }
 
 /// One player's combat over a game: creatures sent to attack, creatures
@@ -667,7 +711,7 @@ impl PlayGame {
         let c = ctx();
         let full = mtg_room::game::start(&c.cards, [&decks[0][..], &decks[1][..]], seed);
         let first = full.active_player.0;
-        PlayGame { full, decks, pending: None, steps: 0, host_rng: ChaCha8Rng::seed_from_u64(seed ^ 0x5A5A_0000_0000_0003), over: false, refused: 0, last_refused: false, notes: Vec::new(), seed, guard: Default::default(), busy: 0.0, forced_skips: 0, end: "", first, mulligans: [0; 2], combat: Default::default() }
+        PlayGame { full, decks, pending: None, steps: 0, host_rng: ChaCha8Rng::seed_from_u64(seed ^ 0x5A5A_0000_0000_0003), over: false, refused: 0, last_refused: false, notes: Vec::new(), seed, guard: Default::default(), busy: 0.0, forced_skips: 0, end: "", first, mulligans: [0; 2], combat: Default::default(), modes: [combat::LISTED; 2], list_next: false }
     }
 
     /// Stop the game (scored as a draw unless it is over by the rules).
@@ -798,7 +842,21 @@ impl PlayGame {
             for i in struck {
                 decision.ids[i] = u16::MAX;
             }
+            // CR 508.1, 509.1: a declaration, the way this seat makes them.
+            decision.mode = self.modes[actor.0.min(1) as usize];
+            let listed = std::mem::take(&mut self.list_next) || owner != actor;
+            let planned = if decision.mode == combat::PLANNED && !listed { combat::planned(&decision.view, actor) } else { None };
+            if let Some(d) = (decision.mode == combat::STEPS && !listed).then(|| Declaration::start(&decision.view, actor)).flatten() {
+                decision.step_to(d);
+            }
             self.pending = Some(Pending { decision, contract, actor });
+            if let Some(action) = planned {
+                if self.submit(action, None) {
+                    continue;
+                }
+                self.stop("rejected");
+                return None;
+            }
             if let Some(seat) = self.forced_or_seat() {
                 return Some(seat);
             }
@@ -821,14 +879,30 @@ impl PlayGame {
         self.notes.push(line.to_string());
     }
 
-    /// Apply candidate `i`. If the engine refuses it (phase sometimes offers
-    /// a candidate it then rejects, and `issue` lists targets unchecked), the
-    /// engine has restored the state; the candidate is struck from the pending
-    /// decision and the same seat decides again. Returns false only when the
+    /// Take candidate `i` of the pending decision. Returns false only when the
     /// game cannot continue.
     fn apply_index(&mut self, i: usize) -> bool {
+        let p = self.pending.as_mut().expect("no decision pending");
+        let Some(step) = &p.decision.step else {
+            let action = p.contract.candidates[i].action.clone();
+            return self.submit(action, Some(i));
+        };
+        let mut d = step.clone();
+        if d.choose(i) {
+            p.decision.step_to(d);
+            return true;
+        }
+        let action = d.finish(&self.full);
+        self.submit(action, None)
+    }
+
+    /// Hand `action` to the engine: candidate `i` of its list, or a declaration
+    /// made without the list. If the engine refuses it (phase sometimes offers
+    /// a candidate it then rejects, and `issue` lists targets unchecked), it
+    /// has restored the state; the candidate is struck from the pending
+    /// decision, or the list offered for once, and the same seat decides again.
+    fn submit(&mut self, action: GameAction, i: Option<usize>) -> bool {
         let p = self.pending.as_ref().expect("no decision pending");
-        let action = p.contract.candidates[i].action.clone();
         // A state is large: copy it only for the actions whose start the guard keeps.
         let before = CastGuard::needs_before(&self.full, &action).then(|| Arc::new(self.full.clone()));
         let forced = p.decision.ids.iter().filter(|&&x| x != u16::MAX).count() == 1;
@@ -887,10 +961,15 @@ impl PlayGame {
                         self.notes.push(line);
                     }
                 }
+                self.refused += 1;
+                let Some(i) = i else {
+                    self.pending = None;
+                    self.list_next = true;
+                    return true;
+                };
                 let p = self.pending.as_mut().expect("pending");
                 p.contract.state_revision = self.full.state_revision;
                 p.decision.ids[i] = u16::MAX;
-                self.refused += 1;
                 p.decision.ids.iter().any(|&x| x != u16::MAX)
             }
         }
@@ -947,6 +1026,10 @@ impl Game for PlayGame {
 
     fn n_players(&self) -> u8 {
         2
+    }
+
+    fn set_mode(&mut self, seat: u8, mode: u8) {
+        self.modes[seat as usize] = mode;
     }
 
     fn to_move(&mut self) -> Option<u8> {
@@ -1026,7 +1109,8 @@ impl Game for PlayGame {
     /// cards (hand, library) resampled by phase's `determinize_opponents`
     /// (CR 400.2: hand and library are hidden zones), and the observer's own
     /// library shuffled, since its order is hidden from its owner too
-    /// (CR 401.2). The pending decision is rebuilt on the copy.
+    /// (CR 401.2). The pending decision is rebuilt on the copy, with the part
+    /// of a declaration already made.
     fn determinize(&self, observer: u8, rng: &mut SmallRng) -> Self {
         use rand08::Rng as _;
         use rand::seq::SliceRandom;
@@ -1045,20 +1129,31 @@ impl Game for PlayGame {
             host_rng: ChaCha8Rng::seed_from_u64(rng.gen::<u64>()),
             notes: Vec::new(),
             guard: self.guard.clone(),
+            list_next: self.pending.as_ref().is_some_and(|p| p.decision.step.is_none()),
             ..*self
         };
-        if self.pending.is_some() {
+        if let Some(p) = &self.pending {
             g.to_move_inner();
+            if let (Some(d), Some(q)) = (&p.decision.step, &mut g.pending) {
+                q.decision.step_to(d.clone());
+            }
         }
         g
     }
 
     fn action_name(&self, action: u16) -> String {
-        let p = self.pending();
-        p.decision
-            .index_of(action)
-            .map(|i| mtg_room::trace::describe(&p.decision.view, &p.decision.candidates[i].action))
-            .unwrap_or_else(|| format!("#{action}"))
+        let d = &self.pending().decision;
+        let Some(i) = d.index_of(action) else { return format!("#{action}") };
+        let Some(step) = &d.step else { return mtg_room::trace::describe(&d.view, &d.candidates[i].action) };
+        let name = |id: ObjectId| d.name(id).unwrap_or("?");
+        let x = step.asked().map_or("?", name);
+        match step.options()[i] {
+            To::Stay if step.is_block() => format!("{x} doesn't block"),
+            To::Stay => format!("{x} stays home"),
+            To::Attack(AttackTarget::Player(_)) => format!("{x} attacks"),
+            To::Attack(AttackTarget::Planeswalker(t) | AttackTarget::Battle(t)) => format!("{x} attacks {}", name(t)),
+            To::Block(a) => format!("{x} blocks {}", name(a)),
+        }
     }
 
     fn phase(&self) -> u32 {

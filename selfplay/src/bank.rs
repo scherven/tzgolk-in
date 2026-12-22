@@ -76,7 +76,7 @@ fn play_out<G: Game>(spec: &Spec, net: &Net, g: &G, p: u8, cands: &[u16], cfg: &
         let to = (from + cfg.batch).min(w);
         let mut sims: Vec<Sim<G>> = Vec::new();
         for wi in from..to {
-            let world = g.determinize(p, rng);
+            let world = crate::search::imagined(net, g, p, rng);
             for (c, &a) in cands.iter().enumerate() {
                 let mut s = world.clone();
                 s.to_move();
@@ -193,6 +193,9 @@ fn one_game<G: Game>(spec: &Spec, net: &Net, i: usize, players: u8, seed: u64, c
     // The game's own streams, so its roots don't depend on how they are searched.
     let mut rng = SmallRng::seed_from_u64(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ (i as u64).wrapping_mul(0xd134_2543_de82_ef95));
     let mut g = G::new(players, rng.gen());
+    for s in 0..players {
+        g.set_mode(s, net.mode);
+    }
     let (mut legal, mut logits, mut value, mut probs) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut out = String::new();
     let mut step = 0;

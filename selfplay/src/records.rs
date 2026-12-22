@@ -39,7 +39,7 @@
 //! in the run's metadata, (deal, actions) replays the game exactly
 //! (`runner::replay`). About 2 bytes per decision.
 
-use crate::game::Spec;
+use crate::game::{Game, Spec};
 use crate::runner::GameResult;
 use std::fs::File;
 use std::io::{self, BufWriter, Read, Write};
@@ -182,7 +182,11 @@ impl GameLogWriter {
         let z = &mut self.z;
         z.write_all(&r.setup.deal.to_le_bytes())?;
         z.write_all(&[r.setup.n_players])?;
-        z.write_all(&r.setup.seat_policy)?;
+        // Policy index in the low six bits, the seat's mode (`Game::set_mode`) above.
+        for (&p, &m) in r.setup.seat_policy.iter().zip(&r.setup.modes) {
+            assert!(p < 64 && m < 4, "policy {p}, mode {m}");
+            z.write_all(&[p | m << 6])?;
+        }
         z.write_all(&r.setup.tag.to_le_bytes())?;
         z.write_all(&(r.actions.len() as u32).to_le_bytes())?;
         for &a in &r.actions {
@@ -213,10 +217,23 @@ pub struct LoggedGame {
     pub deal: u64,
     pub n_players: u8,
     pub seat_policy: Vec<u8>,
+    /// Per seat, how it was asked for its decisions (`Game::set_mode`).
+    pub modes: Vec<u8>,
     pub tag: u64,
     pub actions: Vec<u16>,
     pub scores: Vec<f32>,
     pub aux: Vec<Vec<f32>>,
+}
+
+impl LoggedGame {
+    /// The game before its first action, ready to replay `actions`.
+    pub fn start<G: Game>(&self) -> G {
+        let mut g = G::new(self.n_players, self.deal);
+        for (s, &m) in self.modes.iter().enumerate() {
+            g.set_mode(s as u8, m);
+        }
+        g
+    }
 }
 
 /// Read every game of a game log (`n_aux` = spec.aux_names.len()).
@@ -236,7 +253,8 @@ pub fn read_game_log(path: &Path, n_aux: usize) -> io::Result<Vec<LoggedGame>> {
     while i < buf.len() {
         let deal = u64::from_le_bytes(take(&mut i, 8)?.try_into().unwrap());
         let n = take(&mut i, 1)?[0];
-        let seat_policy = take(&mut i, n as usize)?.to_vec();
+        let seats = take(&mut i, n as usize)?;
+        let (seat_policy, modes) = (seats.iter().map(|b| b & 63).collect(), seats.iter().map(|b| b >> 6).collect());
         let tag = u64::from_le_bytes(take(&mut i, 8)?.try_into().unwrap());
         let na = u32::from_le_bytes(take(&mut i, 4)?.try_into().unwrap()) as usize;
         let actions = take(&mut i, na * 2)?.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
@@ -246,7 +264,7 @@ pub fn read_game_log(path: &Path, n_aux: usize) -> io::Result<Vec<LoggedGame>> {
         for _ in 0..n {
             aux.push(f32s(take(&mut i, n_aux * 4)?));
         }
-        out.push(LoggedGame { deal, n_players: n, seat_policy, tag, actions, scores, aux });
+        out.push(LoggedGame { deal, n_players: n, seat_policy, modes, tag, actions, scores, aux });
     }
     Ok(out)
 }

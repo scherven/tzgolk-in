@@ -124,6 +124,8 @@ pub struct Net {
     pub score_scale: f32,
     /// The value head predicts a residual on top of the game's baseline.
     pub residual: bool,
+    /// How the game must ask this net for its decisions (`Game::set_mode`).
+    pub mode: u8,
     pub meta: BTreeMap<String, String>,
     scale: Vec<f32>,
     stem: Linear,
@@ -306,6 +308,17 @@ impl Linear {
         Ok(Linear { n_out: w.shape[0], n_in: w.shape[1], w: w.data, b: b.data })
     }
 
+    /// Take `n_in` inputs: ones appended since the net was trained weigh zero.
+    fn widen(&mut self, n_in: usize) {
+        if self.n_in < n_in {
+            let mut w = vec![0.0; self.n_out * n_in];
+            for (new, old) in w.chunks_exact_mut(n_in).zip(self.w.chunks_exact(self.n_in)) {
+                new[..self.n_in].copy_from_slice(old);
+            }
+            (self.w, self.n_in) = (w, n_in);
+        }
+    }
+
     /// y[B][out] = x[B][in] · Wᵀ + b
     fn forward(&self, x: &[f32], batch: usize, y: &mut Vec<f32>) {
         debug_assert_eq!(x.len(), batch * self.n_in);
@@ -380,20 +393,23 @@ impl Net {
         if get("game") != spec.game {
             return Err(bad(format!("{p}: a net for {:?}, this build is {:?}", get("game"), spec.game)));
         }
-        for (k, v) in [("encoder_version", spec.encoder_version as usize), ("d_obs", spec.d_obs), ("n_actions", spec.n_actions), ("max_players", spec.max_players)] {
+        for (k, v) in [("encoder_version", spec.encoder_version as usize), ("n_actions", spec.n_actions), ("max_players", spec.max_players)] {
             if get(k).parse::<usize>().ok() != Some(v) {
                 return Err(bad(format!("{p}: {k} = {:?}, this build needs {v}", get(k))));
             }
         }
-        // Optional inputs: absent in the metadata means 0 (nets from before they existed).
-        for (k, v) in [("n_sparse", spec.n_sparse), ("d_action", spec.d_action)] {
+        // Optional inputs: absent in the metadata means 0 (nets from before they
+        // existed). A game may append dense and action inputs: an older net
+        // loads with zero weights on them (`Linear::widen`).
+        for (k, v, grows) in [("n_sparse", spec.n_sparse, false), ("d_action", spec.d_action, true), ("d_obs", spec.d_obs, true)] {
             let have = meta.get(k).map_or(Some(0), |s| s.parse::<usize>().ok());
-            if have != Some(v) {
+            if !have.is_some_and(|h| h == v || grows && 0 < h && h < v) {
                 return Err(bad(format!("{p}: {k} = {:?}, this build needs {v}", meta.get(k))));
             }
         }
         let n_blocks: usize = get("blocks").parse().map_err(|_| bad(format!("{p}: no blocks in metadata")))?;
-        let stem = Linear::load(&mut t, "stem")?;
+        let mut stem = Linear::load(&mut t, "stem")?;
+        stem.widen(spec.d_obs);
         let mut blocks = Vec::new();
         for i in 0..n_blocks {
             blocks.push(Block {
@@ -426,7 +442,8 @@ impl Net {
             None
         };
         let act = if spec.d_action > 0 {
-            let h = ActHead { q: Linear::load(&mut t, "act_q")?, a1: Linear::load(&mut t, "act1")?, a2: Linear::load(&mut t, "act2")?, scale: spec.action_scale.clone() };
+            let mut h = ActHead { q: Linear::load(&mut t, "act_q")?, a1: Linear::load(&mut t, "act1")?, a2: Linear::load(&mut t, "act2")?, scale: spec.action_scale.clone() };
+            h.a1.widen(spec.d_action);
             if h.a1.n_in != spec.d_action || h.q.n_in != width || h.q.n_out != h.a2.n_out || h.scale.len() != spec.d_action {
                 return Err(bad(format!("{p}: action head shapes don't match the spec")));
             }
@@ -455,6 +472,7 @@ impl Net {
             d_obs: spec.d_obs,
             score_scale: spec.score_scale,
             residual: get("residual") == "1",
+            mode: get("mode").parse().unwrap_or(0),
             scale: spec.obs_scale.clone(),
             ln_f: Norm::load(&mut t, "ln_f")?,
             policy: Linear::load(&mut t, "policy")?,

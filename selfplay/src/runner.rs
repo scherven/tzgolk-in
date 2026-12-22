@@ -31,6 +31,9 @@ pub struct Setup {
     pub deal: u64,
     pub n_players: u8,
     pub seat_policy: Vec<u8>,
+    /// Per absolute seat: how the game asks it (`Game::set_mode`).
+    /// `cli::run_parallel` fills it in from the agents.
+    pub modes: Vec<u8>,
     pub record: Vec<bool>,
     /// Per absolute seat: a forced plan (`Game::plan_moves`), 0 = none.
     /// Applies to net policies only.
@@ -54,7 +57,7 @@ impl Setup {
     /// A plain game: no plans, switches, prefix or explore window.
     pub fn new(deal: u64, n_players: u8, seat_policy: Vec<u8>, record: Vec<bool>, tag: u64) -> Setup {
         let n = n_players as usize;
-        Setup { deal, n_players, seat_policy, record, plan: vec![0; n], switch: vec![None; n], prefix: Vec::new(), explore: None, tag }
+        Setup { deal, n_players, seat_policy, modes: vec![0; n], record, plan: vec![0; n], switch: vec![None; n], prefix: Vec::new(), explore: None, tag }
     }
 }
 
@@ -464,7 +467,14 @@ fn search_lanes<G: Game>(spec: &Spec, net: &Net, live: &mut [Lane<G>], roots: &[
 /// A new lane at the setup's start: the deal, then its prefix (a prefix that
 /// doesn't replay is dropped with a warning, and the game starts fresh).
 fn start_lane<G: Game>(mut setup: Setup, seed: u64) -> Lane<G> {
-    let mut g = G::new(setup.n_players, setup.deal);
+    let fresh = |setup: &Setup| {
+        let mut g = G::new(setup.n_players, setup.deal);
+        for (s, &m) in setup.modes.iter().enumerate() {
+            g.set_mode(s as u8, m);
+        }
+        g
+    };
+    let mut g = fresh(&setup);
     let mut legal = Vec::new();
     for (i, &a) in setup.prefix.iter().enumerate() {
         legal.clear();
@@ -474,7 +484,7 @@ fn start_lane<G: Game>(mut setup: Setup, seed: u64) -> Lane<G> {
         if !legal.contains(&a) {
             eprintln!("warning: start prefix of deal {} breaks at action {i}; playing the deal from the start", setup.deal);
             setup.prefix.clear();
-            g = G::new(setup.n_players, setup.deal);
+            g = fresh(&setup);
             break;
         }
         g.apply(a);
@@ -531,9 +541,14 @@ fn argmax(p: &[f32]) -> usize {
     b
 }
 
-/// Replay a game from its deal and recorded actions.
+/// Replay a game from its deal and recorded actions (every seat in mode 0;
+/// for a logged game use `replay_from(log.start(), &log.actions)`).
 pub fn replay<G: Game>(n_players: u8, deal: u64, actions: &[u16]) -> Result<G, String> {
-    let mut g = G::new(n_players, deal);
+    replay_from(G::new(n_players, deal), actions)
+}
+
+/// Play `actions` from the start of `g`; the game must then be over.
+pub fn replay_from<G: Game>(mut g: G, actions: &[u16]) -> Result<G, String> {
     let mut legal = Vec::new();
     for (i, &a) in actions.iter().enumerate() {
         if g.to_move().is_none() {

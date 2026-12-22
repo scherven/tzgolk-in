@@ -23,8 +23,12 @@ adds ent_out(enc)[slot]; every state adds ent_ctx(enc[context_row]) to the
 stem; an action whose id names a row adds ent_act(enc[row]) inside act1.
 `ids=False` drops the free per-id vectors (sparse ids and the policy's id
 logits), so the net reads entities only through T and transfers to tables it
-never saw. A table wider than ent1 was trained on (features appended since)
-loads with zero weights for the new columns (`load_state_dict` pads them).
+never saw.
+
+Inputs a game appended since a net was trained (table columns, dense bytes,
+action features) load with zero weights: `load_state_dict` pads them, as
+`Net::load` in Rust does. `mode` is how the game asks this net for its
+decisions (`Game::set_mode` in selfplay/src/game.rs); it goes into every file.
 
 With `residual`, value and critic predict the remainder over the game's
 baseline (an exact "score if the era ended now"), which is added back.
@@ -80,9 +84,10 @@ class Block(nn.Module):
 class Net(nn.Module):
     def __init__(self, spec: dict, width: int = 256, blocks: int = 6, head: int = 128, residual: bool = False,
                  lead: bool = False, styles: int = 0, ids: bool = True, ent_hidden: int = 256,
-                 critic_dense: int = 0):
+                 critic_dense: int = 0, mode: int = 0):
         super().__init__()
         self.spec = spec
+        self.mode = mode
         self.width, self.n_blocks, self.head, self.residual, self.lead = width, blocks, head, residual, lead
         self.styles = styles
         self.ids, self.ent_hidden = ids, ent_hidden
@@ -167,12 +172,13 @@ class Net(nn.Module):
         self.table = t[:, :self.ent1.in_features].contiguous().to(self.ent1.weight.device)
 
     def load_state_dict(self, sd, strict: bool = True, assign: bool = False):
-        """Pads ent1's input columns when the table grew since the weights
-        were saved (new entity features start with zero weight)."""
-        w = sd.get("ent1.weight")
-        if self.ent and w is not None and w.shape[1] < self.ent1.in_features:
-            sd = dict(sd)
-            sd["ent1.weight"] = torch.cat([w, w.new_zeros(w.shape[0], self.ent1.in_features - w.shape[1])], 1)
+        """Pads the first layers' input columns when the game's inputs grew
+        since the weights were saved (new inputs start with zero weight)."""
+        sd = dict(sd)
+        for name in ("ent1", "stem", "act1", "dc_stem"):
+            w, layer = sd.get(name + ".weight"), getattr(self, name, None)
+            if layer is not None and w is not None and w.shape[1] < layer.in_features:
+                sd[name + ".weight"] = torch.cat([w, w.new_zeros(w.shape[0], layer.in_features - w.shape[1])], 1)
         return super().load_state_dict(sd, strict=strict, assign=assign)
 
     def _enc(self):
@@ -294,7 +300,7 @@ class Net(nn.Module):
     def arch(self) -> dict:
         return {"width": self.width, "blocks": self.n_blocks, "head": self.head, "residual": self.residual,
                 "lead": self.lead, "styles": self.styles, "ids": self.ids, "ent_hidden": self.ent_hidden,
-                "critic_dense": self.critic_dense}
+                "critic_dense": self.critic_dense, "mode": self.mode}
 
 
 EXPORTED = ("stem.", "blocks.", "ln_f.", "policy.", "value1.", "value2.", "sparse.", "act_q.", "act1.", "act2.",
@@ -342,6 +348,7 @@ def export(model: Net, out: Path, note: str = "", step: int = 0):
         "width": str(model.width),
         "blocks": str(model.n_blocks),
         "residual": "1" if model.residual else "0",
+        "mode": str(model.mode),
         "step": str(step),
         "note": note,
     }

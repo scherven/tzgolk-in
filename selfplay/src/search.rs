@@ -195,6 +195,16 @@ fn sigma(cfg: &SearchCfg, q_norm: f32, max_visits: u32) -> f32 {
     (cfg.c_visit + max_visits as f32) * cfg.c_scale * q_norm
 }
 
+/// A world consistent with what seat `p` of `g` knows, in which `net` is asked
+/// for every seat's decisions, each the way it was trained to be.
+pub fn imagined<G: Game>(net: &Net, g: &G, p: u8, rng: &mut SmallRng) -> G {
+    let mut w = g.determinize(p, rng);
+    for s in 0..w.n_players() {
+        w.set_mode(s, net.mode);
+    }
+    w
+}
+
 /// Search the root decision of each game in `games` (each must be at a
 /// decision, i.e. `to_move` already returned Some). Batched across games.
 pub fn search_batch<G: Game>(
@@ -256,10 +266,11 @@ pub fn search_seeded<G: Game>(
             }
             let per = (cfg.sims / (phases * r.cands.len().max(1))).max(1);
             let rng = &mut rngs[ri];
-            let worlds: Vec<G> = if cfg.same_worlds { (0..per).map(|_| games[ri].determinize(r.p, rng)).collect() } else { vec![] };
+            let mut imagine = || imagined(net, games[ri], r.p, rng);
+            let worlds: Vec<G> = if cfg.same_worlds { (0..per).map(|_| imagine()).collect() } else { vec![] };
             for &c in &r.cands {
                 for j in 0..per {
-                    let mut w = if cfg.same_worlds { worlds[j].clone() } else { games[ri].determinize(r.p, rng) };
+                    let mut w = if cfg.same_worlds { worlds[j].clone() } else { imagine() };
                     w.to_move();
                     w.apply(r.legal[c]);
                     sims.push((ri, c, w));

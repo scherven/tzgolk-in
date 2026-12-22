@@ -67,7 +67,7 @@ use crate::game::{Game, Spec};
 use crate::nn::Net;
 use crate::progress::Bar;
 use crate::records::{read_game_log, GameLogWriter, ShardWriter};
-use crate::runner::{play, replay, GameResult, Policy, Pool, Setup};
+use crate::runner::{play, replay_from, GameResult, Policy, Pool, Setup};
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 use std::collections::HashMap;
@@ -183,11 +183,16 @@ impl<G: Game> Agent<G> {
                 Some((p, t)) => (p, t.parse().unwrap_or_else(|_| die(&format!("bad temperature in {s}")))),
                 None => (rest, 0.0),
             };
+            let (path, mode) = match path.rsplit_once('^') {
+                Some((p, m)) => (p, Some(m.parse().unwrap_or_else(|_| die(&format!("bad mode in {s}"))))),
+                None => (path, None),
+            };
             let (path, style) = match path.rsplit_once('~').and_then(|(p, k)| Some((p, k.parse::<u8>().ok()?))) {
                 Some((p, k)) => (p, k),
                 None => (path, 0u8),
             };
-            let net = Net::load_for::<G>(path, spec).unwrap_or_else(|e| die(&e.to_string()));
+            let mut net = Net::load_for::<G>(path, spec).unwrap_or_else(|e| die(&e.to_string()));
+            net.mode = mode.unwrap_or(net.mode);
             if style as usize >= net.n_styles.max(1) {
                 die(&format!("{s}: the net has {} style slots", net.n_styles));
             }
@@ -204,6 +209,13 @@ impl<G: Game> Agent<G> {
             Agent::Random
         } else {
             die(&format!("bad policy spec {s:?}"))
+        }
+    }
+    /// How the game should ask this agent (`Game::set_mode`).
+    pub fn mode(&self) -> u8 {
+        match self {
+            Agent::Net(n, ..) | Agent::Search(n, _) => n.mode,
+            Agent::Bot(_) | Agent::Random => 0,
         }
     }
     pub fn policy(&self) -> Policy<'_, G> {
@@ -225,7 +237,7 @@ impl<G: Game> Agent<G> {
 pub fn run_parallel<G: Game>(
     spec: &Spec,
     agents: &[&Agent<G>],
-    setups: Vec<Setup>,
+    mut setups: Vec<Setup>,
     threads: usize,
     lanes: usize,
     seed: u64,
@@ -233,6 +245,9 @@ pub fn run_parallel<G: Game>(
 ) {
     let threads = threads.max(1);
     let lanes = lanes.min(setups.len().div_ceil(4 * threads)).max(1);
+    for s in &mut setups {
+        s.modes = s.seat_policy.iter().map(|&p| agents[p as usize].mode()).collect();
+    }
     let pool = Pool::<G>::new(setups, seed);
     std::thread::scope(|sc| {
         for t in 0..threads {
@@ -494,6 +509,9 @@ pub fn arena<G: Game>(a: &Args) -> serde_json::Value {
     let ag_b = Agent::<G>::parse(a.req("b"), &spec);
     let a_until: Option<u32> = a.get("a-until").map(|v| v.parse().unwrap_or_else(|_| die("bad --a-until")));
     let ag_then = a_until.map(|_| Agent::<G>::parse(a.req("a-then"), &spec));
+    if ag_then.as_ref().is_some_and(|t| t.mode() != ag_a.mode()) {
+        die("--a-then needs an agent of the same mode as --a");
+    }
     let mut rng = SmallRng::seed_from_u64(seed);
     let deal_seeds: Vec<u64> = (0..deals).map(|_| rng.gen()).collect();
     let mut setups = Vec::new();
@@ -582,7 +600,7 @@ fn replay_check<G: Game>(a: &Args) {
     let games = read_game_log(Path::new(a.req("log")), spec.aux_names.len()).unwrap_or_else(|e| die(&e.to_string()));
     let mut bad = 0;
     for (i, lg) in games.iter().enumerate() {
-        match replay::<G>(lg.n_players, lg.deal, &lg.actions) {
+        match replay_from(lg.start::<G>(), &lg.actions) {
             Ok(g) if g.scores() == lg.scores => {}
             Ok(g) => {
                 bad += 1;
@@ -608,7 +626,7 @@ fn game_stats<G: Game>(i: usize, lg: &crate::records::LoggedGame) -> serde_json:
         "policies": lg.seat_policy, "scores": lg.scores,
     });
     let run = || -> Result<(Option<serde_json::Value>, bool), String> {
-        let mut g = G::new(lg.n_players, lg.deal);
+        let mut g: G = lg.start();
         let mut legal = Vec::new();
         for (k, &a) in lg.actions.iter().enumerate() {
             if g.to_move().is_none() {

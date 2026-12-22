@@ -175,6 +175,13 @@ pub trait Game: Clone + Send + Sync + 'static {
 
     fn n_players(&self) -> u8;
 
+    /// Ask `seat` for its decisions in way `mode` from its next decision on.
+    /// A game that changes how it asks (say, one creature at a time instead of
+    /// a list of whole attacks) keeps the old way under its old number, so nets
+    /// trained on either can still meet. A net's file names its mode
+    /// (`Net::mode`); 0, the default, is the game's original way.
+    fn set_mode(&mut self, _seat: u8, _mode: u8) {}
+
     /// Advance through chance events and forced steps, then return the seat
     /// to decide, or None when the game is over.
     fn to_move(&mut self) -> Option<u8>;

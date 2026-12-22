@@ -223,7 +223,7 @@ fn shard(dir: &Path, k: usize) -> Result<usize, String> {
     let mut o = vec![0u8; spec.d_obs];
     let mut l: Vec<u16> = Vec::new();
     for (gi, lg) in games.iter().enumerate() {
-        let mut g = PlayGame::new(lg.n_players, lg.deal);
+        let mut g: PlayGame = lg.start();
         for (step, &a) in lg.actions.iter().enumerate() {
             let Some(_) = g.to_move() else { return Err(format!("shard {k} game {gi}: over before action {step}")) };
             l.clear();

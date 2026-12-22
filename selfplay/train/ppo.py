@@ -374,6 +374,7 @@ def init_weights(path: str) -> tuple[dict, dict]:
                     "head": int(sd["value1.weight"].shape[0]),
                     "ids": "ent1.weight" not in sd or "sparse.weight" in sd,
                     "ent_hidden": int(sd["ent1.weight"].shape[0]) if "ent1.weight" in sd else 256,
+                    "mode": int(meta.get("mode", 0)),
                     "styles": int(sd["style.weight"].shape[0]) if "style.weight" in sd else 0}
     st = torch.load(path, weights_only=False, map_location="cpu")
     return st["model"], st["arch"]
@@ -534,6 +535,8 @@ def main():
                          "(the improved policy flattened 2p pilot-b: entropy 0.5 -> 1.5; the move search "
                          "played is no fix, it is a Gumbel sample of that same policy)")
     ap.add_argument("--init", default=None, help="start from these weights (another run's state.pt)")
+    ap.add_argument("--mode", type=int, default=None,
+                    help="how the game asks the trained net for its decisions (Game::set_mode); default: as the --init net, else 0")
     ap.add_argument("--plan", type=int, default=0, help="forced exploration plan id (the game's plan_moves); 0 = none")
     ap.add_argument("--plan-prob", type=float, default=0.0, help="share of games with one seat on --plan")
     ap.add_argument("--opp", default=None, help="opponent SPEC for --opp-seats seats (never trained on)")
@@ -629,6 +632,7 @@ def main():
         if a.init:
             # The architecture comes from the weights we start from.
             cfg.update(init_weights(a.init)[1])
+        cfg["mode"] = a.mode if a.mode is not None else cfg.get("mode") or 0
         cfg["iters"] = cfg["iters"] if cfg["iters"] is not None else 300
         atomic_write(cfg_path, json.dumps(cfg, indent=1) + "\n")
     if not cfg.get("eval_vs"):
@@ -671,7 +675,7 @@ def main():
             else int(cfg.get("styles", 0))
         model = Net(spec, width=cfg["width"], blocks=cfg["blocks"], head=cfg["head"], residual=cfg["residual"],
                     lead=cfg.get("target") == "lead", styles=n_sty, ids=cfg.get("ids", True),
-                    ent_hidden=cfg.get("ent_hidden", 256), critic_dense=cfg.get("critic_dense", 0)).to(dev)
+                    ent_hidden=cfg.get("ent_hidden", 256), critic_dense=cfg.get("critic_dense", 0), mode=cfg["mode"]).to(dev)
         if ent_rows is not None:
             model.set_entities(ent_rows)
         if cfg.get("init"):
