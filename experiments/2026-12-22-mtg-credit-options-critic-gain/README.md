@@ -3,9 +3,9 @@ id: 2026-12-22-mtg-credit-options-critic-gain
 title: Does a critic that reads the options' rows give cleaner updates, at combat steps and overall?
 area: mtg
 kind: probe
-status: running
+status: done
 started: 2026-12-22 17:42
-ended: 
+ended: 2026-12-22 17:50
 machine: pc
 asked_by: user
 recorded: live
@@ -30,9 +30,33 @@ whole update at lambda 0.85 or at 0.5 has at least 1.22 times the real gain with
 block parts both do. Descriptive otherwise.
 
 ## Results
+`results/crit_cross.txt`, `results/worth-dense2-vs-base.txt`, `results/worth-opt-vs-dense2.txt`. 400 groups of 50 games.
+Cross-fitted explained variance: control 0.364, with options 0.375.
+
+Real gain of the option-reading critic's update against the control critic's same row:
+
+| update | real gain (95%) | real share of the signal: control, options |
+|---|---|---|
+| whole, lambda 0.85 | 1.00 +- 0.08 | 0.70, 0.83 |
+| whole, lambda 0.5 | 0.99 +- 0.10 | 0.44, 0.59 |
+| whole, lambda 0 | 0.95 +- 0.10 | 0.32, 0.44 |
+| priority decisions | 1.08 +- 0.17 | 1.04, 1.16 |
+| attack decisions | 0.97 +- 0.09 | 1.49, 1.60 |
+| block decisions | 1.03 +- 0.24 | 3.22, 3.22 |
+
+The control critic against the run's own, lambda 0.85: 1.08 +- 0.05.
 
 ## Verdict
+**No gain.** Every row is 1 within its interval; the rule (1.22, clear of 1) fails for the whole update and for combat.
+What the options' rows explain of the critic's movement in combat is common to whatever is chosen there, so it cancels out
+of the policy gradient: a baseline error that doesn't depend on the action adds noise but little of it here.
+One side effect, not a gain: less of the step follows the critic's own errors (real share 0.83 against 0.70 at lambda 0.85).
+
+With `2026-12-22-mtg-credit-estimators` (tokens, future draws) this is the third better-informed critic that leaves the real gain
+of an update where it was. A better position critic is not where the signal is.
 
 ## Next
+- Stop on critic inputs. What moved real gain today: lower lambda, and an action critic (offline only so far).
 
 ## Sources
+- `mtg/data.nosync/lab/credit/{crit-dense2,crit-opt,g-dense2,g-opt,base}`.

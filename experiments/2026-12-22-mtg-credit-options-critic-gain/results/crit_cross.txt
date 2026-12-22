@@ -1,0 +1,12 @@
+dense2 fold 0 EV 0.3585
+dense2 fold 1 EV 0.3783
+dense2 fold 2 EV 0.3526
+dense2 fold 3 EV 0.3639
+dense2 fold 4 EV 0.368
+dense2 EV all 0.3642
+opt fold 0 EV 0.3687
+opt fold 1 EV 0.3883
+opt fold 2 EV 0.3631
+opt fold 3 EV 0.3723
+opt fold 4 EV 0.3816
+opt EV all 0.3747
