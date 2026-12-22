@@ -1,0 +1,23 @@
+{
+ "run": "C:\\src\\tzgolk-in\\mtg\\data.nosync\\runs\\play-expert",
+ "bin": "mtg/target.nosync/release/mtg-play",
+ "init": "mtg/data.nosync/runs/bridge-play/state.pt",
+ "foil": [
+  "c08=mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors"
+ ],
+ "players": 2,
+ "games": 1000,
+ "chunk": 100,
+ "search": "sims=32,k=4,end=1,same=1,cs=0.3,frac=0.1",
+ "conf": 0.9,
+ "epochs": 3,
+ "lr": 0.0001,
+ "minibatch": 4096,
+ "vcoef": 0.5,
+ "deals": 400,
+ "threads": 16,
+ "rounds": 1000,
+ "hours": 24.0,
+ "device": "cuda",
+ "first_start": 1797878803.5557678
+}

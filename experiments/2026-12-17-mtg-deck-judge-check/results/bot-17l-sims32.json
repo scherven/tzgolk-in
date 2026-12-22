@@ -1,0 +1,10 @@
+{
+ "arm": "search:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/pretrain/fdn-pick/net.safetensors@sims=32,k=4,end=1,same=1,norm=0.02",
+ "deck_model": "/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/human/fdn-deck-model.json",
+ "predicted_margin": 0.060287947058677675,
+ "predicted_ci95": 0.004099760639940275,
+ "arm_win": 0.437,
+ "ci95": 0.0126,
+ "mixed_games": 6018,
+ "same_side_games": 5973
+}

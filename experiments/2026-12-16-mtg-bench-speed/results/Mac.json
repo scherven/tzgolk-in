@@ -1,0 +1,96 @@
+{
+ "machine": {
+  "host": "Mac",
+  "os": "Darwin 27.0.0",
+  "arch": "arm64",
+  "cpu": "arm",
+  "threads": 14,
+  "ram_gb": 24.0,
+  "python": "3.12.0",
+  "torch": "2.5.0",
+  "gpu": "Apple GPU (MPS)",
+  "devices": [
+   "cpu",
+   "mps"
+  ]
+ },
+ "format": "set:FDN",
+ "time": "2026-12-16 15:57:13",
+ "collect": {
+  "draft": {
+   "one": {
+    "threads": 1,
+    "games": 2,
+    "seconds": 1.4,
+    "games_per_s": 1.43,
+    "decisions_per_s": 446.2,
+    "decisions_per_game": 312.0
+   },
+   "all": {
+    "threads": 14,
+    "games": 8,
+    "seconds": 2.07,
+    "games_per_s": 3.86,
+    "decisions_per_s": 1203.7,
+    "decisions_per_game": 312.0
+   }
+  },
+  "build": {
+   "one": {
+    "threads": 1,
+    "games": 4,
+    "seconds": 1.34,
+    "games_per_s": 2.99,
+    "decisions_per_s": 121.3,
+    "decisions_per_game": 40.5
+   },
+   "all": {
+    "threads": 14,
+    "games": 16,
+    "seconds": 2.55,
+    "games_per_s": 6.29,
+    "decisions_per_s": 255.0,
+    "decisions_per_game": 40.6
+   }
+  },
+  "play": {
+   "one": {
+    "threads": 1,
+    "games": 4,
+    "seconds": 2.58,
+    "games_per_s": 1.55,
+    "decisions_per_s": 237.4,
+    "decisions_per_game": 153.0
+   },
+   "all": {
+    "threads": 14,
+    "games": 16,
+    "seconds": 3.54,
+    "games_per_s": 4.52,
+    "decisions_per_s": 647.4,
+    "decisions_per_game": 143.2
+   }
+  }
+ },
+ "train": {
+  "cpu": 15324,
+  "mps": 7126
+ },
+ "estimate": {
+  "draft": {
+   "collect_s": 104,
+   "update_s": 33,
+   "iters_per_hour": 26.4
+  },
+  "build": {
+   "collect_s": 64,
+   "update_s": 4,
+   "iters_per_hour": 53.1
+  },
+  "play": {
+   "collect_s": 88,
+   "update_s": 15,
+   "iters_per_hour": 34.8
+  }
+ }
+}

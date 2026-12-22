@@ -1,0 +1,1 @@
+{"a":"net:C:\\src\\tzgolk-in\\mtg\\data.nosync\\runs\\play-expert/nets/r005.safetensors","b":"net:mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors","deals":400,"games":800,"margin":0.0025,"margin_ci95":0.08397917139428217,"players":2,"rules_version":1,"win":0.500625,"win_ci95":0.020994792848570542}

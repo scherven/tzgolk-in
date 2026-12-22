@@ -1,0 +1,18 @@
+{
+ "kind": "job",
+ "cmd": [
+  "nice",
+  "-n",
+  "15",
+  "{py}",
+  "mtg/tools/bridge_final.py",
+  "--job",
+  "{run}",
+  "--threads",
+  "8",
+  "--mtg-bin",
+  "mtg/data.nosync/heur-lab/bin/mtg8",
+  "--play-bin",
+  "mtg/data.nosync/heur-lab/bin/mtg-play7"
+ ]
+}

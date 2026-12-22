@@ -1,0 +1,38 @@
+{
+ "out": "mtg/data.nosync/mac-program/judge/gae08",
+ "judge": "{repo}/mtg/data.nosync/runs/fdn-ab3-dense-gae08/nets/i00060.safetensors",
+ "arms": [
+  {
+   "name": "17l-sims8",
+   "spec": "search:{repo}/mtg/data.nosync/pretrain/fdn-pick/net.safetensors@sims=8,k=4,end=1,same=1,norm=0.02",
+   "args": [
+    "--play-deals",
+    "12000"
+   ]
+  },
+  {
+   "name": "17l-sims32",
+   "spec": "search:{repo}/mtg/data.nosync/pretrain/fdn-pick/net.safetensors@sims=32,k=4,end=1,same=1,norm=0.02",
+   "args": [
+    "--play-deals",
+    "12000"
+   ]
+  },
+  {
+   "name": "17l-sims128",
+   "spec": "search:{repo}/mtg/data.nosync/pretrain/fdn-pick/net.safetensors@sims=128,k=4,end=1,same=1,norm=0.02",
+   "args": [
+    "--play-deals",
+    "12000"
+   ]
+  },
+  {
+   "name": "bot-heuristic",
+   "spec": "bot:heuristic",
+   "args": [
+    "--play-deals",
+    "12000"
+   ]
+  }
+ ]
+}

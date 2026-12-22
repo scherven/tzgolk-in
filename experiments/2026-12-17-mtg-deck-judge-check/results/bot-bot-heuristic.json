@@ -1,0 +1,10 @@
+{
+ "arm": "bot:heuristic",
+ "deck_model": "/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/human/fdn-deck-model.json",
+ "predicted_margin": -0.09464343152940273,
+ "predicted_ci95": 0.004875502185039177,
+ "arm_win": 0.6455,
+ "ci95": 0.0126,
+ "mixed_games": 6026,
+ "same_side_games": 5973
+}

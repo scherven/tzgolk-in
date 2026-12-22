@@ -1,0 +1,1 @@
+{"a":"net:C:\\src\\tzgolk-in\\mtg\\data.nosync\\runs\\fdn-play-night1\\nets\\i00025.safetensors","b":"net:C:\\src\\tzgolk-in\\mtg\\data.nosync\\runs\\fdn-play-night1\\nets\\i00010.safetensors","deals":100,"games":200,"margin":0.06,"margin_ci95":0.21903724695940555,"players":2,"rules_version":1,"win":0.515,"win_ci95":0.054759311739851387}

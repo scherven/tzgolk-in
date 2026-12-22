@@ -1,0 +1,1 @@
+{"kind": "job", "cmd": ["{py}", "mtg/tools/scorer_gen.py", "mtg/data.nosync/scorer/gen-a", "mtg/data.nosync/runs/fdn-ab3-dense-gae08/nets/i00060.safetensors", "--threads", "12", "--hours", "27.5", "--job", "{run}"]}

@@ -1,0 +1,1 @@
+{"kind": "job", "iters": 4, "cmd": ["{py}", "mtg/tools/eval_battery.py", "mtg/data.nosync/search-eval/arms.json", "--job", "{run}"]}

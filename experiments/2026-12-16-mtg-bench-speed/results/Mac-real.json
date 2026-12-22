@@ -1,0 +1,72 @@
+{
+ "machine": {
+  "host": "Mac",
+  "os": "Darwin 27.0.0",
+  "arch": "arm64",
+  "cpu": "arm",
+  "threads": 14,
+  "ram_gb": 24.0,
+  "python": "3.12.0",
+  "torch": "2.5.0",
+  "gpu": "Apple GPU (MPS)",
+  "devices": [
+   "cpu",
+   "mps"
+  ]
+ },
+ "format": "set:FDN",
+ "time": "2026-12-16 19:38:17",
+ "collect": {},
+ "train": {},
+ "estimate": {
+  "play": {
+   "iters_per_hour": 54.1
+  },
+  "draft": {
+   "iters_per_hour": 47.3
+  },
+  "build": {
+   "iters_per_hour": 600.0
+  }
+ },
+ "real": {
+  "play": {
+   "binary": "/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/target.nosync/iter/mtg-play",
+   "games": 1000,
+   "iters": 2,
+   "collect_s": 49.2,
+   "update_s": 17.4,
+   "games_per_s": 21.2,
+   "decisions_per_game": 134.4,
+   "iters_per_hour": 54.1,
+   "wall_s": 116,
+   "note": "iter build, load ~20 (FDN/DSK agent compiling); rerun quiet. The earlier 67.8 was invalid (wall-clock time cap cut off 69% of games)."
+  },
+  "draft": {
+   "games": 1000,
+   "collect_s": 7.9,
+   "update_s": 68.2,
+   "games_per_s": 148.1,
+   "decisions_per_game": 304.1,
+   "iters_per_hour": 47.3,
+   "note": "same session, before the play guard (draft unaffected)"
+  },
+  "build": {
+   "games": 1000,
+   "collect_s": 2.6,
+   "update_s": 3.4,
+   "games_per_s": 727.5,
+   "decisions_per_game": 32.4,
+   "iters_per_hour": 600.0,
+   "note": "same session, before the play guard (build unaffected)"
+  }
+ },
+ "real_shape": {
+  "games": 1000,
+  "width": 256,
+  "blocks": 6,
+  "residual": false,
+  "device": "cpu",
+  "threads": 14
+ }
+}

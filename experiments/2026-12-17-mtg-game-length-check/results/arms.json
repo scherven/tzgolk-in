@@ -1,0 +1,37 @@
+[
+ {
+  "name": "bots",
+  "a": "bot:heuristic",
+  "b": "bot:heuristic"
+ },
+ {
+  "name": "net-i0",
+  "a": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/mac-play-dense/nets/i00000.safetensors@1",
+  "b": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/mac-play-dense/nets/i00000.safetensors@1"
+ },
+ {
+  "name": "net-i10",
+  "a": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/mac-play-dense/nets/i00010.safetensors@1",
+  "b": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/mac-play-dense/nets/i00010.safetensors@1"
+ },
+ {
+  "name": "net-i20",
+  "a": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/mac-play-dense/nets/i00020.safetensors@1",
+  "b": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/mac-play-dense/nets/i00020.safetensors@1"
+ },
+ {
+  "name": "net-i120",
+  "a": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/mac-play-dense/nets/i00120.safetensors@1",
+  "b": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/mac-play-dense/nets/i00120.safetensors@1"
+ },
+ {
+  "name": "latest-argmax",
+  "a": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/mac-play-dense/nets/i00120.safetensors",
+  "b": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/mac-play-dense/nets/i00120.safetensors"
+ },
+ {
+  "name": "latest-vs-bot",
+  "a": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/mac-play-dense/nets/i00120.safetensors",
+  "b": "bot:heuristic"
+ }
+]

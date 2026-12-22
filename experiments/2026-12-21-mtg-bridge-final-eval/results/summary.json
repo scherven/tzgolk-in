@@ -1,0 +1,210 @@
+{
+ "final_play": "/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+ "final_draft": "/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-draft/nets/i03080.safetensors",
+ "pieces": {
+  "ladder-c00": {
+   "a": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/bridge/nets/play-accepted-c00.safetensors",
+   "b": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+   "deals": 400,
+   "games": 800,
+   "margin": -0.4675,
+   "margin_ci95": 0.10215814451735167,
+   "players": 2,
+   "rules_version": 1,
+   "win": 0.383125,
+   "win_ci95": 0.025539536129337917
+  },
+  "ladder-c01": {
+   "a": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/bridge/nets/play-accepted-c01.safetensors",
+   "b": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+   "deals": 400,
+   "games": 800,
+   "margin": -0.135,
+   "margin_ci95": 0.10530608019632927,
+   "players": 2,
+   "rules_version": 1,
+   "win": 0.46625,
+   "win_ci95": 0.026326520049082317
+  },
+  "ladder-c02": {
+   "a": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01050.safetensors",
+   "b": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+   "deals": 400,
+   "games": 800,
+   "margin": -0.0575,
+   "margin_ci95": 0.09252686001676153,
+   "players": 2,
+   "rules_version": 1,
+   "win": 0.485625,
+   "win_ci95": 0.02313171500419038
+  },
+  "ladder-c03": {
+   "a": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01200.safetensors",
+   "b": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+   "deals": 400,
+   "games": 800,
+   "margin": -0.0625,
+   "margin_ci95": 0.09092084951864991,
+   "players": 2,
+   "rules_version": 1,
+   "win": 0.484375,
+   "win_ci95": 0.022730212379662478
+  },
+  "ladder-c04": {
+   "a": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01350.safetensors",
+   "b": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+   "deals": 400,
+   "games": 800,
+   "margin": -0.05,
+   "margin_ci95": 0.09500692495536138,
+   "players": 2,
+   "rules_version": 1,
+   "win": 0.4875,
+   "win_ci95": 0.023751731238840345
+  },
+  "ladder-c05": {
+   "a": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01500.safetensors",
+   "b": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+   "deals": 400,
+   "games": 800,
+   "margin": -0.015,
+   "margin_ci95": 0.09151095419042525,
+   "players": 2,
+   "rules_version": 1,
+   "win": 0.49625,
+   "win_ci95": 0.02287773854760631
+  },
+  "ladder-c06": {
+   "a": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01660.safetensors",
+   "b": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+   "deals": 400,
+   "games": 800,
+   "margin": -0.02,
+   "margin_ci95": 0.09097411237713214,
+   "players": 2,
+   "rules_version": 1,
+   "win": 0.495,
+   "win_ci95": 0.022743528094283035
+  },
+  "ladder-c07": {
+   "a": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01810.safetensors",
+   "b": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+   "deals": 400,
+   "games": 800,
+   "margin": 0.025,
+   "margin_ci95": 0.09357096940712716,
+   "players": 2,
+   "rules_version": 1,
+   "win": 0.50625,
+   "win_ci95": 0.02339274235178179
+  },
+  "ladder-start": {
+   "a": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/fdn-ab3-dense-gae08/nets/i00060.safetensors",
+   "b": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+   "deals": 400,
+   "games": 800,
+   "margin": -0.45,
+   "margin_ci95": 0.10849108622128177,
+   "players": 2,
+   "rules_version": 1,
+   "win": 0.3875,
+   "win_ci95": 0.027122771555320443
+  },
+  "bot": {
+   "a": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+   "b": "bot:heuristic",
+   "deals": 400,
+   "games": 800,
+   "margin": 1.115,
+   "margin_ci95": 0.10134586603016184,
+   "players": 2,
+   "rules_version": 1,
+   "win": 0.77875,
+   "win_ci95": 0.02533646650754046
+  },
+  "search": {
+   "a": "search:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors@sims=32,k=4,end=1,same=1,cs=0.3",
+   "b": "net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors",
+   "deals": 100,
+   "games": 200,
+   "margin": 0.32,
+   "margin_ci95": 0.19871334005333305,
+   "players": 2,
+   "rules_version": 1,
+   "win": 0.58,
+   "win_ci95": 0.04967833501333326
+  },
+  "phase": {
+   "net:play=/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors": {
+    "win": 0.5661641541038526,
+    "ci95": 0.019878005717334616,
+    "games": 2388
+   },
+   "phase:hard:play=1:hdraft": {
+    "win": 0.4338358458961474,
+    "ci95": 0.01987800571733462,
+    "games": 2388
+   }
+  },
+  "phase-noeffect": {
+   "net:play=/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors": {
+    "win": 0.5602836879432624,
+    "ci95": 0.01987066181756533,
+    "games": 2397
+   },
+   "phase:hard:play=1:hdraft:noeffect": {
+    "win": 0.4397163120567376,
+    "ci95": 0.01987066181756533,
+    "games": 2397
+   }
+  },
+  "pod-joint": {
+   "net:pick=/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-draft/nets/i03080.safetensors+play=/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors": {
+    "win": 0.8923333333333333,
+    "ci95": 0.011091738857098741,
+    "games": 3000
+   },
+   "heuristic": {
+    "win": 0.10766666666666666,
+    "ci95": 0.011091738857098741,
+    "games": 3000
+   }
+  },
+  "pod-final-hd": {
+   "net:play=/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/bridge-play/nets/i01960.safetensors": {
+    "win": 0.7579193064354784,
+    "ci95": 0.015330608774910735,
+    "games": 2999
+   },
+   "heuristic": {
+    "win": 0.2420806935645215,
+    "ci95": 0.015330608774910735,
+    "games": 2999
+   }
+  },
+  "pod-pre": {
+   "net:pick=/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/pretrain/fdn-pick/net.safetensors+play=/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/fdn-ab3-dense-gae08/nets/i00060.safetensors": {
+    "win": 0.6695594125500668,
+    "ci95": 0.016843270347106237,
+    "games": 2996
+   },
+   "heuristic": {
+    "win": 0.33044058744993327,
+    "ci95": 0.016843270347106237,
+    "games": 2996
+   }
+  },
+  "pod-gae08": {
+   "net:play=/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/fdn-ab3-dense-gae08/nets/i00060.safetensors": {
+    "win": 0.6658886295431811,
+    "ci95": 0.0168816256638612,
+    "games": 2999
+   },
+   "heuristic": {
+    "win": 0.33411137045681893,
+    "ci95": 0.0168816256638612,
+    "games": 2999
+   }
+  }
+ }
+}

@@ -1,0 +1,279 @@
+{
+ "host": "Mac",
+ "args": {
+  "layers": [
+   "draft",
+   "play"
+  ],
+  "repeats": 2,
+  "iters": 2,
+  "games": 1000,
+  "threads": 14,
+  "device": "mps",
+  "seed": 1,
+  "format": "set:FDN",
+  "profile": "release",
+  "update_minibatches": 0,
+  "profile_phases": true,
+  "rel_tol": 0.0001,
+  "ppo_args": []
+ },
+ "variants": [
+  {
+   "name": "devgather",
+   "env": {},
+   "py": null,
+   "bin": null,
+   "args": []
+  },
+  {
+   "name": "hostgather",
+   "env": {
+    "SELFPLAY_HOST_GATHER": "1"
+   },
+   "py": null,
+   "bin": null,
+   "args": []
+  }
+ ],
+ "summary": {
+  "draft": {
+   "devgather": {
+    "collect_s": 15.9,
+    "update_s": 13.0,
+    "iters_per_hour": 125.16692532572996,
+    "vs_first": "+0.0%",
+    "iter1_same": false
+   },
+   "hostgather": {
+    "collect_s": 16.15,
+    "update_s": 17.95,
+    "iters_per_hour": 105.66271593461926,
+    "vs_first": "-15.6%",
+    "iter1_same": false
+   }
+  },
+  "play": {
+   "devgather": {
+    "collect_s": 45.0,
+    "update_s": 4.15,
+    "iters_per_hour": 74.22602567329474,
+    "vs_first": "+0.0%",
+    "iter1_same": false
+   },
+   "hostgather": {
+    "collect_s": 42.25,
+    "update_s": 4.15,
+    "iters_per_hour": 78.19675584579736,
+    "vs_first": "+5.3%",
+    "iter1_same": false
+   }
+  }
+ },
+ "runs": {
+  "devgather": {
+   "draft": [
+    {
+     "collect_s": 14.2,
+     "update_s": 12.7,
+     "wall_s": 61.8,
+     "parity": 7.152557373046875e-07,
+     "iter1": {
+      "pl": -0.00429,
+      "vl": 0.00327,
+      "pvl": 0.00321,
+      "kl": 0.00759,
+      "ent": 1.92316,
+      "games": 1000,
+      "records": 312000
+     },
+     "iters_per_hour": 133.8289962825279,
+     "phases": {
+      "load": 0.289,
+      "old_logp": 0.969,
+      "gae": 0.146,
+      "train": 11.129,
+      "save": 0.153,
+      "stats": 0.006
+     }
+    },
+    {
+     "collect_s": 17.6,
+     "update_s": 13.3,
+     "wall_s": 68.0,
+     "parity": 7.152557373046875e-07,
+     "iter1": {
+      "pl": -0.0043,
+      "vl": 0.00327,
+      "pvl": 0.00321,
+      "kl": 0.00762,
+      "ent": 1.92315,
+      "games": 1000,
+      "records": 312000
+     },
+     "iters_per_hour": 116.50485436893203,
+     "phases": {
+      "load": 0.451,
+      "old_logp": 0.989,
+      "gae": 0.184,
+      "train": 11.344,
+      "save": 0.286,
+      "stats": 0.008
+     }
+    }
+   ],
+   "play": [
+    {
+     "collect_s": 50.8,
+     "update_s": 4.0,
+     "wall_s": 127.8,
+     "parity": 7.152557373046875e-07,
+     "iter1": {
+      "pl": -0.00867,
+      "vl": 0.13255,
+      "pvl": 0.13754,
+      "kl": 0.00547,
+      "ent": 1.06379,
+      "games": 1000,
+      "records": 54731
+     },
+     "iters_per_hour": 65.69343065693431,
+     "phases": {
+      "load": 0.081,
+      "old_logp": 0.392,
+      "gae": 0.028,
+      "train": 3.134,
+      "save": 0.392,
+      "stats": 0.001
+     }
+    },
+    {
+     "collect_s": 39.2,
+     "update_s": 4.3,
+     "wall_s": 106.5,
+     "parity": 1.9073486328125e-06,
+     "iter1": {
+      "pl": -0.00844,
+      "vl": 0.13024,
+      "pvl": 0.1314,
+      "kl": 0.00725,
+      "ent": 1.06926,
+      "games": 1000,
+      "records": 92700
+     },
+     "iters_per_hour": 82.75862068965517,
+     "phases": {
+      "load": 0.126,
+      "old_logp": 0.287,
+      "gae": 0.035,
+      "train": 3.587,
+      "save": 0.221,
+      "stats": 0.002
+     }
+    }
+   ]
+  },
+  "hostgather": {
+   "draft": [
+    {
+     "collect_s": 14.9,
+     "update_s": 18.2,
+     "wall_s": 71.2,
+     "parity": 7.152557373046875e-07,
+     "iter1": {
+      "pl": -0.0043,
+      "vl": 0.00327,
+      "pvl": 0.00321,
+      "kl": 0.00762,
+      "ent": 1.92314,
+      "games": 1000,
+      "records": 312000
+     },
+     "iters_per_hour": 108.76132930513594,
+     "phases": {
+      "load": 0.246,
+      "old_logp": 1.663,
+      "gae": 0.145,
+      "train": 15.793,
+      "save": 0.346,
+      "stats": 0.009
+     }
+    },
+    {
+     "collect_s": 17.4,
+     "update_s": 17.7,
+     "wall_s": 79.9,
+     "parity": 7.152557373046875e-07,
+     "iter1": {
+      "pl": -0.0043,
+      "vl": 0.00327,
+      "pvl": 0.00321,
+      "kl": 0.00761,
+      "ent": 1.92315,
+      "games": 1000,
+      "records": 312000
+     },
+     "iters_per_hour": 102.56410256410258,
+     "phases": {
+      "load": 0.214,
+      "old_logp": 1.71,
+      "gae": 0.151,
+      "train": 15.362,
+      "save": 0.264,
+      "stats": 0.008
+     }
+    }
+   ],
+   "play": [
+    {
+     "collect_s": 46.4,
+     "update_s": 4.1,
+     "wall_s": 106.4,
+     "parity": 7.152557373046875e-07,
+     "iter1": {
+      "pl": -0.00801,
+      "vl": 0.12393,
+      "pvl": 0.12507,
+      "kl": 0.00835,
+      "ent": 1.06686,
+      "games": 1000,
+      "records": 80051
+     },
+     "iters_per_hour": 71.2871287128713,
+     "phases": {
+      "load": 0.098,
+      "old_logp": 0.414,
+      "gae": 0.035,
+      "train": 3.395,
+      "save": 0.192,
+      "stats": 0.002
+     }
+    },
+    {
+     "collect_s": 38.1,
+     "update_s": 4.2,
+     "wall_s": 91.7,
+     "parity": 6.556510925292969e-06,
+     "iter1": {
+      "pl": -0.00906,
+      "vl": 0.11183,
+      "pvl": 0.11321,
+      "kl": 0.00655,
+      "ent": 1.06613,
+      "games": 1000,
+      "records": 75434
+     },
+     "iters_per_hour": 85.1063829787234,
+     "phases": {
+      "load": 0.115,
+      "old_logp": 0.431,
+      "gae": 0.036,
+      "train": 3.466,
+      "save": 0.172,
+      "stats": 0.001
+     }
+    }
+   ]
+  }
+ }
+}

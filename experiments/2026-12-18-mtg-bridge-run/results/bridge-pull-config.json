@@ -1,0 +1,1 @@
+{"kind": "job", "cmd": ["{py}", "selfplay/tools/peer_pull.py", "mac", "bridge", "decks/current.jsonl", "mtg/data.nosync/bridge/decks-current.jsonl", "--every-min", "20", "--job", "{run}"]}

@@ -1,0 +1,1 @@
+{"kind": "job", "cmd": ["nice", "-n", "15", "{py}", "mtg/tools/phase0.py", "--job", "{run}", "--threads", "8"]}

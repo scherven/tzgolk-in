@@ -1,0 +1,1 @@
+{"kind": "job", "cmd": ["{py}", "mtg/tools/scorer_housekeeping.py", "mtg/data.nosync/scorer/gen-a", "mtg/data.nosync/scorer/gen-a-decks.jsonl", "--every-min", "30", "--fit-at-hours", "12", "--fit-offset-hours", "0.5", "--gen-status", "mtg/data.nosync/runs/scorer-gen-a/status.json", "--C", "0.01,0.1,1", "--job", "{run}"]}

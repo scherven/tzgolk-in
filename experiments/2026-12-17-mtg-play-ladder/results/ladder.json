@@ -1,0 +1,20 @@
+{
+ "out": "{repo}/mtg/data.nosync/mac-program/ladder",
+ "env": {
+  "MTG_FORMAT": "set:FDN",
+  "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/human/fdn-decks.jsonl",
+  "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json"
+ },
+ "players": {
+  "bot": "bot:heuristic",
+  "untrained": "net:{repo}/mtg/data.nosync/runs/mac-play-dense/nets/i00000.safetensors",
+  "mac-play-dense": "net:{repo}/mtg/data.nosync/runs/mac-play-dense/nets/i00120.safetensors",
+  "night1": "net:{repo}/mtg/data.nosync/runs/fdn-play-night1/nets/i00135.safetensors",
+  "critic-t1": "net:{repo}/mtg/data.nosync/runs/fdn-play-critic-t1/nets/i00060.safetensors",
+  "ab2-base": "net:{repo}/mtg/data.nosync/runs/fdn-ab2-base/nets/i00060.safetensors",
+  "ab2-detach": "net:{repo}/mtg/data.nosync/runs/fdn-ab2-detach/nets/i00060.safetensors",
+  "ab2-reinforce": "net:{repo}/mtg/data.nosync/runs/fdn-ab2-reinforce/nets/i00060.safetensors",
+  "ab3-dense": "net:{repo}/mtg/data.nosync/runs/fdn-ab3-dense/nets/i00060.safetensors",
+  "ab3-gae08": "net:{repo}/mtg/data.nosync/runs/fdn-ab3-dense-gae08/nets/i00060.safetensors"
+ }
+}

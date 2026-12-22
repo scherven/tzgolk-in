@@ -1,0 +1,47 @@
+{
+ "decks": 227200,
+ "games_fit": 818287,
+ "games_heldout": 89496,
+ "17lands_model": {
+  "log_loss": 0.6882,
+  "gain_vs_coin": 0.00495,
+  "auc": 0.5547,
+  "games": 89496,
+  "scale": 0.6979324951973078
+ },
+ "seat_only": {
+  "log_loss": 0.69304,
+  "gain_vs_coin": 0.00011,
+  "auc": 0.5,
+  "games": 89496
+ },
+ "fitted": {
+  "0.1": {
+   "log_loss": 0.65331,
+   "gain_vs_coin": 0.03984,
+   "auc": 0.6577,
+   "games": 89496,
+   "games_fit": 76700,
+   "fit_gain_vs_coin": 0.04166,
+   "fit_auc": 0.6614
+  },
+  "0.3": {
+   "log_loss": 0.65226,
+   "gain_vs_coin": 0.04088,
+   "auc": 0.6597,
+   "games": 89496,
+   "games_fit": 242920,
+   "fit_gain_vs_coin": 0.04215,
+   "fit_auc": 0.6625
+  },
+  "1.0": {
+   "log_loss": 0.65167,
+   "gain_vs_coin": 0.04148,
+   "auc": 0.6608,
+   "games": 89496,
+   "games_fit": 818287,
+   "fit_gain_vs_coin": 0.04162,
+   "fit_auc": 0.6615
+  }
+ }
+}

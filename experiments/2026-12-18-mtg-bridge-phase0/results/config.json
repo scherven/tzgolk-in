@@ -1,0 +1,22 @@
+{
+ "dir": "{repo}/mtg/data.nosync/bridge",
+ "runs": "{repo}/mtg/data.nosync/runs",
+ "end": "2026-12-21T06:00:00",
+ "peer": "pc",
+ "play_run": "bridge-play",
+ "draft_run": "bridge-draft",
+ "s0": "{repo}/mtg/data.nosync/bridge/s0.json",
+ "play0": "{repo}/mtg/data.nosync/runs/fdn-ab3-dense-gae08/nets/i00060.safetensors",
+ "draft0": "{repo}/mtg/data.nosync/pretrain/fdn-pick/net.safetensors",
+ "decks0": "{repo}/mtg/data.nosync/bridge/decks0.jsonl",
+ "gen_seed": [
+  "{repo}/mtg/data.nosync/scorer/gen-a-mac"
+ ],
+ "label_batches": 8,
+ "draft_iters": 400,
+ "gate_play_deals": 8000,
+ "ladder_deals": 500,
+ "fit_C": 0.1,
+ "holdout_every": 4,
+ "threads": 14
+}

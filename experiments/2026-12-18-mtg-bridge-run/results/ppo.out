@@ -1,0 +1,91 @@
+12:09 cycle 0: pull
+12:09 cycle 0: play
+12:14 cycle 0: labels
+13:38 cycle 0: paused
+21:25 cycle 0: labels
+21:55 cycle 0: decks
+21:55 cycle 0: refit
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/tools/scorer_fit.py:87: RuntimeWarning: divide by zero encountered in matmul
+  return X @ np.concatenate([w, np.array(ws, np.float32)])
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/tools/scorer_fit.py:87: RuntimeWarning: overflow encountered in matmul
+  return X @ np.concatenate([w, np.array(ws, np.float32)])
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/tools/scorer_fit.py:87: RuntimeWarning: invalid value encountered in matmul
+  return X @ np.concatenate([w, np.array(ws, np.float32)])
+21:56 cycle 0: draft
+21:56 cycle 0: draft 249/649
+21:57 cycle 0: draft 253/649
+21:58 cycle 0: draft 259/649
+21:59 cycle 0: draft 264/649
+22:00 cycle 0: draft 270/649
+22:01 cycle 0: draft 275/649
+22:02 cycle 0: draft 281/649
+22:03 cycle 0: draft 287/649
+22:04 cycle 0: draft 292/649
+22:05 cycle 0: draft 298/649
+22:06 cycle 0: draft 304/649
+22:07 cycle 0: draft 309/649
+22:08 cycle 0: draft 315/649
+22:09 cycle 0: draft 321/649
+22:10 cycle 0: draft 326/649
+22:11 cycle 0: draft 331/649
+22:12 cycle 0: draft 337/649
+22:13 cycle 0: draft 343/649
+22:14 cycle 0: draft 348/649
+22:15 cycle 0: draft 354/649
+22:16 cycle 0: draft 360/649
+22:17 cycle 0: draft 365/649
+22:18 cycle 0: draft 371/649
+22:19 cycle 0: draft 377/649
+22:20 cycle 0: draft 382/649
+22:21 cycle 0: draft 388/649
+22:23 cycle 0: draft 394/649
+22:24 cycle 0: draft 399/649
+22:25 cycle 0: draft 405/649
+22:26 cycle 0: draft 411/649
+22:27 cycle 0: draft 416/649
+22:28 cycle 0: draft 422/649
+22:29 cycle 0: draft 428/649
+22:30 cycle 0: draft 434/649
+22:31 cycle 0: draft 439/649
+22:32 cycle 0: draft 445/649
+22:33 cycle 0: draft 451/649
+22:34 cycle 0: draft 456/649
+22:35 cycle 0: draft 462/649
+22:36 cycle 0: draft 468/649
+22:37 cycle 0: draft 473/649
+22:38 cycle 0: draft 479/649
+22:39 cycle 0: draft 484/649
+22:40 cycle 0: draft 490/649
+22:41 cycle 0: draft 495/649
+22:42 cycle 0: draft 501/649
+22:43 cycle 0: draft 506/649
+22:44 cycle 0: draft 512/649
+22:45 cycle 0: draft 518/649
+22:46 cycle 0: draft 523/649
+22:47 cycle 0: draft 529/649
+22:48 cycle 0: draft 534/649
+22:49 cycle 0: draft 540/649
+22:50 cycle 0: draft 545/649
+22:51 cycle 0: draft 551/649
+22:52 cycle 0: draft 556/649
+22:53 cycle 0: draft 562/649
+22:54 cycle 0: draft 568/649
+22:55 cycle 0: draft 573/649
+22:56 cycle 0: draft 579/649
+22:57 cycle 0: draft 585/649
+22:58 cycle 0: draft 590/649
+22:59 cycle 0: draft 596/649
+23:00 cycle 0: draft 601/649
+23:01 cycle 0: draft 607/649
+23:02 cycle 0: draft 613/649
+23:03 cycle 0: draft 618/649
+23:04 cycle 0: draft 624/649
+23:05 cycle 0: draft 629/649
+23:06 cycle 0: draft 635/649
+23:08 cycle 0: draft 640/649
+23:09 cycle 0: draft 646/649
+23:10 cycle 0: gate
+23:31 cycle 1: pull
+23:31 cycle 1: play
+23:32 cycle 1: labels
+23:53 cycle 1: paused

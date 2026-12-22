@@ -1,0 +1,65 @@
+{
+ "steps": [
+  {
+   "name": "ladder",
+   "cmd": [
+    "{py}",
+    "mtg/tools/play_ladder.py",
+    "mtg/data.nosync/mac-program/ladder.json",
+    "--deals",
+    "500",
+    "--threads",
+    "{threads}",
+    "--job",
+    "{run}"
+   ]
+  },
+  {
+   "name": "judge-bot",
+   "cmd": [
+    "{py}",
+    "mtg/tools/eval_battery.py",
+    "mtg/data.nosync/mac-program/judge-bot.json",
+    "--job",
+    "{run}"
+   ]
+  },
+  {
+   "name": "judge-night1",
+   "cmd": [
+    "{py}",
+    "mtg/tools/eval_battery.py",
+    "mtg/data.nosync/mac-program/judge-night1.json",
+    "--job",
+    "{run}"
+   ]
+  },
+  {
+   "name": "judge-gae08",
+   "cmd": [
+    "{py}",
+    "mtg/tools/eval_battery.py",
+    "mtg/data.nosync/mac-program/judge-gae08.json",
+    "--job",
+    "{run}"
+   ]
+  },
+  {
+   "name": "scorer-data",
+   "cmd": [
+    "{py}",
+    "mtg/tools/scorer_gen.py",
+    "mtg/data.nosync/scorer/gen-a-mac",
+    "mtg/data.nosync/runs/fdn-ab3-dense-gae08/nets/i00060.safetensors",
+    "--seed-base",
+    "500000",
+    "--threads",
+    "{threads}",
+    "--hours",
+    "19",
+    "--job",
+    "{run}"
+   ]
+  }
+ ]
+}

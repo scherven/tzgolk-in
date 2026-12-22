@@ -1,0 +1,11 @@
+{
+ "rl_vs_pre": [
+  2565,
+  5977
+ ],
+ "same": 6000,
+ "colour_mismatch": 0,
+ "no_winner": 23,
+ "rl_win": 0.4291,
+ "ci95": 0.0127
+}

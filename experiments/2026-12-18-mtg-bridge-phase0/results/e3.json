@@ -1,0 +1,50 @@
+{
+ "out": "mtg/data.nosync/bridge/phase0/e3",
+ "judge": "{repo}/mtg/data.nosync/runs/fdn-ab3-dense-gae08/nets/i00060.safetensors",
+ "arms": [
+  {
+   "name": "s0-sims8",
+   "spec": "search:{repo}/mtg/data.nosync/pretrain/fdn-pick/net.safetensors@sims=8,k=4,end=1,same=1,norm=0.02",
+   "env": {
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/bridge/s0.json"
+   },
+   "args": [
+    "--play-deals",
+    "12000"
+   ]
+  },
+  {
+   "name": "s0-sims32",
+   "spec": "search:{repo}/mtg/data.nosync/pretrain/fdn-pick/net.safetensors@sims=32,k=4,end=1,same=1,norm=0.02",
+   "env": {
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/bridge/s0.json"
+   },
+   "args": [
+    "--play-deals",
+    "12000"
+   ]
+  },
+  {
+   "name": "s0-sims128",
+   "spec": "search:{repo}/mtg/data.nosync/pretrain/fdn-pick/net.safetensors@sims=128,k=4,end=1,same=1,norm=0.02",
+   "env": {
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/bridge/s0.json"
+   },
+   "args": [
+    "--play-deals",
+    "12000"
+   ]
+  },
+  {
+   "name": "s0-bot-heuristic",
+   "spec": "bot:heuristic",
+   "env": {
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/bridge/s0.json"
+   },
+   "args": [
+    "--play-deals",
+    "12000"
+   ]
+  }
+ ]
+}

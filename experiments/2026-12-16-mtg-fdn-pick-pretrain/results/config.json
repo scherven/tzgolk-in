@@ -1,0 +1,15 @@
+{
+ "data": "data.nosync/human/fdn-premier",
+ "run": "data.nosync/pretrain/fdn-pick",
+ "epochs": 2,
+ "lr": 0.0003,
+ "minibatch": 1024,
+ "width": 256,
+ "blocks": 6,
+ "head": 128,
+ "residual": true,
+ "skill_weight": 0.0,
+ "eval_limit": 0,
+ "seed": 0,
+ "device": "cpu"
+}

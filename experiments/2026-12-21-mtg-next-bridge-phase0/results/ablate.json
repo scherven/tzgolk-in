@@ -1,0 +1,169 @@
+{
+ "deck_cards": 1000,
+ "names": 204,
+ "names_2plus": 166,
+ "mean_value": 0.009025,
+ "se_paired": 0.08542550063937977,
+ "se_unpaired": 0.07663569008831514,
+ "observed_sd": 0.0833340052525464,
+ "noise_sd": 0.0867143760446935,
+ "signal_sd": 0.0,
+ "split_half_r": -0.006578095023732317,
+ "reliability": -0.0132433057712563,
+ "r_with_scorer_weight": 0.330197985166187,
+ "scorer_names": 204,
+ "top": [
+  [
+   0.1275,
+   5,
+   "Arahbo, the First Fang"
+  ],
+  [
+   0.08333333333333333,
+   3,
+   "Diregraf Ghoul"
+  ],
+  [
+   0.08333333333333333,
+   3,
+   "Bushwhack"
+  ],
+  [
+   0.08125,
+   4,
+   "Needletooth Pack"
+  ],
+  [
+   0.075,
+   4,
+   "Liliana, Dreadhorde General"
+  ],
+  [
+   0.075,
+   3,
+   "Stroke of Midnight"
+  ],
+  [
+   0.075,
+   3,
+   "Scoured Barrens"
+  ],
+  [
+   0.065,
+   10,
+   "Luminous Rebuke"
+  ],
+  [
+   0.065,
+   5,
+   "Affectionate Indrik"
+  ],
+  [
+   0.0625,
+   4,
+   "Fiendish Panda"
+  ],
+  [
+   0.0625,
+   3,
+   "Eager Trufflesnout"
+  ],
+  [
+   0.060714285714285714,
+   7,
+   "Cackling Prowler"
+  ],
+  [
+   0.05535714285714286,
+   7,
+   "Spitfire Lagac"
+  ],
+  [
+   0.05000000000000001,
+   3,
+   "Nessian Hornbeetle"
+  ],
+  [
+   0.049999999999999996,
+   6,
+   "Sanguine Syphoner"
+  ]
+ ],
+ "bottom": [
+  [
+   -0.034999999999999996,
+   5,
+   "Think Twice"
+  ],
+  [
+   -0.034999999999999996,
+   5,
+   "Goldvein Pick"
+  ],
+  [
+   -0.04,
+   5,
+   "Tragic Banshee"
+  ],
+  [
+   -0.04375,
+   4,
+   "Pilfer"
+  ],
+  [
+   -0.04375,
+   4,
+   "Icewind Elemental"
+  ],
+  [
+   -0.05,
+   5,
+   "Stab"
+  ],
+  [
+   -0.05277777777777778,
+   9,
+   "Bake into a Pie"
+  ],
+  [
+   -0.05625,
+   4,
+   "Krenko, Mob Boss"
+  ],
+  [
+   -0.056944444444444436,
+   9,
+   "Hare Apparent"
+  ],
+  [
+   -0.05892857142857143,
+   7,
+   "Etali, Primal Storm"
+  ],
+  [
+   -0.059375,
+   8,
+   "Fleeting Flight"
+  ],
+  [
+   -0.065625,
+   4,
+   "Incinerating Blast"
+  ],
+  [
+   -0.07,
+   5,
+   "Dauntless Veteran"
+  ],
+  [
+   -0.075,
+   3,
+   "Blanchwood Armor"
+  ],
+  [
+   -0.08333333333333333,
+   3,
+   "Arcane Epiphany"
+  ]
+ ]
+}

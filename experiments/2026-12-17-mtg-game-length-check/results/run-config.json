@@ -1,0 +1,1 @@
+{"kind": "job", "iters": 7, "cmd": ["{py}", "mtg/tools/game_length_check.py", "--run", "mtg/data.nosync/runs/mac-play-dense", "--threads", "{threads}", "--job", "{run}"]}

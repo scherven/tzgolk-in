@@ -1,0 +1,42 @@
+{
+ "out": "mtg/data.nosync/bridge/phase0/opp",
+ "judge": "{repo}/mtg/data.nosync/runs/fdn-ab3-dense-gae08/nets/i00060.safetensors",
+ "arms": [
+  {
+   "name": "s0-sims8-blind",
+   "spec": "search:{repo}/mtg/data.nosync/pretrain/fdn-pick/net.safetensors@sims=8,k=4,end=1,same=1,norm=0.02",
+   "env": {
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/bridge/s0.json",
+    "MTG_SEARCH_OPP": "blind"
+   },
+   "args": [
+    "--play-deals",
+    "12000"
+   ]
+  },
+  {
+   "name": "s0-sims8-profile",
+   "spec": "search:{repo}/mtg/data.nosync/pretrain/fdn-pick/net.safetensors@sims=8,k=4,end=1,same=1,norm=0.02",
+   "env": {
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/bridge/s0.json",
+    "MTG_SEARCH_OPP": "profile"
+   },
+   "args": [
+    "--play-deals",
+    "12000"
+   ]
+  },
+  {
+   "name": "s0-sims8-leak",
+   "spec": "search:{repo}/mtg/data.nosync/pretrain/fdn-pick/net.safetensors@sims=8,k=4,end=1,same=1,norm=0.02",
+   "env": {
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/bridge/s0.json",
+    "MTG_SEARCH_OPP": "leak"
+   },
+   "args": [
+    "--play-deals",
+    "12000"
+   ]
+  }
+ ]
+}
