@@ -9,11 +9,12 @@ Phase's coverage marks all 281 draftable FDN cards as supported. That check miss
 - Findings and the list of checked cards for each chunk: `mtg/data.nosync/fdn-audit/findings-{1..5}.md`.
 - None of this ran cards in a game. The play check (`set_check.py`) covers that separately.
 
-## Result: 281 of 281 cards checked, 1 bug and 1 edge case
+## Result: 281 of 281 cards checked, 1 bug and 2 edge cases of one pattern
 
 | Card | Rarity | Oracle | What phase does | Proof | Confidence |
 |---|---|---|---|---|---|
 | Secluded Courtyard | U | Coloured mana spendable "to cast a creature spell of the chosen type or activate an ability of a creature source of the chosen type" | The mana can't pay for activated abilities, only for casting | `"restrictions":["ChosenCreatureType"]` becomes `ManaRestriction::OnlyForCreatureType`, and `allows_activation` returns false for it (`phase-ast/src/types/mana.rs:976`; verified) | medium–high |
+| Cat Collector | U | "Whenever you gain life for the first time during each of your turns, create a 1/1 white Cat" | Counts its own firings, not life-gain events: if you gained life earlier in your turn (before it entered), the next gain still makes a Cat. Under the rules it makes none that turn | `"constraint":{"type":"OncePerTurn"}` (spent by triggering: `triggers.rs` checks `triggers_fired_this_turn`) + `"condition":"DuringPlayersTurn"` | high (edge case; missed by the first pass, found on re-check) |
 | Vanguard Seraph | C | "Whenever you gain life for the first time each turn, surveil 1" | Triggers on the first life gain *while it's on the battlefield*, so it can trigger when an earlier gain that turn already happened | `constraint: OncePerTurn` | low (edge case, surveil 1) |
 
 About 30 other shapes looked suspicious and were cleared by reading the engine or a phase test, for example:
@@ -24,4 +25,6 @@ About 30 other shapes looked suspicious and were cleared by reading the engine o
 
 The reasons are in the findings files.
 
-So FDN's rules data is clean apart from these two. Training on FDN so far was not distorted by misparses in any meaningful way.
+The two edge cases are one phase pattern: "for the first time each turn" is lowered to a once-per-turn limit on the trigger, which counts the trigger's own firings instead of asking whether the event already happened that turn. The fix belongs in the parser/engine pattern (every such card), not per card.
+
+So FDN's rules data is clean apart from these. Training on FDN so far was not distorted by misparses in any meaningful way.
