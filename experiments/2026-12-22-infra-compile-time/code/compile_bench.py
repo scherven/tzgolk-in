@@ -58,6 +58,7 @@ def workspace(engine):
     for f in ("rust-toolchain.toml", "Cargo.lock"):
         shutil.copy2(REPO / "mtg" / f, w / "mtg" / f)
     (w / "mtg/Cargo.toml").write_text((REPO / "mtg/Cargo.toml").read_text().replace('path = "phase.nosync/', f'path = "{engine}/'))
+    (w / "mtg/data").symlink_to(REPO / "mtg/data")   # the programs look for draft-pools.json beside their sources
     link = w / "mtg/phase.nosync"
     if link.is_symlink():
         link.unlink()

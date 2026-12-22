@@ -65,6 +65,9 @@ Written 2026-12-22 00:38, before any measurement here.
 
   Release was stopped for swap with `-j 8` and with `-j 4`; only `-j 2` fits beside what else runs on this Mac. So its wall time is not a like-for-like number, its CPU is.
 - 03:55, before any speed was measured: `units32-share` and `units256-share` added, since sharing helped most.
+- `units32-share`: cold 270 s / 1,690 s CPU / 8.4 GB, our change 7 s, engine change 148 s. `units256-share`: 313 s / 2,396 s / 6.1 GB, 8 s, **136 s**.
+- The speed comparison (step 309) failed at once: the copied sources had no `mtg/data` beside them. It runs again as step 311a, without `units16` and `units32`, which
+  their shared versions beat. So the choice in step 310 was made without speeds: `units256-share` is taken for the engine check only.
 
 ## Verdict
 
