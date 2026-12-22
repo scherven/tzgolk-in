@@ -5,7 +5,7 @@ Night of 2026-12-21 to 22, on the Mac only. State: 07:00. Two extra timings and 
 ## Short answer
 
 1. **Compiling: done.** All seven programs from nothing take **5.6 minutes instead of 40**. A change in our own code takes 10 seconds instead of 8.5 minutes. The games are the same, and play is about 2.5% slower. It is the default on main now.
-2. **Rules engine: about 2.6 times as fast.** It needs **38% of the old processor time** (95% interval 35% to 41%), measured over self-play and replays. We had expected 60%. In 8,460 checked games it plays exactly like the old one.
+2. **Rules engine: about 2.6 times as fast.** It needs **38% of the old processor time** (95% interval 33% to 43%), measured over nine workloads of self-play and replays. We had expected 60%. In 8,460 checked games it plays exactly like the old one.
 3. **Your decision:** merge the faster engine, and with it a small fix for a random order inside phase. My advice: yes, once phase's own tests have passed on it.
 
 ## Compiling
@@ -62,6 +62,7 @@ Old and new engine with the same build setting, one thread, alternating old, new
 | **All** | **0.382 ± 0.029** | **0.380 ± 0.028** | 18 |
 | Old against itself | 1.001 ± 0.007 | 1.001 ± 0.006 | 18 |
 
+- **The ± in this table is too narrow,** because it counts repeats of the same workload as new evidence. Counted by workload it is 0.38 ± 0.05 over all nine, and 0.41 ± 0.13 for the four with attackers one at a time. One of those holds a game that loops up to the limit of 6,000 decisions, where the new engine gains less.
 - **Checked a second way,** with my own speed test and our final play net: 300 games took 19 to 20 s of processor time instead of 47 to 48, the same games. That includes the net's own work.
 - **Why so much better than the 40% saving we expected is not known yet.** The estimate came from the older engine, 0.146. The new version 0.149 does more work per tap, which one of the speedups avoids. The profile that would show it is queued.
 - **What it means for training:** more games per hour, but not 2.6 times, because the update on the graphics card stays as it is.
