@@ -50,6 +50,8 @@ Written 2026-12-22 00:38, before any measurement here.
 - `release` with `-j 8` was stopped after 340 s at 12.1 GB of swap, before any program was linked. It gets a second try with `-j 4`, cold only, after the other settings.
   Changes to the plan at 02:27, with only `iter` measured: since release then has fewer jobs, the quarter in rule 1 is judged on CPU seconds, not wall time.
   Dropped for time (the other session's tests share the queue): `nodebug`, `opt2`, `noincr`, and the early speed comparison. The sources are frozen now.
+- `units16` (02:30 to 02:40; also no debug info and `-Zthreads=8`): cold 376 s wall, 2,232 s CPU, 7.3 GB; our change 10.5 s; engine change **194 s, 753 s CPU, 9.3 GB**.
+  Against `iter`: cold -25% wall and -39% CPU, but the engine change is 22% slower. `mtg-play` is 208 MB instead of 354 MB. One build each.
 
 ## Verdict
 
