@@ -58,7 +58,9 @@ KNOWN = {"tactical_gate::tests::all_futile_affordable_x_counter_domain_is_reject
          "tactical_gate::tests::concrete_x_activation_uses_selected_index_and_its_pay_cost_carrier"}
 SKIP = ["game_state_stack_budget"]
 ENV = {"CARGO_TARGET_DIR": str(MTG / "target.nosync"), "CARGO_BUILD_JOBS": str(JOBS), "RUSTFLAGS": "",
-       "CARGO_PROFILE_DEV_DEBUG": "none", "CARGO_PROFILE_TOOL_DEBUG": "none", "MTGJSON_SKIP_REFRESH": "1"}
+       "CARGO_PROFILE_DEV_DEBUG": "none", "CARGO_PROFILE_TOOL_DEBUG": "none", "MTGJSON_SKIP_REFRESH": "1",
+       # phase's scripts and one of its tests call plain python3, and macOS's own (3.9) is too old for them.
+       "PATH": f"{Path(sys.base_prefix) / 'bin'}:{os.environ.get('PATH', '')}"}
 
 
 class Stop(Exception):
@@ -244,7 +246,7 @@ class Tester:
         if rc:
             return [{"test": "(card data)", "says": out[-2500:]}], None
         cov = TREE / "client/public/coverage-data.json"
-        r = subprocess.run(["python3", "scripts/gen-test-fixture.py"], cwd=TREE, capture_output=True, text=True)
+        r = subprocess.run([sys.executable, "scripts/gen-test-fixture.py"], cwd=TREE, capture_output=True, text=True)
         if r.returncode:
             return [{"test": "(card fixtures)", "says": (r.stderr or r.stdout)[-1500:]}], cov
         git("add", FIX)
