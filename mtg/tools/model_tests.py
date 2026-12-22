@@ -20,7 +20,9 @@ deals (each played from both seats) against A of the same seed.
 
 Which engine plays what: all training, and the matches between arms, run on --engine (aky-play is Antikythera's program,
 mtg-play is phase's). Matches against phase's AI and the old net are always played in phase, whatever the arms train on:
-phase's AI exists only there, and the old net's earlier results are from there. The report names the engine of every match;
+phase's AI exists only there, and the old net's earlier results are from there. A net sees the floor's hints there as in its
+training: from the whole look-ahead if it learned on aky-play, which knows no other, from the quick one (MTG_FLOOR_QUICK=2) if it
+learned on mtg-play. The report names the engine of every match;
 never compare win rates across the two. `programs` stops the plan unless both programs read positions and number moves alike.
 
 Everything resumes: runs from their own state, matches with --resume. Results: JOB_DIR/results/*.jsonl, report.json.
@@ -32,6 +34,7 @@ import math
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -42,6 +45,8 @@ PLAYS = {e: p for p, e in trainctl.ENGINES.items() if p.endswith("-play")}  # {"
 MODE = {"A": 4, "B": 1, "C": 4, "D": 4}
 ENV = {"MTG_FORMAT": "set:FDN", "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json",
        "MTG_HUMAN_DECKS": "{repo}/mtg/data.nosync/human/fdn-decks.jsonl"}
+QUICK = {"phase": "2", "antikythera": "0"}  # MTG_FLOOR_QUICK, by the engine the arms train on (aky-play ignores it: always 0)
+CUT = ("stuck", "rejected", "panic")  # notes of games stopped by something else than a limit (those end in _cap)
 RUNS = REPO / "mtg/data.nosync/runs"
 OLD = RUNS / "play-steps/nets/i00080.safetensors"
 
@@ -71,14 +76,14 @@ def train(job: Path, prio: int, run: str, arm: str, seed: int, iters: int, games
             "--past-every", share(iters, 1 / 6), "--eval-every", max(1, iters // 3), "--eval-deals", 200, "--eval-vs", "bot:heuristic",
             "--lanes", 64, "--seed", seed, *(["--adv-keep", 0.25] if arm == "C" else [])]
     step(job, prio, run, ["{py}", "mtg/tools/run_step.py", "{repo}/mtg/data.nosync/runs/" + run, "--threads", "{threads}", "--bin", "{bin:" + PLAYS[engine] + "}", *args],
-         {"MTG_FLOOR_QUICK": "2"})
+         {"MTG_FLOOR_QUICK": QUICK[engine]})
 
 
-def match(job: Path, prio: int, name: str, a: str, b: str, deals: int, seed: int, engine: str):
-    # The same look-ahead as in training: its bans and forced plays are those of the whole one (none of 36,000 decisions
-    # differed), its hints are what the nets learned to read.
+def match(job: Path, prio: int, name: str, a: str, b: str, deals: int, seed: int, engine: str, trained: str):
+    # The same look-ahead as in training on TRAINED, whatever ENGINE plays the match. The quick one has the bans and forced plays
+    # of the whole one (none of 36,000 decisions differed), but reads the hints more roughly, and those the nets learned to read.
     step(job, prio, name, ["{bin:" + PLAYS[engine] + "}", "arena", "--a", a, "--b", b, "--deals", deals, "--threads", "{threads}", "--seed", seed, "--quiet",
-                           "--results", "{run}/results/" + name + ".jsonl", "--resume"], {"MTG_FLOOR_QUICK": "2"})
+                           "--results", "{run}/results/" + name + ".jsonl", "--resume"], {"MTG_FLOOR_QUICK": QUICK[trained]})
 
 
 def make(a):
@@ -91,7 +96,7 @@ def make(a):
     if used:  # a run of the same name would be taken up again instead of starting
         sys.exit(f"runs named {a.prefix}-* are there already ({', '.join(used[:4])}): pick another --prefix")
     (job / "results").mkdir(parents=True)
-    cfg = {"engine": a.engine, "games": a.games, "iters": a.iters, "deals": a.deals, "prefix": a.prefix}
+    cfg = {"engine": a.engine, "games": a.games, "iters": a.iters, "deals": a.deals, "prefix": a.prefix, "made": time.time()}
     write(job / "arms.json", cfg)
     shutil.copy2(OLD, job / "old.safetensors")
     # Named first, so that both programs are pinned before anything is trained, and a switch finds out if one isn't built there.
@@ -105,18 +110,27 @@ def make(a):
 
 
 def programs(a):
-    """Do the programs of this job agree on what a net reads and answers? Then a net trained on one plays on the other."""
+    """Do the programs of this job agree on what a net reads and answers? Then a net trained on one plays on the other.
+    Also the first look at the computer that will play: `make` saw only the runs on its own."""
+    c = json.loads((a.job / "arms.json").read_text())
+    if c.get("prefix") and c.get("made"):
+        old = sorted(p.parent.name for p in RUNS.glob(f"{c['prefix']}-*/config.json") if json.loads(p.read_text()).get("first_start", 0) < c["made"])
+        if old:  # run_step.py would go on with them
+            sys.exit(f"this computer has older runs named {c['prefix']}-* ({', '.join(old[:4])}): make the job again with another --prefix")
     spec = {}
     for p in a.program:
         r = subprocess.run([p, "spec"], capture_output=True, text=True)
         if r.returncode:
             sys.exit(f"{p} spec: {r.stderr.strip()[-600:]}")
         spec[trainctl.program({"bin": p})] = json.loads(r.stdout)
-    own = ("rules_version", "engine")
+    own = ("rules_version", "sources")
     names = list(spec)
     want = [PLAYS[e] for e in dict.fromkeys((engine_of(a.job), "phase"))]
     if sorted(names) != sorted(want):
         sys.exit(f"this job plays with {', '.join(want)}, not {', '.join(names)}")
+    for p in a.program:
+        if why := trainctl.behind(Path(p)):
+            sys.exit(f"{p} isn't what the checkouts here would give now: {why}. Build, delete that copy and start again")
     for n in names[1:]:
         x, y = spec[names[0]], spec[n]
         bad = [k for k in {**x, **y} if k not in own and x.get(k) != y.get(k)]
@@ -159,9 +173,9 @@ def plan(a):
     c["secs_per_1000"], c["iterations"] = s, {arm: max(3, 3 * round(c["iters"] * k[arm] / 3)) for arm in "ABCD"}
     on = c["played_on"] = {}  # the engine of each match
 
-    def play(prio, name, me, other, deals, seed, engine):
-        on[name] = engine
-        match(job, prio, name, me, other, deals, seed, engine)
+    def play(prio, name, me, other, deals, seed, where):
+        on[name] = where
+        match(job, prio, name, me, other, deals, seed, where, engine)
     net = lambda arm, seed: f"net:{{repo}}/mtg/data.nosync/runs/{c['prefix']}-{arm.lower()}{seed}/nets-avg/i{c['iterations'][arm]:05d}.safetensors"
     for seed in (1, 2):
         p, few = 100 * seed, max(1, c["deals"] // 4)
@@ -212,9 +226,10 @@ def notes(run: Path) -> dict:
 
 
 def cut_off(run: Path) -> float | None:
-    """Share of a run's games stopped by a limit and scored as draws (phase's 5 s limit once hit the floor's arms
-    far more than arm B: those runs were thrown away). phase writes time_cap and object_cap; every limit's note ends in _cap."""
-    n = sum(v for k, v in notes(run).items() if k.endswith("_cap"))
+    """Share of a run's games that were stopped and scored as draws (phase's 5 s limit once hit the floor's arms far more
+    than arm B: those runs were thrown away). Both programs leave one note for such a game: a limit's ends in _cap, the
+    others are in CUT. (phase wrote none for stuck, rejected and decision_cap before 2026-12-22 17:30.)"""
+    n = sum(v for k, v in notes(run).items() if k.endswith("_cap") or k in CUT)
     games = sum(r["games"] for r in log_rows(run))
     return round(n / games, 4) if games else None
 

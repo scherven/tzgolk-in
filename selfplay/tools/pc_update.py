@@ -9,8 +9,9 @@ It runs `trainctl.py sync-code PEER` for this repository, phase and Antikythera
 (fast-forward only: a checkout with commits or edits of its own is left alone;
 a computer without Antikythera gets it) and then builds the programs of both
 engines. If one checkout could not be brought up to date it builds nothing: the
-programs already here, and those runs have pinned, still work. It refuses while
-a training run is going here, because a build takes the processors.
+programs already here, and those runs have pinned, still work. After the build it
+asks each program what it was built from: "built" means built from this code. It
+refuses while a training run is going here, because a build takes the processors.
 status.json: iter 1 and 2 are the two steps, `note` says how it ended, and `rc`
 is 0 only if both worked. The output is in RUN/ppo.out.
 
@@ -41,6 +42,8 @@ def main():
     ap.add_argument("--no-sync", action="store_true", help="only build (test)")
     ap.add_argument("--no-build", action="store_true", help="only fetch (test)")
     a = ap.parse_args()
+    for f in (sys.stdout, sys.stderr):
+        f.reconfigure(encoding="utf-8", errors="replace")
     root = Path(trainctl.load_cfg()["runs"]).expanduser()
     if a.what == "setup":
         rd = root / "pc-update"
@@ -63,9 +66,10 @@ def main():
     if busy:
         status(0, f"not started: {', '.join(sorted(busy))} running here", rc=2)
         sys.exit(2)
+    lacks = []
     if not a.no_sync:
         status(0, "fetching code")
-        r = subprocess.run([sys.executable, str(REPO / "selfplay/tools/trainctl.py"), "sync-code", a.peer], cwd=REPO, capture_output=True, text=True)
+        r = subprocess.run([sys.executable, str(REPO / "selfplay/tools/trainctl.py"), "sync-code", a.peer], cwd=REPO, capture_output=True, encoding="utf-8", errors="replace")
         print(r.stdout + r.stderr, flush=True)
         if [p.read_bytes() for p in TOOLS] != STARTED_WITH:
             status(0, "the update brought a new version of this program: starting that one")
@@ -74,6 +78,7 @@ def main():
             why = [l for l in r.stdout.splitlines() if "NOT " in l] or [(r.stderr.strip().splitlines() or [f"code {r.returncode}"])[-1]]
             status(0, "not updated, nothing built. " + " | ".join(why), rc=3)
             sys.exit(3)
+        lacks = [l for l in r.stdout.splitlines() if "NOT IN IT" in l]
     if not a.no_build:
         status(1, "building")
         try:
@@ -84,9 +89,14 @@ def main():
         if rc:
             status(1, f"failed while building ({why})", rc=rc)
             sys.exit(rc)
+        release = REPO / "mtg/target.nosync/release"
+        bad = [f"{n}: {w}" for n in trainctl.ENGINES if (w := trainctl.behind(p) if (p := release / (n + trainctl.EXE)).exists() else "not there")]
+        if bad:
+            status(1, f"the build ended without an error, but its programs aren't from this code. {' | '.join(bad)}", rc=4)
+            sys.exit(4)
     code = {k: v["head"][:8] for k, v in trainctl.code_versions().items()}
     done = "not built, as asked" if a.no_build else "built"
-    status(2, f"up to date at {code.pop('main', '?')} and {done}" + (f" ({', '.join(f'{k} {h}' for k, h in code.items())})" if code else ""), rc=0)
+    status(2, f"up to date at {code.pop('main', '?')} and {done}" + (f" ({', '.join(f'{k} {h}' for k, h in code.items())})" if code else "") + "".join(f". {l}" for l in lacks), rc=0)
 
 
 if __name__ == "__main__":

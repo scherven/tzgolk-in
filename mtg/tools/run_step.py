@@ -4,12 +4,12 @@
 usage: python3.12 mtg/tools/run_step.py RUN [--threads N] [--flat-evals K --flat-gain G --flat-after ITER]
                                               [PPO ARGS, for a run that does not exist yet]
 
-The trainer starts with the program pinned in RUN/bin and the environment in RUN/env.json. `trainctl.py start`
-would replace that program by the newest build on this computer, which may hold another engine version.
+The trainer starts with the program pinned in RUN/bin and the environment in RUN/env.json.
 
 - A run that isn't there yet is made with the PPO ARGS given here (as in `trainctl.py new`), --bin among them, and with
   this step's MTG_* and SELFPLAY_* variables. Once it exists they are ignored, so the same step also resumes it. Only the
   program is compared: a step for aky-play (Antikythera) refuses a run of the same name that mtg-play (phase) began.
+  The run goes on with its own copy of it, whatever --bin points to; RUN/config.json says what that was built from.
 - The run shows and pauses on the dashboard like any other. While it is paused there (RUN/STOP) this step waits,
   and the queue behind it with it.
 - If the trainer dies, it is started again, at most three times in a row without a new iteration.
@@ -99,14 +99,14 @@ def flat(run, k, gain, after):
 
 def create(run, args, threads):
     """Start a new run and stop it once it has saved its settings and program; the main loop then resumes it."""
-    if "--bin" not in args:
+    if not trainctl.given(args, "--bin"):
         sys.exit(f"{run} doesn't exist, and no PPO ARGS with --bin were given to make it")
     env = trainctl.run_env()
     run.mkdir(parents=True, exist_ok=True)
     trainctl.atomic_write(run / "env.json", json.dumps(env, indent=1))
     trainctl.atomic_write(run / "OWNER", trainctl.load_cfg()["name"])
     cmd = [sys.executable, str(REPO / "selfplay/train/ppo.py"), "--run", str(run), *args, "--threads", str(threads)]
-    if "--device" not in args:
+    if not trainctl.given(args, "--device"):
         cmd += ["--device", trainctl.device()]
     say(f"{run.name}: new run")
     global child
@@ -138,7 +138,8 @@ def main():
         create(run, [x for x in ppo_args if x != "--"], a.threads)
     cfg = json.loads((run / "config.json").read_text())
     name = trainctl.program(cfg)
-    wanted = trainctl.program({"bin": ppo_args[ppo_args.index("--bin") + 1]}) if "--bin" in ppo_args else name
+    asked = trainctl.given(ppo_args, "--bin")
+    wanted = trainctl.program({"bin": asked}) if asked else name
     if wanted != name:
         sys.exit(f"{run.name} exists and was made with {name}, this step is for {wanted}: give the new run another name")
     program = run / "bin" / (name + trainctl.EXE)

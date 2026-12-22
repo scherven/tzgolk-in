@@ -5,7 +5,9 @@
 
 Stand-ins for both programs in temporary folders: no game is played, no run or job is started.
 """
+import collections
 import contextlib
+import functools
 import io
 import json
 import os
@@ -14,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import types
 import unittest
 from pathlib import Path
@@ -26,19 +29,50 @@ import game_length_check  # noqa: E402
 import holiday_report  # noqa: E402
 import model_tests  # noqa: E402
 import run_analyze  # noqa: E402
+import lab_queue  # noqa: E402
 import trainctl  # noqa: E402
+sys.path.insert(0, str(REPO / "selfplay/train"))
+import shared_collect  # noqa: E402
 
 SPEC = {"game": "mtg-play:set:FDN", "encoder_version": 1, "d_obs": 576, "d_action": 192, "d_hidden": 4, "n_actions": 2360, "n_sparse": 4018, "max_players": 2}
 RULES = {"mtg-play": 1, "aky-play": 1001}
 
 
+@functools.cache
+def _state(root: Path, paths: tuple) -> dict:
+    return trainctl_code_state(root, list(paths))
+
+
+# Once for all tests: somebody may be editing the real checkouts while they run.
+trainctl_code_state, trainctl.code_state = trainctl.code_state, lambda root, paths: _state(root, tuple(paths))
+
+
+@functools.cache
+def sources(name: str) -> dict:
+    """What a program of this name would say it is built from, had it been built from the checkouts here just now."""
+    paths = {"phase": trainctl.CODE["phase"], "main": ["mtg/ai/src"], **({"antikythera": trainctl.CODE["antikythera"]} if name == "aky-play" else {})}
+    at = trainctl.repos()
+    return {k: {"folder": "." if k == "main" else f"mtg/{at[k].name}", "paths": v, "branch": "x", **trainctl.code_state(at[k], v)} for k, v in paths.items()}
+
+
+def older(name: str) -> dict:
+    """The same, from another state of the engine."""
+    src = json.loads(json.dumps(sources(name)))
+    k = trainctl.ENGINES[name]
+    src[k].update(commit="0" * 40, code="1" * 40)
+    return src
+
+
 def fake(p: Path, **over):
-    """A program that knows `spec`, and `stats`: it says who it is and that every game of the log ended by its limit."""
+    """A program that knows `built`, `spec`, and `stats`: it says who it is and that every game of the log ended by its limit.
+    Its sources are those of the checkouts here, unless `sources` says otherwise; None: a build from before programs said it."""
     name = p.name
     p.parent.mkdir(parents=True, exist_ok=True)
-    spec = json.dumps({**SPEC, "rules_version": RULES[name], **over})
+    src = over.pop("sources", sources(name))
+    built = f"built) echo '{json.dumps(src)}';; " if src else ""
+    spec = json.dumps({**SPEC, "rules_version": RULES[name], **({"sources": src} if src else {}), **over})
     game = json.dumps({"i": 0, "scores": [0, 0], "policies": [0, 0], "game": {"turns": 9, "first": 0, "winner": None, "end": "step_cap", "mulligans": [0, 1], "who": name}})
-    p.write_text(f"#!/bin/sh\n# usage: ... | stats (see the module text)\ncase $1 in spec) echo '{spec}';; stats) echo '{game}'; echo {name} >> '{p.parent}/called';; *) exit 9;; esac\n")
+    p.write_text(f"#!/bin/sh\n# usage: ... | stats (see the module text)\ncase $1 in {built}spec) echo '{spec}';; stats) echo '{game}'; echo {name} >> '{p.parent}/called';; *) exit 9;; esac\n")
     p.chmod(0o755)
 
 
@@ -189,9 +223,49 @@ class ModelTests(Case):
         with self.assertRaises(SystemExit):
             quiet(model_tests.programs, self.args(program=both[1:]))
         self.assertFalse((a.job / "programs.json").exists())
-        fake(Path(both[0]), engine="antikythera@1")
+        for src, said in ((None, "doesn't say what it was built from"), (older("aky-play"), "antikythera was 0000000000, now it is")):
+            fake(Path(both[0]), sources=src)
+            with self.assertRaises(SystemExit) as e:
+                quiet(model_tests.programs, self.args(program=both))
+            self.assertIn(said, str(e.exception))
+        self.assertFalse((a.job / "programs.json").exists())
+        fake(Path(both[0]))
         quiet(model_tests.programs, self.args(program=both))
-        self.assertEqual(json.loads((a.job / "programs.json").read_text())["aky-play"], {"rules_version": 1001, "engine": "antikythera@1"})
+        self.assertEqual(json.loads((a.job / "programs.json").read_text())["aky-play"], {"rules_version": 1001, "sources": sources("aky-play")})
+
+    def test_older_runs_on_the_computer_that_plays_stop_the_plan(self):
+        """`make` saw only the runs on the computer it ran on."""
+        a = self.args()
+        quiet(model_tests.make, a)
+        both = [str(self.tmp / "job/bin" / n) for n in ("aky-play", "mtg-play")]
+        for b in both:
+            fake(Path(b))
+        rd = self.run_dir("new-a1", "aky-play")
+        with self.assertRaises(SystemExit) as e:
+            quiet(model_tests.programs, self.args(program=both))
+        self.assertIn("older runs named new-* (new-a1)", str(e.exception))
+        cfg = json.loads((rd / "config.json").read_text())
+        (rd / "config.json").write_text(json.dumps({**cfg, "first_start": time.time()}))  # this job's own: a second try
+        quiet(model_tests.programs, self.args(program=both))
+
+    def test_the_hints_are_those_of_the_training(self):
+        """aky-play always looks ahead in full, so its nets get the full look-ahead in phase too."""
+        for engine, quick in (("antikythera", "0"), ("phase", "2")):
+            shutil.rmtree(self.tmp / "job", ignore_errors=True)
+            shutil.rmtree(self.tmp / "runs")
+            (self.tmp / "runs").mkdir()
+            self.plan(engine)
+            seen = collections.Counter(s["env"]["MTG_FLOOR_QUICK"] for s in self.steps().values() if "arena" in s["cmd"] or "mtg/tools/run_step.py" in s["cmd"])
+            self.assertEqual(seen, {quick: 24 + 8 + 3}, engine)
+
+    def test_every_stopped_game_is_counted(self):
+        rd = self.run_dir("w", "aky-play", [{"games": 100}], [json.dumps({"kind": k}) for k in ("panic", "stuck", "rejected", "decision_cap", "time_cap", "slow_call", "unnamed")])
+        self.assertEqual(model_tests.cut_off(rd), 0.05)
+        # Both programs' ends that aren't by the rules are among them.
+        text = "".join((REPO / f).read_text(encoding="utf-8") for f in ("mtg/ai/src/play.rs", "mtg/aky/src/game.rs"))
+        ends = set(re.findall(r'\.stop\("(\w+)"\)', text))
+        self.assertLessEqual({"stuck", "rejected", "panic"}, ends)
+        self.assertEqual({e for e in ends if not e.endswith("_cap") and e not in model_tests.CUT}, set())
 
     def test_an_engine_and_a_new_prefix_must_be_named(self):
         for k in ({"engine": None}, {"prefix": None}):
@@ -249,7 +323,8 @@ class Trainer(Case):
     def test_run_step(self):
         rd = self.run_dir("r", "mtg-play")
         fake(self.tmp / "aky-play")
-        self.assertIn("was made with mtg-play, this step is for aky-play", self.refused(HERE / "run_step.py", rd, "--threads", 1, "--bin", self.tmp / "aky-play", "--iters", 1))
+        for b in (["--bin", self.tmp / "aky-play"], [f"--bin={self.tmp / 'aky-play'}"]):
+            self.assertIn("was made with mtg-play, this step is for aky-play", self.refused(HERE / "run_step.py", rd, "--threads", 1, *b, "--iters", 1))
         self.assertFalse((rd / "ppo.out").exists())
 
     def test_ppo(self):
@@ -257,6 +332,62 @@ class Trainer(Case):
         fake(self.tmp / "aky-play")
         self.assertIn("was made with mtg-play; it can't go on with aky-play", self.refused(REPO / "selfplay/train/ppo.py", "--run", rd, "--bin", self.tmp / "aky-play", "--device", "cpu"))
         self.assertFalse((rd / "bin").exists(), "the other program was pinned beside the run's own")
+
+    def test_a_refusal_leaves_a_running_trainer_alone(self):
+        rd = self.run_dir("r", "aky-play")
+        for n in ("aky-play", "mtg-play"):
+            fake(self.tmp / n)
+        (rd / "ppo.pid").write_text(str(os.getpid()))
+        (rd / "STOP").write_text("after")
+        (rd / "spec.json").write_text(json.dumps({**SPEC, "rules_version": 1001, "n_actions": 7}))
+        fake(rd / "bin/aky-play", n_actions=7)
+        before = {p: p.read_bytes() for p in rd.rglob("*") if p.is_file()}
+        ppo = [REPO / "selfplay/train/ppo.py", "--run", rd, "--device", "cpu"]
+        self.assertIn("can't go on with mtg-play", self.refused(*ppo, "--bin", self.tmp / "mtg-play"))
+        self.assertIn("spec changed since this run started: n_actions 7 -> 2360", self.refused(*ppo, "--bin", self.tmp / "aky-play", "--repin"))
+        self.assertEqual({p: p.read_bytes() for p in rd.rglob("*") if p.is_file()}, before)
+
+    def test_a_trainer_writes_down_its_program(self):
+        """The real ppo.py, up to where it wants a real game."""
+        fake(self.tmp / "aky-play", score_scale=1.0, action_scale=[], obs_scale=[1.0] * 576, hidden_scale=[1.0] * 4, aux_names=[], kind_names=["turn"])
+        rd = self.tmp / "runs/new"
+        self.refused(REPO / "selfplay/train/ppo.py", "--run", rd, "--bin", self.tmp / "aky-play", "--device", "cpu", "--iters", 1)
+        cfg = json.loads((rd / "config.json").read_text())
+        self.assertEqual(cfg["program"]["sources"], sources("aky-play"))
+        self.assertNotIn("repin", cfg)
+        self.assertIn("program aky-play: phase", (rd / "ppo.log").read_text())
+        fake(self.tmp / "aky-play", sources=older("aky-play"), score_scale=1.0, action_scale=[], obs_scale=[1.0] * 576, hidden_scale=[1.0] * 4, aux_names=[], kind_names=["turn"])
+        self.refused(REPO / "selfplay/train/ppo.py", "--run", rd, "--bin", self.tmp / "aky-play", "--device", "cpu")
+        self.assertNotIn("changes", json.loads((rd / "config.json").read_text()), "the run's own copy")
+        self.refused(REPO / "selfplay/train/ppo.py", "--run", rd, "--bin", self.tmp / "aky-play", "--device", "cpu", "--repin")
+        ch = json.loads((rd / "config.json").read_text())["changes"]
+        self.assertEqual([x["program"]["to"]["sources"]["antikythera"]["commit"] for x in ch], ["0" * 40])
+        self.assertIn("THE PROGRAM CHANGED", (rd / "ppo.log").read_text())
+        self.assertIn("isn't what the checkouts here would give now: antikythera was 0000000000", (rd / "ppo.log").read_text())
+
+    def test_what_a_helper_is_asked_for(self):
+        """The code behind the program goes along; trainctl_test.py has the other end."""
+        fake(self.tmp / "aky-play")
+        spec = json.loads(subprocess.run([str(self.tmp / "aky-play"), "spec"], capture_output=True, text=True).stdout)
+        rd, sent = self.run_dir("r", "aky-play"), []
+        with mock.patch.object(trainctl, "remote_collect", lambda h, payload, timeout: sent.append(payload)):
+            s = shared_collect.start(rd, [str(self.tmp / "aky-play"), "collect"], 1, 1, 10, spec, ["pc"], lambda m: None)
+            [t.join() for t in s.threads]
+        self.assertEqual(sent[0]["spec"]["sources"], sources("aky-play"))
+
+    def test_a_queue_names_the_program_it_plays_with(self):
+        for d, src in (("release", older("aky-play")), ("iter", sources("aky-play"))):
+            fake(self.tmp / "mtg/target.nosync" / d / "aky-play", sources=src)
+        os.utime(self.tmp / "mtg/target.nosync/iter/aky-play", (1e9, 1e9))
+        with mock.patch.object(lab_queue, "REPO", self.tmp), mock.patch.object(trainctl, "current_build", functools.partial(
+                trainctl.current_build, dirs=[str(self.tmp / "mtg/target.nosync" / d) for d in ("release", "iter")])):
+            for job, wrong in (("a", False), ("b", True)):
+                (self.tmp / job).mkdir()
+                notes = []
+                lab_queue.pinned("aky-play", self.tmp / job, notes)
+                self.assertEqual(any("NOT THE CODE IN THE CHECKOUTS" in n for n in notes), wrong)
+                self.assertIn("antikythera 0000000000" if wrong else trainctl.describe(sources("aky-play")), notes[-1])
+                (self.tmp / "mtg/target.nosync/iter/aky-play").unlink(missing_ok=True)
 
     def test_game_length_check(self):
         rd = self.run_dir("r", "aky-play")
@@ -267,10 +398,25 @@ class Trainer(Case):
         (out / "bots/result.json").write_text("{}")
         self.assertIn("holds games of mtg-play, not aky-play", self.refused(HERE / "game_length_check.py", "--run", rd, "--out", out))
         (out / "program.txt").write_text("aky-play")
+        fake(self.tmp / "mtg-play")
         self.assertIn("holds games of aky-play, not mtg-play", self.refused(HERE / "game_length_check.py", "--run", rd, "--out", out, "--bin", self.tmp / "mtg-play"))
+
+    def test_game_length_check_leaves_nothing_when_it_cannot_play(self):
+        rd, out = self.run_dir("r", "aky-play"), self.tmp / "out"
+        fake(self.tmp / "aky-play")
+        call = [HERE / "game_length_check.py", "--run", rd, "--out", out, "--bin"]
+        self.assertIn("doesn't exist", self.refused(*call, self.tmp / "gone/aky-play"))
+        self.assertIn("no nets in", self.refused(*call, self.tmp / "aky-play"))
+        self.assertFalse(out.exists())
 
 
 class Report(Case):
+    def test_other_games_are_left_out(self):
+        row = lambda run, b, running, age: {"run": run, "bin": b, "running": running, "since_update_s": age}
+        s = {"machines": {"mac": {"answers": True, "runs": [row("4p-expert", "brass-sp", True, 1), row("queue", "", True, 2), row("m", "aky-play", False, 50)]}}}
+        with mock.patch.object(holiday_report, "log_of", lambda cfg, m, run: [] if run == "queue" else [{"iter": 1, "games": 1}]):
+            self.assertEqual(holiday_report.current({}, s)[1]["run"], "m")
+
     def test_the_engine_is_on_every_row(self):
         files = {("r", "config.json"): json.dumps({"bin": "C:\\x\\aky-play.exe"}), ("w", "config.json"): json.dumps({"bin": "/x/wingspan"})}
         with mock.patch.object(holiday_report, "run_file", lambda cfg, m, run, name: files.get((run, name), "")):

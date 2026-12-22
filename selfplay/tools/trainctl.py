@@ -16,31 +16,39 @@ phone on the network. From it, or the command line:
     trainctl.py switch RUN pc          # stop here, copy to pc, resume there
     trainctl.py helpers RUN pc         # pc plays part of every iteration of RUN (shared training)
     trainctl.py stop RUN [--now]
-    trainctl.py start RUN
+    trainctl.py start RUN [--rebuilt]  # --rebuilt: with this computer's newest build instead of the run's own program
     trainctl.py sync-code mac          # fetch this repo, phase and Antikythera from mac
     trainctl.py sync-data mac [--all]  # copy card data and human data from mac
 
 How it works
 - Runs live in ROOT/RUN (config "runs"). ppo.py saves everything needed to
-  resume each iteration; `trainctl` restarts it with this computer's own game
-  binary, thread count and torch device (those are not part of the run).
+  resume each iteration; `trainctl` restarts it with this computer's own build
+  of its program, thread count and torch device (those are not part of the run).
 - A run has one owner (ROOT/RUN/OWNER). Only the owner trains it; other
   computers keep a mirror that they refresh every few minutes, so a switch
   copies only what changed since.
 - switch: the owner asks ppo to stop (ROOT/RUN/STOP; "now" interrupts the
   current iteration, otherwise it finishes it), waits for it to exit, and
   tells the target to adopt it. The target pulls the changed files (and the
-  data files the run's environment names), checks both computers are on the
-  same commits, takes ownership and starts. If anything fails the run stays
-  with the old owner, which restarts it.
+  data files the run's environment names), takes ownership and starts. Both
+  computers must be on the same commits, without uncommitted edits in code. If
+  anything fails the run stays with the old owner, which restarts it.
 - The environment a run was created with (MTG_* and SELFPLAY_* variables) is
   kept in ROOT/RUN/env.json with paths relative to the repository, so it
   means the same on every computer.
 - Every request needs the token (the dashboard keeps it after the first
   ?t=); only computers on the network that know it can control training.
 - Magic runs on two rules engines, each with its own program: phase
-  (mtg-play, and mtg-draft and mtg-build) and Antikythera (aky-play). A run
-  keeps the program it was made with. Nothing here swaps one for the other.
+  (mtg-play, and mtg-draft and mtg-build) and Antikythera (aky-play). Nothing
+  here swaps one for the other.
+- Those programs say what they were built from (`aky-play built`): the commits
+  of the engine and of this repository, and the content of their sources. A run
+  keeps its build, also after a failed switch. It changes only with `start
+  --rebuilt`, or by moving to a computer that hasn't the same one; ppo.py then
+  writes the change into the run's log and config.json ("changes"). A build
+  that isn't what the checkouts here would give now (a failed or forgotten
+  build, somebody's trial) is never taken for that.
+- The engines' checkouts are the folders mtg/Cargo.toml builds from.
 - A server knows only the code it was started with. After sync-code has
   changed trainctl.py, `status` says which server needs a restart.
 """
@@ -63,6 +71,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import tomllib
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -107,6 +116,90 @@ def program(cfg: dict) -> str:
 def layer_of(name: str) -> str | None:
     """What a Magic program trains (draft, build or play); None for the other games."""
     return name.split("-")[1] if name in ENGINES else None
+
+
+def given(args: list, option: str) -> str | None:
+    """The value of an option in a list of arguments for ppo.py, written as `--bin X` or `--bin=X`; None if it isn't there."""
+    p = argparse.ArgumentParser(add_help=False)
+    p.add_argument(option, dest="x")
+    return p.parse_known_args(args)[0].x
+
+
+_built: dict = {}
+
+
+def built_from(prog: Path) -> dict | None:
+    """What a Magic program says it was built from (mtg/built_from.rs has the format). None if it doesn't say: a build older
+    than 2026-12-22 17:30, or a program that doesn't run here."""
+    s = prog.stat()
+    key = (str(prog), s.st_size, s.st_mtime_ns)
+    if key not in _built:
+        try:
+            r = subprocess.run([str(prog), "built"], capture_output=True, encoding="utf-8", errors="replace", timeout=300, stdin=subprocess.DEVNULL)
+            d = json.loads(r.stdout) if r.returncode == 0 else None
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            d = None
+        _built[key] = d if isinstance(d, dict) and d and "unknown" not in d else None
+    return _built[key]
+
+
+def same_code(a: dict | None, b: dict | None) -> bool:
+    """Were two programs built from the same text? Commits don't matter: one may have been built just before its commit."""
+    return bool(a and b) and {k: v["code"] for k, v in a.items()} == {k: v["code"] for k, v in b.items()}
+
+
+def few(names: list, n: int = 3) -> str:
+    return ", ".join(names[:n]) + (f" and {len(names) - n} more" if len(names) > n else "")
+
+
+def at(s: dict) -> str:
+    """One checkout in words: its commit, and what was edited."""
+    return s["commit"][:10] + (f" with edits to {few(s['edits'])}" if s["edits"] else "")
+
+
+def describe(src: dict | None) -> str:
+    return ", ".join(f"{k} {at(s)}" for k, s in src.items()) if src else "an unknown state (the program doesn't say)"
+
+
+def behind(prog: Path) -> str:
+    """Why PROG isn't what the checkouts here would give if it were built now. Empty if it is."""
+    src = built_from(prog)
+    if not src:
+        return "it doesn't say what it was built from"
+    now_at, why = repos(), []
+    for k, s in src.items():
+        folder = "." if k == "main" else f"mtg/{now_at[k].name}" if k in now_at else "nowhere"
+        if s["folder"] != folder:
+            why.append(f"{k} was built from {s['folder']}, now it is {folder}")
+            continue
+        now = code_state(now_at[k], s["paths"])
+        if now["code"] != s["code"]:
+            why.append(f"{k} was {at(s)}, now it is {at(now)}")
+    return "; ".join(why)
+
+
+def current_build(name: str, dirs: list | None = None, want: dict | None = None, also: tuple = (), only_want=False) -> Path:
+    """This computer's build of a program (default: in mtg's release and iter folders). A Magic program must be what the
+    checkouts would give now; with WANT, first one built from the same text as that (also looked for among ALSO)."""
+    dirs = dirs or [str(REPO / "mtg" / "target.nosync" / d) for d in ("release", "iter")]
+    found = [Path(d) / (name + EXE) for d in dirs if (Path(d) / (name + EXE)).exists()]
+    found.sort(key=lambda p: -p.stat().st_mtime)
+    if name in ENGINES and want:
+        for p in (*also, *found):
+            if same_code(built_from(p), want):
+                return p
+        if only_want:
+            raise RuntimeError(f"no {name}{EXE} here is built from {describe(want)}: " + ("; ".join(f"{p} is from {describe(built_from(p))}" for p in found) or f"none in {', '.join(dirs)}"))
+    if not found:
+        raise RuntimeError(f"no {name}{EXE} in {', '.join(dirs)}: build it here first")
+    if name not in ENGINES:
+        return found[0]
+    why = []
+    for p in found:
+        if not (w := behind(p)):
+            return p
+        why.append(f"{p}: {w}")
+    raise RuntimeError(f"{name}{EXE} is not built from the code in the checkouts here. Build it first ({'; '.join(why)})")
 
 
 # ---------------------------------------------------------------- config
@@ -319,6 +412,19 @@ LIVE = Live()
 
 # ---------------------------------------------------------------- runs
 
+def when(p: Path) -> str:
+    """When a build was made."""
+    return time.strftime("%b %d %H:%M", time.localtime(p.stat().st_mtime))
+
+
+def iteration(rd: Path) -> int:
+    """The last iteration a run has finished; 0 if it hasn't said."""
+    try:
+        return int(json.loads((rd / "status.json").read_text()).get("iter", 0))
+    except (OSError, ValueError):
+        return 0
+
+
 def since(f: Path):
     try:
         return round(time.time() - f.stat().st_mtime)
@@ -373,7 +479,8 @@ class Node:
                 "stopping": (rd / "STOP").exists(), "iter": st.get("iter", 0),
                 "iters": st.get("iters", cfg.get("iters")), "updated": st.get("updated"),
                 "sec_per_iter": st.get("sec_per_iter"), "eta_s": st.get("eta_s"),
-                "bin": program(cfg), "engine": ENGINES.get(program(cfg)), "players": cfg.get("players"),
+                "bin": program(cfg), "engine": ENGINES.get(program(cfg)),
+                "built": describe(src) if (src := (cfg.get("program") or {}).get("sources")) else None, "players": cfg.get("players"),
                 "helpers": (j("helpers.json") or {}).get("helpers", []),
                 "format": load_env(rd).get("MTG_FORMAT"),
                 "job": self.jobs.get(rd.name), **self.speed(rd),
@@ -412,7 +519,7 @@ class Node:
         self._speed_cache[str(f)] = (size, out)
         return out
 
-    def status(self) -> dict:
+    def status(self, fresh=False) -> dict:
         runs = [self.run_info(rd) for rd in sorted(self.root.iterdir())
                 if rd.is_dir() and (rd / "config.json").exists()]
         bench = None
@@ -438,7 +545,7 @@ class Node:
             load = round(os.getloadavg()[0], 1)
         return {"name": self.name, "host": socket.gethostname(), "os": sys.platform, "cpus": os.cpu_count(),
                 "load": load, "threads": self.threads(), "device": device(),
-                "code": code_versions(), "stale": Path(__file__).read_bytes() != SOURCE, "runs": runs, "bench": bench, "bench_real": real, "time": time.time(),
+                "code": code_versions(fresh), "code_error": known_repos()[1], "stale": Path(__file__).read_bytes() != SOURCE, "runs": runs, "bench": bench, "bench_real": real, "time": time.time(),
                 "live": LIVE.latest(), "live_hist": LIVE.history(),
                 "jobs": {k: v for k, v in self.jobs.items()}}
 
@@ -526,14 +633,33 @@ class Node:
             time.sleep(2)
         return True
 
-    def local_bin(self, name: str) -> Path:
-        """The newest build of a game binary here (config "bin_dirs"; default
-        the mtg release and iter profiles). Builds are per computer, never copied."""
-        dirs = self.cfg.get("bin_dirs") or [str(REPO / "mtg" / "target.nosync" / d) for d in ("release", "iter")]
-        found = [Path(d) / (name + EXE) for d in dirs if (Path(d) / (name + EXE)).exists()]
-        if not found:
-            raise RuntimeError(f"no {name}{EXE} in {', '.join(dirs)}: build it here first")
-        return max(found, key=lambda p: p.stat().st_mtime)
+    def local_bin(self, name: str, **kw) -> Path:
+        """`current_build` in this computer's folders (config "bin_dirs"). Builds are per computer, never copied."""
+        return current_build(name, self.cfg.get("bin_dirs"), **kw)
+
+    def pick_program(self, rd: Path, cfg: dict, rebuilt=False) -> tuple[Path, bool, str]:
+        """(the program a run goes on with here, whether ppo.py has to take it into the run first, what to tell the user).
+        The run's own program stays, unless REBUILT, or unless the copy in its folder is another one than it last played with:
+        then the run was away, and the same one is looked for here."""
+        name = program(cfg)
+        pinned = rd / "bin" / (name + EXE)
+        last = (cfg.get("program") or {}).get("sources")
+        if pinned.exists() and not rebuilt and (not last or same_code(built_from(pinned), last)):
+            said = ""
+            try:
+                new = self.local_bin(name)
+                other = not same_code(built_from(new), built_from(pinned)) if name in ENGINES else \
+                    (new.stat().st_size, int(new.stat().st_mtime)) != (pinned.stat().st_size, int(pinned.stat().st_mtime))
+                if other:
+                    said = f"; it keeps its own {name}. The build of {when(new)} here is another one: `start {rd.name} --rebuilt` takes that"
+            except RuntimeError:
+                pass  # nothing newer to offer: the run's own is all it needs
+            return pinned, False, said
+        new = self.local_bin(name, want=None if rebuilt else last, also=(pinned,) if pinned.exists() and not rebuilt else ())
+        src = built_from(new) if name in ENGINES else None
+        if last and src and same_code(src, last):
+            return new, new != pinned, ""
+        return new, True, f"; it goes on with the {name} of {when(new)}" + (f", built from {describe(src)}; before: {describe(last)}" if src else "")
 
     def set_helpers(self, run: str, helpers: list) -> str:
         rd = self.run_dir(run)
@@ -567,11 +693,18 @@ class Node:
             dest = REPO / rel
             if not dest.exists() or dest.stat().st_size != size:
                 fetch(url, tok, {"run": run, "path": rel, "aux": 1}, dest)
-        local = self.local_bin(a["bin"])
+        want = dict(a["spec"])
+        src, magic = want.pop("sources", None), a["bin"] in ENGINES
+        want.pop("engine", None)  # said in "sources" (servers from before 2026-12-22 sent it)
+        if magic and not src:
+            raise RuntimeError(f"{owner}'s {a['bin']} doesn't say what it was built from, so {self.name} can't tell if its own is the same: start the run with a new build (start {run} --rebuilt)")
+        own = rd / "bin" / (a["bin"] + EXE)
+        # Only the same build: two engines or two encoders must not play one iteration.
+        local = self.local_bin(a["bin"], want=src, only_want=True, also=(own,) if own.exists() else ())
         env = dict(os.environ, **load_env(rd))
         spec = json.loads(subprocess.run([str(local), "spec"], capture_output=True, text=True, check=True,
                                          env=env).stdout)
-        for k, v in a["spec"].items():
+        for k, v in want.items():
             if spec.get(k) != v:
                 raise RuntimeError(f"{self.name}'s {a['bin']} differs from {owner}'s: {k} {spec.get(k)} != {v} (sync-code and rebuild)")
         out = rd / "helper" / f"i{it:05d}-{a['seed']}"
@@ -594,7 +727,7 @@ class Node:
         self.job(run, f"helping {owner}", "done", f"iteration {it}: {a['games']} games")
         return buf.getvalue()
 
-    def start(self, run: str, force=False) -> str:
+    def start(self, run: str, force=False, rebuilt=False) -> str:
         rd = self.run_dir(run)
         if self.owner(rd) != self.name and not force:
             raise RuntimeError(f"{run} is owned by {self.owner(rd)}: switch it here instead")
@@ -603,25 +736,17 @@ class Node:
         cfg = json.loads((rd / "config.json").read_text())
         if cfg.get("kind") == "job":
             return self.start_job(rd, cfg)
-        name = program(cfg)
-        local = self.local_bin(name)
-        pinned = rd / "bin" / (name + EXE)
-        rebuilt = ""
-        if pinned.exists() and (pinned.stat().st_size, int(pinned.stat().st_mtime)) != \
-                (local.stat().st_size, int(local.stat().st_mtime)):
-            when = lambda p: time.strftime("%b %d %H:%M", time.localtime(p.stat().st_mtime))
-            rebuilt = f"; {name} is now the build of {when(local)}, before it was the one of {when(pinned)}"
-            pinned.unlink()  # pin this computer's current build (ppo copies it)
+        prog, repin, said = self.pick_program(rd, cfg, rebuilt)
         env = dict(os.environ, **load_env(rd), TRAINCTL_MACHINE=self.name)
         (rd / "STOP").unlink(missing_ok=True)
-        cmd = [sys.executable, str(PPO), "--run", str(rd), "--bin", str(local),
-               "--threads", str(self.threads()), "--device", device()]
+        cmd = [sys.executable, str(PPO), "--run", str(rd), "--bin", str(prog),
+               "--threads", str(self.threads()), "--device", device(), *(["--repin"] if repin else [])]
         out = open(rd / "ppo.out", "ab")
         kw = {"creationflags": 0x00000200 | 0x00000008} if os.name == "nt" else {"start_new_session": True}
         CHILDREN[run] = subprocess.Popen(cmd, cwd=str(REPO), env=env, stdout=out, stderr=subprocess.STDOUT,
                                          stdin=subprocess.DEVNULL, **kw)
         atomic_write(rd / "OWNER", self.name)
-        return f"started (pid {CHILDREN[run].pid}){rebuilt}"
+        return f"started (pid {CHILDREN[run].pid}){said}"
 
     def start_job(self, rd: Path, cfg: dict) -> str:
         """A run of kind "job": any resumable command (e.g. scorer_gen.py
@@ -696,12 +821,15 @@ class Node:
         if self.owner(rd) != self.name:
             raise RuntimeError(f"{run} is owned by {self.owner(rd)}: ask it to switch")
         url = self.peer_url(to)
-        mine, theirs = code_versions(), call(url, "status", {}, self.cfg["token"])["code"]
+        mine, theirs = code_versions(fresh=True), call(url, "status", {"fresh": 1}, self.cfg["token"])["code"]
         diff = [k for k in {**mine, **theirs} if mine.get(k, {}).get("head") != theirs.get(k, {}).get("head")]
         if diff:
             raise RuntimeError(f"{to} is on other commits ({', '.join(diff)}): run `trainctl.py sync-code {self.name}` on {to}, and rebuild"
                                + "".join(f". {n} doesn't report {k} at all: it has no checkout, or its server is older than that checkout and needs a restart"
                                          for n, c in ((to, theirs), (self.name, mine)) for k in diff if k not in c))
+        edited = [f"{n} in {k} ({few(e)})" for n, c in ((self.name, mine), (to, theirs)) for k, v in c.items() if (e := edits_that_count(k, v))]
+        if edited:
+            raise RuntimeError(f"the commits are the same, the code isn't: uncommitted edits on {'; '.join(edited)}. Commit them, sync-code and rebuild, or undo them")
         # A job not yet started (or stopped) moves like a run: copied, then
         # started there. A running one is not interrupted from here.
         if json.loads((rd / "config.json").read_text()).get("kind") == "job" and running(rd):
@@ -714,29 +842,42 @@ class Node:
                 if not self.wait_stopped(run, 3600):
                     raise RuntimeError("ppo did not stop within an hour")
             self.job(run, f"switch to {to}", "copying")
-            call(url, "adopt", {"run": run, "from": self.name}, self.cfg["token"], timeout=7200)
+            msg = call(url, "adopt", {"run": run, "from": self.name}, self.cfg["token"], timeout=7200)["ok"]
             atomic_write(rd / "OWNER", to)
-            self.job(run, f"switch to {to}", "done", f"now training on {to}")
+            self.job(run, f"switch to {to}", "done", f"now training on {to}: {msg}")
         except Exception as e:
-            self.job(run, f"switch to {to}", "failed", str(e))
+            why = str(e)
             (rd / "STOP").unlink(missing_ok=True)
             if was_running and self.owner(rd) == self.name:
-                self.start(run)
-            raise
+                try:
+                    why += f". It goes on here: {self.start(run)}"
+                except Exception as e2:
+                    why += f". And it could not be started again here: {e2}"
+            self.job(run, f"switch to {to}", "failed", why)
+            raise RuntimeError(why) from e
 
     def adopt(self, run: str, frm: str) -> str:
         rd = self.run_dir(run)
         if rd.exists() and running(rd):
             raise RuntimeError(f"{run} is already running here")
+        if (rd / "config.json").exists() and self.owner(rd) == self.name:
+            # Copying would delete it. A mirror of the other's run names the other as its owner.
+            raise RuntimeError(f"{self.name} has a run {run} of its own (iteration {iteration(rd)}): rename its folder there, or give this run another name")
         self.job(run, f"adopt from {frm}", "copying")
         rd.mkdir(parents=True, exist_ok=True)
         atomic_write(rd / "OWNER", frm)  # a folder without one counts as this computer's
         try:
             r = self.pull(run, frm, mirror=True)
-            for name in needed_programs(rd):
-                self.local_bin(name)  # raises if it isn't built here
+            cfg = json.loads((rd / "config.json").read_text())
+            # A run from before runs wrote down their program: a copy left in the folder here may be of any age.
+            rebuilt = cfg.get("kind") != "job" and not (cfg.get("program") or {}).get("sources")
+            if cfg.get("kind") == "job":
+                for name in needed_programs(rd):
+                    self.local_bin(name)  # raises if it isn't built here
+            else:
+                self.pick_program(rd, cfg, rebuilt)  # the same, before the run changes hands
             atomic_write(rd / "OWNER", self.name)
-            msg = self.start(run)
+            msg = self.start(run, rebuilt=rebuilt)
         except Exception as e:
             atomic_write(rd / "OWNER", frm)
             self.job(run, f"adopt from {frm}", "failed", str(e))
@@ -784,6 +925,8 @@ class Node:
         mtg = max(found, key=lambda p: p.stat().st_mtime)
         fmt = run_format(rd)
         env = {**os.environ, **load_env(rd), "MTG_FORMAT": fmt}
+        if ENGINES[name] != "phase":
+            env["MTG_FLOOR_QUICK"] = "0"  # aky-play always looks ahead in full: the net learned from those hints, not from the rougher ones
         seed = secrets.randbelow(1 << 31)
         (rd / "watch").mkdir(exist_ok=True)
         out = rd / "watch" / f"i{it:05d}-{seed}.jsonl"
@@ -886,7 +1029,7 @@ class Node:
                         self.pull(r["run"], peer, mirror=True)
                         atomic_write(rd / "OWNER", peer)
                     except Exception as e:
-                        (self.root / f"{r['run']}.mirror-error").write_text(str(e))
+                        (self.root / f"{r['run']}.mirror-error").write_text(str(e), encoding="utf-8")
 
 
 # ---------------------------------------------------------------- environment
@@ -960,17 +1103,98 @@ def git(repo: Path, *args, check=True) -> str:
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, encoding="utf-8", errors="replace", check=check).stdout.strip()
 
 
-# The checkouts both computers keep on the same commits, this repository first (sync-code goes in this order).
-REPOS = {"main": REPO, "phase": REPO / "mtg" / "phase.nosync", "antikythera": REPO / "mtg" / "antikythera.nosync"}
+# The engines, each by a crate that mtg/Cargo.toml builds from its checkout.
+CHECKOUTS = {"phase": "engine", "antikythera": "antikythera-core"}
 SET_UP = {"antikythera"}  # sync-code makes these itself on a computer that has none; phase is cloned once by hand
 SOURCE = Path(__file__).read_bytes()  # what this process runs, to tell when the file has moved on
-_dirty: dict = {}
+CODE = {"main": ["selfplay", "mtg"], "phase": ["crates", "Cargo.toml"], "antikythera": ["crates", "cards", "Cargo.toml"]}
 
 
-def code_versions() -> dict:
-    """The commit of each checkout here. One that is missing, or still being set up, is left out."""
+def repos() -> dict:
+    """The checkouts both computers keep on the same commits, this repository first (sync-code goes in this order), then the
+    engines in the folders that mtg/Cargo.toml names now: a sync can change them."""
+    deps = tomllib.loads((REPO / "mtg" / "Cargo.toml").read_text(encoding="utf-8"))["workspace"].get("dependencies", {})
+    folder = {k: d["path"].split("/")[0] for k, d in deps.items() if isinstance(d, dict) and "path" in d}
+    out = {"main": REPO, **{k: REPO / "mtg" / folder[c] for k, c in CHECKOUTS.items() if c in folder}}
+    if unknown := sorted(set(folder.values()) - {p.name for p in out.values()}):
+        raise RuntimeError(f"mtg/Cargo.toml builds from {', '.join(unknown)}, a checkout that trainctl.py doesn't keep in step (CHECKOUTS)")
+    return out
+
+
+def known_repos() -> tuple[dict, str | None]:
+    """`repos`, or only this repository and what is wrong with mtg/Cargo.toml: status must still answer."""
+    try:
+        return repos(), None
+    except (OSError, ValueError, KeyError, RuntimeError) as e:  # a TOML error is a ValueError
+        return {"main": REPO}, str(e) or repr(e)
+
+
+def beside(path: str) -> bool:
+    """Never part of a program: texts, and the date phase's card download leaves behind. As in mtg/built_from.rs."""
+    return path.endswith(".md") or path.endswith("/mtgjson-vintage")
+
+
+def git_text(root: Path, *args, text: str = "") -> str:
+    """git's answer as it is (paths in UTF-8 and unquoted with -z)."""
+    r = subprocess.run(["git", "-C", str(root), *args], input=text.encode(), capture_output=True)
+    if r.returncode:
+        raise RuntimeError(f"git {args[0]} in {root}: {r.stderr.decode(errors='replace').strip()[-400:]}")
+    return r.stdout.decode()
+
+
+def edited(root: Path, paths: list) -> list:
+    """Files under PATHS that aren't as committed, new ones too."""
+    out = git_text(root, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--", *paths)
+    return sorted(p for l in out.split("\0") if l and not beside(p := l[3:]))
+
+
+def code_state(root: Path, paths: list) -> dict:
+    """Commit, edits and content of what lies under PATHS in a checkout: the same as a program's own account of it. Any change
+    here belongs in `state` of mtg/built_from.rs too (trainctl_test.py compares them)."""
+    files = {}
+    for line in git_text(root, "ls-tree", "-r", "-z", "HEAD", "--", *paths).split("\0"):
+        meta, _, path = line.partition("\t")
+        if path and not beside(path):
+            files[path] = meta.rsplit(" ", 1)[1]
+    touched = edited(root, paths)
+    here = [p for p in touched if (root / p).is_file()]
+    edits = [p for p in touched if p not in here and files.pop(p, None)]
+    ids = git_text(root, "hash-object", "--stdin-paths", text="".join(p + "\n" for p in here)).split() if here else []
+    if len(ids) != len(here):
+        raise RuntimeError(f"git hash-object in {root}: not one line for each file")
+    for p, i in zip(here, ids):
+        if files.get(p) != i:
+            edits.append(p)
+        files[p] = i
+    # In the order of the bytes, as Rust sorts them.
+    text = "".join(f"{i} {p}\n" for p, i in sorted(files.items(), key=lambda x: x[0].encode()))
+    return {"commit": git(root, "rev-parse", "HEAD"), "edits": sorted(edits, key=str.encode), "code": git_text(root, "hash-object", "--stdin", text=text).strip()}
+
+
+def unfinished(p: Path) -> str | None:
+    """A merge, rebase or the like that somebody began in a checkout and hasn't ended."""
+    for f, what in (("rebase-merge", "rebase"), ("rebase-apply", "rebase"), ("MERGE_HEAD", "merge"), ("CHERRY_PICK_HEAD", "cherry-pick"), ("REVERT_HEAD", "revert")):
+        if (p / git(p, "rev-parse", "--git-path", f, check=False)).exists():
+            return what
+    return None
+
+
+def edits_that_count(k: str, v: dict) -> list:
+    """The uncommitted edits in one checkout (an entry of `code_versions`) that would make a run go on differently after a
+    switch. Not those in this repository's Rust code: they reach a run through its program only, and that says what is in it."""
+    if v.get("dirty") and "edits" not in v:
+        return ["its server is older and doesn't say which: restart it"]
+    return [f for f in v.get("edits", []) if k != "main" or not re.match(r"selfplay/(?!train/|tools/)|mtg/(?!tools/|train/)", f)]
+
+
+_edits: dict = {}
+
+
+def code_versions(fresh=False) -> dict:
+    """The commit of each checkout here, and what is edited in it. One that is missing, or still being set up, is left out.
+    Without FRESH the edits can be up to a minute old."""
     out = {}
-    for k, p in REPOS.items():
+    for k, p in known_repos()[0].items():
         if not (p / ".git").exists() or setting_up(p).exists():
             continue
         # The folder too: inside a broken checkout git answers for the repository around it.
@@ -979,11 +1203,12 @@ def code_versions() -> dict:
             continue
         _, head, branch = got
         # Antikythera has 33,000 files to look at, and every dashboard asks for this every few seconds.
-        t, h, dirty = _dirty.get(k, (0, "", False))
-        if h != head or time.time() - t > 60:
+        t, h, dirty, edits = _edits.get(str(p), (0, "", False, []))
+        if fresh or h != head or time.time() - t > 60:
             dirty = bool(git(p, "status", "--porcelain", "--untracked-files=no", check=False))
-            _dirty[k] = (time.time(), head, dirty)
-        out[k] = {"head": head, "branch": branch, "dirty": dirty}
+            edits = edited(p, CODE[k]) + ([f"a {what} is under way"] if (what := unfinished(p)) else [])
+            _edits[str(p)] = (time.time(), head, dirty, edits)
+        out[k] = {"head": head, "branch": branch, "dirty": dirty or bool(edits), "edits": edits[:200], "folder": p.name}
         f = shallow_file(p)
         if f.is_file():
             out[k]["shallow"] = f.read_text().split()
@@ -991,7 +1216,7 @@ def code_versions() -> dict:
 
 
 def bundle(repo: str, have: list[str]) -> Path:
-    p = REPOS[repo]
+    p = repos()[repo]
     out = Path(tempfile.mkdtemp()) / f"{repo}.bundle"
     known = [h for h in have if commit_here(p, h)]
     git(p, "bundle", "create", str(out), "HEAD", *[f"^{h}" for h in known])
@@ -1078,11 +1303,12 @@ class Left(Exception):
 def sync_repo(k: str, p: Path, node: Node, peer: str, theirs: dict | None) -> str:
     """Bring one checkout to PEER's commit, or raise Left. Never drops a commit or a change made here."""
     if not theirs:
-        why = f"{peer} doesn't report it: it has no checkout there, or its server is older than that checkout and needs a restart"
-        if p.name in (REPO / "mtg" / "Cargo.toml").read_text(encoding="utf-8"):
-            raise Left(why)
-        return f"{why}. Our programs don't need it yet"
+        raise Left(f"{peer} doesn't report it: it has no checkout at {p.name} there, or its server is older than that checkout and needs a restart")
+    if theirs.get("folder", p.name) != p.name and k != "main":
+        raise Left(f"{peer} builds it from {theirs['folder']}, this computer from {p.name}: their mtg/Cargo.toml differ")
     want, br = theirs["head"], theirs["branch"]
+    # Said each time: what is compiled here is then not what is compiled there.
+    lacks = f". NOT IN IT: {peer} has edits there that it hasn't committed ({few(e)})" if (e := theirs.get("edits")) else ""
     if br == "HEAD":
         raise Left(f"{peer} has no branch checked out there")
     if not (p / ".git").exists():
@@ -1103,30 +1329,42 @@ def sync_repo(k: str, p: Path, node: Node, peer: str, theirs: dict | None) -> st
     mark = setting_up(p)
     if not head and not mark.exists() and not only_git:
         raise Left(f"{p} is a repository without a commit, with files that sync-code didn't put there")
-    fresh = not head or mark.exists()
-    if fresh:
+    if mark.exists():
         try:
             pid = int(mark.read_text())
         except (OSError, ValueError):
             pid = 0
         if pid != os.getpid() and pid_alive(pid):
             raise Left(f"another sync-code is setting it up (process {pid})")
+        if head:
+            # git sets HEAD last, so the first checkout was complete. What differs from it by now is somebody's work.
+            mark.unlink()
+    fresh = not head
+    if fresh:
         mark.write_text(str(os.getpid()))
         for lock in (p / ".git").rglob("*.lock"):
             lock.unlink()  # left by a first attempt that was cut off
         # Its card files are compiled in byte for byte, and its longest path is 222 characters: Windows stops at 260 in all.
         git(p, "config", "core.autocrlf", "false")
         git(p, "config", "core.longpaths", "true")
-    elif k in SET_UP and git(p, "config", "core.autocrlf", check=False) not in ("", "false"):
-        # Someone else's clone, with Git for Windows' own setting.
-        if re.search(r"^i/lf\s+w/(crlf|mixed)", git(p, "ls-files", "--eol"), re.M):
-            raise Left(f"its files have Windows line endings, which would be compiled into the cards. In {p}: git config core.autocrlf false, "
-                       "git rm -r -q --cached . and git reset --hard; then again")
-        git(p, "config", "core.autocrlf", "false")
-        git(p, "config", "core.longpaths", "true")
+    else:
+        if what := unfinished(p):
+            raise Left(f"a {what} is under way in it: end or abort it first")
+        mine = edited(p, CODE[k])
+        if k in SET_UP:
+            # Someone else's clone, with Git for Windows' own setting.
+            if re.search(r"^i/lf\s+w/(crlf|mixed)", git(p, "ls-files", "--eol"), re.M):
+                raise Left("its files have Windows line endings, which would be compiled into the cards"
+                           + (f". It also has edits that the cure would delete ({few(mine)}): commit them, then run sync-code again" if mine else
+                              f". In {p}: git config core.autocrlf false, git rm -r -q --cached . and git reset --hard; then again. (That deletes edits; there are none now.)"))
+            git(p, "config", "core.autocrlf", "false")
+            git(p, "config", "core.longpaths", "true")
+        if mine and head == want:
+            raise Left(f"local changes ({few(mine)}): the commit is {peer}'s ({want[:10]}), the code isn't. Commit them or undo them")
 
     if head == want and not fresh:
-        return f"up to date ({want[:10]})"
+        on = git(p, "rev-parse", "--abbrev-ref", "HEAD")
+        return f"up to date ({want[:10]}{'' if on == br else f', on {on}'}){lacks}"
     # Not only the commit but all it needs: a fetch that failed can leave the commit alone behind.
     if not works(p, "rev-list", "--objects", "--quiet", want, "--not", "--all"):
         have = git(p, "rev-list", "--max-count=50", "HEAD").split() if head else []
@@ -1142,50 +1380,65 @@ def sync_repo(k: str, p: Path, node: Node, peer: str, theirs: dict | None) -> st
             fetch_bundle(p, tmp, f"refs/remotes/{peer}/{br}", theirs.get("shallow") or [])
     if not fresh:
         if git(p, "status", "--porcelain", "--untracked-files=no"):
-            raise Left(f"local changes; fetched {peer}'s {br} but did not merge")
+            raise Left(f"local changes ({few(git_text(p, 'diff', '--name-only', '-z', 'HEAD').strip(chr(0)).split(chr(0)))}); fetched {peer}'s {br} but did not merge")
+        if mine:
+            raise Left(f"local changes: new files ({few(mine)}); fetched {peer}'s {br} but did not merge")
         # Only a fast-forward: commits made here and not on the peer would
         # otherwise vanish from the branch (checkout -B resets it).
-        mine = git(p, "rev-parse", "-q", "--verify", f"refs/heads/{br}", check=False)
-        if mine and not works(p, "merge-base", "--is-ancestor", mine, want):
+        tip = git(p, "rev-parse", "-q", "--verify", f"refs/heads/{br}", check=False)
+        if tip and not works(p, "merge-base", "--is-ancestor", tip, want):
             raise Left(f"{br} has commits {peer} doesn't; fetched {peer}'s {br} but did not move {br} "
                        f"(merge it, or have {peer} sync-code from here first)")
         if git(p, "rev-parse", "--abbrev-ref", "HEAD") == "HEAD" and not works(p, "merge-base", "--is-ancestor", head, want):
             raise Left(f"a commit that is on no branch and that {peer} doesn't have is checked out")
-    # -f only in a checkout being set up: a first attempt that was cut off may have written some of the files.
-    git(p, "checkout", "-q", *(["-f"] if fresh else []), "-B", br, want)
+    was = git(p, "rev-parse", "--abbrev-ref", "HEAD", check=False) if head else br
+    # -f only in a checkout being set up: a first attempt that was cut off may have written some of the files. In others git
+    # must also spare files that .gitignore names (results, logs), which it overwrites without a word otherwise.
+    git(p, "checkout", "-q", "-f" if fresh else "--no-overwrite-ignore", "-B", br, want)
     if git(p, "rev-parse", "HEAD") != want or git(p, "status", "--porcelain", "--untracked-files=no"):
-        raise Left("the checkout is not what the commit says; run sync-code again")
+        raise Left("the checkout is not what the commit says" + (f". Nothing in {p} is anybody's work yet: delete the folder and run sync-code again" if fresh else "; run sync-code again"))
     if fresh:
         mark.unlink()
-    return f"{'set up' if fresh else 'now'} at {want[:10]} ({br})"
+    left = "" if was in (br, "HEAD") else f"; it was on {was}, which is still there"
+    return f"{'set up' if fresh else 'now'} at {want[:10]} ({br}{left}){lacks}"
 
 
 def build_command() -> list:
     """Builds every crate of mtg/'s workspace; aky-play's is one of them once it is there."""
-    import tomllib
     load = lambda p: tomllib.loads(p.read_text(encoding="utf-8"))
-    mtg = REPO / "mtg"
-    ws = load(mtg / "Cargo.toml")["workspace"]
     # Without one of the engines cargo builds nothing at all, and says so in a way nobody understands.
-    away = sorted({d["path"].split("/")[0] for d in ws.get("dependencies", {}).values() if isinstance(d, dict) and "path" in d and not (mtg / d["path"]).is_dir()})
+    away = sorted(p.name for p in repos().values() if not p.is_dir())
     if away:
         raise RuntimeError(f"mtg/Cargo.toml builds from {', '.join(away)}, which isn't on this computer")
-    return ["cargo", "build", "--release", *(x for m in ws["members"] for x in ("-p", load(mtg / m / "Cargo.toml")["package"]["name"]))]
+    members = load(REPO / "mtg" / "Cargo.toml")["workspace"]["members"]
+    return ["cargo", "build", "--release", *(x for m in members for x in ("-p", load(REPO / "mtg" / m / "Cargo.toml")["package"]["name"]))]
 
 
 def sync_code(node: Node, peer: str) -> int:
     """All checkouts to PEER's commits. 0: they are there."""
-    theirs = call(node.peer_url(peer), "status", {}, node.cfg["token"])["code"]
+    theirs = call(node.peer_url(peer), "status", {"fresh": 1}, node.cfg["token"])["code"]
     left = 0
-    for k, p in REPOS.items():
+
+    def bring(k, p):
+        nonlocal left
         try:
             print(f"{k}: {sync_repo(k, p, node, peer, theirs.get(k))}", flush=True)
         except (Left, OSError, RuntimeError, subprocess.CalledProcessError) as e:
             left += 1
             print(f"{k}: NOT UPDATED: {(getattr(e, 'stderr', None) or str(e)).strip()[-600:]}", flush=True)
-        if k == "main" and Path(__file__).read_bytes() != SOURCE:
-            print("trainctl.py itself has changed: going on with the new one (its server here needs a restart)", flush=True)
-            return subprocess.run([sys.executable, __file__, "sync-code", peer]).returncode
+
+    bring("main", REPO)
+    if Path(__file__).read_bytes() != SOURCE:
+        print("trainctl.py itself has changed: going on with the new one (its server here needs a restart)", flush=True)
+        return subprocess.run([sys.executable, __file__, "sync-code", peer]).returncode
+    try:
+        engines = repos()  # only now: the first step may have changed the folders they are in
+    except (OSError, ValueError, KeyError, RuntimeError) as e:
+        print(f"NOT READY TO BUILD: {e}", flush=True)
+        return 1
+    for k, p in engines.items():
+        if k != "main":
+            bring(k, p)
     if not left:
         try:
             print("rebuild: cd mtg && " + " ".join(build_command()))
@@ -1319,7 +1572,7 @@ def make_handler(node: Node):
                 return self.send(403, {"error": "token"})
             try:
                 if u.path == "/api/status":
-                    return self.send(200, node.status())
+                    return self.send(200, node.status(fresh=arg("fresh") == "1"))
                 if u.path == "/api/cluster":
                     out = [node.status()]
                     for peer, url in node.cfg.get("peers", {}).items():
@@ -1400,7 +1653,7 @@ def make_handler(node: Node):
                     node.stop(run, bool(a.get("now")))
                     return self.send(200, {"ok": f"stopping {run}" + (" now" if a.get("now") else " after this iteration")})
                 if act == "start":
-                    return self.send(200, {"ok": node.start(run)})
+                    return self.send(200, {"ok": node.start(run, rebuilt=bool(a.get("rebuilt")))})
                 if act == "switch":
                     node.peer_url(a["to"])
 
@@ -1408,7 +1661,7 @@ def make_handler(node: Node):
                         try:
                             node.switch(run, a["to"], bool(a.get("now")))
                         except Exception as e:
-                            (node.run_dir(run) / "trainctl.err").write_text(str(e))
+                            (node.run_dir(run) / "trainctl.err").write_text(str(e), encoding="utf-8")
                     threading.Thread(target=go, daemon=True).start()
                     return self.send(200, {"ok": f"switching {run} to {a['to']}"})
                 if act == "collect":
@@ -1464,6 +1717,8 @@ def main():
         p.add_argument("--machine")
         if c == "stop":
             p.add_argument("--now", action="store_true", help="interrupt the current iteration")
+        else:
+            p.add_argument("--rebuilt", action="store_true", help="go on with this computer's newest build instead of the run's own program; ppo.py writes the change down")
     p = sub.add_parser("switch", help="move a run to another computer and resume it there")
     p.add_argument("run")
     p.add_argument("to")
@@ -1480,6 +1735,8 @@ def main():
     p = sub.add_parser("sync-code", help="fetch this repo, phase and Antikythera from another computer (fast-forward only; sets Antikythera up if it isn't there)")
     p.add_argument("peer")
     a = ap.parse_args()
+    for f in (sys.stdout, sys.stderr):
+        f.reconfigure(encoding="utf-8", errors="replace")  # Windows' own (cp1252) lacks letters that card names have
 
     if a.cmd == "init":
         cfg = json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
@@ -1535,6 +1792,11 @@ def main():
             code = " ".join(f"{k}@{v['head'][:8]}{'*' if v['dirty'] else ''}" if (v := m["code"].get(k)) else f"{k}@none" for k in known)
             print(f"{m['name']} ({m['host']}, {m['cpus']} threads, load {m['load']}) {code}"
                   + ("  [its server runs older code: restart it]" if m.get("stale") else ""))
+            if m.get("code_error"):
+                print(f"  ENGINES UNKNOWN: {m['code_error']}")
+            for k, v in m["code"].items():
+                if v.get("edits"):
+                    print(f"  {k} isn't as committed: {few(v['edits'], 5)}")
             for r in m["runs"]:
                 if r["owner"] != m["name"]:
                     continue
@@ -1548,15 +1810,18 @@ def main():
         if rd.exists():
             sys.exit(f"{rd} exists: use start")
         env = run_env()
+        args = [x for x in a.ppo_args if x != "--"]
+        prog = Path(given(args, "--bin") or "")
+        if program({"bin": str(prog)}) in ENGINES and prog.is_file() and (why := behind(prog)):
+            print(f"note: {prog.name} isn't what the checkouts would give now: {why}")
         rd.mkdir(parents=True)
         atomic_write(rd / "env.json", json.dumps(env, indent=1))
         atomic_write(rd / "OWNER", node.name)
-        args = [x for x in a.ppo_args if x != "--"]
         # The first launch writes config.json; later starts go through `start`.
         cmd = [sys.executable, str(PPO), "--run", str(rd), *args]
-        if "--threads" not in args:
+        if not given(args, "--threads"):
             cmd += ["--threads", str(node.threads())]
-        if "--device" not in args:
+        if not given(args, "--device"):
             cmd += ["--device", device()]
         kw = {"creationflags": 0x00000200 | 0x00000008} if os.name == "nt" else {"start_new_session": True}
         p = subprocess.Popen(cmd, cwd=str(REPO), env=dict(os.environ, TRAINCTL_MACHINE=node.name), stdout=open(rd / "ppo.out", "ab"), stderr=subprocess.STDOUT,
@@ -1578,6 +1843,8 @@ def main():
         body["machine"] = a.machine
     if a.cmd == "stop":
         body["now"] = a.now
+    if a.cmd == "start":
+        body["rebuilt"] = a.rebuilt
     if a.cmd == "switch":
         body.update(to=a.to, now=a.now)
     print(call(url, a.cmd, body, tok).get("ok"))

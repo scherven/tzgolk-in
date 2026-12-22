@@ -116,8 +116,9 @@ def log_of(cfg: dict, machine: str, run: str) -> list:
 
 
 def current(cfg: dict, s: dict) -> tuple:
-    """(computer, its status row, log) of the training run that is going, else of the one that reported last."""
-    runs = [(m, r) for m, x in s["machines"].items() if x["answers"] for r in x["runs"]]
+    """(computer, its status row, log) of the Magic training run that is going, else of the one that reported last. Runs of
+    other games (brass, wingspan) are none of this report's business."""
+    runs = [(m, r) for m, x in s["machines"].items() if x["answers"] for r in x["runs"] if not r["bin"] or r["bin"] in trainctl.ENGINES]
     runs.sort(key=lambda mr: (not mr[1]["running"], mr[1]["since_update_s"] if mr[1]["since_update_s"] is not None else 1e12))
     for m, r in runs[:12]:
         log = log_of(cfg, m, r["run"])

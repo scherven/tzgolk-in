@@ -190,22 +190,24 @@ def main():
 
     rd = Path(a.run).resolve()
     out = Path(a.out).resolve() if a.out else REPO / "mtg/data.nosync/game-length" / rd.name
-    out.mkdir(parents=True, exist_ok=True)
     binp = Path(a.bin) if a.bin else REPO / "mtg/target.nosync/release" / (program(json.loads((rd / "config.json").read_text())) + EXE)
     if not binp.exists() and binp.with_suffix(".exe").exists():
         binp = binp.with_suffix(".exe")
+    if not binp.exists():
+        sys.exit(f"{binp} doesn't exist: build it first")
     # An arm that is done isn't played again: never add another engine's games to the same folder.
     used = out / "program.txt"
     if used.exists() and used.read_text() != binp.stem:
         sys.exit(f"{out} holds games of {used.read_text()}, not {binp.stem}: give another --out")
     if not used.exists() and any(out.glob("*/result.json")) and binp.stem != "mtg-play":
         sys.exit(f"{out} holds games of mtg-play, not {binp.stem}: give another --out")  # made before this was written down
-    used.write_text(binp.stem)
     env = run_env(rd)
     m = re.match(r"set:([A-Za-z0-9]+)$", env.get("MTG_FORMAT", ""))
     rf = REPO / "mtg/data.nosync/human" / f"{m.group(1).lower()}-17l-reference.json" if m else None
     ref = json.loads(rf.read_text()) if rf and rf.exists() else None
     arms = arms_for(rd, [int(x) for x in a.nets.split(",") if x.strip()])
+    out.mkdir(parents=True, exist_ok=True)
+    used.write_text(binp.stem)  # only now: a call that can't play leaves no trace
     (out / "arms.json").write_text(json.dumps(arms, indent=1))
 
     job = Path(a.job) if a.job else None

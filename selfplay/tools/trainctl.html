@@ -246,6 +246,10 @@ function drawMachines() {
   // A checkout only some computers have: a switch is refused for it too.
   for (const [k, hs] of Object.entries(heads)) for (const m of ok) if (!(m.name in hs))
     w.push(["warn", `${m.name} reports no ${k} code: no checkout there (sync-code sets it up), or its server needs a restart`]);
+  // The commit is then not all of the code: a switch is refused.
+  for (const m of ok) for (const [k, v] of Object.entries(m.code || {})) if (v.edits?.length)
+    w.push(["warn", `${m.name}: uncommitted edits in ${k}: ${v.edits.slice(0, 3).join(", ")}${v.edits.length > 3 ? ` and ${v.edits.length - 3} more` : ""}`]);
+  for (const m of ok) if (m.code_error) w.push(["bad", `${m.name}: ${m.code_error}`]);
   for (const m of ok) if (m.stale) w.push(["warn", `${m.name}: its server runs older code than its checkout, restart it (trainctl.py serve)`]);
   for (const m of ok) {
     const lv = m.live || {};
@@ -295,14 +299,14 @@ function drawRuns() {
         <td class="l">${esc(r.run)}</td><td class="l">${esc(r.owner)}</td><td class="l">${state}</td><td>${r.iter}</td><td>${r.stop_at ? `stops ${new Date(r.stop_at * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : (r.iters ?? "")}</td>
         <td>${(() => { const p = r.pct != null ? r.pct : (r.iters ? 100 * r.iter / r.iters : null); return p == null ? "" : `<span class="pbar"><i style="width:${Math.min(100, p)}%"></i></span>${Math.round(p)}`; })()}</td><td>${r.sec_per_iter ? r.sec_per_iter.toFixed(1) : ""}</td>
         ${(() => { const h = runHealth(r); return `<td class="l ${h.lvl === "ok" ? "" : `v-${h.lvl}`} ${h.lvl === "bad" ? "hot blink" : ""}" title="${esc(h.why || "")}"><svg class="spark" data-spark="${esc(r.run)}"></svg>${h.ratio != null ? ` ${h.ratio.toFixed(1)}×` : ""}</td>`; })()}
-        <td>${r.running ? dur(r.eta_s) : ""}</td><td class="l">${esc(r.updated || "")}</td><td class="l" title="${esc(engineOf(r.bin) && `rules engine: ${engineOf(r.bin)}`)}">${esc(r.bin)}</td>
+        <td>${r.running ? dur(r.eta_s) : ""}</td><td class="l">${esc(r.updated || "")}</td><td class="l" title="${esc(engineOf(r.bin) && `rules engine: ${engineOf(r.bin)}${r.built ? `, built from ${r.built}` : ""}`)}">${esc(r.bin)}</td>
         <td>${r.players ?? ""}</td>
         <td class="l">${names.filter(n => n !== r.owner).map(n => `<label><input type="checkbox" data-helper="${esc(n)}" data-m="${esc(r.owner)}" data-run="${esc(r.run)}" ${(r.helpers || []).includes(n) ? "checked" : ""}>${esc(n)}</label>`).join(" ") || '<span class="dim">no other computer</span>'}</td>
         <td class="l">${esc(r.mirrors.join(", "))}</td>
         <td class="l ${r.job?.state === "failed" ? "err" : "dim"}" style="white-space:normal;max-width:320px">${esc(job)}</td>
         <td class="l">${watchable ? `<button data-act="watch" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">watch</button> ` : ""}${
           r.running ? `<button data-act="stop" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">stop</button>`
-                    : `<button data-act="start" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">start</button>`}
+                    : `<button data-act="start" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">start</button>${engineOf(r.bin) ? ` <button data-act="start" data-rebuilt="1" title="goes on with this computer's newest build instead of the run's own program, and writes that down" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">start with the newest build</button>` : ""}`}
           ${names.filter(n => n !== r.owner).map(o => `<button data-act="switch" data-to="${esc(o)}" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">switch to ${esc(o)}</button>`).join(" ")}</td></tr>`;
     }).join("");
   for (const r of rows) {
@@ -317,12 +321,12 @@ function drawRuns() {
 }
 
 async function act(b) {
-  const { act, m, run, to } = b.dataset;
+  const { act, m, run, to, rebuilt } = b.dataset;
   const what = act === "switch" ? `Move ${run} to ${to}? It finishes its current iteration, copies over and resumes there.` :
-               act === "stop" ? `Stop ${run} after its current iteration?` : act === "start" ? `Start ${run} on ${m}?` : null;
+               act === "stop" ? `Stop ${run} after its current iteration?` : act === "start" ? `Start ${run} on ${m}${rebuilt ? " with the newest build there, instead of its own program" : ""}?` : null;
   if (what && !confirm(what)) return;
   b.disabled = true;
-  const r = await post(`/api/${act}`, { machine: m, run, to });
+  const r = await post(`/api/${act}`, { machine: m, run, to, ...(rebuilt ? { rebuilt: true } : {}) });
   $("#msg").innerHTML = r.error ? `<span class="err">${esc(r.error)}</span>` : `<span class="v-ok">${esc(r.ok)}</span>`;
   if ((act === "watch" || act === "watch_human") && !r.error) { pendingWatch = { machine: m, run, since: Date.now() / 1000 - 5 }; setTab("watch"); }
   setTimeout(refresh, 800);
