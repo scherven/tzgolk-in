@@ -26,6 +26,7 @@ use super::rules::{board, by_numbers, can_answer, decide, idle_step, Ahead};
 use super::{Scene, Trouble};
 use crate::check::EXPECTED;
 use crate::support::Position;
+use crate::view::View;
 use crate::{eng, from_aky, from_phase, steps};
 
 /// Options looked at per look-ahead, as phase's rules ask for.
@@ -132,6 +133,12 @@ fn said(v: &Verdict) -> Vec<(&'static str, usize, &'static str)> {
 /// decision judged by both, whoever plays. Every seat is asked creature by creature, as
 /// a net with a floor is.
 pub fn rules(deal: u64, bots: [&str; 2]) -> Tally {
+    rules_damaged(deal, bots, |_| {})
+}
+
+/// The same with every view changed first: what the comparison must notice
+/// (`tests/rules.rs`).
+pub fn rules_damaged(deal: u64, bots: [&str; 2], damage: fn(&mut View)) -> Tally {
     let mut tally = Tally { games: 1, ..Tally::default() };
     let mut g = PlayGame::new(2, deal);
     let mode = |bot| if bot == "random" || bot == "heuristic" { mtg_ai::combat::STEPS } else { PlayGame::bot_mode(bot) };
@@ -142,7 +149,7 @@ pub fn rules(deal: u64, bots: [&str; 2]) -> Tally {
         tally.decisions += 1;
         let d = g.decision();
         if d.candidates.len() >= 2 {
-            compare(&g.world(), d, &format!("deal {deal}, turn {}", d.view.turn_number), &mut tally);
+            compare(&g.world(), d, &format!("deal {deal}, turn {}", d.view.turn_number), damage, &mut tally);
         }
         legal.clear();
         g.legal(&mut legal);
@@ -155,8 +162,8 @@ pub fn rules(deal: u64, bots: [&str; 2]) -> Tally {
     tally
 }
 
-fn compare(world: &GameState, d: &PlayDecision, at: &str, tally: &mut Tally) {
-    let view = match from_phase::view(d) {
+fn compare(world: &GameState, d: &PlayDecision, at: &str, damage: fn(&mut View), tally: &mut Tally) {
+    let mut view = match from_phase::view(d) {
         Ok(v) => v,
         Err(why) => {
             let kind = why.split(':').next().unwrap_or_default();
@@ -164,6 +171,7 @@ fn compare(world: &GameState, d: &PlayDecision, at: &str, tally: &mut Tally) {
             return;
         }
     };
+    damage(&mut view);
     if view.ask.waiting == crate::waiting::Waiting::ChooseStartingPlayer {
         tally.who_starts += 1;
         return;
@@ -230,12 +238,12 @@ pub fn floors(p: &Position) -> Result<Side, String> {
     }
     let mut trouble = Trouble::default();
     let w = super::judge(&Scene { view: &ours, step: step.as_ref(), layer: &layer, seed: 1 }, &mut trouble);
-    let name = |view: &crate::view::View, step: Option<&Declaration>, i: usize| match step {
+    let name = |view: &View, step: Option<&Declaration>, i: usize| match step {
         Some(s) => format!("{:?}: {:?}", s.asked(), s.options()[i]),
         None => crate::words::describe(view, &view.options[i]),
     };
     // A step has the same options in the same order: then their words are equal too.
-    let words = |view: &crate::view::View, step: Option<&Declaration>| (0..step.map_or(view.options.len(), |s| s.options().len())).map(|i| name(view, step, i)).collect::<Vec<_>>();
+    let words = |view: &View, step: Option<&Declaration>| (0..step.map_or(view.options.len(), |s| s.options().len())).map(|i| name(view, step, i)).collect::<Vec<_>>();
     let (a, b) = (words(&view, d.step.as_ref()), words(&ours, step.as_ref()));
     let both = |i: usize, from: &[String], to: &[String]| to.contains(&from[i]);
     let list = |v: &Verdict, from: &[String], to: &[String]| {
