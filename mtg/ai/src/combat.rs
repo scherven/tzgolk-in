@@ -20,6 +20,7 @@ use std::sync::Arc;
 use engine::ai_support::{ActionMetadata, CandidateAction, TacticalClass};
 use engine::game::combat::{can_block_pair, complete_attacker_proposals, complete_blocker_proposals, AttackTarget, CombatTaxPosture};
 use engine::game::game_object::GameObject;
+use engine::game::object_reads::Reader;
 use engine::types::ability::TargetRef;
 use engine::types::actions::GameAction;
 use engine::types::card_type::CoreType;
@@ -51,7 +52,7 @@ pub const OBS: usize = 2 * CRE_SLOTS * PER_SLOT + 8;
 pub fn creatures(view: &GameState, p: PlayerId) -> Vec<&GameObject> {
     let is = |o: &&GameObject| o.zone == Zone::Battlefield && o.controller == p && o.card_types.core_types.contains(&CoreType::Creature);
     let mut list: Vec<&GameObject> = view.objects.values().filter(is).collect();
-    list.sort_by_key(|o| (std::cmp::Reverse(o.power.unwrap_or(0)), std::cmp::Reverse(o.toughness.unwrap_or(0)), o.id.0));
+    list.sort_by_key(|o| (std::cmp::Reverse(o.power(Reader::Outside).unwrap_or(0)), std::cmp::Reverse(o.toughness(Reader::Outside).unwrap_or(0)), o.id.0));
     list
 }
 
@@ -91,8 +92,8 @@ impl Fighter {
         let has = |k| o.has_keyword(&k);
         Fighter {
             id: o.id,
-            power: o.power.unwrap_or(0).max(0),
-            left: o.toughness.unwrap_or(0) - o.damage_marked as i32,
+            power: o.power(Reader::Outside).unwrap_or(0).max(0),
+            left: o.toughness(Reader::Outside).unwrap_or(0) - o.damage_marked(Reader::Outside) as i32,
             mana: o.mana_cost.mana_value() as i32,
             first: has(Keyword::FirstStrike),
             double: has(Keyword::DoubleStrike),
@@ -292,7 +293,7 @@ impl Declaration {
             list.iter().filter(|a| a.defending_player == me && (!only_me || matches!(a.attack_target, AttackTarget::Player(_)))).map(|a| a.object_id).collect()
         };
         let (at_me, attackers) = if blocking { (attacking(true), attacking(false)) } else { Default::default() };
-        let loyalty = view.objects.values().filter_map(|o| Some((o.id, o.loyalty?))).collect();
+        let loyalty = view.objects.values().filter_map(|o| Some((o.id, o.loyalty(Reader::Outside)?))).collect();
         let prompt = Prompt {
             me,
             blocking,

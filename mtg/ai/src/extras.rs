@@ -27,6 +27,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use engine::game::combat::AttackTarget;
 use engine::game::game_object::{AttachTarget, GameObject};
+use engine::game::object_reads::Reader;
 use engine::types::ability::TargetRef;
 use engine::types::actions::GameAction;
 use engine::types::card_type::CoreType;
@@ -120,7 +121,7 @@ fn tokens(d: &PlayDecision, acts: &[Option<ObjectId>]) -> Tokens {
         let attacker = combat.and_then(|c| c.attackers.iter().find(|a| a.object_id == o.id));
         let blocks = combat.and_then(|c| c.blocker_to_attacker.get(&o.id));
         let (mut plus, mut minus, mut other) = (0i64, 0i64, 0i64);
-        for (k, &n) in &o.counters {
+        for (k, &n) in o.counters(Reader::Outside) {
             match k {
                 CounterType::Plus1Plus1 => plus += i64::from(n),
                 CounterType::Minus1Minus1 => minus += i64::from(n),
@@ -141,13 +142,13 @@ fn tokens(d: &PlayDecision, acts: &[Option<ObjectId>]) -> Tokens {
             i8::from(o.owner == me),
             i8::from(o.tapped),
             i8::from(o.summoning_sick),
-            i8c(o.power.unwrap_or(0).into()),
-            i8c(o.toughness.unwrap_or(0).into()),
-            i8c(o.damage_marked.into()),
+            i8c(o.power(Reader::Outside).unwrap_or(0).into()),
+            i8c(o.toughness(Reader::Outside).unwrap_or(0).into()),
+            i8c(o.damage_marked(Reader::Outside).into()),
             i8c(plus),
             i8c(minus),
             i8c(other),
-            i8c(o.loyalty.unwrap_or(0).into()),
+            i8c(o.loyalty(Reader::Outside).unwrap_or(0).into()),
             i8::from(attacker.is_some()),
             i8::from(attacker.is_some_and(|a| a.blocked)),
             i8::from(blocks.is_some()),

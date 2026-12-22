@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use draft_core::types::DraftCardInstance;
 use engine::game::game_object::GameObject;
+use engine::game::object_reads::Reader;
 use engine::types::ability::TargetRef;
 use engine::types::actions::{GameAction, MulliganChoice};
 use engine::types::card_type::CoreType;
@@ -342,14 +343,14 @@ impl<'a> Board<'a> {
         let mut opp_blockers = Vec::new();
         for o in view.objects.values() {
             if o.zone == Zone::Battlefield && o.controller != me && is_creature(o) && !o.tapped {
-                opp_blockers.push((o.power.unwrap_or(0), o.toughness.unwrap_or(0)));
+                opp_blockers.push((o.power(Reader::Outside).unwrap_or(0), o.toughness(Reader::Outside).unwrap_or(0)));
             }
         }
         let incoming = view
             .objects
             .values()
             .filter(|o| o.zone == Zone::Battlefield && o.controller != me && is_creature(o) && o.tapped)
-            .map(|o| o.power.unwrap_or(0).max(0))
+            .map(|o| o.power(Reader::Outside).unwrap_or(0).max(0))
             .sum();
         Self { view, me, my_life: life(me), opp_life: life(opp), opp_blockers, incoming }
     }
@@ -400,7 +401,7 @@ impl<'a> Board<'a> {
                 if *p == self.me { -1.0 } else { 1.0 + if self.opp_life <= 5 { 1.0 } else { 0.0 } }
             }
             TargetRef::Object(id) => match self.obj(*id) {
-                Some(o) if o.controller != self.me => 1.0 + 0.3 * o.power.unwrap_or(0).max(0) as f32,
+                Some(o) if o.controller != self.me => 1.0 + 0.3 * o.power(Reader::Outside).unwrap_or(0).max(0) as f32,
                 Some(_) => -0.5,
                 None => 0.0,
             },
@@ -409,7 +410,7 @@ impl<'a> Board<'a> {
 
     fn attack(&self, id: ObjectId) -> f32 {
         let Some(o) = self.obj(id) else { return 0.0 };
-        let (p, t) = (o.power.unwrap_or(0) as f32, o.toughness.unwrap_or(0));
+        let (p, t) = (o.power(Reader::Outside).unwrap_or(0) as f32, o.toughness(Reader::Outside).unwrap_or(0));
         if self.opp_blockers.is_empty() {
             return p + 0.5;
         }
@@ -424,8 +425,8 @@ impl<'a> Board<'a> {
 
     fn block(&self, blocker: ObjectId, attacker: ObjectId) -> f32 {
         let (Some(b), Some(a)) = (self.obj(blocker), self.obj(attacker)) else { return 0.0 };
-        let (bp, bt) = (b.power.unwrap_or(0), b.toughness.unwrap_or(0));
-        let (ap, at) = (a.power.unwrap_or(0), a.toughness.unwrap_or(0));
+        let (bp, bt) = (b.power(Reader::Outside).unwrap_or(0), b.toughness(Reader::Outside).unwrap_or(0));
+        let (ap, at) = (a.power(Reader::Outside).unwrap_or(0), a.toughness(Reader::Outside).unwrap_or(0));
         let survives = bt > ap;
         let kills = bp >= at;
         match (survives, kills) {

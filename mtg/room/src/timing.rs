@@ -21,6 +21,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use engine::game::object_reads::Reader;
 use engine::ai_support::CandidateAction;
 use engine::types::actions::GameAction;
 use engine::types::card_type::CoreType;
@@ -58,15 +59,15 @@ fn fingerprint(state: &GameState, skip: ObjectId) -> Fingerprint {
     for id in ids {
         let o = &state.objects[&id];
         let mana_source = o.card_types.core_types.contains(&CoreType::Land) || o.abilities.iter().any(is_mana_source_ability);
-        let mut counters: Vec<u32> = o.counters.values().copied().collect();
+        let mut counters: Vec<u32> = o.counters(Reader::Outside).values().copied().collect();
         counters.sort();
         f.extend([
             id.0 as i64,
             o.zone as i64,
             i64::from(o.controller.0),
-            i64::from(o.power.unwrap_or(-99)),
-            i64::from(o.toughness.unwrap_or(-99)),
-            i64::from(o.damage_marked),
+            i64::from(o.power(Reader::Outside).unwrap_or(-99)),
+            i64::from(o.toughness(Reader::Outside).unwrap_or(-99)),
+            i64::from(o.damage_marked(Reader::Outside)),
             i64::from(!mana_source && o.tapped),
             o.keywords.len() as i64,
             o.attachments.len() as i64,

@@ -33,6 +33,7 @@ use engine::ai_support::{
 use engine::game::combat::AttackTarget;
 use engine::game::filter_state_for_viewer;
 use engine::game::game_object::GameObject;
+use engine::game::object_reads::Reader;
 use engine::types::ability::TargetRef;
 use engine::types::actions::{GameAction, MulliganChoice};
 use engine::types::card_type::CoreType;
@@ -245,7 +246,7 @@ impl PlayDecision {
                 }
             }
             if is_type(o, CoreType::Creature) {
-                let (pw, t) = (o.power.unwrap_or(0).max(0) as usize, o.toughness.unwrap_or(0).max(0) as usize);
+                let (pw, t) = (o.power(Reader::Outside).unwrap_or(0).max(0) as usize, o.toughness(Reader::Outside).unwrap_or(0).max(0) as usize);
                 out[7] = out[7].saturating_add(1);
                 out[9] = out[9].saturating_add(bytes(pw));
                 out[10] = out[10].saturating_add(bytes(t));
@@ -265,7 +266,7 @@ impl PlayDecision {
             }
             if is_type(o, CoreType::Planeswalker) {
                 out[19] = out[19].saturating_add(1);
-                out[20] = out[20].saturating_add(bytes(o.loyalty.unwrap_or(0) as usize));
+                out[20] = out[20].saturating_add(bytes(o.loyalty(Reader::Outside).unwrap_or(0) as usize));
             }
         }
         out[4] = bytes(exile);
@@ -275,10 +276,10 @@ impl PlayDecision {
     fn creatures(&self, p: PlayerId, out: &mut [u8]) {
         for (slot, o) in combat::creatures(&self.view, p).into_iter().take(CRE_SLOTS).enumerate() {
             let r = &mut out[slot * CRE..(slot + 1) * CRE];
-            r[0] = (o.power.unwrap_or(0) + 1).clamp(0, 255) as u8;
-            r[1] = (o.toughness.unwrap_or(0) + 1).clamp(0, 255) as u8;
+            r[0] = (o.power(Reader::Outside).unwrap_or(0) + 1).clamp(0, 255) as u8;
+            r[1] = (o.toughness(Reader::Outside).unwrap_or(0) + 1).clamp(0, 255) as u8;
             r[2] = u8::from(o.tapped);
-            r[3] = bytes(o.damage_marked as usize);
+            r[3] = bytes(o.damage_marked(Reader::Outside) as usize);
             r[4] = u8::from(o.summoning_sick);
             for k in &o.keywords {
                 if let Some(i) = CREATURE_KW.iter().position(|w| *w == kw_head(k)) {
@@ -446,7 +447,7 @@ impl Encoder for PlayDecision {
                 if let Some(o) = self.obj(a.object_id) {
                     let side = usize::from(o.controller != self.me);
                     att[side].0 += 1;
-                    att[side].1 += o.power.unwrap_or(0).max(0);
+                    att[side].1 += o.power(Reader::Outside).unwrap_or(0).max(0);
                 }
             }
             obs[436] = bytes(att[0].0);
@@ -561,7 +562,7 @@ impl Encoder for PlayDecision {
                 GameAction::DeclareAttackers { attacks, .. } => {
                     row[56] = bytes(attacks.len());
                     row[57] = bytes(attacks.len());
-                    row[58] = bytes(attacks.iter().filter_map(|a| self.obj(a.0)).map(|o| o.power.unwrap_or(0).max(0) as usize).sum());
+                    row[58] = bytes(attacks.iter().filter_map(|a| self.obj(a.0)).map(|o| o.power(Reader::Outside).unwrap_or(0).max(0) as usize).sum());
                 }
                 GameAction::DeclareBlockers { assignments } => {
                     row[56] = bytes(assignments.len());
@@ -590,8 +591,8 @@ impl Encoder for PlayDecision {
                 Some(TargetRef::Object(o)) => {
                     if let Some(o) = self.obj(*o) {
                         row[if o.controller == self.me { 63 } else { 62 }] = 1;
-                        row[64] = (o.power.unwrap_or(0) + 1).clamp(0, 255) as u8;
-                        row[65] = (o.toughness.unwrap_or(0) + 1).clamp(0, 255) as u8;
+                        row[64] = (o.power(Reader::Outside).unwrap_or(0) + 1).clamp(0, 255) as u8;
+                        row[65] = (o.toughness(Reader::Outside).unwrap_or(0) + 1).clamp(0, 255) as u8;
                     }
                 }
                 None => {}

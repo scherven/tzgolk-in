@@ -6,6 +6,7 @@
 //! analyst's tool. What the deciding seat could see is marked per object
 //! (`hidden_from_actor`), so the viewer can show the agent's view too.
 
+use engine::game::object_reads::Reader;
 use engine::ai_support::CandidateAction;
 use engine::types::actions::GameAction;
 use engine::types::game_state::GameState;
@@ -106,11 +107,11 @@ pub fn snapshot(state: &GameState, candidates: &[CandidateAction]) -> TraceStep 
                 name: object.name.clone(),
                 controller: object.controller.0,
                 tapped: object.tapped,
-                pt: object.power.zip(object.toughness),
-                loyalty: object.loyalty,
-                damage: object.damage_marked,
+                pt: object.power(Reader::Outside).zip(object.toughness(Reader::Outside)),
+                loyalty: object.loyalty(Reader::Outside),
+                damage: object.damage_marked(Reader::Outside),
                 counters: object
-                    .counters
+                    .counters(Reader::Outside)
                     .iter()
                     .map(|(k, v)| (format!("{k:?}"), *v))
                     .collect(),
