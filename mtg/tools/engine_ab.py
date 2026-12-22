@@ -6,7 +6,8 @@
       equal byte for byte: the legal lists, the net's inputs and the choices at every decision. One
       missing, extra or moved option anywhere changes a file. Two things differ even between two runs of
       one build, because the encoder walks a randomly ordered hash map: the order of a decision's sparse
-      ids (sp, hsp: compared as sorted lists) and with it the last digits of logp (compared to 1e-4).
+      ids (sp, hsp: compared as sorted lists) and with it the last digits of logp (up to 1.3e-4 in
+      18 runs of 100 games of one build against itself; compared to 1e-3).
       The records of a build are kept in DIR, so a stopped run goes on where it was.
 
   engine_ab.py speed NAME=BIN NAME=BIN ... --log GAMES.bin.zst [--log ...] [--reps 4] --out RUNS.jsonl
@@ -57,7 +58,7 @@ def collect(binary, a, seed, out):
 
 def files(d):
     return sorted(os.path.relpath(os.path.join(r, f), d) for r, _, fs in os.walk(d) for f in fs
-                  if f.split(".")[-1] in ("u8", "u16", "u32", "f32"))
+                  if f.split(".")[-1] in ("u8", "u16", "u32", "f32", "zst"))
 
 
 def equal(a, b, f):
@@ -76,7 +77,7 @@ def equal(a, b, f):
         x, y = np.frombuffer(x, np.uint32), np.frombuffer(y, np.uint32)
         return len(row) == len(x) and np.array_equal(x[np.lexsort((x, row))], y[np.lexsort((y, row))])
     if name == "logp.f32":
-        return bool(np.nanmax(np.abs(np.frombuffer(x, np.float32) - np.frombuffer(y, np.float32))) < 1e-4)
+        return bool(np.nanmax(np.abs(np.frombuffer(x, np.float32) - np.frombuffer(y, np.float32))) < 1e-3)
     return False
 
 
@@ -85,7 +86,7 @@ def same(a):
     for seed in map(int, a.seeds.split(",")):
         dirs, use = [], []
         for tag, b in (("old", a.bins[0]), ("new", a.bins[1])):
-            d = os.path.join(a.dir, f"{a.set}-{seed}-{a.games}-{tag}-{os.path.basename(b)}")
+            d = os.path.join(a.dir, f"{a.set}-{os.path.basename(a.net).split('.')[0]}-{seed}-{a.games}-{tag}-{os.path.basename(b)}")
             if not os.path.exists(f"{d}/ok"):
                 shutil.rmtree(d, ignore_errors=True)
                 rc, out, u = run(collect(b, a, seed, d), env_for(a))
