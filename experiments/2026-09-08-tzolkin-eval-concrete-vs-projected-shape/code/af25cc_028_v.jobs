@@ -1,0 +1,14 @@
+# RECOVERED VERBATIM (not committed). Source: session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/subagents/agent-af25cc40062a4216b.jsonl
+# Extracted from a Write tool call or a 'cat > FILE <<' heredoc in a Bash call; the next line gives the UTC timestamp and original path.
+# Later in-place edits (Edit tool / sed) to this file are NOT reflected.
+# 2026-09-09T07:38:07.347Z Bash -> $F6/v.jobs
+F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6; sed 's|evalab-p25|evalab-p26|; s|/ab/\${name}|/ab26/\${name}|' $F6/q.sh > $F6/q26.sh; chmod +x $F6/q26.sh; mkdir -p $F6/ab26; grep -n "evalab-p26\|ab26" $F6/q26.sh
+sed 's|\$F6/q.sh|$F6/q26.sh|' $F6/rq.sh > $F6/rq26.sh; chmod +x $F6/rq26.sh
+sed 's|\$F6/rq.sh|$F6/rq26.sh|' $F6/rdrive.sh > $F6/rdrive26.sh; chmod +x $F6/rdrive26.sh
+cat > $F6/v.jobs <<'EOF'
+v_null|board=0.9,av=0.2,temple=1.2,rs=0.05,ci=0.0,ceiling,pal=1.5,chi=0.7,pneed=0.25|greedy:64|200
+v_old|board=0.8,temple=1.4|greedy:64|800
+v_old|board=0.8,temple=1.4|mcts:256|400
+v_old|board=0.8,temple=1.4|mcts:1024:cp=0.05|400
+EOF
+exec $F6/rdrive26.sh $F6/v.jobs 4 2

@@ -1,0 +1,14 @@
+# RECOVERED VERBATIM (not committed). Source: session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/subagents/agent-af25cc40062a4216b.jsonl
+# Extracted from a Write tool call or a 'cat > FILE <<' heredoc in a Bash call; the next line gives the UTC timestamp and original path.
+# Later in-place edits (Edit tool / sed) to this file are NOT reflected.
+# 2026-09-09T00:34:22.454Z Bash -> $F6/w1b.jobs
+F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6; cat > $F6/w1b.jobs <<'EOF'
+w1_board090|board=0.9|mcts:1024:cp=0.05|400
+w1_ci030|ci=0.3|mcts:1024:cp=0.05|400
+w1_starve070|starve=0.7|mcts:1024:cp=0.05|400
+w1_board100|board=1.0|mcts:1024:cp=0.05|400
+w1_liq070|liq=0.7|mcts:1024:cp=0.05|400
+w1_engine130|engine=1.3|mcts:1024:cp=0.05|400
+w1_engine070|engine=0.7|mcts:1024:cp=0.05|400
+EOF
+ls -d $F6/ab/*mcts1024cp005.jsonl.lock 2>/dev/null | wc -l; exec $F6/drive.sh $F6/w1b.jobs 7 1

@@ -1,0 +1,10 @@
+# RECOVERED VERBATIM: every Bash tool call that invoked evalab directly (not via a heredoc-written script),
+# from the session transcripts named per block. Timestamps UTC. Heredoc script bodies are in the other files here.
+
+######## agent-ae01ce444f2e6f686.jsonl (subagents of c022ad4d-2e63-463b-bc70-9327f34a42b4)
+
+# 2026-09-08T11:06:07.479Z
+SP=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; sed -n '80,140p' $SP/an.py; echo "=== evalab --help ==="; cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && $SP/f3/evalab-p23 --help 2>&1 | head -60; echo "=== p23 rev ==="; cat $SP/f3/evalab-p23.rev
+
+# 2026-09-08T11:13:48.694Z
+ps -eo command | grep -c "evalab-p2[0-9] --ab"; echo "^ evalab processes"; ps -eo command | grep -oE "\-\-agent [^ ]+" | sort | uniq -c | sort -rn; uptime | sed 's/.*load/load/'

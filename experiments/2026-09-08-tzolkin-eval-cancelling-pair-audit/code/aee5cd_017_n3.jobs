@@ -1,0 +1,28 @@
+# RECOVERED VERBATIM (not committed). Source: session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/subagents/agent-aee5cd089ea9a0723.jsonl
+# Extracted from a Write tool call or a 'cat > FILE <<' heredoc in a Bash call; the next line gives the UTC timestamp and original path.
+# Later in-place edits (Edit tool / sed) to this file are NOT reflected.
+# 2026-09-08T10:58:56.870Z Bash -> $S/f4/n3.jobs
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+cat > $S/f4/n3.jobs <<'EOF'
+n_bv025|bv=0.25|greedy:64|1600
+n_bv065|bv=0.65|greedy:64|1600
+n_fs125|fs=1.25|greedy:64|1600
+n_urg050|urg=0.5|greedy:64|1600
+n_ufl010|ufl=0.1|greedy:64|1600
+n_ufl050|ufl=0.5|greedy:64|1600
+n_mgate2|mgate=2|greedy:64|1600
+n_mgate6|mgate=6|greedy:64|1600
+n_monu050|monu=0.5|greedy:64|1600
+n_monu150|monu=1.5|greedy:64|1600
+n_monu150m|monu=1.5|mcts:256|1600
+n_monu050m|monu=0.5|mcts:256|1600
+EOF
+cat > $S/f4/chain-n3.sh <<'EOF'
+#!/bin/bash
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+until grep -q ALLDONE $S/f4/n2.log 2>/dev/null; do sleep 30; done
+$S/f4/drive.sh $S/f4/n3.jobs 6 2 > $S/f4/n3.log 2>&1
+EOF
+chmod +x $S/f4/chain-n3.sh
+nohup $S/f4/chain-n3.sh > /dev/null 2>&1 &
+echo chained; wc -l $S/f4/n3.jobs

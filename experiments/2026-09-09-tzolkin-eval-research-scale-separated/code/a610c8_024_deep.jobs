@@ -1,0 +1,21 @@
+# RECOVERED VERBATIM (not committed). Source: session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/subagents/agent-a610c89b7deabad6f.jsonl
+# Extracted from a Write tool call or a 'cat > FILE <<' heredoc in a Bash call; the next line gives the UTC timestamp and original path.
+# Later in-place edits (Edit tool / sed) to this file are NOT reflected.
+# 2026-09-09T15:27:07.410Z Bash -> $F7/deep.jobs
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7
+cat > $F7/deep.jobs <<'EOF'
+rs015|rs=0.15|mcts:1024:cp=0.05|250
+rs050|rs=0.50|mcts:1024:cp=0.05|250
+rs000|rs=0.0|mcts:1024:cp=0.05|250
+rs100|rs=1.0|mcts:1024:cp=0.05|250
+sh_early|rs=0.25,rcap=99,rpow=1.3|mcts:1024:cp=0.05|180
+sh_hard|rs=0.6,rcap=99,rpow=2.5|mcts:1024:cp=0.05|180
+sh_pow06|rs=0.15,rpow=0.6|mcts:1024:cp=0.05|180
+st_monu08|rmonu=0.8|mcts:1024:cp=0.05|180
+tk_t5_15|tik5=1.5|mcts:1024:cp=0.05|180
+tk_gear115|tik=1.15|mcts:1024:cp=0.05|180
+EOF
+# remove the deep cells from the main queue so the two drivers cannot collide
+grep -v 'mcts:1024' $F7/all.jobs > $F7/all2.jobs; mv $F7/all2.jobs $F7/all.jobs
+nohup $F7/drive.sh $F7/deep.jobs 4 1 > $F7/logs/deep.log 2>&1 &
+sleep 6; ps -eo args= | grep 'evalab-r' | grep -v grep | grep -oE '\-\-out [^ ]+' | sort | uniq -c | awk '$1>1 {print "DUP:",$2}'; echo "procs: $(ps -eo args= | grep -cE 'evalab-r[0-9] --')"

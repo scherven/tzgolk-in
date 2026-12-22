@@ -1,0 +1,52 @@
+# RECOVERED VERBATIM (not committed). Source: session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/subagents/agent-aee5cd089ea9a0723.jsonl
+# Extracted from a Write tool call or a 'cat > FILE <<' heredoc in a Bash call; the next line gives the UTC timestamp and original path.
+# Later in-place edits (Edit tool / sed) to this file are NOT reflected.
+# 2026-09-08T10:42:19.844Z Bash -> $S/f4/n1.jobs
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+cat > $S/f4/n1.jobs <<'EOF'
+n_tempo044|tempo=0.44|greedy:64|1600
+n_tempo048|tempo=0.48|greedy:64|1600
+n_tempo056|tempo=0.56|greedy:64|1600
+n_tempo060|tempo=0.60|greedy:64|1600
+n_tempo070|tempo=0.70|greedy:64|1600
+n_tempo080|tempo=0.80|greedy:64|1600
+n_av000|av=0.0|greedy:64|1600
+n_av010|av=0.1|greedy:64|1600
+n_av030|av=0.3|greedy:64|1600
+n_av040|av=0.4|greedy:64|1600
+n_av060|av=0.6|greedy:64|1600
+n_pal100|pal=1.0|greedy:64|1600
+n_pal120|pal=1.2|greedy:64|1600
+n_pal135|pal=1.35|greedy:64|1600
+n_pal165|pal=1.65|greedy:64|1600
+n_pal180|pal=1.8|greedy:64|1600
+n_chi050|chi=0.5|greedy:64|1600
+n_chi060|chi=0.6|greedy:64|1600
+n_chi080|chi=0.8|greedy:64|1600
+n_chi090|chi=0.9|greedy:64|1600
+n_chi100|chi=1.0|greedy:64|1600
+n_sp100|sp=1.0|greedy:64|1600
+n_sp160|sp=1.6|greedy:64|1600
+n_sp280|sp=2.8|greedy:64|1600
+n_sp340|sp=3.4|greedy:64|1600
+n_tn100tf065|tnear=1.0,tfar=0.65|greedy:64|1600
+n_tn070tf045|tnear=0.7,tfar=0.45|greedy:64|1600
+n_tn100tf055|tnear=1.0|greedy:64|1600
+n_tn085tf040|tfar=0.4|greedy:64|1600
+n_tn085tf070|tfar=0.7|greedy:64|1600
+n_acap30|acap=3.0|greedy:64|1600
+n_acap40|acap=4.0|greedy:64|1600
+n_acap50|acap=5.0|greedy:64|1600
+n_acap80|acap=8.0|greedy:64|1600
+n_acap99|acap=99.0|greedy:64|1600
+n_climb00|climb=0.0|greedy:64|1600
+n_climb20|climb=0.2|greedy:64|1600
+n_tik1_04|tik1=0.4|greedy:64|1600
+n_tik1_07|tik1=0.7|greedy:64|1600
+n_tik1_14|tik1=1.4|greedy:64|1600
+n_gtik085|tik=0.85|greedy:64|1600
+n_gtik115|tik=1.15|greedy:64|1600
+EOF
+wc -l $S/f4/n1.jobs
+nohup $S/f4/drive.sh $S/f4/n1.jobs 6 2 > $S/f4/n1.log 2>&1 &
+sleep 20; cat $S/f4/n1.log; echo "---"; uptime

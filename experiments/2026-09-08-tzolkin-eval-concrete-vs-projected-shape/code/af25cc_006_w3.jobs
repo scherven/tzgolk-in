@@ -1,0 +1,37 @@
+# RECOVERED VERBATIM (not committed). Source: session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/subagents/agent-af25cc40062a4216b.jsonl
+# Extracted from a Write tool call or a 'cat > FILE <<' heredoc in a Bash call; the next line gives the UTC timestamp and original path.
+# Later in-place edits (Edit tool / sed) to this file are NOT reflected.
+# 2026-09-09T00:31:32.153Z Bash -> $F6/w3.jobs
+F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6; cat > $F6/w3.jobs <<'EOF'
+w3_av000|av=0.0|mcts:1024:cp=0.05|250
+w3_av040|av=0.4|mcts:1024:cp=0.05|250
+w3_tempo044|tempo=0.44|mcts:1024:cp=0.05|250
+w3_tempo060|tempo=0.60|mcts:1024:cp=0.05|250
+w3_acap030|acap=3.0|mcts:1024:cp=0.05|250
+w3_chi060|chi=0.6|mcts:1024:cp=0.05|250
+w3_chi080|chi=0.8|mcts:1024:cp=0.05|250
+w3_pal135|pal=1.35|mcts:1024:cp=0.05|250
+w3_pal165|pal=1.65|mcts:1024:cp=0.05|250
+w3_sn2_075|sn2=0.75|mcts:1024:cp=0.05|250
+w3_ufl010|ufl=0.1|mcts:1024:cp=0.05|250
+w3_ufl050|ufl=0.5|mcts:1024:cp=0.05|250
+w3_climb020|climb=0.2|mcts:1024:cp=0.05|250
+w3_rs050|rs=0.5|mcts:1024:cp=0.05|250
+EOF
+cat > $F6/w3g.jobs <<'EOF'
+w3_av000|av=0.0|greedy:64|800
+w3_av040|av=0.4|greedy:64|800
+w3_tempo044|tempo=0.44|greedy:64|800
+w3_tempo060|tempo=0.60|greedy:64|800
+w3_acap030|acap=3.0|greedy:64|800
+w3_chi060|chi=0.6|greedy:64|800
+w3_chi080|chi=0.8|greedy:64|800
+w3_pal135|pal=1.35|greedy:64|800
+w3_pal165|pal=1.65|greedy:64|800
+w3_sn2_075|sn2=0.75|greedy:64|800
+w3_ufl010|ufl=0.1|greedy:64|800
+w3_ufl050|ufl=0.5|greedy:64|800
+w3_climb020|climb=0.2|greedy:64|800
+w3_rs050|rs=0.5|greedy:64|800
+EOF
+exec $F6/drive.sh $F6/w3g.jobs 2 2

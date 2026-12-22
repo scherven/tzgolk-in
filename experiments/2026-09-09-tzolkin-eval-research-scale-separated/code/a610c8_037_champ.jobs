@@ -1,0 +1,10 @@
+# RECOVERED VERBATIM (not committed). Source: session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/subagents/agent-a610c89b7deabad6f.jsonl
+# Extracted from a Write tool call or a 'cat > FILE <<' heredoc in a Bash call; the next line gives the UTC timestamp and original path.
+# Later in-place edits (Edit tool / sed) to this file are NOT reflected.
+# 2026-09-09T18:06:25.392Z Bash -> $F7/champ.jobs
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7
+cat > $F7/champ.jobs <<'EOF'
+rs100|rs=1.0|mcts:8192:cp=0.02:pmin=2|50
+EOF
+nohup $F7/driven.sh $F7/champ.jobs 1 4 > $F7/logs/champ.log 2>&1 &
+sleep 20; ps -eo args= | grep 'mcts:8192' | grep -v grep | head -2 | cut -c1-120; date +%H:%M; sysctl -n vm.swapusage

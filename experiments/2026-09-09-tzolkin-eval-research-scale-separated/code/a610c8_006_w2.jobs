@@ -1,0 +1,43 @@
+# RECOVERED VERBATIM (not committed). Source: session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/subagents/agent-a610c89b7deabad6f.jsonl
+# Extracted from a Write tool call or a 'cat > FILE <<' heredoc in a Bash call; the next line gives the UTC timestamp and original path.
+# Later in-place edits (Edit tool / sed) to this file are NOT reflected.
+# 2026-09-09T14:46:19.503Z Bash -> $F7/w2.jobs
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7
+cat > $F7/w2.jobs <<'EOF'
+up_rs005|rs=0.05|greedy:64|300
+up_rs050|rs=0.5|greedy:64|300
+up_rs100|rs=1.0|greedy:64|300
+up_rs005|rs=0.05|mcts:256|300
+up_rs050|rs=0.5|mcts:256|300
+up_rs100|rs=1.0|mcts:256|300
+EOF
+cat > $F7/upq.sh <<'EOF'
+#!/bin/bash
+F7=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f7
+IFS='|' read -r name spec ag blocks base seed <<< "$1"
+base=${base:-head}
+tag=$(echo $ag | tr -d ':' | tr -d '=' | tr -d '.')
+out=$F7/up/${name}_${tag}.jsonl
+export RAYON_NUM_THREADS=${THR:-1}
+for try in $(seq 1 20); do
+  have=0; [ -f "$out" ] && have=$(wc -l < "$out" | tr -d ' ')
+  [ "$have" -ge "$blocks" ] && { echo "$(date +%H:%M:%S) FULL $name $ag n=$have" >> $F7/q.log; exit 0; }
+  if ps -Ao args= | grep -F -- "--out $out" | grep -qv grep; then echo "ORPHAN writer on $out"; exit 3; fi
+  cd $F7/tree/rs
+  echo "$(date +%H:%M:%S) START-UP $name | $spec | $ag | $blocks blk (have $have)" >> $F7/q.log
+  $F7/evalab-r2 --uptake "$spec" --base "$base" --agent $ag --games $((blocks*4)) --out "$out" 2>>$F7/q.time >/dev/null
+  sleep 2
+done
+EOF
+chmod +x $F7/upq.sh
+cat > $F7/updrive.sh <<'EOF'
+#!/bin/bash
+F7=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f7
+jobs=$1; par=${2:-4}; export THR=${3:-1}
+grep -v '^#' "$jobs" | grep -v '^$' | xargs -P $par -n 1 $F7/upq.sh
+echo "$(date +%H:%M:%S) ==== $(basename $jobs) UPTAKE DONE ====" >> $F7/q.log
+EOF
+chmod +x $F7/updrive.sh
+rm -f $F7/up/null_greedy64.jsonl
+nohup $F7/updrive.sh $F7/w2.jobs 3 1 > $F7/logs/w2.log 2>&1 &
+echo started $!

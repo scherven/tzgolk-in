@@ -1,0 +1,16 @@
+# RECOVERED VERBATIM (not committed). Source: session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/subagents/agent-a610c89b7deabad6f.jsonl
+# Extracted from a Write tool call or a 'cat > FILE <<' heredoc in a Bash call; the next line gives the UTC timestamp and original path.
+# Later in-place edits (Edit tool / sed) to this file are NOT reflected.
+# 2026-09-09T17:15:04.545Z Bash -> $F7/deep.jobs
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7
+pkill -f 'f7/drive.sh .*deep.jobs'; pkill -f 'xargs -P 5'; sleep 1
+pkill -f 'rpow=0.6 --base head --agent mcts:1024'; pkill -f 'rpow=1.5 --base head --agent mcts:1024'; sleep 2
+cat > $F7/deep.jobs <<'EOF'
+tk_t5_15|tik5=1.5|mcts:1024:cp=0.05|250
+tk_t1_15|tik1=1.5|mcts:1024:cp=0.05|200
+sh_pow15|rs=0.15,rpow=1.5|mcts:1024:cp=0.05|200
+sh_pow06|rs=0.15,rpow=0.6|mcts:1024:cp=0.05|200
+EOF
+rm -rf $F7/ab/*.lock
+nohup $F7/drive.sh $F7/deep.jobs 3 3 > $F7/logs/deep4.log 2>&1 &
+sleep 8; ps -eo args= | grep 'evalab-r' | grep -v grep | grep -oE '\-\-out [^ ]+' | sort | uniq -c | awk '$1>1{print "DUP",$2}'; ps -eo args= | grep 'evalab-r' | grep -v grep | grep -oE '\-\-ab [^ ]+ .*--agent [^ ]+' | sed 's/--base head//' | sort

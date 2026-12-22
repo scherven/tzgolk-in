@@ -1,0 +1,18 @@
+# RECOVERED VERBATIM (not committed). Source: session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/subagents/agent-a3b04e991bee6808b.jsonl
+# Extracted from a Write tool call or a 'cat > FILE <<' heredoc in a Bash call; the next line gives the UTC timestamp and original path.
+# Later in-place edits (Edit tool / sed) to this file are NOT reflected.
+# 2026-09-07T22:44:26.597Z Bash -> lab/cand.list
+SP=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd $SP/evalx; cat > lab/cand.list <<'EOF'
+c-diff diff
+c-npal n_pal
+c-diff-npal diff n_pal
+c-base base
+EOF
+cat > lab/oneply.list <<'EOF'
+o-base base
+o-diff diff
+o-npal n_pal
+o-diff-npal diff n_pal
+o-table table
+EOF
+echo "lists written"; grep -cE '^\[done' out/dec.log

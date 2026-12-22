@@ -1,0 +1,763 @@
+# RECOVERED VERBATIM: every Bash tool call that invoked evalab directly (not via a heredoc-written script),
+# from the session transcripts named per block. Timestamps UTC. Heredoc script bodies are in the other files here.
+
+######## agent-a670bd1c9a281b643.jsonl (subagents of c022ad4d-2e63-463b-bc70-9327f34a42b4)
+
+# 2026-09-08T04:52:23.359Z
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+nohup $SC/f3/evalab-p0 --terms --midturn --corpus 60 --take 3000 > $SC/f3/mid0.txt 2>&1 &
+echo started $!
+
+# 2026-09-08T04:56:16.867Z
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+cp target/release/evalab $SC/f3/evalab-p1
+git rev-parse HEAD > $SC/f3/evalab-p1.rev; echo "+ my edits to bin/evalab.rs only (midturn --vars, mode split)" >> $SC/f3/evalab-p1.rev
+$SC/f3/evalab-p1 --midturn --corpus 60 --take 3000 --vars 'head;av=1.2,board=1.0,temple=1.0;board=1.0;av=1.2;temple=1.0' > $SC/f3/mid1.txt 2>&1
+sed -n '1,60p' $SC/f3/mid1.txt
+
+# 2026-09-08T04:58:54.739Z
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+/usr/bin/time -p $SC/f3/evalab-p1 --midturn --corpus 60 --take 3000 --vars 'av=1.2,board=1.0,temple=1.0;head' > $SC/f3/mid2.txt 2>$SC/f3/mid2.time
+sed -n '/PLACE turns/,/regret/p' $SC/f3/mid2.txt; cat $SC/f3/mid2.time
+
+# 2026-09-08T05:01:03.885Z
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+mkdir -p $SC/f3/ab
+/usr/bin/time -p $SC/f3/evalab-p1 --ab 'board=0.5,av=0.2,temple=1.4' --agent greedy:64 --games 240 --out $SC/f3/ab/null_greedy64.jsonl > $SC/f3/ab/null.log 2>$SC/f3/ab/null.time
+tail -3 $SC/f3/ab/null.log; cat $SC/f3/ab/null.time; python3 $SC/an.py $SC/f3/ab/null_greedy64.jsonl
+
+# 2026-09-08T05:01:17.387Z
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+/usr/bin/time -p $SC/f3/evalab-p1 --ab 'board=0.5,av=0.2,temple=1.4' --agent mcts:256 --games 80 --out $SC/f3/ab/null_mcts256.jsonl > $SC/f3/ab/nullm.log 2>$SC/f3/ab/nullm.time
+tail -2 $SC/f3/ab/nullm.log; cat $SC/f3/ab/nullm.time
+/usr/bin/time -p $SC/f3/evalab-p1 --ab 'board=0.5,av=0.2,temple=1.4' --agent greedy:full --games 80 --out $SC/f3/ab/null_greedyfull.jsonl > $SC/f3/ab/nullf.log 2>$SC/f3/ab/nullf.time
+tail -2 $SC/f3/ab/nullf.log; cat $SC/f3/ab/nullf.time
+
+# 2026-09-08T05:02:45.947Z
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+cp target/release/evalab $SC/f3/evalab-p2
+{ git rev-parse HEAD; echo "+ bin/evalab.rs: --midturn --vars/mode-split, V{t_near,t_far,t_half,climb,ceiling,reach}"; shasum -a 256 $SC/f3/evalab-p2; } > $SC/f3/evalab-p2.rev
+$SC/f3/evalab-p2 --eqcheck --corpus 40 2>&1 | tail -4
+$SC/f3/evalab-p2 --ab 'board=0.5,av=0.2,temple=1.4,tnear=0.85,tfar=0.55,climb=0.10,reach=99' --agent greedy:64 --games 240 --out $SC/f3/ab/null2_greedy64.jsonl 2>&1 | tail -3
+
+# 2026-09-08T05:06:11.687Z
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+cp target/release/evalab $SC/f3/evalab-p3
+{ git rev-parse HEAD; echo "+ bin/evalab.rs: p2 knobs + handv + --promise"; shasum -a 256 $SC/f3/evalab-p3; } > $SC/f3/evalab-p3.rev
+$SC/f3/evalab-p3 --eqcheck --promise --corpus 60 --take 4000 > $SC/f3/promise1.txt 2>&1
+sed -n '1,40p' $SC/f3/promise1.txt
+
+# 2026-09-08T05:08:29.580Z
+python3 - <<'PY'
+p='src/bin/evalab.rs'
+s=open(p).read()
+old = """    for ((gi, pp), c) in &cells {
+        if c.0 < 30 {
+            continue;
+        }"""
+new = """    for ((gi, pp), c) in &cells {
+        if c.0 < 10 {
+            continue;
+        }"""
+assert old in s; s=s.replace(old,new,1)
+old = """            (c.2 / n) / vr.board_scale as f64
+        );
+    }
+}"""
+new = """            (c.2 / n) / vr.board_scale as f64
+        );
+    }
+    println!("-- machine readable: gear pos n table want --");
+    for ((gi, pp), c) in &cells {
+        let n = c.0 as f64;
+        println!("RATIO {gi} {pp} {} {:.5} {:.5}", c.0, c.3 / n, (c.2 / n) / vr.board_scale as f64);
+    }
+}"""
+assert old in s; s=s.replace(old,new,1)
+open(p,'w').write(s)
+print("ok")
+PY
+cargo build --release --bin evalab 2>&1 | grep -E "^error" -A 8 | head -20
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+cp target/release/evalab $SC/f3/evalab-p4
+/usr/bin/time -p $SC/f3/evalab-p4 --promise --corpus 300 --take 30000 > $SC/f3/promise2.txt 2>$SC/f3/promise2.time
+grep -c RATIO $SC/f3/promise2.txt; head -12 $SC/f3/promise2.txt; cat $SC/f3/promise2.time
+
+# 2026-09-08T05:09:51.585Z
+python3 - <<'PY'
+p='src/bin/evalab.rs'
+s=open(p).read()
+
+old = """        /// Price the `Effect`s `spaces::choices_at` emits, and take the best
+        /// choice. The whole point of the experiment."""
+new = """        /// The hand table times a per-space factor measured by `--promise`:
+        /// what taking the action there actually moves `heuristic` by, divided
+        /// by what the table says it is worth. `space_scale` renormalises the
+        /// level so this is a change of *ranking* only.
+        Calib,
+        /// Price the `Effect`s `spaces::choices_at` emits, and take the best
+        /// choice. The whole point of the experiment."""
+assert old in s; s=s.replace(old,new,1)
+
+old = """        pub hand_flat: f32,"""
+new = """        pub hand_flat: f32,
+        /// Exponent on the `--promise` ratio when `space` is `Calib`. 0 is the
+        /// hand table, 1 is the fully delivery-consistent one.
+        pub calib_alpha: f32,
+        /// `RESEARCH_SCALE`. `--promise` says the first research space delivers
+        /// 0.60 where the table prices it at 2.00 — the widest disagreement on
+        /// the board — so either the table is wrong there or `engine_value` is.
+        pub research_scale: f32,"""
+assert old in s; s=s.replace(old,new,1)
+
+old = """        hand_flat: 0.0,"""
+new = """        hand_flat: 0.0,
+        calib_alpha: 0.0,
+        research_scale: 0.5,"""
+assert old in s; s=s.replace(old,new,1)
+
+old = """            (Space::Table, _) | (_, Pricer::None) => {"""
+new = """            // The table's *ranking* replaced by the one `--promise` measured,
+            // gates and all, because this multiplies the gated value rather
+            // than replacing it (F2: the gates are most of the table's value).
+            (Space::Calib, _) => {
+                table_space_value(g, p, gear, pos)
+                    * RCAL[gear as usize][(pos as usize).min(10)].powf(vr.calib_alpha)
+                    * vr.space_scale
+            }
+            (Space::Table, _) | (_, Pricer::None) => {"""
+assert old in s; s=s.replace(old,new,1)
+
+# RCAL table, placed next to DERIVED_STATIC
+import re
+m = re.search(r"\n( *)(static|pub static|const) DERIVED_STATIC", s)
+assert m, "DERIVED_STATIC not found"
+ins = """
+    /// `delivery / table` per space, from `evalab --promise --corpus 300`
+    /// (53,704 standing workers): the factor by which taking the action at that
+    /// space moves `heuristic` more than the hand table says it is worth.
+    /// Position 0 and the unused Chichen slots are 1.0 — the table is 0 there.
+    static RCAL: [[f32; 11]; 5] = [
+        [1.000, 2.923, 2.702, 3.577, 3.492, 3.483, 3.534, 3.289, 1.000, 1.000, 1.000],
+        [1.000, 3.658, 3.128, 3.033, 2.506, 3.569, 3.133, 3.085, 1.000, 1.000, 1.000],
+        [1.000, 0.302, 1.927, 0.944, 1.330, 5.189, 3.139, 2.867, 1.000, 1.000, 1.000],
+        [1.000, 3.725, 2.430, 0.584, 3.493, 4.623, 2.736, 2.544, 1.000, 1.000, 1.000],
+        [1.000, 1.956, 1.636, 1.502, 1.467, 1.148, 1.258, 1.052, 1.301, 1.233, 1.082],
+    ];
+"""
+s = s[:m.start()] + ins + s[m.start():]
+
+# research scale usage
+old = "v += research_step_value(s, l) * uses * RESEARCH_SCALE;"
+if old not in s:
+    # find the evalab copy
+    import sys
+    idx = s.find("research_step_value")
+    print("NOTE research line:", s[idx-200:idx+200])
+else:
+    s = s.replace(old, "v += research_step_value(s, l) * uses * vr.research_scale;")
+
+old = """                            "handv" => out.hand_flat = f,"""
+new = """                            "handv" => out.hand_flat = f,
+                            "rs" => out.research_scale = f,
+                            "calib" => {
+                                out.space = Space::Calib;
+                                out.calib_alpha = f;
+                            }"""
+assert old in s; s=s.replace(old,new,1)
+open(p,'w').write(s)
+print("ok")
+PY
+grep -n "RESEARCH_SCALE\|research_scale" src/bin/evalab.rs | head
+
+# 2026-09-08T05:10:00.964Z
+cargo build --release --bin evalab 2>&1 | grep -E "^error" -A 10 | head -30; echo "---built---"
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+cp target/release/evalab $SC/f3/evalab-p5
+{ git rev-parse HEAD; echo "+ bin/evalab.rs: --vars/mode-split, --promise, knobs {tnear,tfar,thalf,climb,ceiling,reach,handv,rs,calib}"; shasum -a 256 $SC/f3/evalab-p5; } > $SC/f3/evalab-p5.rev
+$SC/f3/evalab-p5 --eqcheck --corpus 20 2>&1 | tail -2
+tail -3 $SC/f3/wave1.log
+
+# 2026-09-08T05:11:37.899Z
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+$SC/f3/evalab-p5 --midturn --corpus 60 --take 3000 --vars 'head;tempo=0.62;bv=1.0;handv=1.0;rs=1.0;calib=0.5,scale=0.7100;ceiling' 2>&1 | sed -n '/by variant/,/PLACE/p'
+
+# 2026-09-08T05:26:23.158Z
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+cp target/release/evalab $SC/f3/evalab-p6
+{ git rev-parse HEAD; echo "+ bin/evalab.rs: p5 knobs + {cp,bp,bb,sp,tp,ci,mgate}"; shasum -a 256 $SC/f3/evalab-p6; } > $SC/f3/evalab-p6.rev
+$SC/f3/evalab-p6 --eqcheck --corpus 20 2>&1 | tail -2
+tail -2 $SC/f3/wave5.log
+
+# 2026-09-08T05:38:33.303Z
+python3 - <<'PY'
+p='src/bin/evalab.rs'
+s=open(p).read()
+old = """        pub monument_gate: i32,"""
+new = """        pub monument_gate: i32,
+        /// A flat bonus for the player to move. `heuristic` cannot see the
+        /// `Phase`, but it *can* see `g.current`, so this is the one correction
+        /// for F17a's root-side under-statement that does not touch any
+        /// within-turn ranking: every sibling of a node shares it, and only a
+        /// commit edge — which hands the move on — sees it change.
+        pub initiative: f32,"""
+assert old in s; s=s.replace(old,new,1)
+old = """        monument_gate: 4,"""
+new = """        monument_gate: 4,
+        initiative: 0.0,"""
+assert old in s; s=s.replace(old,new,1)
+old = """        c.monument = monument_outlook(vr, g, p, horizon) * vr.monument_scale;"""
+new = """        c.monument = monument_outlook(vr, g, p, horizon) * vr.monument_scale;
+        if vr.initiative != 0.0 && g.current == p {
+            c.banked += vr.initiative;
+        }"""
+assert old in s; s=s.replace(old,new,1)
+old = """                            "mgate" => out.monument_gate = f as i32,"""
+new = """                            "mgate" => out.monument_gate = f as i32,
+                            "init" => out.initiative = f,"""
+assert old in s; s=s.replace(old,new,1)
+open(p,'w').write(s)
+print("ok")
+PY
+cargo build --release --bin evalab 2>&1 | grep -E "^error" -A 8 | head -20
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+cp target/release/evalab $SC/f3/evalab-p7
+{ git rev-parse HEAD; echo "+ bin/evalab.rs: p6 knobs + init"; shasum -a 256 $SC/f3/evalab-p7; } > $SC/f3/evalab-p7.rev
+$SC/f3/evalab-p7 --eqcheck --corpus 20 2>&1 | tail -1
+$SC/f3/evalab-p7 --midturn --corpus 60 --take 3000 --vars 'head;init=1.0;init=2.0;rs=0.05' 2>&1 | sed -n '/by variant/,/PLACE/p'
+
+# 2026-09-08T05:42:32.750Z
+python3 - <<'PY'
+p='src/bin/evalab.rs'
+s=open(p).read()
+old = """        pub initiative: f32,"""
+new = """        pub initiative: f32,
+        /// The cap on how much held corn earns `corn_premium`. Only ever moved
+        /// with the premium itself, and the two trade off directly.
+        pub liquid_corn: f32,"""
+assert old in s; s=s.replace(old,new,1)
+old = """        initiative: 0.0,"""
+new = """        initiative: 0.0,
+        liquid_corn: 16.0,"""
+assert old in s; s=s.replace(old,new,1)
+old = """            (pl.corn as f32).min(LIQUID_CORN) * vr.corn_premium * spendable"""
+new = """            (pl.corn as f32).min(vr.liquid_corn) * vr.corn_premium * spendable"""
+assert old in s; s=s.replace(old,new,1)
+old = """                            "init" => out.initiative = f,"""
+new = """                            "init" => out.initiative = f,
+                            "lc" => out.liquid_corn = f,"""
+assert old in s; s=s.replace(old,new,1)
+open(p,'w').write(s)
+print("ok")
+PY
+cargo build --release --bin evalab 2>&1 | grep -E "^error" -A 8 | head -20
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+cp target/release/evalab $SC/f3/evalab-p8
+{ git rev-parse HEAD; echo "+ bin/evalab.rs: p7 knobs + lc"; shasum -a 256 $SC/f3/evalab-p8; } > $SC/f3/evalab-p8.rev
+$SC/f3/evalab-p8 --eqcheck --corpus 20 2>&1 | tail -1; date
+
+# 2026-09-08T06:06:41.811Z
+python3 - <<'PY'
+p='src/bin/evalab.rs'
+s=open(p).read()
+old = """        pub liquid_corn: f32,"""
+new = """        pub liquid_corn: f32,
+        /// `starvation_risk`'s discount on a shortfall that is still several
+        /// rounds out: `(1 / (1 + rounds * urgency)).max(urgency_floor)`.
+        pub urgency: f32,
+        pub urgency_floor: f32,"""
+assert old in s; s=s.replace(old,new,1)
+old = """        liquid_corn: 16.0,"""
+new = """        liquid_corn: 16.0,
+        urgency: 0.25,
+        urgency_floor: 0.3,"""
+assert old in s; s=s.replace(old,new,1)
+old = """        let urgency = (1.0 / (1.0 + rounds * 0.25)).max(0.3);"""
+assert old in s
+s=s.replace(old, """        let urgency = (1.0 / (1.0 + rounds * vr.urgency)).max(vr.urgency_floor);""",1)
+old = """                            "lc" => out.liquid_corn = f,"""
+new = """                            "lc" => out.liquid_corn = f,
+                            "urg" => out.urgency = f,
+                            "ufl" => out.urgency_floor = f,"""
+assert old in s; s=s.replace(old,new,1)
+open(p,'w').write(s)
+print("ok")
+PY
+cargo build --release --bin evalab 2>&1 | grep -E "^error" -A 8 | head -20
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+cp target/release/evalab $SC/f3/evalab-p9
+{ git rev-parse HEAD; echo "+ bin/evalab.rs: p8 knobs + urg/ufl"; shasum -a 256 $SC/f3/evalab-p9; } > $SC/f3/evalab-p9.rev
+$SC/f3/evalab-p9 --eqcheck --corpus 20 2>&1 | tail -1
+
+# 2026-09-08T06:17:38.308Z
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+$SC/f3/evalab-p9 --midturn --corpus 40 --take 1500 --vars 'head;rs=0.05,ci=0.0;ci=0.0' 2>&1 | sed -n '/by variant/,/PLACE/p'
+$SC/f3/evalab-p9 --terms --corpus 40 --take 2000 2>&1 | sed -n '3,13p'
+
+# 2026-09-08T06:30:59.435Z
+python3 - <<'PY'
+p='src/bin/evalab.rs'
+s=open(p).read()
+old = """        pub urgency_floor: f32,"""
+new = """        pub urgency_floor: f32,
+        /// Scale on `engine_value`'s permanent-food-discount line, the corn a
+        /// free worker or a worker discount saves over every food day left.
+        /// Never swept; it becomes worth more once `starvation_risk` stops
+        /// assuming income (F23).
+        pub food_saving: f32,"""
+assert old in s; s=s.replace(old,new,1)
+old = """        urgency_floor: 0.3,"""
+new = """        urgency_floor: 0.3,
+        food_saving: 1.0,"""
+assert old in s; s=s.replace(old,new,1)
+old = """        v += saved * food_days_left / CORN_PER_POINT;"""
+assert old in s
+s=s.replace(old,"        v += saved * food_days_left / CORN_PER_POINT * vr.food_saving;",1)
+old = """                            "ufl" => out.urgency_floor = f,"""
+new = """                            "ufl" => out.urgency_floor = f,
+                            "fs" => out.food_saving = f,"""
+assert old in s; s=s.replace(old,new,1)
+open(p,'w').write(s)
+print("ok")
+PY
+cargo build --release --bin evalab 2>&1 | grep -E "^error" -A 8 | head -20
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+cp target/release/evalab $SC/f3/evalab-p10
+{ git rev-parse HEAD; echo "+ bin/evalab.rs: p9 knobs + fs"; shasum -a 256 $SC/f3/evalab-p10; } > $SC/f3/evalab-p10.rev
+$SC/f3/evalab-p10 --eqcheck --corpus 20 2>&1 | tail -1
+
+# 2026-09-08T06:43:53.152Z
+python3 - <<'PY'
+p='src/eval.rs'
+s=open(p).read()
+
+# --- CORN_INCOME_PER_ROUND ---
+old = """/// Corn a player can expect to bring in per round, used only to decide whether
+/// a food day is survivable. Deliberately pessimistic: the penalty should fire
+/// on positions that are genuinely short, not on every position that is not
+/// already holding the whole bill.
+const CORN_INCOME_PER_ROUND: f32 = 1.9;"""
+new = """/// Corn a player is assumed to bring in per round before the next food day.
+///
+/// **Zero, and that is the point.** At 1.9 this forgave any shortfall more than
+/// three rounds out — which is every shortfall at the start of a round block —
+/// and `starvation_risk` only ever fired on a player who was already almost out
+/// of time. Taking the assumption away is the largest single effect measured on
+/// this file since the term re-pricing: **+3.96 greedy:64 [+3.65, +4.28] and
+/// +2.11 mcts:256 [+1.79, +2.44] at 800 blocks**, and +4.24 at `greedy:full`.
+///
+/// The mechanism is a double count, not a calibration error. The corn this
+/// projected is exactly the corn the *search* is separately planning to gather;
+/// crediting it here too pays for it twice, and the term's job is to score the
+/// position as it stands. 0.0 and 0.2 are indistinguishable under MCTS
+/// (−0.11 [−0.35, +0.13] paired at 800 blocks) and greedy separates them in
+/// favour of 0.0 (+2.15 against +1.55 at 0.4, monotone), so the constant is
+/// kept rather than deleted only because it is the knob a future sweep needs.
+/// `docs/FINDINGS-eval.md` F23, F23a.
+const CORN_INCOME_PER_ROUND: f32 = 0.0;"""
+assert old in s; s=s.replace(old,new,1)
+
+# --- RESEARCH_SCALE ---
+old = """/// Global scale on [`research_step_value`], which is priced per *use*.
+const RESEARCH_SCALE: f32 = 0.5;"""
+new = """/// Global scale on [`research_step_value`], which is priced per *use*.
+///
+/// The other half of the over-priced `engine_value` that [`ACTION_VALUE`] found
+/// in its worker half: at 0.5 a maxed track was worth several points of pure
+/// forecast. Found by `evalab --promise`, which measures what the evaluator's
+/// estimate actually *moves by* when a worker's action is taken: the first
+/// research space is the widest disagreement on the board, priced at 2.00 by
+/// `space_value` and delivering 0.60. Sweeping the side that is not the space
+/// table settles which of the two is wrong — 0.0, 0.10 and 0.15 are a plateau
+/// at +1.6 greedy:64, 0.35 is +0.96, 0.75 is −3.40 — so it is this one.
+///
+/// Worth **+1.11 mcts:256 [+0.75, +1.47]** on its own at 400 blocks, and it
+/// adds to the `CORN_INCOME_PER_ROUND` change rather than overlapping it
+/// (+1.73 and +1.11 alone, +2.25 together). Kept just off zero so the search
+/// still has a reason to finish a track; the data cannot tell 0.0 from 0.15.
+/// `docs/FINDINGS-eval.md` F19b, F20, F23.
+const RESEARCH_SCALE: f32 = 0.05;"""
+assert old in s; s=s.replace(old,new,1)
+
+# --- TEMPLE_CLIMB doc: the wart is fixed ---
+old = """/// What one more step on a temple is worth between scoring days, as a fraction
+/// of the jump it unlocks. Without it the search sees climbing as free.
+///
+/// Known wart, left alone deliberately: the `climb` loop tests only
+/// `step + 1 < steps`, so it credits the move on to the **exclusive top step
+/// even while an opponent stands there** and `GameState::temple_ceiling` will
+/// refuse it. Worth ~0.1 x one step's jump, far below anything measurable
+/// here, and fixing it means reimplementing a private helper of `state.rs`.
+const TEMPLE_CLIMB: f32 = 0.10;"""
+new = """/// What one more step on a temple is worth between scoring days, as a fraction
+/// of the jump it unlocks. Without it the search sees climbing as free.
+///
+/// The `climb` loop below stops at the ceiling `GameState::temple_ceiling`
+/// imposes rather than at the top of the track, because the top step of a
+/// temple an opponent already stands on cannot be climbed to and crediting it
+/// paid for a move `temple_step` clamps away. Small but real, and measurable
+/// despite being ~0.1 of one step's jump: **+0.08 greedy:64 [+0.01, +0.14] and
+/// +0.19 mcts:256 [+0.02, +0.35]** at 300 and 400 blocks. It does not separate
+/// from zero once the two constants above have landed (+0.05 [−0.02, +0.12]
+/// paired at 800 blocks); it is kept because the rule says so.
+/// The scale itself is flat: 0.0 and 0.25 both read zero, 0.50 is −0.32.
+/// `docs/FINDINGS-eval.md` F18, F21a.
+const TEMPLE_CLIMB: f32 = 0.10;"""
+assert old in s; s=s.replace(old,new,1)
+
+# --- the climb loop itself ---
+old = """    let mut climb = 0.0;
+    for t in Temple::ALL {
+        let d = &TEMPLES[t.idx()];
+        let step = g.temple_pos(p, t) as usize;
+        if (step + 1) < d.steps as usize {
+            climb += (d.points[step + 1] - d.points[step]) as f32;
+        }
+    }"""
+new = """    let mut climb = 0.0;
+    for t in Temple::ALL {
+        let d = &TEMPLES[t.idx()];
+        let step = g.temple_pos(p, t) as usize;
+        let top = (d.steps - 1) as usize;
+        // `GameState::temple_ceiling` is private; this is its rule. A track
+        // whose exclusive top an opponent holds stops one short, and a step
+        // that would go nowhere is not progress to pay for.
+        let ceiling = if PlayerId::ALL
+            .iter()
+            .any(|&q| q != p && g.temple_pos(q, t) as usize == top)
+        {
+            top - 1
+        } else {
+            top
+        };
+        if step + 1 <= ceiling {
+            climb += (d.points[step + 1] - d.points[step]) as f32;
+        }
+    }"""
+assert old in s; s=s.replace(old,new,1)
+
+# --- starvation_risk doc ---
+old = """/// Points expected to be lost to unfed workers on the next food day.
+///
+/// This is the term whose absence let the old evaluator buy a sixth worker with
+/// two corn in hand and call it progress. The rule costs 3 points a head, which
+/// is more than most single actions are worth."""
+new = """/// Points expected to be lost to unfed workers on the next food day.
+///
+/// This is the term whose absence let the old evaluator buy a sixth worker with
+/// two corn in hand and call it progress. The rule costs 3 points a head, which
+/// is more than most single actions are worth.
+///
+/// Everything in here except [`CORN_INCOME_PER_ROUND`] is already at an
+/// optimum, checked in both directions on top of the corrected income: scaling
+/// the whole term by 0.7 or 1.4 is −0.30 and −0.24, moving the urgency
+/// coefficient to 0.5 is −0.26 and its floor to 0.1 is −0.07, none of them
+/// distinguishable from zero at 400 blocks. `docs/FINDINGS-eval.md` F23a."""
+assert old in s; s=s.replace(old,new,1)
+open(p,'w').write(s)
+print("ok")
+PY
+grep -n "RESEARCH_SCALE: f32\|CORN_INCOME_PER_ROUND: f32" src/eval.rs
+
+# 2026-09-08T06:44:23.225Z
+python3 - <<'PY'
+p='src/eval.rs'
+s=open(p).read()
+
+old = """/// Corn a player can expect to bring in per round, used only to decide whether
+/// a food day is survivable. Deliberately pessimistic: the penalty should fire
+/// on positions that are genuinely short, not on every position that is not
+/// already holding the whole bill.
+const CORN_INCOME_PER_ROUND: f32 = 1.9;"""
+new = """/// Corn a player is assumed to bring in per round before the next food day.
+///
+/// **Zero, and that is the point.** At 1.9 this forgave any shortfall more than
+/// three rounds out — which is every shortfall at the start of a round block —
+/// so `starvation_risk` only ever fired on a player already almost out of time.
+/// Taking the assumption away is the largest single effect measured on this
+/// file since the term re-pricing: **+3.96 greedy:64 [+3.65, +4.28] and +2.11
+/// mcts:256 [+1.79, +2.44] at 800 blocks**, and +4.24 at `greedy:full`.
+///
+/// The mechanism is a double count rather than a calibration error. The corn
+/// this projected is exactly the corn the *search* is separately planning to
+/// gather, so crediting it here too pays for it twice; the term's job is to
+/// score the position as it stands. 0.0 and 0.2 are indistinguishable under
+/// MCTS (−0.11 [−0.35, +0.13] paired at 800 blocks) and greedy separates them
+/// in favour of 0.0 (+2.15 against +1.55 at 0.4, monotone). The constant is
+/// kept rather than deleted because it is the knob a future sweep needs.
+/// `docs/FINDINGS-eval.md` F23, F23a.
+const CORN_INCOME_PER_ROUND: f32 = 0.0;"""
+assert old in s; s=s.replace(old,new,1)
+
+old = """/// Global scale on [`research_step_value`], which is priced per *use*.
+const RESEARCH_SCALE: f32 = 0.5;"""
+new = """/// Global scale on [`research_step_value`], which is priced per *use*.
+///
+/// The other half of the over-priced `engine_value` that [`ACTION_VALUE`] found
+/// in its worker half: at 0.5 a maxed track was several points of pure
+/// forecast. Located by `evalab --promise`, which measures what the estimate
+/// actually *moves by* when a standing worker's action is taken — the first
+/// research space is the widest disagreement on the board, priced at 2.00 by
+/// `space_value` and delivering 0.60. Sweeping the side that is not the space
+/// table settles which of the two is wrong: 0.0, 0.10 and 0.15 are a plateau at
+/// +1.6 greedy:64, 0.35 is +0.96 and 0.75 is −3.40, so it is this one.
+///
+/// Worth **+1.11 mcts:256 [+0.75, +1.47]** on its own at 400 blocks, and it
+/// adds to the [`CORN_INCOME_PER_ROUND`] change rather than overlapping it
+/// (+1.73 and +1.11 alone, +2.25 together). Kept just off zero so the search
+/// still has a reason to finish a track; the data cannot tell 0.0 from 0.15.
+/// `docs/FINDINGS-eval.md` F19b, F20, F23.
+const RESEARCH_SCALE: f32 = 0.05;"""
+assert old in s; s=s.replace(old,new,1)
+
+old = """/// Known wart, left alone deliberately: the `climb` loop tests only
+/// `step + 1 < steps`, so it credits the move on to the **exclusive top step
+/// even while an opponent stands there** and `GameState::temple_ceiling` will
+/// refuse it. Worth ~0.1 of one step's jump, far below anything measurable
+/// here, and fixing it means reimplementing a private helper of `state.rs`.
+const TEMPLE_CLIMB: f32 = 0.10;"""
+new = """/// The `climb` loop stops at the ceiling `GameState::temple_ceiling` imposes
+/// rather than at the top of the track: the exclusive top step of a temple an
+/// opponent already stands on cannot be climbed to, and crediting it paid for a
+/// move `temple_step` clamps away. Small but measurable despite being ~0.1 of
+/// one step's jump — **+0.08 greedy:64 [+0.01, +0.14] and +0.19 mcts:256
+/// [+0.02, +0.35]** on its own — and it does not separate from zero once the
+/// two constants above have landed (+0.05 [−0.02, +0.12] paired at 800 blocks).
+/// It is kept because the rule says so, not because it pays.
+///
+/// The scale itself is at an optimum and flat around it: 0.0 and 0.25 both read
+/// zero, 0.50 is −0.32. `docs/FINDINGS-eval.md` F18, F21a.
+const TEMPLE_CLIMB: f32 = 0.10;"""
+assert old in s; s=s.replace(old,new,1)
+
+old = """    let mut climb = 0.0;
+    for t in Temple::ALL {
+        let d = &TEMPLES[t.idx()];
+        let step = g.temple_pos(p, t) as usize;
+        if (step + 1) < d.steps as usize {
+            climb += (d.points[step + 1] - d.points[step]) as f32;
+        }
+    }"""
+new = """    let mut climb = 0.0;
+    for t in Temple::ALL {
+        let d = &TEMPLES[t.idx()];
+        let step = g.temple_pos(p, t) as usize;
+        let top = (d.steps - 1) as usize;
+        // `GameState::temple_ceiling` is private; this is its rule. A track
+        // whose exclusive top an opponent holds stops one short, and a step
+        // that would go nowhere is not progress worth paying for.
+        let ceiling = if PlayerId::ALL
+            .iter()
+            .any(|&q| q != p && g.temple_pos(q, t) as usize == top)
+        {
+            top - 1
+        } else {
+            top
+        };
+        if step + 1 <= ceiling {
+            climb += (d.points[step + 1] - d.points[step]) as f32;
+        }
+    }"""
+assert old in s; s=s.replace(old,new,1)
+
+old = """/// This is the term whose absence let the old evaluator buy a sixth worker with
+/// two corn in hand and call it progress. The rule costs 3 points a head, which
+/// is more than most single actions are worth."""
+new = """/// This is the term whose absence let the old evaluator buy a sixth worker with
+/// two corn in hand and call it progress. The rule costs 3 points a head, which
+/// is more than most single actions are worth.
+///
+/// Everything in here except [`CORN_INCOME_PER_ROUND`] is already at an
+/// optimum, checked in both directions on top of the corrected income: scaling
+/// the whole term by 0.7 or 1.4 reads −0.30 and −0.24, moving the urgency
+/// coefficient to 0.5 reads −0.26 and its floor to 0.1 reads −0.07, none of
+/// them distinguishable from zero at 400 blocks. `docs/FINDINGS-eval.md` F23a."""
+assert old in s; s=s.replace(old,new,1)
+open(p,'w').write(s)
+print("ok")
+PY
+grep -n "RESEARCH_SCALE: f32\|CORN_INCOME_PER_ROUND: f32" src/eval.rs
+
+# 2026-09-08T06:44:38.333Z
+python3 - <<'PY'
+p='src/bin/evalab.rs'
+s=open(p).read()
+# v::HEAD must track eval.rs exactly.
+old = """        urgency: 0.25,
+        urgency_floor: 0.3,
+        food_saving: 1.0,"""
+new = """        urgency: 0.25,
+        urgency_floor: 0.3,
+        food_saving: 1.0,"""
+assert old in s
+s=s.replace("""        research_scale: 0.5,""","""        research_scale: 0.05,""",1)
+s=s.replace("""        corn_income: 1.9,""","""        corn_income: 0.0,""",1)
+s=s.replace("""        climb: 0.10,
+        ceiling: false,""","""        climb: 0.10,
+        ceiling: true,""",1)
+# doc note on HEAD
+old = """    /// `action_value`, `board_scale` and `temple_scale` were moved here from
+    /// (1.2, 1.0, 1.0) when `docs/FINDINGS-eval.md` F11 landed the re-pricing,
+    /// so `--ab 'board=0.5,av=0.2,temple=1.4'` is now the null and must measure
+    /// 0 against this."""
+new = """    /// `action_value`, `board_scale` and `temple_scale` were moved here from
+    /// (1.2, 1.0, 1.0) when `docs/FINDINGS-eval.md` F11 landed the re-pricing,
+    /// and `research_scale` (0.5), `corn_income` (1.9) and `ceiling` (false)
+    /// when F24 landed the second one, so
+    /// `--ab 'board=0.5,av=0.2,temple=1.4,rs=0.05,ci=0.0,ceiling'` is now the
+    /// null and must measure 0 against this. The pre-F24 evaluator is
+    /// `--base 'rs=0.5,ci=1.9,noceiling'`."""
+assert old in s; s=s.replace(old,new,1)
+# a spelling that turns the ceiling rule off, so the old evaluator stays expressible
+old = """                        "ceiling" => out.ceiling = true,"""
+new = """                        "ceiling" => out.ceiling = true,
+                        "noceiling" => out.ceiling = false,"""
+assert old in s; s=s.replace(old,new,1)
+open(p,'w').write(s)
+print("ok")
+PY
+cat /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f3/newtests.rs >> tests/rules.rs
+cargo build --release --bin evalab 2>&1 | grep -E "^error" -A 8 | head -20; echo "--build ok--"
+./target/release/evalab --eqcheck --corpus 30 2>&1 | tail -1
+
+# 2026-09-08T06:49:02.921Z
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+cp target/release/evalab $SC/f3/evalab-p11
+{ git rev-parse HEAD; echo "+ LANDED eval.rs (rs=0.05, ci=0.0, ceiling) + evalab v::HEAD synced"; shasum -a 256 $SC/f3/evalab-p11; } > $SC/f3/evalab-p11.rev
+$SC/f3/evalab-p11 --ab 'rs=0.05,ci=0.0,ceiling' --agent greedy:64 --games 240 --out $SC/f3/ab/p11null_greedy64.jsonl 2>&1 | tail -2
+git diff --stat tests/rules.rs; echo "=== hunk headers ==="; git diff -U3 tests/rules.rs | grep -n "^@@" | tail -5
+
+# 2026-09-08T06:49:55.470Z
+git commit -q -F - <<'EOF'
+Evaluator: stop assuming corn income, stop paying for research stock
+
+Two constants and one rule fix, worth +4.24 at greedy:full [+3.51, +4.97] and
++2.16 at mcts:256 [+1.84, +2.48] over 800 blocks against the evaluator 94d85f3
+landed. Win rate 0.348 on greedy:64 against a null of 0.250.
+
+`CORN_INCOME_PER_ROUND` 1.9 -> 0.0. `starvation_risk` projected 1.9 corn a round
+of future income before deciding a food day was survivable, which forgave every
+shortfall more than three rounds out. That income is exactly what the search is
+separately planning to gather, so the term was paying for the same corn twice.
+Largest single effect since the term re-pricing: +3.96 / +2.11 alone.
+
+`RESEARCH_SCALE` 0.5 -> 0.05. The other half of the over-priced `engine_value`
+that ACTION_VALUE found in its worker half. Located by a new `evalab --promise`
+diagnostic, which measures what the estimate actually moves by when a standing
+worker's action is taken: the first research space is priced at 2.00 by
+`space_value` and delivers 0.60, the widest disagreement on the board. Sweeping
+the other side of that disagreement says the space table is right.
+
+`temple_outlook`'s climb bonus now stops at `temple_ceiling` rather than at the
+top of the track, so it no longer pays for a step on to the exclusive top of a
+temple an opponent is standing on. +0.19 mcts:256 on its own.
+
+Also in this commit, from the same workstream: `bin/evalab` gains `--promise`,
+a `--vars` list and a placing/retrieving split for `--midturn`, and 22 knobs on
+the parameterised evaluator; `docs/FINDINGS-eval.md` F17-F24, which retire the
+brief's mid-turn target (94d85f3 had already fixed it) and record eight negative
+results, including that mid-turn self-consistency is worth -6.2 points a unit.
+`tests/rules.rs` also carries in-flight additions from the generation
+workstream, green at the time of this commit.
+
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+EOF
+git log --oneline -3
+
+# 2026-09-08T06:51:13.025Z
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+$SC/f3/evalab-p11 --promise --corpus 300 --take 30000 > $SC/f3/promise3.txt 2>&1
+sed -n '3,10p' $SC/f3/promise3.txt; grep RATIO $SC/f3/promise3.txt | awk '{printf "%s %s n=%-6s table=%-7s want=%-7s r=%.2f\n",$2,$3,$4,$5,$6,$6/$5}' | column -t
+
+# 2026-09-08T06:51:50.942Z
+python3 - <<'PY'
+p='src/bin/evalab.rs'
+s=open(p).read()
+old = """        pub food_saving: f32,"""
+new = """        pub food_saving: f32,
+        /// Per-space multipliers on the *gated* hand table, for the five spaces
+        /// `--promise` says disagree most with the rest of the evaluator.
+        /// Multiplying rather than replacing keeps every affordability gate,
+        /// which F2 showed is most of what the table is worth.
+        pub tik1: f32,
+        pub tik3: f32,
+        pub tik5: f32,
+        pub uxm3: f32,
+        pub chi: f32,"""
+assert old in s; s=s.replace(old,new,1)
+old = """        food_saving: 1.0,"""
+new = """        food_saving: 1.0,
+        tik1: 1.0,
+        tik3: 1.0,
+        tik5: 1.0,
+        uxm3: 1.0,
+        chi: 1.0,"""
+assert old in s; s=s.replace(old,new,1)
+old = """            (Space::Table, _) | (_, Pricer::None) => {
+                let base = table_space_value(vr, g, p, gear, pos);"""
+new = """            (Space::Table, _) | (_, Pricer::None) => {
+                let base = table_space_value(vr, g, p, gear, pos) * space_mul(vr, gear, pos);"""
+assert old in s; s=s.replace(old,new,1)
+old = """    pub fn table_space_value(vr: &V,"""
+new = """    /// The targeted per-space multipliers, 1.0 unless a variant sets one.
+    fn space_mul(vr: &V, gear: Gear, pos: u8) -> f32 {
+        match (gear, pos) {
+            (Gear::Tikal, 1) => vr.tik1,
+            (Gear::Tikal, 3) => vr.tik3,
+            (Gear::Tikal, 5) => vr.tik5,
+            (Gear::Uxmal, 3) => vr.uxm3,
+            (Gear::Chichen, _) => vr.chi,
+            _ => 1.0,
+        }
+    }
+
+    pub fn table_space_value(vr: &V,"""
+assert old in s; s=s.replace(old,new,1)
+old = """                            "fs" => out.food_saving = f,"""
+new = """                            "fs" => out.food_saving = f,
+                            "tik1" => out.tik1 = f,
+                            "tik3" => out.tik3 = f,
+                            "tik5" => out.tik5 = f,
+                            "uxm3" => out.uxm3 = f,
+                            "chi" => out.chi = f,"""
+assert old in s; s=s.replace(old,new,1)
+open(p,'w').write(s)
+print("ok")
+PY
+cargo build --release --bin evalab 2>&1 | grep -E "^error" -A 8 | head -20
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+cp target/release/evalab $SC/f3/evalab-p12
+{ git rev-parse HEAD; echo "+ bin/evalab.rs: p11 + per-space multipliers tik1/tik3/tik5/uxm3/chi"; shasum -a 256 $SC/f3/evalab-p12; } > $SC/f3/evalab-p12.rev
+$SC/f3/evalab-p12 --eqcheck --corpus 20 2>&1 | tail -1
+
+# 2026-09-08T06:52:25.702Z
+python3 - <<'PY'
+p='src/bin/evalab.rs'
+s=open(p).read()
+old = """        pub chi: f32,"""
+new = """        pub chi: f32,
+        /// The rounds over which `held_premium`'s spendability fades in:
+        /// `(rounds_left / spend_fade).min(1.0)`. Never swept, and it gates
+        /// every holding premium at once.
+        pub spend_fade: f32,"""
+assert old in s; s=s.replace(old,new,1)
+old = """        chi: 1.0,"""
+new = """        chi: 1.0,
+        spend_fade: 6.0,"""
+assert old in s; s=s.replace(old,new,1)
+old = """        let spendable = (rounds_left / 6.0).min(1.0);"""
+assert old in s
+s=s.replace(old,"        let spendable = (rounds_left / vr.spend_fade).min(1.0);",1)
+old = """                            "chi" => out.chi = f,"""
+new = """                            "chi" => out.chi = f,
+                            "spend" => out.spend_fade = f,"""
+assert old in s; s=s.replace(old,new,1)
+open(p,'w').write(s)
+print("ok")
+PY
+cargo build --release --bin evalab 2>&1 | grep -E "^error" -A 8 | head -20
+SC=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+cp target/release/evalab $SC/f3/evalab-p13
+{ git rev-parse HEAD; echo "+ bin/evalab.rs: p12 + spend_fade"; shasum -a 256 $SC/f3/evalab-p13; } > $SC/f3/evalab-p13.rev
+$SC/f3/evalab-p13 --eqcheck --corpus 20 2>&1 | tail -1; date

@@ -1,0 +1,46 @@
+# RECOVERED VERBATIM (not committed). Source: session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/subagents/agent-af25cc40062a4216b.jsonl
+# Extracted from a Write tool call or a 'cat > FILE <<' heredoc in a Bash call; the next line gives the UTC timestamp and original path.
+# Later in-place edits (Edit tool / sed) to this file are NOT reflected.
+# 2026-09-09T05:13:59.551Z Bash -> $F6/w5.jobs
+F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6; ps aux | grep -c "[e]valab-p25"; find $F6/ab -name '*.lock' -type d | while read d; do p=$(cat $d/pid 2>/dev/null); kill -0 $p 2>/dev/null || rm -rf "$d"; done; ls -d $F6/ab/*.lock 2>/dev/null | wc -l
+cat > $F6/w5.jobs <<'EOF'
+w5_board110|board=1.1|mcts:1024:cp=0.05|250
+w5_board120|board=1.2|mcts:1024:cp=0.05|250
+w5_temple090|temple=0.9|mcts:1024:cp=0.05|250
+w5_liq150|liq=1.5|mcts:1024:cp=0.05|250
+w5_landA|board=1.0,temple=1.1,liq=1.3|mcts:1024:cp=0.05|250
+w5_landB|board=0.9,temple=1.2,liq=1.3|mcts:1024:cp=0.05|250
+EOF
+cat > $F6/w5g.jobs <<'EOF'
+w5_board110|board=1.1|greedy:64|800
+w5_board120|board=1.2|greedy:64|800
+w5_temple090|temple=0.9|greedy:64|800
+w5_liq150|liq=1.5|greedy:64|800
+w5_landA|board=1.0,temple=1.1,liq=1.3|greedy:64|800
+w5_landB|board=0.9,temple=1.2,liq=1.3|greedy:64|800
+EOF
+cat > $F6/w3r.jobs <<'EOF'
+w3_tempo060|tempo=0.60|mcts:1024:cp=0.05|250
+w3_sn2_075|sn2=0.75|mcts:1024:cp=0.05|250
+w3_climb020|climb=0.2|mcts:1024:cp=0.05|250
+w3_av000|av=0.0|mcts:1024:cp=0.05|250
+w3_rs050|rs=0.5|mcts:1024:cp=0.05|250
+w3_chi080|chi=0.8|mcts:1024:cp=0.05|250
+w3_pal135|pal=1.35|mcts:1024:cp=0.05|250
+EOF
+cat > $F6/plan2.sh <<'SH'
+#!/bin/bash
+F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6
+echo "$(date +%H:%M:%S) PLAN2: 1 shape controls (greedy then deep)" >> $F6/q.log
+$F6/rdrive.sh $F6/w4g.jobs 3 1
+$F6/rdrive.sh $F6/w5g.jobs 3 1
+$F6/rdrive.sh $F6/w4.jobs 5 2
+echo "$(date +%H:%M:%S) PLAN2: 2 board/temple curve + landing candidates, deep" >> $F6/q.log
+$F6/rdrive.sh $F6/w5.jobs 5 2
+echo "$(date +%H:%M:%S) PLAN2: 3 cancelling pairs, deep" >> $F6/q.log
+$F6/rdrive.sh $F6/w3r.jobs 5 2
+echo "$(date +%H:%M:%S) PLAN2: 4 shallow leftovers" >> $F6/q.log
+$F6/rdrive.sh $F6/w3rest.jobs 4 1
+echo "$(date +%H:%M:%S) PLAN2: done" >> $F6/q.log
+SH
+chmod +x $F6/plan2.sh; exec $F6/plan2.sh

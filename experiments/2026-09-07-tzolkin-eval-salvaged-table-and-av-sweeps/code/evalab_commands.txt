@@ -1,0 +1,262 @@
+# RECOVERED VERBATIM: every Bash tool call that invoked evalab directly (not via a heredoc-written script),
+# from the session transcripts named per block. Timestamps UTC. Heredoc script bodies are in the other files here.
+
+######## agent-a3b04e991bee6808b.jsonl (subagents of c022ad4d-2e63-463b-bc70-9327f34a42b4)
+
+# 2026-09-07T22:37:18.810Z
+SP=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd $SP/evalx && python3 lab/patch.py base && time cargo build --release --bin evalab 2>&1 | tail -5 && ./target/release/evalab --eqcheck
+
+# 2026-09-07T22:37:39.999Z
+SP=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd $SP/evalx && ./target/release/evalab --midturn --games 120 2>&1 | tail -70
+
+# 2026-09-07T22:37:40.714Z
+SP=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd $SP/evalx && ./target/release/evalab --cost 2>&1 | tail -30
+
+######## agent-a1f60361f3e219e2c.jsonl (subagents of c022ad4d-2e63-463b-bc70-9327f34a42b4)
+
+# 2026-09-07T23:10:18.387Z
+timeout 900 ./target/release/evalab --eqcheck --corpus 40 2>&1 | tail -20
+
+# 2026-09-07T23:10:24.872Z
+timeout 1800 ./target/release/evalab --cost --corpus 40 2>&1 | tail -30
+
+# 2026-09-07T23:13:58.315Z
+timeout 1800 ./target/release/evalab --cost --corpus 40 2>&1 | tail -20
+
+# 2026-09-07T23:14:33.042Z
+python3 - <<'PY'
+p='src/bin/evalab.rs'
+s=open(p).read()
+anchor = '        ("eval::margin (4 calls)", Box::new(|g, p| tzolkin::eval::margin(g, p))),\n'
+add = '''        ("eval::margin (4 calls)", Box::new(|g, p| tzolkin::eval::margin(g, p))),
+        // What `HeuristicEvaluator` actually does at one search node: four
+        // calls, one per seat, then a squash.
+        ("all four seats", Box::new(|g, _p| {
+            PlayerId::ALL.iter().map(|&q| tzolkin::eval::heuristic(g, q)).sum()
+        })),
+        ("heuristic, seat 0 only", Box::new(|g, _p| tzolkin::eval::heuristic(g, PlayerId(0)))),
+'''
+assert anchor in s
+s = s.replace(anchor, add, 1)
+
+# add an apply_step-only probe next to the one-ply probe
+old = '''    println!("  {:<28} {probe_ns:>9.1} ns/edge   (apply_step + heuristic)", "one-ply probe");'''
+new = '''    let mut step_ns = f64::INFINITY;
+    for _ in 0..3 {
+        let t = Instant::now();
+        let mut n = 0usize;
+        for (g, p) in states.iter().take(512) {
+            let steps = tzolkin::tree::legal_steps(g, Phase::Beg, *p, 0);
+            for s in &steps {
+                let mut probe = *g;
+                tzolkin::tree::apply_step(&mut probe, Phase::Beg, *p, 0, s);
+                black_box(&probe);
+                n += 1;
+            }
+        }
+        step_ns = step_ns.min(t.elapsed().as_secs_f64() * 1e9 / n as f64);
+    }
+    println!("  {:<28} {probe_ns:>9.1} ns/edge   (apply_step + heuristic)", "one-ply probe");
+    println!("  {:<28} {step_ns:>9.1} ns/edge   (the apply_step half alone)", "  of which apply_step");'''
+assert old in s
+s = s.replace(old, new, 1)
+open(p,'w').write(s)
+print('ok')
+PY
+cargo build --release --bin evalab 2>&1 | grep -E "^error" -A 5 | head -20; timeout 1800 ./target/release/evalab --cost --corpus 40 2>&1 | tail -20
+
+# 2026-09-07T23:15:31.715Z
+python3 - <<'PY'
+p='src/bin/evalab.rs'
+s=open(p).read()
+anchor = '        ("heuristic, seat 0 only", Box::new(|g, _p| tzolkin::eval::heuristic(g, PlayerId(0)))),\n'
+add = anchor + '''        // Four calls to the *same* seat, to separate "four calls" from "four
+        // different players' data".
+        ("heuristic x4, seat 0", Box::new(|g, _p| {
+            (0..4).map(|_| tzolkin::eval::heuristic(g, PlayerId(0))).sum()
+        })),
+        // What the search actually pays per node.
+        ("HeuristicEvaluator::evaluate", Box::new(|g, p| {
+            use tzolkin::phase::HeuristicEvaluator;
+            HeuristicEvaluator.evaluate(g, Phase::Mode, p, 4).value[0]
+        })),
+'''
+assert anchor in s
+s = s.replace(anchor, add, 1)
+open(p,'w').write(s)
+print('ok')
+PY
+cargo build --release --bin evalab 2>&1 | grep -E "^error" -A 6 | head -20; timeout 1800 ./target/release/evalab --cost --corpus 40 2>&1 | tail -20
+
+# 2026-09-07T23:16:24.194Z
+python3 - <<'PY'
+p='src/bin/evalab.rs'
+s=open(p).read()
+old_start = s.index("    let mut best = vec![f64::INFINITY; arms.len()];")
+old_end = s.index("    println!(\"\\n-- cost per call, {} positions x {reps} reps, best of 3 rounds --\", states.len());")
+new = '''    // Minimum over many short bursts. The box runs other people's
+    // measurement jobs, so a single long pass measures whoever else was on the
+    // core; the minimum of 25 bursts of 5 passes is the arm's own cost.
+    let mut best = vec![f64::INFINITY; arms.len()];
+    for _round in 0..25 {
+        for (i, (_, f)) in arms.iter().enumerate() {
+            let t = Instant::now();
+            let mut acc = 0.0f32;
+            for _ in 0..reps {
+                for (g, p) in &states {
+                    acc += black_box(f(black_box(g), black_box(*p)));
+                }
+            }
+            black_box(acc);
+            let ns = t.elapsed().as_secs_f64() * 1e9 / (reps * states.len()) as f64;
+            best[i] = best[i].min(ns);
+        }
+    }
+
+'''
+s = s[:old_start] + new + s[old_end:]
+s = s.replace('let reps = 30;', 'let reps = 5;')
+s = s.replace('.take(2048).collect();', '.take(1024).collect();')
+s = s.replace('positions x {reps} reps, best of 3 rounds', 'positions x {reps} passes, min of 25 bursts')
+# derived: min of a few bursts too
+s = s.replace('''        let small: Vec<_> = states.iter().take(400).collect();
+        let t = Instant::now();
+        let mut acc = 0.0f32;
+        for (g, p) in &small {
+            acc += black_box(v::heuristic(&x, g, *p));
+        }
+        black_box(acc);
+        println!(
+            "  {:<28} {:>9.0} ns/call   ({:.0}x head)",
+            "v::heuristic derived",
+            t.elapsed().as_secs_f64() * 1e9 / small.len() as f64,
+            (t.elapsed().as_secs_f64() * 1e9 / small.len() as f64) / best[1],
+        );''','''        let small: Vec<_> = states.iter().take(200).collect();
+        let mut ns = f64::INFINITY;
+        for _ in 0..5 {
+            let t = Instant::now();
+            let mut acc = 0.0f32;
+            for (g, p) in &small {
+                acc += black_box(v::heuristic(&x, g, *p));
+            }
+            black_box(acc);
+            ns = ns.min(t.elapsed().as_secs_f64() * 1e9 / small.len() as f64);
+        }
+        println!("  {:<28} {ns:>9.0} ns/call   ({:.0}x head)", "v::heuristic derived", ns / best[1]);''')
+s = s.replace('    for _ in 0..3 {\n        let t = Instant::now();\n        let mut acc = 0.0f32;\n        let mut n = 0usize;\n        for (g, p) in states.iter().take(512) {','    for _ in 0..15 {\n        let t = Instant::now();\n        let mut acc = 0.0f32;\n        let mut n = 0usize;\n        for (g, p) in states.iter().take(256) {')
+s = s.replace('    for _ in 0..3 {\n        let t = Instant::now();\n        let mut n = 0usize;\n        for (g, p) in states.iter().take(512) {','    for _ in 0..15 {\n        let t = Instant::now();\n        let mut n = 0usize;\n        for (g, p) in states.iter().take(256) {')
+open(p,'w').write(s)
+print('ok')
+PY
+cargo build --release --bin evalab 2>&1 | grep -E "^error" -A 6 | head -20; for i in 1 2; do timeout 1800 ./target/release/evalab --cost --corpus 20 2>&1 | tail -16; done
+
+# 2026-09-07T23:16:47.762Z
+timeout 1800 ./target/release/evalab --spacetab --corpus 20 2>&1 | tail -50
+
+# 2026-09-07T23:18:49.334Z
+timeout 1800 ./target/release/evalab --spacetab --corpus 20 2>&1 | tail -50
+
+# 2026-09-07T23:19:20.335Z
+timeout 1800 ./target/release/evalab --midturn --corpus 20 --take 300 --budget 40000 2>&1 | tail -40
+
+# 2026-09-07T23:20:38.692Z
+sed -i '' 's/^    let head = v::HEAD;$//' src/bin/evalab.rs && cargo build --release --bin evalab 2>&1 | grep -E "^error" -A 6 | head -20; timeout 3000 ./target/release/evalab --midturn --corpus 40 --take 900 --budget 40000 2>&1 | tail -40
+
+# 2026-09-07T23:22:13.078Z
+time timeout 600 ./target/release/evalab --ab head --base head --agent greedy:full --games 8 --out /tmp/x1.jsonl 2>&1 | tail -12
+
+# 2026-09-07T23:26:50.888Z
+for a in greedy:8 greedy:64 mcts:64; do echo "### $a"; timeout 900 ./target/release/evalab --ab head --base head --agent $a --games 40 --out /tmp/null_$(echo $a|tr -d ':').jsonl 2>&1 | grep -E "blocks \(|mean centred|mean score"; done
+
+# 2026-09-07T23:27:04.013Z
+for a in mcts:256 mcts:1024; do echo "### $a"; ( time timeout 1200 ./target/release/evalab --ab head --base head --agent $a --games 40 --out /tmp/null2_$(echo $a|tr -d ':').jsonl 2>&1 | grep -E "blocks \(|mean centred|mean score" ) 2>&1 | tail -8; done
+
+# 2026-09-07T23:33:22.659Z
+timeout 3000 ./target/release/evalab --midturn --corpus 40 --take 700 --budget 40000 2>&1 | tail -40
+
+# 2026-09-08T00:13:14.328Z
+python3 - <<'PY'
+p='src/bin/evalab.rs'
+s=open(p).read()
+old = '''    println!(
+        "  overall  list/table = {:.3}   probe/table = {:.3}",
+        grand[1] / grand[0],
+        grand[2] / grand[0]
+    );
+}'''
+new = '''    println!(
+        "  overall  list/table = {:.3}   probe/table = {:.3}",
+        grand[1] / grand[0],
+        grand[2] / grand[0]
+    );
+
+    // Where the shape difference actually bites: `board_position` does not
+    // read a space value, it takes `max_j(value(j) - wait)` over everything a
+    // worker can still ride to. Two tables that disagree about *which* space
+    // that is send the worker somewhere else.
+    let mut same = 0usize;
+    let mut tot = 0usize;
+    let mut same_static = 0usize;
+    for (g, p) in pos.iter().take(take) {
+        let list = v::Pricer::List(v::derived_price(g, *p));
+        for gear in Gear::ALL {
+            for from in 0..gear.size() {
+                let reach = gear.size() - 1;
+                let pick = |f: &dyn Fn(u8) -> f32| -> u8 {
+                    let mut best = (f32::NEG_INFINITY, from);
+                    for j in from..=reach {
+                        let x = f(j) - (j - from) as f32 * 0.52;
+                        if x > best.0 {
+                            best = (x, j);
+                        }
+                    }
+                    best.1
+                };
+                let t = pick(&|j| v::table_space_value(g, *p, gear, j));
+                let d = pick(&|j| v::derived_space_value(g, *p, gear, j, &list));
+                let st = pick(&|j| v::static_space_value(gear, j));
+                tot += 1;
+                if t == d {
+                    same += 1;
+                }
+                if t == st {
+                    same_static += 1;
+                }
+            }
+        }
+    }
+    println!(
+        "  the space a worker is aiming at agrees with the hand table:  derived {:.1}%   derived-static {:.1}%   ({tot} (position, start space) pairs)",
+        100.0 * same as f64 / tot as f64,
+        100.0 * same_static as f64 / tot as f64,
+    );
+}'''
+assert old in s
+s = s.replace(old, new, 1)
+s = s.replace('''    /// The hand table with every gate taken off''','''    /// `Space::DerivedStatic`'s table, exposed for the diagnostics.
+    pub fn static_space_value(gear: Gear, pos: u8) -> f32 {
+        DERIVED_STATIC[gear as usize][(pos as usize).min(10)]
+    }
+
+    /// The hand table with every gate taken off''')
+open(p,'w').write(s)
+print('ok')
+PY
+cargo build --release --bin evalab 2>&1 | grep -E "^error" -A 8 | head -30; echo BUILT; timeout 1800 ./target/release/evalab --spacetab --corpus 20 2>&1 | tail -4
+
+######## agent-a2a0a2e009b6451b5.jsonl (subagents of c022ad4d-2e63-463b-bc70-9327f34a42b4)
+
+# 2026-09-08T00:48:15.562Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && SP=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad && /usr/bin/time -l ./target/release/evalab --eqcheck --cost --spacetab --corpus 40 2>&1 | tee "$SP/diag1.txt" | head -120
+
+# 2026-09-08T00:49:06.157Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && SP=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad && ./target/release/evalab --midturn --corpus 60 --take 3000 2>&1 | tee "$SP/midturn1.txt"
+
+# 2026-09-08T00:52:29.039Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && touch src/bin/evalab.rs && cargo build --release 2>&1 | tail -5 && SP=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad && ./target/release/evalab --eqcheck --terms --corpus 40 2>&1 | tee "$SP/terms1.txt"
+
+# 2026-09-08T00:54:51.126Z
+SP=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; grep -E '^----|^mean centred' "$SP/wA.log" | paste - - 2>/dev/null | tail -20; echo; ps aux|grep evalab|grep -v grep|wc -l
+
+# 2026-09-08T00:55:39.347Z
+SP=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; grep -E '^----|^mean centred' "$SP/wA.log" | paste - - | sed 's/mean centred score//' ; echo "--- running ---"; ps aux|grep 'evalab --ab'|grep -v grep|sed 's/.*evalab/evalab/'|cut -c1-90

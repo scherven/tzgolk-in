@@ -1,0 +1,111 @@
+# RECOVERED VERBATIM: every Bash tool call that invoked evalab directly (not via a heredoc-written script),
+# from the session transcripts named per block. Timestamps UTC. Heredoc script bodies are in the other files here.
+
+######## agent-af25cc40062a4216b.jsonl (subagents of c022ad4d-2e63-463b-bc70-9327f34a42b4)
+
+# 2026-09-09T00:15:36.934Z
+set -e; F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6; W=$F6/tree; cp $W/rs/target/release/evalab $F6/evalab-p25; { echo "48c39bdd $(cd /Users/simonchervenak/Documents/GitHub/tzgolk-in && git rev-parse HEAD)"; echo "built from a pristine 'git archive HEAD' export in f6/tree (the live working tree does not compile: another agent is mid-edit in ui.rs/mcts.rs)"; echo "+ bin/evalab.rs: one addition, V::liq_scale (knob 'liq'), post-multiplier on liquidation, default 1.0"; shasum -a 256 $F6/evalab-p25; } > $F6/evalab-p25.rev; cat $F6/evalab-p25.rev; $F6/evalab-p25 --eqcheck --corpus 60 2>&1 | tail -5
+
+# 2026-09-09T00:15:57.863Z
+F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6; cd $F6/tree/rs; export RAYON_NUM_THREADS=14; for ag in greedy:64 mcts:256 mcts:256:cp=0.05 mcts:1024:cp=0.05; do /usr/bin/time -p $F6/evalab-p25 --ab 'board=0.9' --base head --agent $ag --games 56 --out /dev/null 2>&1 >/dev/null | grep -E "^(real|user)" | tr '\n' ' ' | sed "s|^|$ag  14blk: |"; echo; done
+
+# 2026-09-09T00:35:48.933Z
+F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6; cd $F6/tree/rs; export RAYON_NUM_THREADS=1; for i in 1 2; do $F6/evalab-p25 --ab temple=1.0 --base head --agent greedy:64 --games 16 --seed 9000000 --out /tmp/det$i.jsonl >/dev/null 2>&1; done; echo "--- run1:"; head -4 /tmp/det1.jsonl; echo "--- run2:"; head -4 /tmp/det2.jsonl; diff -q /tmp/det1.jsonl /tmp/det2.jsonl && echo "IDENTICAL" || echo "DIFFERENT"
+
+# 2026-09-09T00:36:06.725Z
+F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6; cd $F6/tree/rs; export RAYON_NUM_THREADS=1; for i in 3 4; do $F6/evalab-p25 --ab temple=1.0 --base head --agent mcts:256:cp=0.05 --games 8 --seed 9100000 --out /tmp/det$i.jsonl >/dev/null 2>&1; done; diff -q /tmp/det3.jsonl /tmp/det4.jsonl && echo "MCTS 1-thread IDENTICAL" || { echo "MCTS 1-thread DIFFERENT"; head -2 /tmp/det3.jsonl; head -2 /tmp/det4.jsonl; }
+
+# 2026-09-09T00:36:46.089Z
+F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6; cd $F6/tree/rs; RAYON_NUM_THREADS=2 $F6/evalab-p25 --ab temple=1.0 --base head --agent mcts:256:cp=0.05 --games 8 --seed 9100000 --out /tmp/det5.jsonl >/dev/null 2>&1; diff -q /tmp/det3.jsonl /tmp/det5.jsonl && echo "1 vs 2 threads IDENTICAL" || { echo "1 vs 2 threads DIFFERENT"; paste <(head -3 /tmp/det3.jsonl) <(head -3 /tmp/det5.jsonl); }
+
+# 2026-09-09T00:39:24.105Z
+F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6; cd $F6/tree/rs; RAYON_NUM_THREADS=1 /usr/bin/time -p $F6/evalab-p25 --ab temple=1.0 --base head --agent mcts:4096:cp=0.02 --games 4 --seed 9200000 --out /tmp/t4096.jsonl 2>&1 >/dev/null | tail -3; cat /tmp/t4096.jsonl
+
+# 2026-09-09T07:37:53.123Z
+set -e; F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6; cp $F6/tree/rs/target/release/evalab $F6/evalab-p26; { echo "48c39bd + this session's landing (F47): BOARD_SCALE 0.8->0.9, TEMPLE_SCALE 1.4->1.2"; echo "built from f6/tree (a git-archive HEAD export + src/eval.rs and src/bin/evalab.rs copied from the live tree)"; echo "+ bin/evalab.rs: V::liq_scale (knob 'liq'); v::HEAD board_scale=0.9 temple_scale=1.2"; shasum -a 256 $F6/evalab-p26; } > $F6/evalab-p26.rev; cat $F6/evalab-p26.rev; cd $F6/tree/rs; $F6/evalab-p26 --eqcheck --corpus 60 2>&1 | tail -3
+
+# 2026-09-09T07:41:21.149Z
+python3 - <<'PY'
+p='tests/rules.rs'
+s=open(p).read()
+anchor = """    assert_eq!(
+        components(&fed.state, p).starvation,
+        0.0,
+        "corn already in hand covers the bill"
+    );
+}
+"""
+new = anchor + """
+/// `starvation_risk`'s urgency floor is **unreachable**, and this pins that.
+///
+/// The term discounts a shortfall that is still several rounds out by
+/// `(1.0 / (1.0 + rounds * 0.25)).max(0.3)`. The `.max` never fires: the
+/// longest run-up to a food day is the one to `RESOURCE_DAYS[0]` from day 0,
+/// and `1 / (1 + 0.25 * 8) = 0.3333`, which is above the floor. Measured as
+/// well as derived — `evalab --ab ufl=0.1` reads **+0.0000 in all 656 blocks**,
+/// an identity rather than a small effect (`docs/FINDINGS-eval.md` F43a).
+///
+/// The reason this is worth a test rather than a deletion is the failure mode
+/// it guards. Lengthening the calendar, or lowering the 0.25 coefficient, would
+/// bring the floor into play — silently, since nothing else changes shape — and
+/// the value it would take is a hand number that has never been measured while
+/// live. If this test fails, the floor has just become load-bearing and wants
+/// sweeping before it is trusted.
+#[test]
+fn evaluator_starvation_urgency_never_reaches_its_floor() {
+    use tzolkin::state::{LAST_DAY, POINT_DAYS, RESOURCE_DAYS};
+
+    const URGENCY: f32 = 0.25; // `starvation_risk`'s coefficient
+    const FLOOR: f32 = 0.30; // its `.max(..)`
+
+    let mut worst = f32::INFINITY;
+    for day in 0..LAST_DAY {
+        let Some(next) = RESOURCE_DAYS
+            .iter()
+            .chain(POINT_DAYS.iter())
+            .copied()
+            .filter(|&d| d > day)
+            .min()
+        else {
+            continue;
+        };
+        let rounds = (next - day) as f32;
+        let urgency = 1.0 / (1.0 + rounds * URGENCY);
+        assert!(
+            urgency > FLOOR,
+            "day {day}: the food day is {rounds} rounds out, urgency {urgency} \\
+             has reached the {FLOOR} floor -- it is no longer dead code and has \\
+             never been swept while live"
+        );
+        worst = worst.min(urgency);
+    }
+    assert!(
+        worst < FLOOR + 0.05,
+        "the floor is not merely unreached, it is far away ({worst}) -- if the \\
+         calendar changed, this test is checking nothing"
+    );
+}
+"""
+assert s.count(anchor)==1
+open(p,'w').write(s.replace(anchor,new))
+print("test inserted")
+PY
+F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6; cp tests/rules.rs $F6/tree/rs/tests/rules.rs; cd $F6/tree/rs && cargo test --release --test rules 2>&1 | grep -E "urgency|^test result|^error" | head -10
+
+# 2026-09-09T07:43:34.568Z
+set -e; F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6; cd $F6/tree2/rs && cargo build --release --bin evalab 2>&1 | tail -1; cp target/release/evalab $F6/evalab-p27; { echo "$(cd /Users/simonchervenak/Documents/GitHub/tzgolk-in && git rev-parse --short HEAD) + working tree (BOARD_SCALE 0.9, TEMPLE_SCALE 1.2, liq knob, urgency-floor test)"; shasum -a 256 $F6/evalab-p27; } > $F6/evalab-p27.rev
+for b in p26 p27; do RAYON_NUM_THREADS=1 $F6/evalab-$b --ab 'board=0.8,temple=1.4' --base head --agent mcts:256:cp=0.05 --games 20 --seed 9300000 --out /tmp/v_$b.jsonl >/dev/null 2>&1; done
+sort /tmp/v_p26.jsonl > /tmp/a; sort /tmp/v_p27.jsonl > /tmp/b; diff -q /tmp/a /tmp/b && echo "p26 == p27 row for row: the platform did not move when HEAD did" || echo "PLATFORM MOVED"
+
+# 2026-09-09T07:43:59.316Z
+F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6; cd $F6/tree2/rs; for b in p26 p27; do RAYON_NUM_THREADS=1 $F6/evalab-$b --ab 'board=0.8,temple=1.4' --base head --agent greedy:64 --games 40 --seed 9300000 --out /tmp/v_$b.jsonl >/dev/null 2>&1 || echo "FAILED $b"; done; sort /tmp/v_p26.jsonl > /tmp/a; sort /tmp/v_p27.jsonl > /tmp/b; if diff -q /tmp/a /tmp/b >/dev/null; then echo "p26 == p27 row for row ($(wc -l < /tmp/a) blocks): the evaluator platform did not move when HEAD did"; else echo "PLATFORM MOVED"; fi
+
+# 2026-09-09T07:44:31.709Z
+F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6; ps aux | grep "[e]valab-p2" | grep -o "evalab-p[0-9]* --ab [^ ]* --base [^ ]* --agent [^ ]*" | sort | uniq -c; tail -3 $F6/q.log
+
+# 2026-09-09T08:05:29.720Z
+F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6; ps aux | grep "[e]valab-p2" | grep -o "evalab-p[0-9]* --ab [^ ]* --base [^ ]* --agent [^ ]*" | sort | uniq -c; ls $F6/ab/w8_land_mcts4096cp002.jsonl $F6/ab26/v_old_mcts4096cp002.jsonl 2>&1 | head
+
+# 2026-09-09T08:45:33.803Z
+set -e; F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6; W=$F6/tree3; rm -rf $W; mkdir -p $W; cd /Users/simonchervenak/Documents/GitHub/tzgolk-in && git archive HEAD | tar -x -C $W; for f in src/eval.rs src/bin/evalab.rs; do cp /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/$f $W/rs/$f; done; cd $W/rs && cargo build --release --bin evalab 2>&1 | tail -1; cp target/release/evalab $F6/evalab-p28
+cd $F6/tree3/rs; for b in p26 p28; do RAYON_NUM_THREADS=1 $F6/evalab-$b --ab 'board=0.8,temple=1.4' --base head --agent mcts:256:cp=0.05 --games 24 --seed 9400000 --out /tmp/z_$b.jsonl >/dev/null 2>&1; done; sort /tmp/z_p26.jsonl > /tmp/za; sort /tmp/z_p28.jsonl > /tmp/zb; if diff -q /tmp/za /tmp/zb >/dev/null; then echo "p26 == p28 row for row ($(wc -l < /tmp/za) MCTS blocks): eee9279's mcts.rs change is comment-only and the platform did not move"; else echo "PLATFORM MOVED -- re-measure"; fi

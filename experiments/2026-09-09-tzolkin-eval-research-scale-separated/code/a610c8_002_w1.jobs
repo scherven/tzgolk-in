@@ -1,0 +1,34 @@
+# RECOVERED VERBATIM (not committed). Source: session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/subagents/agent-a610c89b7deabad6f.jsonl
+# Extracted from a Write tool call or a 'cat > FILE <<' heredoc in a Bash call; the next line gives the UTC timestamp and original path.
+# Later in-place edits (Edit tool / sed) to this file are NOT reflected.
+# 2026-09-09T14:37:49.985Z Bash -> $F7/w1.jobs
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7
+rm -f $F7/ab/t_mcts256.jsonl $F7/ab/t_mcts1024.jsonl
+cat > $F7/w1.jobs <<'EOF'
+rs000|rs=0.0|mcts:1024:cp=0.05|400
+rs010|rs=0.10|mcts:1024:cp=0.05|400
+rs015|rs=0.15|mcts:1024:cp=0.05|400
+rs025|rs=0.25|mcts:1024:cp=0.05|400
+rs035|rs=0.35|mcts:1024:cp=0.05|400
+rs050|rs=0.50|mcts:1024:cp=0.05|400
+rs075|rs=0.75|mcts:1024:cp=0.05|400
+rs100|rs=1.0|mcts:1024:cp=0.05|400
+rs000|rs=0.0|mcts:256|400
+rs010|rs=0.10|mcts:256|400
+rs015|rs=0.15|mcts:256|400
+rs025|rs=0.25|mcts:256|400
+rs035|rs=0.35|mcts:256|400
+rs050|rs=0.50|mcts:256|400
+rs075|rs=0.75|mcts:256|400
+rs100|rs=1.0|mcts:256|400
+rs000|rs=0.0|greedy:64|800
+rs010|rs=0.10|greedy:64|800
+rs015|rs=0.15|greedy:64|800
+rs025|rs=0.25|greedy:64|800
+rs035|rs=0.35|greedy:64|800
+rs050|rs=0.50|greedy:64|800
+rs075|rs=0.75|greedy:64|800
+rs100|rs=1.0|greedy:64|800
+EOF
+nohup $F7/drive.sh $F7/w1.jobs 12 1 > $F7/logs/w1.log 2>&1 &
+echo "started pid $!"; sleep 20; tail -3 $F7/q.log; ls $F7/ab | head

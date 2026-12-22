@@ -1,0 +1,674 @@
+# RECOVERED VERBATIM: every Bash tool call that invoked evalab directly (not via a heredoc-written script),
+# from the session transcripts named per block. Timestamps UTC. Heredoc script bodies are in the other files here.
+
+######## agent-a5aeda26ce411a023.jsonl (subagents of c022ad4d-2e63-463b-bc70-9327f34a42b4)
+
+# 2026-09-07T17:37:25.217Z
+time (touch src/eval.rs && cargo build --release 2>&1 | tail -2) && S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad && time ./target/release/evalab --games 2400 --k 32 --seed 3000000 --out $S/timing.jsonl 2>/dev/null | tail -8
+
+######## agent-ac51170af3d8284f3.jsonl (subagents of c022ad4d-2e63-463b-bc70-9327f34a42b4)
+
+# 2026-09-07T18:11:41.982Z
+S="/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad"; W="$S/work"; cd "$W" && time cargo build --release --bin evalab -j 4 2>&1 | tail -20
+
+# 2026-09-07T18:15:30.730Z
+S="/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad"; cd "$S/work" && ./target/release/evalab --eqcheck && cp "$S/lab/var/head.rs" src/eval.rs && cargo build --release --bin evalab -j 6 2>&1 | tail -2 && ./target/release/evalab --eqcheck
+
+# 2026-09-07T18:34:41.401Z
+S="/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad"; python3 - <<'PY'
+S="/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad"
+p=f"{S}/lab/patches.py"; s=open(p).read()
+add = '''
+# ---------------------------------------------------------------- noav ----
+@patch
+def noav(s):
+    """Delete the flat per-worker action stream outright."""
+    s = _sub(s, """/// Value of one worker-action, in points, *averaged over the actions a player
+/// actually gets to take*. Well under the 2-3 the mid-range entries of the
+/// space table pay, because most of a worker's actions are the cheap ones it
+/// takes on the way to the good one, and because a worker that has to be fed
+/// four times over the calendar has already spent 2 points of corn on itself.
+const ACTION_VALUE: f32 = 1.2;
+
+/// Rounds a worker typically spends riding a gear between actions.
+const ROUNDS_PER_ACTION: f32 = 2.6;
+
+""", "")
+    s = _sub(s, """    // Each worker takes roughly one action every `ROUNDS_PER_ACTION` rounds,
+    // and each action is worth about `ACTION_VALUE`. That is the whole reason
+    // to buy a fourth, fifth and sixth worker -- and the reason they stop being
+    // worth buying near the end.
+    let actions_each = (rounds_left / ROUNDS_PER_ACTION).min(6.0);
+    let workers = g.n_unlocked(p) as f32;
+    v += workers * actions_each * ACTION_VALUE;
+
+    // Feeding is a cost per food day, not per round; the permanent discounts
+    // are worth the corn they save over every food day still to come.""",
+"""    // A worker is worth the action it is standing on, and nothing before it is
+    // placed. This used to add `workers * (rounds_left / 2.6) * ACTION_VALUE` on
+    // top of `board_position`, which pays a placed worker the full value of the
+    // space it will take -- the same action twice, and a flat rate that could
+    // not see whether the board had anywhere left to put the worker. It fitted
+    // the realised score with a centred coefficient of -1.22, and deleting it
+    // is worth **+8.93 centred points** (95% CI +8.31..+9.55, 600 rotation
+    // blocks / 2400 games, head to head against the evaluator without it).
+    //
+    // Deriving the missing value instead of deleting it was tried and lost:
+    // pricing each worker in hand by the space it would enter (`lowest_free`,
+    // so congestion-aware) less the corn `moves::place_rec` charges for the
+    // entry, cost -1.60 centred at a quarter weight and -3.37 at three
+    // quarters -- monotone in the weight, so the term is not mis-scaled, it is
+    // unwanted. What a leaf evaluation can price is what is committed.
+    let workers = g.n_unlocked(p) as f32;
+
+    // Feeding is a cost per food day, not per round; the permanent discounts
+    // are worth the corn they save over every food day still to come.""")
+    return s
+
+'''
+anchor = "\ndef main():"
+assert s.count(anchor)==1
+open(p,"w").write(s.replace(anchor, add+anchor)); print("ok")
+PY
+cd "$S" && V=lab/var && python3 lab/patches.py $V/wt.rs $V/base1.rs food monu noav && grep -n "ACTION_VALUE\|ROUNDS_PER_ACTION" $V/base1.rs; echo "--- build+eqcheck vs fm_av0 ---"; python3 lab/refreeze.py $V/fm_av0.rs && cp $V/base1.rs work/src/eval.rs && cd work && cargo build --release --bin evalab -j 6 2>&1 | grep -E "^(error|warning: unused)" -A5 | head -20; ./target/release/evalab --eqcheck
+
+# 2026-09-07T18:34:51.071Z
+S="/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad"; python3 - <<'PY'
+S="/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad"
+p=f"{S}/lab/patches.py"; s=open(p).read()
+old = "    // to buy a fourth, fifth and sixth worker -- and the reason they stop being"
+new = "    // to buy a fourth, fifth and sixth worker — and the reason they stop being"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,new)); print("ok")
+PY
+cd "$S" && V=lab/var && python3 lab/patches.py $V/wt.rs $V/base1.rs food monu noav && grep -c "ACTION_VALUE" $V/base1.rs; python3 lab/refreeze.py $V/fm_av0.rs && cp $V/base1.rs work/src/eval.rs && cd work && cargo build --release --bin evalab -j 6 2>&1 | grep -E "^error|^warning" -A5 | head -30; ./target/release/evalab --eqcheck
+
+######## agent-ac682faa8e5b6c648.jsonl (subagents of c022ad4d-2e63-463b-bc70-9327f34a42b4)
+
+# 2026-09-07T18:58:25.581Z
+cd /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/evalx && ./target/release/evalab --cost 2>&1 | tail -20
+
+# 2026-09-07T18:58:39.684Z
+cd /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/evalx && timeout 900 ./target/release/evalab --midturn --games 60 2>&1 | tail -60
+
+# 2026-09-07T18:58:57.559Z
+cd /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/evalx && python3 - <<'PY'
+import re
+p='src/bin/evalab.rs'
+s=open(p).read()
+old = """    let mut out: Vec<Child> = tree::legal_steps(s, phase, turn, done)
+        .into_iter()
+        .map(|step| {
+            let mut state = *s;
+            let next = tree::step_within_turn(&mut state, phase, turn, done, &step);
+            let v = tzolkin::eval::heuristic(&state, mover);
+            Child { step, v, state, next }
+        })
+        .collect();"""
+new = """    // `step_within_turn` is the *inside* of a turn only; `ExtraDay` and
+    // `DraftTile` are `apply_step`'s own arms and panic there.
+    let outside = matches!(phase, Phase::ExtraDay { .. } | Phase::DraftTile { .. });
+    let mut out: Vec<Child> = tree::legal_steps(s, phase, turn, done)
+        .into_iter()
+        .map(|step| {
+            let mut state = *s;
+            let next = if outside {
+                tree::apply_step(&mut state, phase, turn, done, &step);
+                None
+            } else {
+                tree::step_within_turn(&mut state, phase, turn, done, &step)
+            };
+            let v = tzolkin::eval::heuristic(&state, mover);
+            Child { step, v, state, next }
+        })
+        .collect();"""
+assert old in s
+s = s.replace(old, new)
+open(p,'w').write(s)
+print("patched")
+PY
+cargo build --release --bin evalab 2>&1 | grep -E "^error" -A 6 | head -30; timeout 900 ./target/release/evalab --midturn --games 60 2>&1 | tail -60
+
+# 2026-09-07T19:00:12.777Z
+cd /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/evalx && python3 - <<'PY'
+p='src/bin/evalab.rs'
+s=open(p).read()
+
+# 1. extend Mid with phase-bucketed calibration against the realised final score
+old = """    /// Fraction of nodes evaluated that are mid-turn rather than committed.
+    nodes: u64,
+    midturn_nodes: u64,
+}"""
+new = """    /// Fraction of nodes evaluated that are mid-turn rather than committed.
+    nodes: u64,
+    midturn_nodes: u64,
+    /// `H(node, mover) - final score of mover`, bucketed by the node's phase.
+    /// A committed node and a mid-turn node ought to be equally unbiased; the
+    /// gap between the buckets is what MCTS pays and alpha-beta never did.
+    bias_by_phase: std::collections::BTreeMap<&'static str, Acc>,
+    abs_by_phase: std::collections::BTreeMap<&'static str, Acc>,
+    /// The same, centred across the four seats — which is the quantity
+    /// `HeuristicEvaluator` actually hands the search.
+    cbias_by_phase: std::collections::BTreeMap<&'static str, Acc>,
+}
+
+fn phase_name(p: Phase) -> &'static str {
+    match p {
+        Phase::Beg => "Beg (turn root)",
+        Phase::Mode => "Mode",
+        Phase::Placing { n } => match n {
+            0 => "Placing n=0",
+            1 => "Placing n=1",
+            2 => "Placing n=2",
+            _ => "Placing n>=3",
+        },
+        Phase::PickWorker => "PickWorker",
+        Phase::Take { .. } => "Take",
+        Phase::ExtraDay { .. } => "ExtraDay",
+        Phase::PityPlace => "PityPlace",
+        Phase::DraftTile { .. } => "DraftTile",
+    }
+}"""
+assert old in s; s = s.replace(old, new)
+
+# 2. record every driven node, then attribute the realised score
+old = """fn midturn_game(seed: u64, m: &mut Mid) {
+    let mut s = tzolkin::game::Game::new(seed).state;
+    let mut at: Where = (Phase::Beg, s.current, 0);
+    let mut guard = 0;
+    while guard < 4000 {
+        guard += 1;
+        let (phase, turn, done) = at;
+        let p = phase.mover(turn);
+
+        // A turn root: measure the whole chain on a copy before playing it.
+        if phase == Phase::Beg {
+            measure_turn(&s, turn, m);
+        }
+
+        let cs = children(&s, at);
+        if cs.is_empty() {
+            break;
+        }
+        let step = cs[0].step.clone();
+        let _ = p;
+        let t = tree::apply_step(&mut s, phase, turn, done, &step);
+        match t.next() {
+            None => break,
+            Some(next) => at = next,
+        }
+    }
+}"""
+new = """fn midturn_game(seed: u64, m: &mut Mid) {
+    let mut s = tzolkin::game::Game::new(seed).state;
+    let mut at: Where = (Phase::Beg, s.current, 0);
+    // (phase label, mover, H for every seat) at every node the game passed
+    // through, held until the final scores are known.
+    let mut seen: Vec<(&'static str, usize, [f32; N_PLAYERS])> = Vec::new();
+    let mut guard = 0;
+    while guard < 4000 {
+        guard += 1;
+        let (phase, turn, done) = at;
+        let p = phase.mover(turn);
+
+        // A turn root: measure the whole chain on a copy before playing it.
+        if phase == Phase::Beg {
+            measure_turn(&s, turn, m);
+        }
+        seen.push((
+            phase_name(phase),
+            p.idx(),
+            std::array::from_fn(|i| tzolkin::eval::heuristic(&s, PlayerId(i as u8))),
+        ));
+
+        let cs = children(&s, at);
+        if cs.is_empty() {
+            break;
+        }
+        let step = cs[0].step.clone();
+        let t = tree::apply_step(&mut s, phase, turn, done, &step);
+        match t.next() {
+            None => break,
+            Some(next) => at = next,
+        }
+    }
+    if !s.over {
+        return;
+    }
+    let sc = s.scores();
+    let smean = sc.iter().map(|&x| x as f64).sum::<f64>() / N_PLAYERS as f64;
+    for (label, mover, h) in seen {
+        let e = h[mover] as f64;
+        let a = sc[mover] as f64;
+        m.bias_by_phase.entry(label).or_default().push(e - a);
+        m.abs_by_phase.entry(label).or_default().push((e - a).abs());
+        let hmean = h.iter().map(|&x| x as f64).sum::<f64>() / N_PLAYERS as f64;
+        m.cbias_by_phase.entry(label).or_default().push((e - hmean) - (a - smean));
+    }
+}"""
+assert old in s; s = s.replace(old, new)
+
+# 3. merge the new maps and print them
+old = """        m.stop_flips += q.stop_flips;
+        m.stop_n += q.stop_n;
+        m.nodes += q.nodes;
+        m.midturn_nodes += q.midturn_nodes;
+    }"""
+new = """        m.stop_flips += q.stop_flips;
+        m.stop_n += q.stop_n;
+        m.nodes += q.nodes;
+        m.midturn_nodes += q.midturn_nodes;
+        for (dst, src) in [
+            (&mut m.bias_by_phase, q.bias_by_phase),
+            (&mut m.abs_by_phase, q.abs_by_phase),
+            (&mut m.cbias_by_phase, q.cbias_by_phase),
+        ] {
+            for (k, a) in src {
+                let t = dst.entry(k).or_default();
+                t.n += a.n;
+                t.sum += a.sum;
+                t.sum2 += a.sum2;
+            }
+        }
+    }"""
+assert old in s; s = s.replace(old, new)
+
+old = """    println!("\\n-- at a node offering a commit edge: continue vs stop --");"""
+new = """    println!(
+        "\\n-- H(node, mover) against that seat's realised final score, by phase --\\n\\
+         {:<20} {:>8} {:>9} {:>9} {:>9}",
+        "phase", "n", "bias", "MAE", "centred bias"
+    );
+    for (k, a) in &m.bias_by_phase {
+        let mae = m.abs_by_phase.get(k).map(|x| x.mean()).unwrap_or(f64::NAN);
+        let cb = m.cbias_by_phase.get(k).map(|x| x.mean()).unwrap_or(f64::NAN);
+        println!("  {k:<20} {:>7} {:>+9.3} {:>9.3} {:>+9.3}", a.n, a.mean(), mae, cb);
+    }
+
+    println!("\\n-- at a node offering a commit edge: continue vs stop --");"""
+assert old in s; s = s.replace(old, new)
+open(p,'w').write(s)
+print("patched")
+PY
+cargo build --release --bin evalab 2>&1 | grep -E "^error" -A 8 | head -40; timeout 900 ./target/release/evalab --midturn --games 120 2>&1 | tail -32
+
+# 2026-09-07T19:02:11.108Z
+cd /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/evalx && echo "########## GREEDY POLICY ##########" && timeout 900 ./target/release/evalab --midturn --games 120 2>&1 | sed -n '/delta from one step/,$p' && echo && echo "########## RANDOM POLICY ##########" && timeout 900 ./target/release/evalab --midturn --games 120 --policy random 2>&1 | sed -n '/delta from one step/,$p'
+
+# 2026-09-07T19:04:08.329Z
+cd /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/evalx && echo "### greedy ###" && timeout 900 ./target/release/evalab --spacetable --games 200 2>&1 | tail -50 && echo && echo "### random ###" && timeout 900 ./target/release/evalab --spacetable --games 200 --policy random 2>&1 | tail -50
+
+# 2026-09-07T19:05:30.822Z
+cd /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/evalx && python3 - <<'PY'
+p='src/bin/evalab.rs'
+s=open(p).read()
+def rep(old,new):
+    global s
+    assert old in s, old[:70]
+    s = s.replace(old,new,1)
+
+rep("""fn spacetable(games: u64) {
+    // [gear][pos] -> (realised value of the best choice, board credit written
+    // off by taking it)
+    let cells: Vec<Mutex<(Acc, Acc)>> = (0..5 * 12).map(|_| Mutex::new(Default::default())).collect();""",
+"""/// The state predicate the live `space_value` gates each cell on, so the
+/// measurement can be read straight into the table it is meant to replace.
+/// 0 is "the gate is closed" (no blocks to build with, no skull to spend).
+fn gate(g: &GameState, p: PlayerId, gear: Gear, pos: u8) -> usize {
+    let pl = &g.players[p.idx()];
+    match (gear, pos) {
+        (Gear::Yaxchilan, 4) => (g.skulls_remaining > 0) as usize,
+        (Gear::Tikal, 2) | (Gear::Tikal, 4) => (pl.n_blocks() >= 2) as usize,
+        (Gear::Tikal, 5) => (pl.n_blocks() >= 1) as usize,
+        (Gear::Uxmal, 1) => (pl.corn >= 3) as usize,
+        (Gear::Uxmal, 3) => (WORKERS_PER_PLAYER > g.n_unlocked(p)) as usize,
+        (Gear::Uxmal, 4) => (pl.corn >= 4) as usize,
+        (Gear::Uxmal, 5) => (pl.corn >= 1) as usize,
+        (Gear::Chichen, _) => {
+            if pl.get(Resource::Skull) == 0 {
+                0
+            } else if pos >= 1 && pos <= 9 && g.chichen_is_full(Pos(pos)) {
+                0
+            } else {
+                1
+            }
+        }
+        _ => 1,
+    }
+}
+
+fn spacetable(games: u64) {
+    // [gear][pos][gate] -> (realised value of the best choice, board credit
+    // written off by taking it)
+    let cells: Vec<Mutex<(Acc, Acc)>> =
+        (0..5 * 12 * 2).map(|_| Mutex::new(Default::default())).collect();""")
+
+rep("""                    if best.is_finite() {
+                        let mut g = cells[gear as usize * 12 + pos.0 as usize].lock().unwrap();""",
+"""                    if best.is_finite() {
+                        let k = (gear as usize * 12 + pos.0 as usize) * 2 + gate(&s, p, gear, pos.0);
+                        let mut g = cells[k].lock().unwrap();""")
+
+rep("""         {:<12} {:>4} {:>8} {:>9} {:>8} {:>9}",
+        "gear", "pos", "n", "realised", "+/-", "claimed"
+    );
+    for (gi, gear) in Gear::ALL.iter().enumerate() {
+        for pos in 0..12u8 {
+            let g = cells[gi * 12 + pos as usize].lock().unwrap();
+            if g.0.n < 40 {
+                continue;
+            }
+            println!(
+                "{:<12} {pos:>4} {:>8} {:>9.2} {:>8.2} {:>9.2}",
+                gear.name(),
+                g.0.n,
+                g.0.mean(),
+                g.0.ci(),
+                g.1.mean()
+            );
+        }
+    }
+}""",
+"""         {:<12} {:>4} {:>5} {:>8} {:>9} {:>8} {:>9}",
+        "gear", "pos", "gate", "n", "realised", "+/-", "claimed"
+    );
+    for (gi, gear) in Gear::ALL.iter().enumerate() {
+        for pos in 0..12u8 {
+            for gt in 0..2 {
+                let g = cells[(gi * 12 + pos as usize) * 2 + gt].lock().unwrap();
+                if g.0.n < 30 {
+                    continue;
+                }
+                println!(
+                    "{:<12} {pos:>4} {gt:>5} {:>8} {:>9.2} {:>8.2} {:>9.2}",
+                    gear.name(),
+                    g.0.n,
+                    g.0.mean(),
+                    g.0.ci(),
+                    g.1.mean()
+                );
+            }
+        }
+    }
+}""")
+open(p,'w').write(s)
+print("patched")
+PY
+cargo build --release --bin evalab 2>&1 | grep -E "^error" -A 10 | head -40
+timeout 1800 ./target/release/evalab --spacetable --games 600 2>&1 | tail -60
+
+# 2026-09-07T19:08:26.770Z
+cd /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/evalx && python3 - <<'PY'
+p='src/bin/evalab.rs'
+s=open(p).read()
+def rep(old,new):
+    global s
+    assert old in s, old[:70]
+    s = s.replace(old,new,1)
+rep("""        (Gear::Tikal, 2) | (Gear::Tikal, 4) => (pl.n_blocks() >= 2) as usize,""",
+    """        (Gear::Tikal, 2) | (Gear::Tikal, 4) | (Gear::Tikal, 3) => (pl.n_blocks() >= 2) as usize,""")
+rep("""        (Gear::Chichen, _) => {
+            if pl.get(Resource::Skull) == 0 {
+                0
+            } else if pos >= 1 && pos <= 9 && g.chichen_is_full(Pos(pos)) {
+                0
+            } else {
+                1
+            }
+        }""",
+"""        // Three states, not two: no skull at all is nearly a dead worker, but
+        // a blocked space with a skull in hand can still step down to a free
+        // one, which the live table prices at 0.1 and the measurement does not.
+        (Gear::Chichen, _) => {
+            if pl.get(Resource::Skull) == 0 {
+                0
+            } else if pos >= 1 && pos <= 9 && g.chichen_is_full(Pos(pos)) {
+                2
+            } else {
+                1
+            }
+        }""")
+s = s.replace("(0..5 * 12 * 2).map(|_| Mutex::new(Default::default())).collect();",
+              "(0..5 * 12 * 3).map(|_| Mutex::new(Default::default())).collect();")
+s = s.replace("let k = (gear as usize * 12 + pos.0 as usize) * 2 + gate(&s, p, gear, pos.0);",
+              "let k = (gear as usize * 12 + pos.0 as usize) * 3 + gate(&s, p, gear, pos.0);")
+s = s.replace("for gt in 0..2 {\n                let g = cells[(gi * 12 + pos as usize) * 2 + gt].lock().unwrap();",
+              "for gt in 0..3 {\n                let g = cells[(gi * 12 + pos as usize) * 3 + gt].lock().unwrap();")
+open(p,'w').write(s)
+print("ok")
+PY
+cargo build --release --bin evalab 2>&1 | grep -E "^error" -A 8 | head -30
+timeout 1800 ./target/release/evalab --spacetable --games 800 2>&1 | tail -55
+
+# 2026-09-07T19:09:52.709Z
+cd /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/evalx && mkdir -p out && (time ./target/release/evalab --ab --agent mcts:256 --games 80 --out out/null-mcts.jsonl) 2>&1 | tail -12
+
+# 2026-09-07T19:11:47.098Z
+cd /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/evalx && python3 - <<'PY'
+p='src/eval.rs'
+s=open(p).read()
+a = s.index("/// Point-equivalent of the action at one board space.")
+b = s.index("/// A face-up monument the player is close to affording is worth a fraction of")
+new = r'''/// Point-equivalent of the action at one board space, **in the evaluator's own
+/// currency**.
+///
+/// [`board_position`] is a *claim* on value that no other term has booked yet,
+/// and every other term is value already booked. So for the estimate to hold
+/// together along a game — for placing a worker and later taking its action not
+/// to read as a systematic profit followed by a systematic loss — the claim a
+/// worker carries has to equal what the other terms credit when its action is
+/// finally taken. That makes this table a *measurement*, not a hand-price: it
+/// is the mean change in `banked + liquidation + held + temple + engine +
+/// monument - starvation` when the best available choice at that space is
+/// applied, over 800 games driven through `tree::apply_step`, bucketed by
+/// (gear, position, gate) — `bin/evalab --spacetable`.
+///
+/// The hand-priced table it replaces was out by a factor of six on Tikal 1
+/// (priced 2.0 against a realised 0.35 +/- 0.01, n=8981) and by more than
+/// two on Chichen 1 (3.0 against 2.51 +/- 0.13 — and the *claim* a worker there
+/// carried, after the ride-up maximum, was 5.82), while understating Tikal 5 —
+/// two temple steps for one block — at 4.0 against a realised 7.34 +/- 0.15.
+/// Those errors are what made one `Place` step worth +1.0 of estimate and one
+/// `Take` step worth -3.2, measured over every legal child (`--midturn`).
+///
+/// Every number below carries its measured mean; the gates are the state
+/// conditions the measurement was bucketed on, so a cell and its gate were
+/// measured together.
+fn space_value(g: &GameState, p: PlayerId, gear: Gear, pos: u8) -> f32 {
+    let pl = &g.players[p.idx()];
+    match gear {
+        // Corn and wood, ungated — which is why Palenque is the one gear whose
+        // measured value rises smoothly with position, and the one the old
+        // table understated all the way up (1.6 against 3.16 at space 3).
+        Gear::Palenque => match pos {
+            0 => 0.0,
+            1 => 1.09,
+            2 => 2.15,
+            3 => 3.16,
+            4 => 3.92,
+            // 6 and 7 mirror everything below for nothing, so they are worth at
+            // least the best of it. Measured 4.85 / 4.69 under a random driver.
+            _ => 4.98,
+        },
+        // Raw resources, and the game's only repeatable skull.
+        Gear::Yaxchilan => match pos {
+            0 => 0.0,
+            1 => 1.89,
+            2 => 2.22,
+            3 => 2.77,
+            // With an empty bank the space generates `skip` and the worker
+            // walks down to space 3 for a corn instead.
+            4 => {
+                if g.skulls_remaining > 0 {
+                    5.00
+                } else {
+                    2.77 - STEP_DOWN
+                }
+            }
+            5 => 4.82,
+            _ => 5.31,
+        },
+        // Research, construction and temples. Everything but the research
+        // spaces needs blocks, and without them the whole gear collapses to
+        // research: measured 0.19..0.24 against 2.14..2.62 with blocks.
+        Gear::Tikal => {
+            let blocks = pl.n_blocks();
+            match pos {
+                0 => 0.0,
+                // One research step. `research_step_value` is priced per *use*
+                // and there are rarely many uses left, so this is the cheapest
+                // real action on the board — not the 2.0 it was carrying.
+                1 => 0.35,
+                2 => if blocks >= 2 { 2.14 } else { 0.19 },
+                3 => if blocks >= 2 { 1.30 } else { 0.24 },
+                4 => if blocks >= 2 { 2.62 } else { 0.20 },
+                // Two temple steps for one block. Measured 7.34 +/- 0.15: the
+                // strongest space on the board outside Chichen, and the old
+                // table had it at 4.0, below both build spaces.
+                5 => if blocks >= 1 { 7.34 } else { 0.0 },
+                _ => if blocks >= 1 { 8.05 } else { 0.35 },
+            }
+        }
+        Gear::Uxmal => match pos {
+            0 => 0.0,
+            // Three corn for a temple step. Measured *exactly* 0.00 over 2885
+            // samples below three corn: there is nothing else on the space and
+            // space 0 is the entry.
+            1 => if pl.corn >= 3 { 1.88 } else { 0.0 },
+            2 => 0.85,
+            3 => {
+                if WORKERS_PER_PLAYER > g.n_unlocked(p) {
+                    4.37
+                } else {
+                    1.34
+                }
+            }
+            // Buy a building with corn. Out of corn for that, the worker steps
+            // down to the free worker on space 3 — which is why the measured
+            // value below the gate is 2.38 rather than nothing, and why it
+            // collapses at zero corn, when even a step down is unaffordable.
+            4 => {
+                if pl.corn >= 4 {
+                    4.49
+                } else if pl.corn >= 1 {
+                    2.38
+                } else {
+                    0.0
+                }
+            }
+            // The mirror: one corn for any action on the other four gears.
+            5 => if pl.corn >= 1 { 6.00 } else { 0.0 },
+            _ => if pl.corn >= 1 { 6.00 } else { 0.85 },
+        },
+        // Chichen pays in points directly, but only for a player holding a
+        // skull and only on a space nobody has used.
+        Gear::Chichen => {
+            if pl.get(Resource::Skull) == 0 {
+                // Measured exactly 0.00 over 1007 samples: with no skull every
+                // choice on this gear is `skip`.
+                return 0.0;
+            }
+            // A blocked space is not a dead worker, which is what the old
+            // `return 0.1` said. `choices_for_worker` walks down the gear at a
+            // corn a space and foresight looks one space *up*, so what the
+            // worker is worth is the best space it can actually reach — and
+            // `chichen_filled` says exactly which those are.
+            //
+            // The rewards climb about 1.0 a space and a step down costs
+            // `STEP_DOWN`, so the *highest* reachable free space is always the
+            // best one. That turns the search into one bit scan.
+            let top = (pos + u8::from(g.foresight(p))).min(9);
+            if top == 0 {
+                return 0.0;
+            }
+            let free = (((1u32 << (top + 1)) - 1) & !1) & !(g.chichen_filled as u32);
+            if free == 0 {
+                return 0.0;
+            }
+            let j = 31 - free.leading_zeros();
+            // Space 10 is Chichen's free-choice space and pays no fee at all.
+            let fee = if pos >= 10 || j >= pos as u32 {
+                0.0
+            } else {
+                (pos as u32 - j) as f32 * STEP_DOWN
+            };
+            chichen_reward(j as u8) - fee
+        }
+    }
+}
+
+/// What one Chichen space is worth once the skull it costs is paid for.
+///
+/// Measured 2.51 / 4.00 / 4.52 / 5.59 / 6.64 / 7.76 for spaces 1..6 (n 88..1366,
+/// CI +/- 0.12..0.28) against printed rewards of 4/5/6/7/8/8; the gap is the
+/// skull, which `liquidation` and `SKULL_PREMIUM` were already carrying at 5.2.
+/// Spaces 7..9 are reached too rarely to measure and are extrapolated on the
+/// measured slope of ~1.0 a space.
+fn chichen_reward(pos: u8) -> f32 {
+    match pos {
+        0 => 0.0,
+        1 => 2.51,
+        2 => 4.00,
+        3 => 4.52,
+        4 => 5.59,
+        5 => 6.64,
+        6 => 7.76,
+        7 => 8.7,
+        8 => 9.6,
+        _ => 10.5,
+    }
+}
+
+'''
+s = s[:a] + new + s[b:]
+
+# STEP_DOWN constant
+old = """/// What one round of one worker's throughput costs, in points: the price of"""
+new2 = """/// What it costs a worker to walk one space *down* its gear, in points.
+///
+/// `choices_for_worker` charges a corn a space for the walk, and a corn is
+/// worth `1/CORN_PER_POINT` liquidated plus `CORN_PREMIUM` while it can still
+/// be spent. Naming it matters because the walk is the reason a blocked space
+/// is not a dead worker.
+const STEP_DOWN: f32 = 1.0 / CORN_PER_POINT + CORN_PREMIUM;
+
+/// What one round of one worker's throughput costs, in points: the price of"""
+assert old in s
+s = s.replace(old, new2, 1)
+
+# top-of-gear discount
+old = """        // A worker on the top space is picked up by the next rotation whether
+        // its owner wants it or not: take it this turn or lose the action.
+        if pos.0 == last {
+            worth *= 0.5;
+        }"""
+new3 = """        // A worker on the top space is picked up by the next rotation whether
+        // its owner wants it or not: take it this turn or lose the action. It
+        // is still the best space on the gear -- the mirror repeats everything
+        // below it -- so what this charges for is the risk that the turn goes
+        // elsewhere, not the space. The old 0.5 charged for both: a worker on
+        // Tikal 7 claimed 2.77 against a realised 8.29 (n=612).
+        if pos.0 == last {
+            worth *= TOP_SPACE_URGENCY;
+        }"""
+assert old in s
+s = s.replace(old, new3, 1)
+
+old = """/// A held Palenque tile, which monuments #7 and #8 pay 4 each for."""
+new4 = """/// Kept share of the top space's value: the chance the owner's one turn this
+/// round goes somewhere else and the worker walks off empty.
+const TOP_SPACE_URGENCY: f32 = 0.9;
+
+/// A held Palenque tile, which monuments #7 and #8 pay 4 each for."""
+assert old in s
+s = s.replace(old, new4, 1)
+open(p,'w').write(s)
+print("ok")
+PY
+cargo build --release 2>&1 | grep -E "^(error|warning: unu)" -A 8 | head -40
+
+# 2026-09-07T19:12:16.281Z
+cd /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/evalx && ./target/release/evalab --eqcheck && ./target/release/evalab --cost && echo "=== midturn after change ===" && ./target/release/evalab --midturn --games 120 2>&1 | sed -n '/averaged over EVERY/,/^$/p;/commit edge/,$p'
+
+# 2026-09-07T19:13:31.033Z
+cd /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/evalx && ./target/release/evalab --ab --agent mcts:256 --games 800 --out out/t1-mcts256.jsonl 2>&1 | tail -8

@@ -1,0 +1,38 @@
+# RECOVERED VERBATIM: every Bash tool call that invoked evalab directly (not via a heredoc-written script),
+# from the session transcripts named per block. Timestamps UTC. Heredoc script bodies are in the other files here.
+
+######## agent-a7c1ecfd3d6dd312c.jsonl (subagents of c022ad4d-2e63-463b-bc70-9327f34a42b4)
+
+# 2026-09-08T04:01:17.164Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+AB=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/ab
+OLD='av=1.2,board=1.0,temple=1.0'
+for v in 0.2 0.3; do
+  t=$(echo $v | tr -d '.')
+  ./target/release/evalab --ab "board=0.5,av=$v,temple=1.4" --base "$OLD" --agent mcts:256 --games 600 \
+     --out $AB/redo_av${t}_mcts256.jsonl >/dev/null 2>&1
+  echo "done redo av=$v"
+done
+echo REDO_DONE
+
+# 2026-09-08T04:04:01.982Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+cargo build --release 2>&1 | tail -3
+echo "=== EQCHECK: is the landing exactly what was measured? ==="
+./target/release/evalab --eqcheck 2>&1 | tail -5
+
+# 2026-09-08T04:05:15.276Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+AB=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/ab
+OLD='av=1.2,board=1.0,temple=1.0'; NEW='board=0.5,av=0.2,temple=1.4'
+./target/release/evalab --ab "$NEW" --base "$OLD" --agent greedy:64   --games 600 --out $AB/land_greedy64.jsonl  >/dev/null 2>&1; echo "done greedy:64"
+./target/release/evalab --ab "$NEW" --base "$OLD" --agent mcts:1024   --games 400 --out $AB/land_mcts1024.jsonl  >/dev/null 2>&1; echo "done mcts:1024"
+./target/release/evalab --ab "$NEW" --base "$OLD" --agent greedy:full --games 600 --out $AB/land_greedyfull.jsonl >/dev/null 2>&1; echo "done greedy:full"
+echo LAND_DONE
+
+# 2026-09-08T04:16:30.852Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+git diff src/eval.rs | grep -E '^[+-]' | grep -vE '^[+-]{3}' | grep -E 'const |c\.temple|c\.board|c\.engine'
+echo "=== final test + eqcheck ==="
+cargo test --release 2>&1 | grep -E '^test result' | awk '{p+=$4; f+=$6; i+=$8} END {print "tests:",p,"passed",f,"failed",i,"ignored"}'
+./target/release/evalab --eqcheck 2>&1 | tail -1

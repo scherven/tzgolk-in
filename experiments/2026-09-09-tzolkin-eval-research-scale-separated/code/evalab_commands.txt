@@ -1,0 +1,266 @@
+# RECOVERED VERBATIM: every Bash tool call that invoked evalab directly (not via a heredoc-written script),
+# from the session transcripts named per block. Timestamps UTC. Heredoc script bodies are in the other files here.
+
+######## agent-a610c89b7deabad6f.jsonl (subagents of c022ad4d-2e63-463b-bc70-9327f34a42b4)
+
+# 2026-09-09T14:36:42.552Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7; cd $F7/tree/rs && RAYON_NUM_THREADS=6 $F7/evalab-r1 --eqcheck --corpus 40 2>&1 | tail -20
+
+# 2026-09-09T14:36:51.824Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7; cd $F7/tree/rs
+mkdir -p $F7/ab
+RAYON_NUM_THREADS=8 /usr/bin/time -p $F7/evalab-r1 --ab 'board=0.9,av=0.2,temple=1.2,rs=0.05,ci=0.0,ceiling,pal=1.5,chi=0.7,pneed=0.25,rdiv=3,rcap=7,rpow=1,rtop=0,rmonu=0' --base head --agent greedy:64 --games 160 --out $F7/ab/null_greedy64.jsonl 2>&1 | tail -12
+
+# 2026-09-09T14:37:02.387Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7; cd $F7/tree/rs
+echo "--- mcts:256, 8 blocks"; RAYON_NUM_THREADS=8 /usr/bin/time -p $F7/evalab-r1 --ab 'rs=0.5' --base head --agent mcts:256 --games 32 --out $F7/ab/t_mcts256.jsonl 2>&1 | tail -4
+echo "--- mcts:1024:cp=0.05, 4 blocks"; RAYON_NUM_THREADS=8 /usr/bin/time -p $F7/evalab-r1 --ab 'rs=0.5' --base head --agent mcts:1024:cp=0.05 --games 16 --out $F7/ab/t_mcts1024.jsonl 2>&1 | tail -4
+
+# 2026-09-09T14:38:59.840Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7; cd $F7/tree/rs
+mkdir -p $F7/up
+RAYON_NUM_THREADS=2 $F7/evalab-r1 --uptake 'head' --base head --agent greedy:64 --games 80 --out $F7/up/null_greedy64.jsonl 2>&1 | tail -2
+python3 - <<'PY'
+import json,glob,statistics
+for f in sorted(glob.glob('/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f7/up/*.jsonl')):
+    rows=[json.loads(l) for l in open(f) if l.strip()]
+    if not rows: continue
+    k=lambda key: statistics.fmean(r[key] for r in rows)
+    print(f.split('/')[-1], 'n=%d'%len(rows))
+    print('  cand levels %.3f  t1 %.3f t2 %.3f t3 %.3f  score %.2f'%(k('c_lvl'),k('c_t1'),k('c_t2'),k('c_t3'),k('cand')))
+    print('  base levels %.3f  t1 %.3f t2 %.3f t3 %.3f  score %.2f'%(k('b_lvl'),k('b_t1'),k('b_t2'),k('b_t3'),k('base')))
+PY
+
+# 2026-09-09T14:44:03.672Z
+set -e
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+cp src/bin/evalab.rs $F7/tree/rs/src/bin/evalab.rs
+cp target/release/evalab $F7/evalab-r2
+{ echo "0fd36d9 + evalab.rs research knobs, --uptake, --pvar, mcts:N:cp=X:pmin=K"; shasum -a 256 $F7/evalab-r2; } > $F7/evalab-r2.rev
+cd $F7/tree/rs
+RAYON_NUM_THREADS=2 $F7/evalab-r1 --ab 'rs=0.5' --base head --agent mcts:256 --games 24 --seed 8000000 --out $F7/ab/id_r1.jsonl >/dev/null 2>&1
+RAYON_NUM_THREADS=2 $F7/evalab-r2 --ab 'rs=0.5' --base head --agent mcts:256 --games 24 --seed 8000000 --out $F7/ab/id_r2.jsonl >/dev/null 2>&1
+if diff <(sort $F7/ab/id_r1.jsonl) <(sort $F7/ab/id_r2.jsonl) >/dev/null; then echo "PLATFORM IDENTICAL: r1 and r2 write row-identical output on shared seeds ($(wc -l < $F7/ab/id_r1.jsonl) blocks)"; else echo "!!! PLATFORM MOVED"; diff <(sort $F7/ab/id_r1.jsonl) <(sort $F7/ab/id_r2.jsonl) | head; fi
+RAYON_NUM_THREADS=2 $F7/evalab-r2 --eqcheck --corpus 20 2>&1 | tail -1
+
+# 2026-09-09T14:45:19.105Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7; for f in $F7/ab/rs*.jsonl; do echo "$(wc -l < $f | tr -d ' ') $(basename $f)"; done | sort -k2; echo "--- procs: $(ps -eo args= | grep -c 'evalab-r1 --ab')"; uptime; ls $F7/diag/
+
+# 2026-09-09T14:49:59.542Z
+set -e
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+cp src/bin/evalab.rs $F7/tree/rs/src/bin/evalab.rs
+cp target/release/evalab $F7/evalab-r3
+{ echo "0fd36d9 + evalab.rs research knobs, --uptake (+early), --pvar, mcts pmin"; shasum -a 256 $F7/evalab-r3; } > $F7/evalab-r3.rev
+cd $F7/tree/rs
+RAYON_NUM_THREADS=2 $F7/evalab-r3 --ab 'rs=0.5' --base head --agent mcts:256 --games 24 --seed 8000000 --out $F7/ab/id_r3.jsonl >/dev/null 2>&1
+diff <(sort $F7/ab/id_r1.jsonl) <(sort $F7/ab/id_r3.jsonl) >/dev/null && echo "PLATFORM IDENTICAL r1==r3" || echo "!!! r3 MOVED"
+RAYON_NUM_THREADS=2 $F7/evalab-r3 --eqcheck --corpus 20 2>&1 | tail -1
+# switch the uptake runner to r3 and restart the uptake wave with the new column
+sed -i '' 's/evalab-r2 --uptake/evalab-r3 --uptake/' $F7/upq.sh
+grep -n 'evalab-r3' $F7/upq.sh
+
+# 2026-09-09T14:51:40.556Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7
+pkill -f 'drive.sh .*w1.jobs'; pkill -f 'f7/q.sh'; sleep 1; pkill -f 'evalab-r1 --ab'; sleep 2
+rm -rf $F7/ab/*.lock
+echo "remaining: $(ps -eo args= | grep -c 'evalab-r1 --ab')"
+nohup $F7/drive.sh $F7/w1.jobs 8 1 > $F7/logs/w1b.log 2>&1 &
+echo "restarted with 8 slots, pid $!"
+
+# 2026-09-09T14:51:49.542Z
+sleep 15; S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7
+ps -eo args= | grep -oE '\-\-out [^ ]+f7/(ab|up)/[^ ]+' | sort | uniq -c | sort -rn | awk '{print $1, $3}' | sed 's#.*/##' | head -20; echo "--- mine: $(ps -eo args= | grep -cE 'evalab-r[0-9] --(ab|uptake)')"; sysctl -n vm.swapusage
+
+# 2026-09-09T14:53:42.055Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7
+ps -eo args= | grep -E 'evalab-r[0-9] --' | grep -oE '\-\-(ab|uptake) [^ ]+ .*--agent [^ ]+' | sed 's/--base head//' | sort | uniq -c | sort -rn | head -30
+echo "== total: $(ps -eo args= | grep -cE 'evalab-r[0-9] --')"
+grep -c 'ALL DONE' $F7/q.log
+
+# 2026-09-09T14:54:01.747Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7
+pkill -f 'xargs -P'; pkill -f 'f7/q.sh'; pkill -f 'f7/upq.sh'; pkill -f 'f7/drive.sh'; pkill -f 'f7/updrive.sh'; pkill -f 'f7/chain.sh'; sleep 2
+pkill -9 -f 'evalab-r3'; pkill -9 -f 'evalab-r1'; sleep 2
+echo "remaining evalab: $(ps -eo args= | grep -cE 'evalab-r[0-9] --')"
+echo "remaining xargs: $(ps -eo args= | grep -c 'xargs -P')"
+python3 - <<'PY'
+import json,glob,os
+base='/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f7/'
+bad=0
+for f in sorted(glob.glob(base+'ab/*.jsonl'))+sorted(glob.glob(base+'up/*.jsonl')):
+    seeds=[]
+    for l in open(f):
+        l=l.strip()
+        if not l: continue
+        try: seeds.append(json.loads(l)['seed'])
+        except Exception: seeds.append(None)
+    d=len(seeds)-len(set(seeds))
+    if d:
+        bad+=1; print(f"DUP {os.path.basename(f)}: {len(seeds)} rows {len(set(seeds))} seeds ({d} dups)")
+print("files with duplicate seeds:", bad)
+PY
+
+# 2026-09-09T14:55:06.940Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7
+rm -f $F7/ab/id_r*.jsonl $F7/ab/null_greedy64.jsonl
+sed 's/|mcts:1024:cp=0.05|300/|mcts:1024:cp=0.05|250/' $F7/w3.jobs > $F7/w3b.jobs
+# one queue, deep first
+grep 'mcts:1024' $F7/w1.jobs  > $F7/all.jobs
+grep 'mcts:1024' $F7/w3b.jobs >> $F7/all.jobs
+grep 'mcts:256'  $F7/w1.jobs >> $F7/all.jobs
+grep 'mcts:256'  $F7/w3b.jobs >> $F7/all.jobs
+grep 'greedy:64' $F7/w1.jobs >> $F7/all.jobs
+grep 'greedy:64' $F7/w3b.jobs >> $F7/all.jobs
+wc -l < $F7/all.jobs
+nohup $F7/drive.sh $F7/all.jobs 8 1 > $F7/logs/all.log 2>&1 &
+sleep 1
+nohup $F7/updrive.sh $F7/w2.jobs 2 1 > $F7/logs/w2c.log 2>&1 &
+sleep 12
+ps -eo args= | grep -E 'evalab-r3 --' | grep -oE '\-\-out [^ ]+' | sort | uniq -c | sort -rn | head -3
+echo "total mine: $(ps -eo args= | grep -cE 'evalab-r3 --')"
+
+# 2026-09-09T14:58:41.385Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7; cd $F7/tree/rs
+RAYON_NUM_THREADS=1 /usr/bin/time -p $F7/evalab-r3 --ab 'rs=0.5' --base head --agent mcts:8192:cp=0.02:pmin=2 --games 4 --seed 9000000 --out $F7/ab/tchamp.jsonl 2>&1 | tail -6; rm -f $F7/ab/tchamp.jsonl
+
+# 2026-09-09T15:02:43.747Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7; cd $F7/tree/rs && RAYON_NUM_THREADS=2 $F7/evalab-r3 --terms --corpus 25 --take 3000 2>&1 | head -40
+
+# 2026-09-09T15:03:49.159Z
+set -e
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+cp src/bin/evalab.rs $F7/tree/rs/src/bin/evalab.rs
+cp target/release/evalab $F7/evalab-r4
+{ echo "0fd36d9 + evalab.rs research knobs, --uptake(+early), --pvar on --promise and --terms, mcts pmin"; shasum -a 256 $F7/evalab-r4; } > $F7/evalab-r4.rev
+cd $F7/tree/rs
+RAYON_NUM_THREADS=2 $F7/evalab-r4 --ab 'rs=0.5' --base head --agent mcts:256 --games 24 --seed 8000000 --out $F7/id_r4.jsonl >/dev/null 2>&1
+RAYON_NUM_THREADS=2 $F7/evalab-r3 --ab 'rs=0.5' --base head --agent mcts:256 --games 24 --seed 8000000 --out $F7/id_r3.jsonl >/dev/null 2>&1
+diff <(sort $F7/id_r3.jsonl) <(sort $F7/id_r4.jsonl) >/dev/null && echo "PLATFORM IDENTICAL r3==r4" || echo "!!! MOVED"
+for pv in head rs=0.0 rs=0.5 rs=1.0; do
+  echo "== $pv"; RAYON_NUM_THREADS=2 $F7/evalab-r4 --terms --pvar "$pv" --corpus 25 --take 3000 2>/dev/null | sed -n '3,12p'
+done
+
+# 2026-09-09T15:13:14.653Z
+set -e
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+cp src/bin/evalab.rs $F7/tree/rs/src/bin/evalab.rs
+cp target/release/evalab $F7/evalab-r5
+{ echo "0fd36d9 + evalab.rs research knobs, --uptake(+early,+working resume), --pvar, mcts pmin"; shasum -a 256 $F7/evalab-r5; } > $F7/evalab-r5.rev
+cd $F7/tree/rs
+RAYON_NUM_THREADS=2 $F7/evalab-r5 --ab 'rs=0.5' --base head --agent mcts:256 --games 24 --seed 8000000 --out $F7/id_r5.jsonl >/dev/null 2>&1
+RAYON_NUM_THREADS=2 $F7/evalab-r3 --ab 'rs=0.5' --base head --agent mcts:256 --games 24 --seed 8000000 --out $F7/id_r3b.jsonl >/dev/null 2>&1
+diff <(sort $F7/id_r3b.jsonl) <(sort $F7/id_r5.jsonl) >/dev/null && echo "PLATFORM IDENTICAL r3==r5" || echo "!!! MOVED"
+rm -f $F7/id_r5.jsonl $F7/id_r3b.jsonl
+# dedupe the uptake files on disk, then point both runners at r5
+python3 - <<'PY'
+import json,glob,os
+base='/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f7/up/'
+for f in sorted(glob.glob(base+'*.jsonl')):
+    seen=set(); out=[]
+    for l in open(f):
+        l=l.strip()
+        if not l: continue
+        s=json.loads(l)['seed']
+        if s in seen: continue
+        seen.add(s); out.append(l)
+    open(f,'w').write('\n'.join(out)+'\n')
+    print(os.path.basename(f), len(out))
+PY
+sed -i '' 's/evalab-r3 /evalab-r5 /' $F7/q.sh $F7/upq.sh
+grep -c 'evalab-r5' $F7/q.sh $F7/upq.sh
+
+# 2026-09-09T17:27:55.284Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && python3 - <<'PY'
+p='src/eval.rs'
+s=open(p).read()
+old = """/// Global scale on [`research_step_value`], which is priced per *use*.
+///
+/// The other half of the over-priced `engine_value` that [`ACTION_VALUE`] found
+/// in its worker half: at 0.5 a maxed track was several points of pure
+/// forecast. Located by `evalab --promise`, which measures what the estimate
+/// actually *moves by* when a standing worker's action is taken — the first
+/// research space is the widest disagreement on the board, priced at 2.00 by
+/// `space_value` and delivering 0.60. Sweeping the side that is not the space
+/// table settles which of the two is wrong: 0.0, 0.10 and 0.15 are a plateau at
+/// +1.6 greedy:64, 0.35 is +0.96 and 0.75 is −3.40, so it is this one.
+///
+/// Worth **+1.11 mcts:256 [+0.75, +1.47]** on its own at 400 blocks, and it
+/// adds to the [`CORN_INCOME_PER_ROUND`] change rather than overlapping it
+/// (+1.73 and +1.11 alone, +2.25 together). Kept just off zero so the search
+/// still has a reason to finish a track; the data cannot tell 0.0 from 0.15.
+/// `docs/FINDINGS-eval.md` F19b, F20, F23.
+const RESEARCH_SCALE: f32 = 0.05;"""
+new = """/// Global scale on [`research_step_value`], which is priced per *use*.
+///
+/// The other half of the over-priced `engine_value` that [`ACTION_VALUE`] found
+/// in its worker half: at 0.5 a maxed track was several points of pure
+/// forecast. `evalab --promise` *nominated* the term — the first research space
+/// is priced at 2.00 by `space_value` and the evaluator's own accounting for
+/// what it hands over was 0.60 — and an arena sweep of the side that is not the
+/// space table decided it: 0.0, 0.10 and 0.15 were a plateau at +1.6
+/// `greedy:64`, 0.35 was +0.96 and 0.75 was −3.40.
+///
+/// **Read `--promise` on this term with care; it cannot arbitrate here.** Its
+/// `delivery` column is the evaluator's own estimate, so for a term the
+/// evaluator underprices it reports "the space is overpriced" and "the term is
+/// underpriced" identically. Measured: hold the corpus fixed and vary only this
+/// constant, and Tikal 1's promise stays at 3.105 while its delivery goes
+/// 0.014 → 0.301 → 1.330 at `rs` = 0.05 → 0.5 → 1.0, its `dead` fraction
+/// falling 0.99 → 0.23. F26a's "the widest disagreement on the board" is this
+/// constant read back to itself. The arena sweep is the evidence; the
+/// diagnostic is only the finger.
+///
+/// # Re-measured end to end, because the champion never researches
+///
+/// It does not, and that is correct play as far as anything can measure.
+/// A full curve, `--base head` so 0.05 is the null:
+///
+/// | `rs` | 0.0 | 0.15 | 0.25 | 0.35 | 0.50 | 0.75 | 1.00 |
+/// |---|---|---|---|---|---|---|---|
+/// | `greedy:64` (800 blk) | +0.06 | +0.01 | −0.22 * | −0.41 * | −0.85 * | −2.00 * | **−4.28 \\*** |
+/// | `mcts:1024:cp=0.05` (250) | +0.28 | −0.04 | −0.11 | −0.10 | −0.43 | −1.33 * | **−1.01 \\*** |
+///
+/// **No cell on either agent is distinguishably positive**, and 0.05 is
+/// interior to the plateau on both. 0.0 is not distinguishable from it and is
+/// not taken, because deleting the term is the only way to make a research
+/// track worth literally nothing to the search.
+///
+/// **This is not a blind spot, it is a decision.** `evalab --uptake` counts
+/// final research levels rather than score: the champion's evaluator reaches
+/// **1.24 levels of twelve** in a game and maxes a track in 1.9% of
+/// player-games, and turning this constant up to 1.0 takes it to **3.31 levels**
+/// with 81% of the extra in place by day 14 — early research, exactly the kind
+/// the compounding argument wants — for **−4.33** points. The evaluator can see
+/// research, will chase it when told to, and comes back with a worse score.
+///
+/// **Depth is a substitute for getting this right, not a magnifier of it.** At
+/// `rs = 1.0` one ply loses 4.28 and the six-turn search loses 1.01, and left
+/// alone the deep search takes 1.32 levels against one ply's 1.24. A search
+/// that plays the line out can decline the investment the evaluator is
+/// recommending.
+///
+/// `docs/FINDINGS-eval.md` F19b, F20, F23, and F51-F57 for everything above.
+const RESEARCH_SCALE: f32 = 0.05;"""
+assert s.count(old)==1
+s=s.replace(old,new)
+open(p,'w').write(s)
+print('ok')
+PY
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && cargo build --release --bin evalab 2>&1 | egrep '^error|error\[' | head; echo BUILT
+
+# 2026-09-09T17:37:03.750Z
+set -e
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7
+cd $F7/tree2/rs
+cp target/release/evalab $F7/evalab-n1
+{ echo "9bfcb6e (rules fixes to spaces/tikal.rs, spaces/chichen.rs, options.rs) + my eval.rs doc-only edit + evalab.rs"; shasum -a 256 $F7/evalab-n1; } > $F7/evalab-n1.rev
+RAYON_NUM_THREADS=2 $F7/evalab-n1 --eqcheck --corpus 20 2>&1 | tail -1
+# the F39 detector, used in the direction that matters: does the *rules* change move the platform?
+RAYON_NUM_THREADS=2 $F7/evalab-n1 --ab 'rs=0.5' --base head --agent mcts:256 --games 24 --seed 8000000 --out $F7/id_n1.jsonl >/dev/null 2>&1
+if diff <(sort $F7/ab/id_r1.jsonl 2>/dev/null) <(sort $F7/id_n1.jsonl) >/dev/null 2>&1; then echo "platform UNCHANGED by the rules fixes"; else echo "PLATFORM MOVED (expected: the rules changed)"; fi
+mkdir -p $F7/abn

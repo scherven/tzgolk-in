@@ -1,0 +1,39 @@
+# RECOVERED VERBATIM (not committed). Source: session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/subagents/agent-a3b04e991bee6808b.jsonl
+# Extracted from a Write tool call or a 'cat > FILE <<' heredoc in a Bash call; the next line gives the UTC timestamp and original path.
+# Later in-place edits (Edit tool / sed) to this file are NOT reflected.
+# 2026-09-07T22:54:20.020Z Bash -> lab/dec2.list
+SP=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd $SP/evalx; python3 - <<'PYEOF'
+p="lab/patch.py"; s=open(p).read()
+old = '''    return rep(s, """        if pos.0 == last {
+            worth *= 0.5;
+        }
+        v += worth;""",
+"""        if pos.0 == last {
+            worth *= 0.5;
+        }
+        // `engine_value` already pays every unlocked worker `ACTION_VALUE` per
+        // `ROUNDS_PER_ACTION`, whether it is in hand or on a gear, so the space
+        // is only worth what it beats a generic action by. Without the
+        // subtraction a placed worker is paid for its next action twice, which
+        // is measurable: one `Place` step is worth +0.96 of estimate and one
+        // `Take` -4.64, over every legal child (`bin/evalab --midturn`).
+        v += worth - ACTION_VALUE;""")'''
+new = '''    # Anchored on `v += worth;` alone so it composes with `table`/`top`, which
+    # rewrite the line above it.
+    return rep(s, "        v += worth;",
+"""        // `engine_value` already pays every unlocked worker `ACTION_VALUE` per
+        // `ROUNDS_PER_ACTION`, whether it is in hand or on a gear, so the space
+        // is only worth what it beats a generic action by. Without the
+        // subtraction a placed worker is paid for its next action twice, which
+        // is measurable: one `Place` step is worth +0.96 of estimate and one
+        // `Take` -4.64, over every legal child (`bin/evalab --midturn`).
+        v += worth - ACTION_VALUE;""")'''
+assert old in s
+open(p,"w").write(s.replace(old,new)); print("fixed v_diff")
+PYEOF
+python3 lab/patch.py table diff >/dev/null && cargo build --release --bin evalab 2>&1 | grep -q '^error' && echo BUILDFAIL || echo "table+diff builds"
+cat > lab/dec2.list <<'EOF'
+dec-tablediff table diff
+EOF
+nohup bash -c './lab/batch.sh mcts:256 800 lab/dec2.list; ./lab/batch.sh mcts:256 800 lab/cand.list; ./lab/batch.sh greedy 800 lab/oneply.list' > out/b2.log 2>&1 &
+echo "launched $!"

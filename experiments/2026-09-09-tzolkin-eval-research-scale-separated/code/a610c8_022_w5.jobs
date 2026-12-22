@@ -1,0 +1,17 @@
+# RECOVERED VERBATIM (not committed). Source: session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/subagents/agent-a610c89b7deabad6f.jsonl
+# Extracted from a Write tool call or a 'cat > FILE <<' heredoc in a Bash call; the next line gives the UTC timestamp and original path.
+# Later in-place edits (Edit tool / sed) to this file are NOT reflected.
+# 2026-09-09T15:12:11.846Z Bash -> $F7/w5.jobs
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; F7=$S/f7
+cat > $F7/w5.jobs <<'EOF'
+up_early|rs=0.25,rcap=99,rpow=1.3|greedy:64|300
+up_hard|rs=0.6,rcap=99,rpow=2.5|greedy:64|300
+up_monu08|rmonu=0.8|greedy:64|300
+up_pow15|rs=0.15,rpow=1.5|greedy:64|300
+up_rs050|rs=0.5|mcts:256|200
+up_rs100|rs=1.0|mcts:256|200
+up_rs005|rs=0.05|mcts:1024:cp=0.05|60
+up_rs050|rs=0.5|mcts:1024:cp=0.05|60
+EOF
+nohup $F7/updrive.sh $F7/w5.jobs 2 1 > $F7/logs/w5b.log 2>&1 &
+sleep 4; echo "mine: $(ps -eo args= | grep -cE 'evalab-r3 --')"; date +%H:%M

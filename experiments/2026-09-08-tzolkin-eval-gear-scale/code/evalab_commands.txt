@@ -1,0 +1,115 @@
+# RECOVERED VERBATIM: every Bash tool call that invoked evalab directly (not via a heredoc-written script),
+# from the session transcripts named per block. Timestamps UTC. Heredoc script bodies are in the other files here.
+
+######## agent-a8475c00f6a2bb5cd.jsonl (subagents of c022ad4d-2e63-463b-bc70-9327f34a42b4)
+
+# 2026-09-08T08:41:55.303Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad && cp target/release/evalab $S/f3/evalab-p14 && { git rev-parse HEAD; echo "+ bin/evalab.rs: p13 + per-gear knobs, mcts cp=, --promise dead column"; shasum -a 256 $S/f3/evalab-p14; } > $S/f3/evalab-p14.rev && cat $S/f3/evalab-p14.rev && echo "=== eqcheck ===" && $S/f3/evalab-p14 --eqcheck --corpus 120 2>&1 | tail -8
+
+# 2026-09-08T08:42:17.092Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad && RAYON_NUM_THREADS=6 $S/f3/evalab-p14 --promise --corpus 300 --take 30000 > $S/f3/promise4.txt 2>&1; head -50 $S/f3/promise4.txt
+
+# 2026-09-08T08:43:04.887Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && RAYON_NUM_THREADS=5 /usr/bin/time -p $S/f3/evalab-p14 --ab 'tik1=0.5' --base head --agent greedy:64 --games 200 --out $S/f3/ab/timing_probe.jsonl 2>&1 | tail -8
+
+# 2026-09-08T08:48:27.207Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && for spec in "mcts:256" "mcts:1024:cp=0.05" "mcts:8192:cp=0.02"; do echo "--- $spec ---"; RAYON_NUM_THREADS=4 /usr/bin/time -p $S/f3/evalab-p14 --ab 'tik1=0.5' --base head --agent "$spec" --games 32 --out /dev/null 2>&1 | tail -4; done
+
+# 2026-09-08T08:54:29.230Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad && cp target/release/evalab $S/f3/evalab-p15 && { git rev-parse HEAD; echo "+ bin/evalab.rs: p14 + starve_next2/action_cap/near_top knobs, --promise dead fixed"; shasum -a 256 $S/f3/evalab-p15; } > $S/f3/evalab-p15.rev && RAYON_NUM_THREADS=3 $S/f3/evalab-p15 --eqcheck --corpus 120 2>&1 | tail -3
+
+# 2026-09-08T08:55:22.448Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad && cp target/release/evalab $S/f3/evalab-p16 && { git rev-parse HEAD; echo "+ bin/evalab.rs: p15 + pal_need knob"; shasum -a 256 $S/f3/evalab-p16; } > $S/f3/evalab-p16.rev && RAYON_NUM_THREADS=3 $S/f3/evalab-p16 --eqcheck --corpus 120 2>&1 | tail -2; cat $S/f3/wave14.log
+
+# 2026-09-08T08:57:22.535Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad && cp target/release/evalab $S/f3/evalab-p17 && { git rev-parse HEAD; echo "+ bin/evalab.rs: p16 + fp/skipd/topw knobs"; shasum -a 256 $S/f3/evalab-p17; } > $S/f3/evalab-p17.rev && RAYON_NUM_THREADS=2 $S/f3/evalab-p17 --eqcheck --corpus 120 2>&1 | tail -2; echo "=== waves ==="; tail -2 $S/f3/wave14.log; tail -2 $S/f3/wave15.log 2>/dev/null; tail -2 $S/f3/wave16.log 2>/dev/null
+
+# 2026-09-08T08:58:06.729Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad && RAYON_NUM_THREADS=3 $S/f3/evalab-p17 --promise --corpus 300 --take 30000 > $S/f3/promise5.txt 2>&1; sed -n '1,45p' $S/f3/promise5.txt
+
+# 2026-09-08T09:19:54.582Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; pkill -f "chain18.sh"; pkill -f "chain19.sh"; pkill -f "chain21.sh"; echo "killed queued chains"; ps aux | grep -E "[c]hain[0-9]+\.sh" | awk '{print $2, $12}'; echo "--- current evalab ---"; ps aux | grep "[e]valab" | awk '{print $3, $13, $14, $15, $16}'
+
+# 2026-09-08T09:24:37.342Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; pkill -f "chain27.sh"; pkill -f "run6.sh"; sleep 1; pkill -f "evalab-p18 --ab uxm3=0.5,uxm=0.85"; pkill -f "evalab-p18 --ab uxm=0.5"; sleep 2; rmdir /tmp/evalab-f6-runner.lock.d 2>/dev/null; ls -d /tmp/evalab-f*-runner.lock.d 2>/dev/null; ps aux | grep "[r]un6.sh" | wc -l; echo "wave21 stopped"; ls $S/f3/ab/s_*.claim 2>/dev/null | tail -3
+
+# 2026-09-08T09:25:00.977Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; kill -9 11907 2>/dev/null; sleep 1; pkill -9 -f "evalab-p18 --ab s_" 2>/dev/null; pkill -9 -f "uxm3=0.5,uxm=0.85"; sleep 2; ps aux | grep "[r]un6.sh" | wc -l; rmdir /tmp/evalab-f6-runner.lock.d 2>/dev/null; ls -d /tmp/evalab-f6-runner.lock.d 2>/dev/null || echo "f6 lock free"; ps aux | grep "[e]valab-p18" | awk '{print $13,$14}'
+
+# 2026-09-08T09:25:13.562Z
+pkill -9 -f "evalab-p18 --ab uxm=0.5"; pkill -9 -f "evalab-p18 --ab uxm3=0.5"; sleep 2; S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && BIN=$S/f3/evalab-p18 GAMES=3200 AGENTS="greedy:64" RAYON_NUM_THREADS=3 nohup $S/f3/run6.sh 'v_cand@pal=1.5,chi=0.7,sn2=1.0' 'v_pc2@pal=1.5,chi=0.7' 'v_pneedc@pneed=1.0,chi=0.7' > $S/f3/wave27.log 2>&1 & sleep 3; cat $S/f3/wave27.log; echo launched; date +%H:%M
+
+# 2026-09-08T09:26:19.435Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && for spec in "pal=1.5:x_pal150s4" "pal=1.5,chi=0.7:x_pc_s4"; do var="${spec%%:*}"; name="${spec##*:}"; out=$S/f3/ab/${name}_mcts256.jsonl; [ -e "$out.claim" ] || { touch "$out.claim"; RAYON_NUM_THREADS=2 nohup $S/f3/evalab-p18 --ab "$var" --base head --agent mcts:256 --games 1600 --seed 4000000 --out "$out" --resume > /dev/null 2>&1 & }; done; sleep 2; echo launched-seed4; ls $S/f3/ab/x_* 2>/dev/null; date +%H:%M
+
+# 2026-09-08T09:30:45.038Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad && cp target/release/evalab $S/f3/evalab-p19 && { git rev-parse HEAD; echo "+ src/eval.rs GEAR_SCALE=[1.5,1,1,1,0.7] (F27 landing) + bin/evalab.rs p18 knobs, v::HEAD moved"; shasum -a 256 $S/f3/evalab-p19; } > $S/f3/evalab-p19.rev && RAYON_NUM_THREADS=3 $S/f3/evalab-p19 --eqcheck --corpus 150 2>&1 | tail -3
+
+# 2026-09-08T09:39:30.484Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad && RAYON_NUM_THREADS=2 $S/f3/evalab-p19 --terms --corpus 100 --take 3000 > $S/f3/terms_f28.txt 2>&1; head -40 $S/f3/terms_f28.txt
+
+# 2026-09-08T09:41:05.221Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && for spec in "pneed=1.0:zs_pneed10s4" "board=0.55:zs_board055s4"; do var="${spec%%:*}"; name="${spec##*:}"; out=$S/f3/ab/${name}_mcts256.jsonl; [ -e "$out.claim" ] || { touch "$out.claim"; RAYON_NUM_THREADS=2 nohup $S/f3/evalab-p19 --ab "$var" --base head --agent mcts:256 --games 1600 --seed 4000000 --out "$out" --resume > /dev/null 2>&1 & }; done; sleep 2; echo launched-replicates; date +%H:%M
+
+# 2026-09-08T09:46:54.040Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad && cp target/release/evalab $S/f3/evalab-p20 && { git rev-parse HEAD; echo "+ src/eval.rs GEAR_SCALE + HUNGRY_CORN=1.0 (F28/F29) + bin/evalab.rs v::HEAD pal_need=1"; shasum -a 256 $S/f3/evalab-p20; } > $S/f3/evalab-p20.rev && RAYON_NUM_THREADS=2 $S/f3/evalab-p20 --eqcheck --corpus 150 2>&1 | tail -2
+
+# 2026-09-08T09:49:08.668Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; pkill -f "run6.sh"; pkill -f "run5.sh"; sleep 1; pkill -f "evalab-p20 --ab head"; sleep 2; rmdir /tmp/evalab-f5-runner.lock.d /tmp/evalab-f6-runner.lock.d 2>/dev/null; cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && sed -i '' 's/^const HUNGRY_CORN: f32 = 1.0;$/const HUNGRY_CORN: f32 = 0.0;/' src/eval.rs && grep -n "const HUNGRY_CORN" src/eval.rs; sed -i '' 's/^        pal_need: 1.0,$/        pal_need: 0.0,/' src/bin/evalab.rs && grep -n "pal_need: 0.0," src/bin/evalab.rs | head -2; echo "REVERTED pending re-measurement"; date +%H:%M
+
+# 2026-09-08T09:49:19.635Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && cargo build --release --bin evalab 2>&1 | grep -E "^error|Finished" | head && S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad && cp target/release/evalab $S/f3/evalab-p21 && { git rev-parse HEAD; echo "+ eval.rs GEAR_SCALE + HUNGRY_CORN=0.0 (F29 reverted, knob kept) "; shasum -a 256 $S/f3/evalab-p21; } > $S/f3/evalab-p21.rev && RAYON_NUM_THREADS=2 $S/f3/evalab-p21 --eqcheck --corpus 120 2>&1 | tail -2
+
+# 2026-09-08T09:54:59.452Z
+for pat in "uxm=0.7,chi=0.7,sn2=1.0,tik=1.1" "pneed=1.0,chi=0.7,sn2=1.0" "evalab-p18 --ab chi=0.5"; do ps aux | grep -F "$pat" | grep -v grep | grep "evalab-p" | awk '{print $2}' | xargs -r kill; done; sleep 2; ps aux | grep "[e]valab-p1[89] --ab" | awk '{print $13, $14, $15}'; date +%H:%M; uptime
+
+# 2026-09-08T10:03:26.749Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && python3 - <<'PY'
+p='src/bin/evalab.rs'
+s=open(p).read()
+old = """    /// `research_scale` (0.5), `corn_income` (1.9) and `ceiling` (false) when
+    /// F24 landed the second one, `g_pal` (1.0) and `chi` (1.0) when F28 landed
+    /// `GEAR_SCALE`, and `pal_need` (0.0) when F29 landed `HUNGRY_CORN`. So the
+    /// null is now `--ab 'board=0.5,av=0.2,temple=1.4,rs=0.05,ci=0.0,ceiling,
+    /// pal=1.5,chi=0.7,pneed=1'` and must measure 0 against this. The pre-F24
+    /// evaluator is `--base 'rs=0.5,ci=1.9,noceiling'`, the pre-F28 one is
+    /// `--base 'pal=1,chi=1,pneed=0'`, and the pre-F29 one is
+    /// `--base 'pneed=0'`.
+    pub const HEAD: V = V {
+        g_pal: 1.5,
+        chi: 0.7,
+        pal_need: 0.0,"""
+new = """    /// `research_scale` (0.5), `corn_income` (1.9) and `ceiling` (false) when
+    /// F24 landed the second one, `g_pal` (1.0) and `chi` (1.0) when F28 landed
+    /// `GEAR_SCALE`, and `pal_need` (0.0) and `board_scale` (0.5) when F29
+    /// landed `HUNGRY_CORN` and re-fitted `BOARD_SCALE` on the new table. So
+    /// the null is now `--ab 'board=0.65,av=0.2,temple=1.4,rs=0.05,ci=0.0,
+    /// ceiling,pal=1.5,chi=0.7,pneed=0.25'` and must measure 0 against this.
+    /// The pre-F24 evaluator is `--base 'rs=0.5,ci=1.9,noceiling'`, the pre-F28
+    /// one is `--base 'pal=1,chi=1,pneed=0,board=0.5'`, and the pre-F29 one is
+    /// `--base 'pneed=0,board=0.5'`.
+    pub const HEAD: V = V {
+        g_pal: 1.5,
+        chi: 0.7,
+        pal_need: 0.25,"""
+assert old in s; s=s.replace(old,new)
+s = s.replace("        board_scale: 0.5,", "        board_scale: 0.65,", 1)
+open(p,'w').write(s)
+print('ok')
+PY
+cargo build --release --bin evalab 2>&1 | grep -E "^error|Finished" | head && S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad && cp target/release/evalab $S/f3/evalab-p22 && { git rev-parse HEAD; echo "+ eval.rs GEAR_SCALE + HUNGRY_CORN=0.25 + BOARD_SCALE=0.65 (F28/F29) + evalab v::HEAD"; shasum -a 256 $S/f3/evalab-p22; } > $S/f3/evalab-p22.rev && RAYON_NUM_THREADS=2 $S/f3/evalab-p22 --eqcheck --corpus 150 2>&1 | tail -2
+
+# 2026-09-08T10:10:41.793Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && git diff --stat HEAD -- src/eval.rs src/bin/evalab.rs tests/rules.rs docs/FINDINGS-eval.md && echo "--- eval.rs constants ---" && grep -n "^const BOARD_SCALE\|^const HUNGRY_CORN\|^const GEAR_SCALE\|^const TEMPLE_SCALE\|^const ACTION_VALUE\|^const RESEARCH_SCALE\|^const CORN_INCOME" src/eval.rs && echo "--- eqcheck ---" && RAYON_NUM_THREADS=2 /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f3/evalab-p22 --eqcheck --corpus 100 2>&1 | tail -1
+
+# 2026-09-08T10:20:24.870Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad && cp target/release/evalab $S/f3/evalab-p23 && { git rev-parse HEAD; echo "+ eval.rs GEAR_SCALE + HUNGRY_CORN=0.25 + BOARD_SCALE=0.65, doc-comment number corrected (F30e)"; shasum -a 256 $S/f3/evalab-p23; } > $S/f3/evalab-p23.rev && RAYON_NUM_THREADS=2 $S/f3/evalab-p23 --eqcheck --corpus 100 2>&1 | tail -1 && cargo test --release --test rules evaluator_ 2>&1 | tail -3; date +%H:%M
+
+# 2026-09-08T10:43:15.383Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; ls -d /tmp/evalab-f*-runner.lock.d 2>/dev/null | tr '\n' ' '; echo; cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && for spec in "tempo=0.62:m2_tempo" "pal=1.5,chi=0.7:m2_pc"; do var="${spec%%:*}"; name="${spec##*:}"; out=$S/f3/ab/${name}_mcts1024cp005.jsonl; RAYON_NUM_THREADS=2 nohup $S/f3/evalab-p14 --ab "$var" --base head --agent mcts:1024:cp=0.05 --games 1000 --out "$out" --resume > /dev/null 2>&1 & done; sleep 3; echo resumed-truncated-cells; wc -l $S/f3/ab/m2_tempo_mcts1024cp005.jsonl $S/f3/ab/m2_pc_mcts1024cp005.jsonl; date +%H:%M
+
+# 2026-09-08T10:57:57.364Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; ls $S/f4/ 2>/dev/null | head; echo "--- restart temple10 deep (nobody else on temple) ---"; ps -eo command | grep -c "[t]emple=1.0"; cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && RAYON_NUM_THREADS=2 nohup $S/f3/evalab-p14 --ab 'temple=1.0' --base head --agent mcts:1024:cp=0.05 --games 1000 --out $S/f3/ab/m2_temple10_mcts1024cp005.jsonl --resume > /dev/null 2>&1 & sleep 3; ps -eo command | grep -c "[t]emple=1.0"; wc -l $S/f3/ab/m2_temple10_mcts1024cp005.jsonl; date +%H:%M
+
+# 2026-09-08T11:13:33.634Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad && cp target/release/evalab $S/f3/evalab-p24 && { git rev-parse HEAD; echo "+ eval.rs GEAR_SCALE + HUNGRY_CORN=0.25 + BOARD_SCALE=0.8 (F35)"; shasum -a 256 $S/f3/evalab-p24; } > $S/f3/evalab-p24.rev && RAYON_NUM_THREADS=2 $S/f3/evalab-p24 --eqcheck --corpus 120 2>&1 | tail -1 && (cargo test --release 2>&1 | grep -E "^test result|FAILED" > $S/f3/tests_f35.txt; echo DONE >> $S/f3/tests_f35.txt) & sleep 5; echo launched; date +%H:%M

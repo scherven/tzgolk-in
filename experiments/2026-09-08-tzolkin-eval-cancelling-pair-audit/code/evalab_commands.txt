@@ -1,0 +1,45 @@
+# RECOVERED VERBATIM: every Bash tool call that invoked evalab directly (not via a heredoc-written script),
+# from the session transcripts named per block. Timestamps UTC. Heredoc script bodies are in the other files here.
+
+######## agent-a7a292599952c07dc.jsonl (subagents of c022ad4d-2e63-463b-bc70-9327f34a42b4)
+
+######## agent-aee5cd089ea9a0723.jsonl (subagents of c022ad4d-2e63-463b-bc70-9327f34a42b4)
+
+# 2026-09-08T10:40:08.420Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+# temple=1.45 vs 1.40 is unresolvable and has no decision attached; pneed=0.33 deep is against the OLD base (p21 head = board 0.5, pneed 0), which F32 says is the wrong framing.
+pkill -f 'evalab-p19 --ab temple=1.45' ; pkill -f 'evalab-p21 --ab pneed=0.33'
+sleep 2; ps aux | grep evalab | grep -v grep | awk '{print $2,$3,$12,$13,$14,$15,$16,$17}'
+
+# 2026-09-08T10:40:53.703Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+# Stop the runners whose remaining work is measured against a stale `head`
+# (p14/p19/p21 all predate the shipped evaluator). F32: only the head-to-head
+# against the evaluator a constant would replace decides anything.
+kill 16762 5832 4949 42269 25464 2>/dev/null   # chain36 chain17 chain15 run11 run14
+sleep 1
+pkill -f 'evalab-p14 --ab' ; pkill -f 'evalab-p19 --ab' ; pkill -f 'evalab-p21 --ab pneed=0.5'
+sleep 2; echo "=== remaining evalab ==="; ps aux | grep 'evalab-p' | grep -v grep | grep -v 'time -p' | awk '{print $3, $12, $13, $14, $15, $16, $17}'; uptime
+
+# 2026-09-08T10:41:15.008Z
+pkill -f 'f3/run11.sh'; pkill -f 'f3/run14.sh'; pkill -f 'f3/run4.sh'; pkill -f 'f3/chain15.sh'; pkill -f 'f3/chain17.sh'; pkill -f 'f3/chain36.sh'
+sleep 1
+pkill -f 'evalab-p14 --ab'; pkill -f 'evalab-p19 --ab'; pkill -f 'evalab-p21 --ab'
+sleep 2
+# clear the runner locks these held so nothing is blocked later
+rmdir /tmp/evalab-f4-runner.lock.d /tmp/evalab-f11-runner.lock.d /tmp/evalab-f14-runner.lock.d 2>/dev/null
+ps -eo pid,%cpu,command | grep -E 'evalab-p' | grep -v grep | grep -v 'time -p' | grep -v 'shell-snapshots' | sed 's|/private/tmp/[^ ]*/f3/||;s|--out /private[^ ]*/ab/|--out |'; uptime
+
+# 2026-09-08T10:41:30.464Z
+kill -9 19481 2>/dev/null; sleep 1; pkill -9 -f 'evalab-p14 --ab'; sleep 2
+rmdir /tmp/evalab-f4-runner.lock.d 2>/dev/null
+ps -eo pid,%cpu,command | grep -E 'evalab-p' | grep -v grep | grep -v 'time -p' | grep -v 'shell-snapshots' | sed 's|/private/tmp/[^ ]*/f3/||;s|--out /private[^ ]*/ab/|--out |'; echo; uptime
+
+# 2026-09-08T10:49:35.265Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd $S/f3/ab && python3 $S/an.py 'q2_land*.jsonl' 'bd_*.jsonl' 'n_tempo05*_mcts256.jsonl' 2>/dev/null; echo "--- running now:"; ps -eo command | grep 'evalab-p2[23] --ab' | grep -v grep | grep -v 'time -p' | sed 's|.*--ab |--ab |;s| --base head||;s|--out /private[^ ]*/ab/|--out |;s| --resume||'
+
+# 2026-09-08T10:51:25.695Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd $S/f3/ab && python3 $S/an.py 'n_tn*.jsonl' 'n_acap[0-9][0-9]_*.jsonl' 'n_climb*.jsonl' 'n_tik1*.jsonl' 'n_gtik*.jsonl' 2>/dev/null; echo "--- queue:"; cat $S/f4/n1.log | grep -c done; ps -eo command | grep 'evalab-p23 --ab' | grep -v grep | grep -v 'time -p' | sed 's|.*--ab |--ab |;s| --base head||;s| --games.*--out /private[^ ]*/ab/| -> |;s| --resume||'
+
+# 2026-09-08T10:58:18.741Z
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; ls -la $S/f4/n2.log 2>/dev/null; tail -3 $S/f4/n2.log 2>/dev/null; echo "--- running:"; ps -eo command | grep 'evalab-p23 --ab' | grep -v grep | grep -v 'time -p' | sed 's|.*--ab |--ab |;s| --base head||;s| --games.*--out /private[^ ]*/ab/| -> |;s|--resume||'

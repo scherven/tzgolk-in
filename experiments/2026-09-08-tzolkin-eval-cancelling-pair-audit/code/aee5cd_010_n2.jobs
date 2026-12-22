@@ -1,0 +1,19 @@
+# RECOVERED VERBATIM (not committed). Source: session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/subagents/agent-aee5cd089ea9a0723.jsonl
+# Extracted from a Write tool call or a 'cat > FILE <<' heredoc in a Bash call; the next line gives the UTC timestamp and original path.
+# Later in-place edits (Edit tool / sed) to this file are NOT reflected.
+# 2026-09-08T10:53:03.284Z Bash -> $S/f4/n2.jobs
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad
+# The big terms are inert because they barely change within a turn; what ranks
+# moves is their derivative. `climb` is temple_outlook's derivative and has only
+# ever been swept over 0.0..0.5. Widen it, and try the distance-shaped discount.
+cat >> $S/f4/n2.jobs <<'EOF'
+n_climb040|climb=0.4|greedy:64|1600
+n_climb070|climb=0.7|greedy:64|1600
+n_climb100|climb=1.0|greedy:64|1600
+n_thalf03|thalf=3.0|greedy:64|1600
+n_thalf06|thalf=6.0|greedy:64|1600
+n_thalf12|thalf=12.0|greedy:64|1600
+n_reach03|reach=3.0|greedy:64|1600
+n_reach06|reach=6.0|greedy:64|1600
+EOF
+wc -l $S/f4/n2.jobs; tail -3 $S/f4/n1.log

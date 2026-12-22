@@ -1,0 +1,11 @@
+# RECOVERED VERBATIM (not committed). Source: session transcript ~/.claude/projects/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/subagents/agent-af25cc40062a4216b.jsonl
+# Extracted from a Write tool call or a 'cat > FILE <<' heredoc in a Bash call; the next line gives the UTC timestamp and original path.
+# Later in-place edits (Edit tool / sed) to this file are NOT reflected.
+# 2026-09-09T07:55:13.111Z Bash -> $F6/w9.jobs
+F6=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/f6; cat > $F6/w9.jobs <<'EOF'
+w8_land|board=0.9,temple=1.2|mcts:4096:cp=0.02|150
+EOF
+cat > $F6/v2.jobs <<'EOF'
+v_old|board=0.8,temple=1.4|mcts:4096:cp=0.02|150
+EOF
+$F6/rdrive.sh $F6/w9.jobs 1 2 & $F6/rdrive26.sh $F6/v2.jobs 1 2 & sleep 2; echo launched; tail -2 $F6/q.log
