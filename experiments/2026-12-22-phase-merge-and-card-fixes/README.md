@@ -3,9 +3,9 @@ id: 2026-12-22-phase-merge-and-card-fixes
 title: Phase upstream merge, card-data regen, ORI/FDN/DSK card fixes
 area: mtg
 kind: run
-status: running
+status: done
 started: 2026-12-22
-ended: 
+ended: 2026-12-22
 machine: mac
 asked_by: user
 recorded: live
@@ -92,15 +92,15 @@ Coverage, counting every card in the set and not just the draft pool:
 - **DSK refusals:** 1 game in 10 has one. Most are paying for Fear of Exposure and Fear of Isolation (additional costs), then choosing a half of a two-part room. Also on base, so not new.
 - The first run (night-queue step 306-b) ended with rc 4 because the night job sets MTG_PHASE to old card data that the vocabulary program can't read. The games were fine; the script now unsets it.
 
-**Ban rule bug found:** the room program looked only at the front of a two-part card, so 63 such cards in the draft pools (4 in DSK, 3 in ORI) were let in although their back half is flagged. That is why the play check bans 4 DSK cards while coverage flags 8. Fixed in `mtg/room/src/cards.rs`; its test is queued (`code/room-ban-test.sh`).
+**Ban rule bug found:** the room program looked only at the front of a two-part card, so 63 such cards in the draft pools (4 in DSK, 3 in ORI) were let in although their back half is flagged. That is why the play check bans 4 DSK cards while coverage flags 8. Fixed in `mtg/room/src/cards.rs`; its test passes (`code/room-ban-test.sh`; commit 1da4c42). ORI now bans 9 cards (adds Chandra and Kytheon), DSK 5 (adds Central Elevator // Promising Stairs), FDN none.
 
 ## Verdict
 
-The branch meets the rule for merging into base: no test that passed before fails, the remaining ORI gaps are explained, and the no-ban ORI check has 0 unfinished games and 0 refusals. Merged about 07:50: `tzgolk/base` fast-forwarded from b0bbee8ebc to 14c2535128, local only. The rebuild with the new card data is queued (`code/base-rebuild.sh`); the old card data goes to `mtg/data.nosync/lab/phase-data-1221`.
+The branch meets the rule for merging into base: no test that passed before fails, the remaining ORI gaps are explained, and the no-ban ORI check has 0 unfinished games and 0 refusals. Merged about 07:50: `tzgolk/base` fast-forwarded from b0bbee8ebc to 14c2535128, local only. Rebuilt by 08:02 with the matching card data (`code/base-rebuild.sh`): 0 new rules tokens, all mtg-room and mtg-ai tests pass. The old card data is in `mtg/data.nosync/lab/phase-data-1221`.
 
 ## Next
 
-- Finish the rebuild: programs, card data, rules tokens, tests. Later card fixes stay on `tzgolk/fix-sweep` until the faster engine (`tzgolk/perf`) is settled.
+- Later card fixes stay on `tzgolk/fix-sweep` until the faster engine (`tzgolk/perf`) is settled.
 - DSK's additional-cost refusals (Fear of Exposure, Fear of Isolation) and the two-part room choice, before any DSK training.
 - FDN: Midnight Snack's repeated refusal, and the CastNotCompletable cards.
 - First life gain each turn (Cat Collector, Vanguard Seraph).
