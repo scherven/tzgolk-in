@@ -40,6 +40,12 @@ Written 2026-12-22 00:38, before any measurement here.
   `Effect::clone` (29 KB) is compiled 313 times, `GameState::clone` 111 times; the linker drops only 44 MB as unused. Derived code is marked `#[inline]`, so every code
   unit that uses it gets its own copy. In the engine crate `GameState::clone` has 52 copies with 256 units and 9 in a release build with 16 units (not a clean comparison).
 - So three settings were added before any timing had finished: `units16`, `units32`, `units16-share` (with `-Zshare-generics=y`). `ast-s` and `inline50` were dropped unrun.
+- Source cuts (engine agent, from NEW's symbols, nothing compiled; machine code stands in for compile CPU). No feature that could safely go reaches the 10% of rule 3:
+  `coverage.rs` and `gap_analysis.rs` 0.8%, interface views 0.7%, `deck_validation.rs` 0.5%. `analysis/` (5.4%) and the card-text parser are reached during play, so they stay.
+  Serde is 40.7 of the engine's 69.2 MB (one copy each), but cancelling a spell sends the game state through JSON, so most of it is needed. Rewriting that would save
+  at most 23% and make phase merges harder: not recommended. `Clone` without `#[inline]`: 3% to 5% once there are 16 units.
+- Estimate for 16 units, not measured: engine machine code 139 MB to about 77 MB (-44%), nearly all of it from clones, comparisons and drop code.
+- Correction: the engine's serde code has almost no extra copies; the 238.6 to 77.0 MB comparison above overstates the repeats there (name matching).
 
 ## Verdict
 
