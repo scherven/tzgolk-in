@@ -32,6 +32,10 @@ On a Mac the running step is stopped in one case, so that the computer doesn't r
 memory: Rust code is being compiled (the rules engine takes up to 14 GB) and more than 12 GB
 of swap is in use. It starts again when swap is below 10 GB or the compile is over.
 
+Also on a Mac: with less than 50 GB of disk free the running step is stopped, mtg/tools/make_room.py deletes what mtg/ can
+do without, and the step starts again. A step that runs the disk low twice is given up (rc 28), so that the queue
+goes on. If the clean-up can't make enough room, the queue waits.
+
 RUN_DIR/STOP: "now" kills the running step's process group; anything else
 stops after it. status.json: iter = steps done, note = the running step.
 """
@@ -46,9 +50,12 @@ import sys
 import time
 from pathlib import Path
 
+import make_room
+
 REPO = Path(__file__).resolve().parents[2]
 DIR = REPO / "mtg/data.nosync/lab/queue"
 WINDOWS = os.name == "nt"
+LOW_DISK = "waiting for disk space"
 
 
 def pinned(name: str, job: Path) -> str:
@@ -96,10 +103,16 @@ def swap_gb() -> float:
     return float(m[1]) / 1024 if m else 0.0
 
 
+def low_disk() -> bool:
+    return sys.platform == "darwin" and make_room.free_gb() < make_room.LOW_GB
+
+
 def no_room(waiting: bool = False) -> str | None:
     """Why this Mac has no room for a step now (see the module's text), or None; `waiting`: it had none before."""
     if sys.platform != "darwin":
         return None
+    if low_disk():
+        return LOW_DISK
     if swap_gb() > (10 if waiting else 12) and "--crate-name" in say("ps", "-axo", "command="):
         return "waiting for a compile"
     return None
@@ -158,6 +171,7 @@ def main():
         os.replace(job / "status.json.tmp", job / "status.json")
 
     last = why = None
+    cleaned, ran_low = 0.0, {}
     while not halt["now"]:
         if stop.exists():
             return status("paused")
@@ -173,6 +187,14 @@ def main():
             if last != why:
                 status(why)
                 last = why
+            if why == LOW_DISK and time.time() - cleaned > 600:
+                try:
+                    make_room.make_room(True)
+                except Exception as e:  # the queue waits rather than ends
+                    print(f"clean-up failed: {e!r}", flush=True)
+                cleaned = time.time()
+                if not low_disk():
+                    continue
             time.sleep(10)
             continue
         p = todo[0]
@@ -205,6 +227,13 @@ def main():
                         return status("paused")
                     lf.write(f"# stopped: over its {s['timeout']} s limit\n")
                 time.sleep(1)
+            if why == LOW_DISK:
+                ran_low[p] = ran_low.get(p, 0) + 1
+                cleaned = 0.0  # what it wrote can go now: don't wait for the next try
+                if ran_low[p] == 2:
+                    why = None
+                    c.returncode = 28
+                    lf.write("# given up: the disk ran low twice while it ran\n")
             if why:
                 continue
             rc = c.returncode

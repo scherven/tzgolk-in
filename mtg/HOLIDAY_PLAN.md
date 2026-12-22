@@ -19,12 +19,21 @@ What gets trained is set in [MODEL_TRAINING_PLAN.md](MODEL_TRAINING_PLAN.md) and
 - Train draft, build and play together. Play comes first until the user says otherwise.
 - Bring back the cancel rule, or turn the floor's advice into bans.
 - Start from the old net. It is only a yardstick.
-- Delete runs, data or files. Low disk means it stops making new builds and says so.
+- Delete anything outside `mtg/`, or anything inside it except through `mtg/tools/make_room.py` (see "Disk space").
 - Push to GitHub, change system or app settings, restart a computer, or send notifications.
 - Merge the shelved fixes (`tzgolk/fix-shelved`). That waits for the user.
 - Weaken a check, or change a rule after seeing the result it was meant to judge.
 
 If something needs the user, the check-in writes it at the top of the report page and carries on with whatever doesn't depend on it.
+
+### Disk space on the Mac
+
+The user's rule: below 50 GB free, pause, clean up, then go on, and never delete anything outside `mtg/`.
+
+- The job queue does this by itself (`mtg/tools/lab_queue.py`). It stops the running step, runs `mtg/tools/make_room.py`, and starts the step again. A step that runs the disk low twice is given up with code 28.
+- The clean-up stops as soon as 100 GB are free. In order: compiler output not written for a day, all compiler caches, all test builds, spare nets of finished runs (kept: one per hundred iterations, the last five, every net used in an eval or named in our notes), old recorded games of finished runs.
+- It can only touch `mtg/target.nosync` and `mtg/data.nosync/runs`. Human data, records, reports, source, finished programs, and each run's settings, logs, evals and training state are never deleted. Each deletion is listed in `mtg/data.nosync/deleted.log`.
+- Test builds are made without debug information, to keep them smaller.
 
 ### Where to look
 
@@ -59,7 +68,7 @@ Files live in `mtg/data.nosync/holiday/`: `LOG.md` (newest entry first), `report
 
 **1. Look.** Read the last three entries of `LOG.md`, records changed since, and the user's latest instructions in this file. Then:
 - `python3.12 selfplay/tools/trainctl.py status` for both computers. If the PC doesn't answer, try again over 10 minutes: the Mac's Wi-Fi drops. It ignores ping even when it is up. If it stays away, its run is probably still going. Don't move its run to the Mac: do the Mac's work, note it, and go on.
-- Free disk (stop making builds under 20 GB), swap, the trainctl server on the Mac.
+- Free disk: `python3.12 mtg/tools/make_room.py --go` (does nothing at 50 GB or more). If it ends with code 4, there is still too little: start nothing on the Mac and put it at the top of the report page. Never delete by hand to make room. Then swap, and the trainctl server on the Mac.
 - `python3.12 selfplay/tools/holiday_status.py sweep`.
 
 **2. Judge.** For a run that ended: play the matches in MODEL_TRAINING_PLAN.md ("How we'll know") on the Mac with at most 6 threads, on the same paired deals as every run before it. Compare with the rule written in its record. Look at the warning signs and the puzzles, not only at the win rate. For a run still going: read its evals; leave it alone unless a warning sign has lasted for two checks.
@@ -108,6 +117,7 @@ python3.12 selfplay/tools/trainctl.py switch hol-NN pc
 
 A scheduled session every four hours makes sure the sweep is alive.
 
+0. `python3.12 mtg/tools/make_room.py --go`. A queue step that ended with code 28 ran the disk low twice: find out what filled it before queueing it again.
 1. `python3.12 selfplay/tools/holiday_status.py sweep`. If it says `alive`, stop there. A sweep that waits hours for a queued batch is alive.
 2. If it says batches are unfinished but the night job isn't running: start that job (`trainctl.py start night`), unless swap is above 10 GB, and stop there. `306-cardfix-17` logs to a folder that a restart wipes: if it is unfinished after a restart, queue it again with the scripts in the sweep folder.
 3. Otherwise carry on the sweep yourself, as the only engine agent. Say so first: `holiday_status.py sweep --note "SET, what I'm doing"`, and again at least every hour while working.

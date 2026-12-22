@@ -192,7 +192,7 @@ def warnings(s: dict) -> list:
         for r in m["runs"]:
             if r["running"] and (r["since_update_s"] or 0) > max(5400, 4 * (r["sec_per_iter"] or 0)):
                 w.append(f"{r['run']} on {n} says it is running but has not reported for {(r['since_update_s']) // 3600} h.")
-    if s["disk_free_gb"] < 15:
+    if s["disk_free_gb"] < 50:
         w.append(f"{s['name']} has only {s['disk_free_gb']} GB of disk left.")
     if not s["claude"].get("app_open"):
         w.append(f"The Claude app is not open on {s['name']}.")
