@@ -60,13 +60,19 @@ None set for the 12-21 log.
 - Seconds later curl, Python 3.10, Python 3.12 and /usr/bin/python3 from a session's shell each got 6 of 6 answers from the PC, and `trainctl.call(..., "status")` run directly worked.
 - Side by side, server and shell at the same moments: see `results/server-vs-shell-2026-12-21.txt`.
 - The link itself also wavers: 1 of 3 curls at 21:55:02 was refused at once and 1 timed out; pings to the router lost 84%.
-- `switch` runs inside the server, so it can't work in this state. The server reached the PC again at 22:02:51 without a restart and had lost it by 22:07, so a restart is not needed.
+- `switch` runs inside the server, so it can't work in this state. The server reached the PC again at 22:02:51 without a restart and had lost it by 22:07.
 
 **2026-12-21, 22:13:10-22:13:41 (same session):** nothing on the Mac reached the PC, and the Mac's Wi-Fi was losing its router too.
 - Server 0 of 12, curl 0 of 12. The Mac had no hardware address for the PC (`arp`: incomplete), so its requests got no answer at the lowest level; ports, tokens and trainctl don't come into it.
 - Router pings over the same 25 s: 48% lost, 12 in a row. At 21:55: 84% lost to the router, 92% to 1.1.1.1.
 - Signal was good (-54 dBm, 5 GHz channel 64) but the link rate low (102 Mbit/s). Default route on en0, no tunnel route: GlobalProtect was running but not carrying this traffic.
 - Points to the Mac's Wi-Fi link or the router. Not explained: 21:55-21:58, when the server failed while shells got through. Not tested: the PC's own link to the router.
+
+**2026-12-21, 22:18-22:20 (same session): two separate faults; the server's went away with a restart.**
+- 22:18:37, Wi-Fi now on 2.4 GHz channel 1: router 0 of 30 lost, curl 8 of 8, but the server still 0 of 4.
+- Server restarted 22:19 (PID 53900 -> 68125): server 6 of 6, curl 6 of 6.
+- The old server came from an earlier Claude session and had outlived it (parent PID 1). A guess, not checked: macOS judges local network access by the app that started a process, and that app was gone.
+- If it returns: compare curl with `trainctl.py status`; if only the server fails, restart it.
 
 ## Verdict
 Not settled.
