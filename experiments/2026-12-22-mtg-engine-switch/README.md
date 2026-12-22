@@ -47,6 +47,11 @@ Started 2026-12-22, about 15:00.
 - Not tested: anything on Windows, and a real `aky-play`, which didn't exist yet. A two-iteration trial used phase's `mtg-play` under that name.
 - Found on the way: sampled games that hit phase's clock were shown as "unknown" on the dashboard; now as `time_cap`.
 
+**Layer, skeleton** (`mtg/aky`, 16:10; module map, contracts and six work packages in `mtg/aky/README.md`). It compiles; the bodies are still to be written.
+- `mtg-play` is unchanged by it: with the shared maths of `mtg-ai` opened up, 120 games with fixed seeds (heuristic against random, floor against floor_random; one thread) give logs and results equal byte for byte, and the same spec and entities. Script: `code/architect/arenas.sh`.
+- Speed of the bare engine in our workspace, 4,000 random FDN games on one thread, median of three: 0.70 ms a game in its own workspace (`code/architect/standalone`), 0.79 with our release profile, 0.73 with one codegen unit for the engine alone (chosen). Same games in all three.
+- The engine has no Cruel Tutor and no Empty City Ruse, so floor puzzles F20 and F23 can't be played yet; F15 asks to take back a cast. Without the two cards at most 28 of the 31 floor puzzles can pass, not the 31 of decision rule 3.
+- 475 of 137,444 human decks name a card the engine lacks.
 
 ## Verdict
 
