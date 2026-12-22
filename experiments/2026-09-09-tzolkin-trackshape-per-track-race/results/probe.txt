@@ -1,0 +1,9 @@
+  research row (seat 0)                         head    redist   nostep2      both    mirror    step2x
+  [0, 0, 0, 0] empty                               11.1700   +0.0000   +0.0000   +0.0000   +0.0000   +0.0000
+  [1, 0, 0, 0] A1                                  11.2925   -0.0350   +0.0000   -0.0350   +0.0385   +0.0000
+  [0, 1, 0, 0] R1  Extraction 1                    11.3625   -0.1295   +0.0000   -0.1295   +0.1295   +0.0000
+  [0, 0, 1, 0] C1  Architecture 1                  11.2750   +0.0770   +0.0000   +0.0770   -0.0770   +0.0000
+  [0, 0, 2, 0] C2  the lvl==2 step is live here    11.9725   +0.2975   -0.4000   -0.1025   -0.3010   +0.4000
+  [0, 0, 3, 0] C3  Architecture maxed (+23.52 causal)   12.8650   +0.5075   +0.0000   +0.5075   -0.5075   +0.0000
+  [0, 3, 0, 0] R3  Extraction maxed (+4.51 causal)   12.8650   -0.4550   +0.0000   -0.4550   +0.4550   +0.0000
+  (arm 0 is the absolute value; the rest are differences from it)

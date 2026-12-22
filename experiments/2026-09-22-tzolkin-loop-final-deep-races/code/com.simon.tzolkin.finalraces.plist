@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.simon.tzolkin.finalraces</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/caffeinate</string>
+    <string>-ims</string>
+    <string>/usr/local/bin/python3.12</string>
+    <string>/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/tools/final_deep_races.py</string>
+    <string>--net</string>
+    <string>genm0004</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>VECLIB_MAXIMUM_THREADS</key>
+    <string>1</string>
+    <key>PYTHONUNBUFFERED</key>
+    <string>1</string>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <!-- Restart only on a crash so --resume continues; a clean finish (exit 0)
+       stays stopped. Stop early with:
+       launchctl bootout gui/501/com.simon.tzolkin.finalraces -->
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+
+  <key>StandardOutPath</key>
+  <string>/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data.nosync/loop/final-races.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data.nosync/loop/final-races.log</string>
+
+  <key>ProcessType</key>
+  <string>Standard</string>
+</dict>
+</plist>

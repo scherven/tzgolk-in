@@ -1,0 +1,103 @@
+{
+  "state": "converged",
+  "updated": "2026-12-10T09:35:49-05:00",
+  "pid": 95044,
+  "run_started": "2026-09-14T18:04:54-04:00",
+  "uptime_h": 2080.52,
+  "newest_gen": "genm0004",
+  "size": "main",
+  "building_gen": null,
+  "current_stage": "idle",
+  "progress": "",
+  "generations_built_this_run": 4,
+  "consecutive_failures": 0,
+  "last_error": "",
+  "disk_free_gb": 321.9,
+  "plateau": {
+    "improving": false,
+    "recent_vs_prev": [
+      {
+        "gen": "genm0001",
+        "improved": true,
+        "mean": 2.128,
+        "ci": 0.69
+      },
+      {
+        "gen": "genm0002",
+        "improved": true,
+        "mean": 0.738,
+        "ci": 0.633
+      },
+      {
+        "gen": "genm0003",
+        "improved": false,
+        "mean": -0.206,
+        "ci": 0.598
+      },
+      {
+        "gen": "genm0004",
+        "improved": false,
+        "mean": -0.22,
+        "ci": 0.606
+      }
+    ]
+  },
+  "history": [
+    {
+      "gen": "gen0022",
+      "when": "2026-09-10T11:46:30",
+      "prev": "+2.71\u00b10.67/100",
+      "anchor": "+2.71\u00b10.67/100"
+    },
+    {
+      "gen": "gen0023",
+      "when": "2026-09-12T12:32:01",
+      "prev": "+0.95\u00b10.57/100",
+      "anchor": "+4.47\u00b10.70/100",
+      "champ": "+18.22\u00b10.99/40",
+      "greedy": "+26.88\u00b11.25/40"
+    },
+    {
+      "gen": "gen0024",
+      "when": "2026-09-13T22:35:33",
+      "prev": "+0.48\u00b10.67/100",
+      "anchor": "+4.92\u00b10.65/100",
+      "champ": "+18.30\u00b11.00/40",
+      "greedy": "+26.74\u00b11.10/40"
+    },
+    {
+      "gen": "gen0025",
+      "when": "2026-09-14T17:51:51",
+      "prev": "-0.21\u00b10.61/100",
+      "anchor": "+5.19\u00b10.67/96"
+    },
+    {
+      "gen": "genm0001",
+      "when": "2026-09-16T00:46:35",
+      "prev": "+2.13\u00b10.69/100",
+      "anchor": "+7.95\u00b10.69/100",
+      "champ": "+21.60\u00b11.26/40",
+      "greedy": "+30.41\u00b11.17/40"
+    },
+    {
+      "gen": "genm0002",
+      "when": "2026-09-17T17:45:09",
+      "prev": "+0.74\u00b10.63/100",
+      "anchor": "+9.24\u00b10.66/100"
+    },
+    {
+      "gen": "genm0003",
+      "when": "2026-09-19T10:24:50",
+      "prev": "-0.21\u00b10.60/100",
+      "anchor": "+9.92\u00b10.68/100"
+    },
+    {
+      "gen": "genm0004",
+      "when": "2026-09-21T02:33:09",
+      "prev": "-0.22\u00b10.61/100",
+      "anchor": "+9.80\u00b10.66/100"
+    }
+  ],
+  "recent_output": [],
+  "stop_reason": "converged: genm0003 and genm0004 both failed to clearly beat their predecessor at 100 blocks"
+}

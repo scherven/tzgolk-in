@@ -1,0 +1,12 @@
+diff --git a/rs/src/eval.rs b/rs/src/eval.rs
+--- a/rs/src/eval.rs
++++ b/rs/src/eval.rs
+@@ -625,7 +625,7 @@
+         // convexity monument #11 pays for is real and the evaluator never gets
+         // near it. `docs/FINDINGS-eval.md` F52b, F55.
+         if lvl == 2 && horizon > 0.15 {
+-            v += 0.4;
++            v += 0.8;
+         }
+     }
+ 

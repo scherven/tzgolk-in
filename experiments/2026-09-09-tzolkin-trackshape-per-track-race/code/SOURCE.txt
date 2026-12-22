@@ -1,0 +1,1 @@
+# Copied verbatim on 2026-12-21 from rs/data.nosync/trackshape/ (written 2026-09-09 by subagent a6424c69 in the session scratchpad ts/, moved to rs/data/trackshape on 2026-09-10 03:09Z). Not committed elsewhere.

@@ -1,0 +1,36 @@
+# source: session c022ad4d subagent agent-a79d54e95e858af30.jsonl at 2026-09-09T20:46:02.361Z, Bash tool_use input, verbatim
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+cat > $RV/grant.sh <<'EOF'
+#!/bin/bash
+# The grant wave, on `bin/rlab-r7`. `--grant` hands the levels over free, so
+# this arm measures the BENEFIT of research with the PRICE removed. Paired with
+# the matching --force arm: price = grant - force.
+# Also sweeps the grant day, which is the `uses`-shape question with no
+# acquisition cost in the way.
+set -u
+B=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+G() {
+  lab=$1; grant=$2; blocks=$3
+  nice -n 6 $B/bin/rlab-r7 --force none --grant "$grant" --blocks "$blocks" \
+    --seed 700000 --jobs 5 --out "$B/out/$lab.jsonl" --resume \
+    > "$B/out/$lab.txt" 2>&1
+  echo "done $lab $(wc -l < $B/out/$lab.jsonl) blocks" >> $B/out/GRANT.log
+}
+# --- price decomposition: benefit alone, against the matched --force arm ---
+G g_A3d00  'A3'     48
+G g_A1     'A1'     32
+G g_C3     'C3'     32
+G g_AR1    'A1,R1'  32
+# --- per-track free value: calibrates research_step_value directly ---------
+G g_R3     'R3'     32
+G g_T3     'T3'     32
+# --- the `uses` shape: same levels, later and later, no cost --------------
+G g_A3d07  'A3@7'   40
+G g_A3d14  'A3@14'  40
+G g_A3d21  'A3@21'  40
+echo "GRANT DONE" >> $B/out/GRANT.log
+EOF
+chmod +x $RV/grant.sh
+rm -f $RV/out/GRANT.log
+nohup $RV/grant.sh > $RV/out/grant-nohup.log 2>&1 &
+echo "launched pid $!"

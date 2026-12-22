@@ -1,0 +1,117 @@
+# The ladder.py output the user pasted on 2026-09-11 (session 7b34400e). Runs of 3+ spaces were turned into line breaks (the paste had lost its newlines); shell prompt lines removed.
+
+  newest net
+: gen0022
+  building
+: gen0023
+  self-play
+: 8000 games with gen0022 -> replay-gen0022 (0 already there)
+  races
+: vs gen0022 and p2000 at 2048 (100 blocks);
+
+vs mcts:8192:heuristic:deeper and heuristic:full at 8192 (40 blocks)
+  train with
+: /Library/Frameworks/Python.framework/Versions/3.10/bin/python3
+  export with  : /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+
+=== self-play 8000 games with gen0022
+  /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/target/release/selfplay --agent 'mcts:2048:data/net/ckpt/gen0022.safetensors@0.5:cp=0.06,pri=eval' --games 8000 --concurrency 24 --out /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/replay-gen0022 --gen 22 --seed 1000000
+  selfplay: warning: VECLIB_MAXIMUM_THREADS is unset. Accelerate will spawn its
+  own pool and fight the 3 batcher threads for the same cores. Set it to 1.
+  selfplay  rules v1  generation 22
+
+agent
+: mcts2048/data/net/ckpt/gen0022.safetensors@0.5:pri=eval:cp=0.06
+
+games
+: 8000
+
+out
+: /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/replay-gen0022
+
+compute  : 24 games in flight, batch <= 24 over 3 inference threads, 200 us linger
+
+snapshot : every 3.0 h, fsync every 8 games
+  selfplay: roll failed: No such file or directory (os error 2)
+selfplay: roll failed: No such file or directory (os error 2)
+
+  selfplay: roll failed: No such file or directory (os error 2)
+
+  selfplay: roll failed: No such file or directory (os error 2)
+
+  selfplay: final roll failed: No such file or directory (os error 2)
+
+  8000 games, 756305 records, 0 shards, in 53496s (0.15 games/s)
+
+mean final score +52.8, 95 records/game, 387.2 MB
+
+batches 95166836 of mean size 19.8 (max 24), mean queue wait 664 us, 23.2 us per eval inside the net
+
+35196 evaluations/s over the whole run; batcher utilisation 27%
+
+!! mean batch 19.8 is below the GEMM's saturation point of 32, so most of
+
+the batching is being wasted. Raise --concurrency, or lower --batchers so
+
+fewer of them split the same queue.
+
+1-1
+5757925  ##
+
+2-3
+3595000  ##
+
+4-7
+4573778  ##
+
+8-15
+5558935  ##
+
+16-31
+75681198  ################################
+
+  self-play 8000 games with gen0022  100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 8000/8000 [14:50:35<00:00, score +52.8]
+  [self-play 8000 games with gen0022] exit 0 after 891.6 min
+
+=== train gen0023 (4000 steps, warm start from gen0022)
+  /Library/Frameworks/Python.framework/Versions/3.10/bin/python3 train/train.py --replay /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/replay-gen0022 --out /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/net/ckpt/.pending --gen 23 --steps 4000 --init /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/net/ckpt/gen0022
+  Traceback (most recent call last):
+
+File "/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/train/train.py", line 404, in <module>
+
+main()
+
+File "/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/train/train.py", line 285, in main
+
+buf = Buffer.open(args.replay, max_records=args.window, holdout=args.holdout)
+
+File "/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/train/replay.py", line 205, in open
+
+schema = load_schema(directory)
+
+File "/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/train/replay.py", line 50, in load_schema
+
+with open(path) as f:
+  FileNotFoundError: [Errno 2] No such file or directory: '/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/replay-gen0022'
+  [train gen0023 (4000 steps, warm start from gen0022)] exit 1 after 0.0 min
+  last output:
+
+Traceback (most recent call last):
+
+File "/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/train/train.py", line 404, in <module>
+
+main()
+
+File "/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/train/train.py", line 285, in main
+
+buf = Buffer.open(args.replay, max_records=args.window, holdout=args.holdout)
+
+File "/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/train/replay.py", line 205, in open
+
+schema = load_schema(directory)
+
+File "/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/train/replay.py", line 50, in load_schema
+
+with open(path) as f:
+
+FileNotFoundError: [Errno 2] No such file or directory: '/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/replay-gen0022'

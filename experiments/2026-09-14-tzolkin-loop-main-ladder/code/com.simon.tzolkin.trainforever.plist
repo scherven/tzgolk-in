@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.simon.tzolkin.trainforever</string>
+
+  <!-- caffeinate -ims keeps the Mac awake (idle/disk/system) for the whole run;
+       it waits for and exits with the supervisor, so launchd sees the real code. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/caffeinate</string>
+    <string>-ims</string>
+    <string>/usr/local/bin/python3.12</string>
+    <string>/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/tools/train_forever.py</string>
+    <string>--size</string>
+    <string>main</string>
+    <string>--games</string>
+    <string>16000</string>
+    <string>--steps</string>
+    <string>8000</string>
+    <string>--selfplay-concurrency</string>
+    <string>48</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs</string>
+
+  <!-- find_python uses shutil.which, so /usr/local/bin must be on PATH for the
+       torch (3.10) and safetensors (3.12) interpreters to be found. -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>VECLIB_MAXIMUM_THREADS</key>
+    <string>1</string>
+    <key>PYTHONUNBUFFERED</key>
+    <string>1</string>
+  </dict>
+
+  <!-- Start on load and at login. -->
+  <key>RunAtLoad</key>
+  <true/>
+
+  <!-- Restart ONLY on a crash (non-zero exit). A clean convergence exits 0, so
+       launchd leaves it stopped rather than looping a finished campaign.
+       BECAUSE of this, a bare `kill` is undone by launchd: stop the campaign with
+       `launchctl bootout gui/501/com.simon.tzolkin.trainforever`, never kill. -->
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+
+  <key>StandardOutPath</key>
+  <string>/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data.nosync/loop/console-main.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data.nosync/loop/console-main.log</string>
+
+  <key>ProcessType</key>
+  <string>Standard</string>
+</dict>
+</plist>

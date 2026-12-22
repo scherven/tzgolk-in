@@ -1,0 +1,104 @@
+# Verbatim Bash tool commands (inline heredoc scripts) and their outputs, copied from session transcript 7b34400e-c59f-4c52-b34b-95603bf5ecd5.jsonl. Never committed; the code they exercised is in commit 6242a94.
+### COMMAND 2026-09-14T01:32:05.962Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+echo "=== compile both ==="
+python3.12 -m py_compile tools/ladder.py tools/train_forever.py && echo "both compile OK"
+echo
+echo "=== is .pending in use right now? (must be empty/absent to dry-run safely) ==="
+ls -la data/net/ckpt/.pending 2>&1 || echo "(.pending absent — safe)"
+echo
+echo "=== net_size on the real newest net ==="
+python3.12 -c "import sys;sys.argv=['x'];sys.path.insert(0,'tools');import ladder;print('gen0024 ->',ladder.net_size('gen0024'));print('warm_start if building small:',ladder.net_size('gen0024')=='small');print('warm_start if building main :',ladder.net_size('gen0024')=='main')"
+### OUTPUT
+=== compile both ===
+both compile OK
+
+=== is .pending in use right now? (must be empty/absent to dry-run safely) ===
+total 0
+drwxr-xr-x   2 simonchervenak  staff    64 Sep 13 16:18 .
+drwxr-xr-x@ 44 simonchervenak  staff  1408 Sep 13 16:18 ..
+
+=== net_size on the real newest net ===
+gen0024 -> small
+warm_start if building small: True
+warm_start if building main : False
+### COMMAND 2026-09-14T01:32:25.822Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+echo "########## --size small (unchanged behaviour: warm start) ##########"
+python3.12 tools/ladder.py --dry-run --keep-partial --size small 2>&1 | grep -E "newest net|building|net size|self-play|races" 
+echo
+echo "########## --size main (the swap: from scratch) ##########"
+python3.12 tools/ladder.py --dry-run --keep-partial --size main 2>&1 | grep -E "newest net|building|net size|self-play|races"
+### OUTPUT
+########## --size small (unchanged behaviour: warm start) ##########
+  newest net   : gen0024
+  building     : gen0025
+  net size     : small
+  self-play    : 8000 games with gen0024 -> replay-gen0024 (0 already there)
+  races        : vs gen0024 and p2000 at 2048 (100 blocks);
+
+########## --size main (the swap: from scratch) ##########
+  newest net   : gen0024
+  building     : gen0025
+  net size     : main   (from scratch -- gen0024 is small, size swap)
+  self-play    : 8000 games with gen0024 -> replay-gen0024 (0 already there)
+  races        : vs gen0024 and p2000 at 2048 (100 blocks);
+### COMMAND 2026-09-14T01:33:06.396Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+mkdir -p data/net/ckpt/.pending    # restore state my dry-run's discard_pending cleared
+echo "=== replay dirs available (for the smoke to read) ==="
+for d in data.nosync/replay-gen*; do
+  [ -d "$d" ] && echo "$(basename $d): $(python3.12 -c "import sys;sys.argv=['x'];sys.path.insert(0,'tools');import ladder;print(ladder.games_in(__import__('pathlib').Path('$d')),'games')" 2>/dev/null), $(du -sh $d 2>/dev/null|cut -f1)"
+done
+echo "=== live loop still healthy? ==="
+python3.12 tools/train_forever.py --status 2>/dev/null | python3.12 -c "import sys,json;d=json.load(sys.stdin);print('state',d['state'],'| newest',d['newest_gen'],'| stage',d['current_stage'],'| fails',d['consecutive_failures'])"
+### OUTPUT
+=== replay dirs available (for the smoke to read) ===
+replay-gen0022: 8000 games, 370M
+replay-gen0023: 8000 games, 393M
+=== live loop still healthy? ===
+state running | newest gen0024 | stage race | fails 0
+### COMMAND 2026-09-14T01:33:50.986Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+python3.12 tools/main_swap_smoke.py 2>&1 | tail -40
+### OUTPUT
+  win rate                 0.000   (   -inf,    +inf)  .    0.25
+  ----------------------------------------------------------------
+  candidate mean score     19.00                        baseline   41.00
+  mean game length          27.0 rounds (a complete game is 27)
+
+  NOT DISTINGUISHABLE. Centred score -16.50, interval (-inf, +inf) 
+  straddles zero. no plausible number of games would resolve an effect this small.
+
+  Read the win rate against a null of 25%, not 50%: one seat of four is 
+  the candidate's, so an equally strong agent wins a quarter of the games.
+  `margin vs best rival` has no null column on purpose: it is one score 
+  against the maximum of three, which is negative even between identical agents 
+  (about -31 points here). Compare it across runs, never against zero.
+  n in every interval is 1 blocks, not 4 games: games sharing a seed 
+  are correlated and a per-game interval would be up to 2x too narrow.
+
+  candidate batching: batches 9710 of mean size 1.0 (max 128), mean queue wait 771 us, 439.1 us per eval inside the net
+replay      : /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/replay-gen0023  (8000 games)
+scratch     : /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/loop/smoke  (never touches data/net/ckpt)
+
+=== train main from scratch (30 steps)
+  /usr/local/bin/python3.10 train/train.py --replay /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/replay-gen0023 --out /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/loop/smoke --gen 9999 --steps 30 --batch 128 --size main --device cpu
+  [train main from scratch (30 steps)] exit 0 in 4s
+
+=== export to safetensors
+  /usr/local/bin/python3.12 train/export.py --ckpt /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/loop/smoke/gen9999 --out /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/loop/smoke/gen9999.safetensors
+  [export to safetensors] exit 0 in 1s
+
+=== arena loads and plays the MAIN net (2 games)
+  /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/target/release/arena --candidate mcts:32:/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/loop/smoke/gen9999.safetensors@0.5:deeper,pri=eval --baseline heuristic:32 --games 2 --out /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/loop/smoke/race.jsonl
+  [arena loads and plays the MAIN net (2 games)] exit 0 in 8s
+
+============================================================
+  [PASS]  train (main, from scratch) exits clean
+  [PASS]  export exits clean
+  [PASS]  exported file is a real safetensors container
+  [PASS]  architecture is MAIN (width 512, got 512)
+  [PASS]  arena loads and plays the MAIN net
+============================================================
+  RESULT: PASS -- the main swap is ready to launch

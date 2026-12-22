@@ -1,0 +1,384 @@
+{
+ "out": "{repo}/mtg/data.nosync/heur-lab/r2",
+ "steps": [
+  {
+   "name": "gih-heur",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/selfplay_gih.py",
+    "{repo}/mtg/data.nosync/heur-lab/sp/sp-heur.jsonl",
+    "--out",
+    "{repo}/mtg/data.nosync/heur-lab/sp/sp-heur.gih.json"
+   ]
+  },
+  {
+   "name": "gih-net",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/selfplay_gih.py",
+    "{repo}/mtg/data.nosync/heur-lab/sp/sp-net.jsonl",
+    "--out",
+    "{repo}/mtg/data.nosync/heur-lab/sp/sp-net.gih.json"
+   ]
+  },
+  {
+   "name": "gih-phase",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/selfplay_gih.py",
+    "{repo}/mtg/data.nosync/heur-lab/sp/sp-phase.jsonl",
+    "--out",
+    "{repo}/mtg/data.nosync/heur-lab/sp/sp-phase.gih.json"
+   ]
+  },
+  {
+   "name": "gih-phasedecks",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/selfplay_gih.py",
+    "{repo}/mtg/data.nosync/heur-lab/sp/sp-phasedecks.jsonl",
+    "--out",
+    "{repo}/mtg/data.nosync/heur-lab/sp/sp-phasedecks.gih.json"
+   ]
+  },
+  {
+   "name": "text-report",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/text_value.py",
+    "--selfplay",
+    "heur={repo}/mtg/data.nosync/heur-lab/sp/sp-heur.gih.json",
+    "--selfplay",
+    "net={repo}/mtg/data.nosync/heur-lab/sp/sp-net.gih.json",
+    "--selfplay",
+    "phase={repo}/mtg/data.nosync/heur-lab/sp/sp-phase.gih.json",
+    "--selfplay",
+    "phasedecks={repo}/mtg/data.nosync/heur-lab/sp/sp-phasedecks.gih.json",
+    "--scores",
+    "phase-quality={repo}/mtg/data.nosync/heur-lab/phase-quality.json",
+    "--scores",
+    "heuristic-card-value={repo}/mtg/data.nosync/heur-lab/ref-card-value.json",
+    "--export",
+    "{repo}/mtg/data.nosync/heur-lab/scores",
+    "--out",
+    "{repo}/mtg/data.nosync/heur-lab/text-report.json"
+   ]
+  },
+  {
+   "name": "values-rules2",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/values_file.py",
+    "{repo}/mtg/data.nosync/heur-lab/scores/rules2-all.json",
+    "{repo}/mtg/data.nosync/heur-lab/ref-card-value.json",
+    "{repo}/mtg/data.nosync/heur-lab/values/rules2.json"
+   ]
+  },
+  {
+   "name": "values-phaseq",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/values_file.py",
+    "{repo}/mtg/data.nosync/heur-lab/phase-quality.json",
+    "{repo}/mtg/data.nosync/heur-lab/ref-card-value.json",
+    "{repo}/mtg/data.nosync/heur-lab/values/phaseq.json"
+   ]
+  },
+  {
+   "name": "values-sp-heur",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/values_file.py",
+    "{repo}/mtg/data.nosync/heur-lab/scores/selfplay-heur-gih-wr.json",
+    "{repo}/mtg/data.nosync/heur-lab/ref-card-value.json",
+    "{repo}/mtg/data.nosync/heur-lab/values/sp-heur.json"
+   ]
+  },
+  {
+   "name": "values-sp-net",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/values_file.py",
+    "{repo}/mtg/data.nosync/heur-lab/scores/selfplay-net-gih-wr.json",
+    "{repo}/mtg/data.nosync/heur-lab/ref-card-value.json",
+    "{repo}/mtg/data.nosync/heur-lab/values/sp-net.json"
+   ]
+  },
+  {
+   "name": "values-sp-phase",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/values_file.py",
+    "{repo}/mtg/data.nosync/heur-lab/scores/selfplay-phase-gih-wr.json",
+    "{repo}/mtg/data.nosync/heur-lab/ref-card-value.json",
+    "{repo}/mtg/data.nosync/heur-lab/values/sp-phase.json"
+   ]
+  },
+  {
+   "name": "values-sp-phasedecks",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/values_file.py",
+    "{repo}/mtg/data.nosync/heur-lab/scores/selfplay-phasedecks-gih-wr.json",
+    "{repo}/mtg/data.nosync/heur-lab/ref-card-value.json",
+    "{repo}/mtg/data.nosync/heur-lab/values/sp-phasedecks.json"
+   ]
+  },
+  {
+   "name": "values-txt-heur",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/values_file.py",
+    "{repo}/mtg/data.nosync/heur-lab/scores/text-selfplay-heur-gih-wr-l300.json",
+    "{repo}/mtg/data.nosync/heur-lab/ref-card-value.json",
+    "{repo}/mtg/data.nosync/heur-lab/values/txt-heur.json"
+   ]
+  },
+  {
+   "name": "values-txt-phase",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/values_file.py",
+    "{repo}/mtg/data.nosync/heur-lab/scores/text-selfplay-phase-gih-wr-l300.json",
+    "{repo}/mtg/data.nosync/heur-lab/ref-card-value.json",
+    "{repo}/mtg/data.nosync/heur-lab/values/txt-phase.json"
+   ]
+  },
+  {
+   "name": "values-txt-net",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/values_file.py",
+    "{repo}/mtg/data.nosync/heur-lab/scores/text-selfplay-net-gih-wr-l300.json",
+    "{repo}/mtg/data.nosync/heur-lab/ref-card-value.json",
+    "{repo}/mtg/data.nosync/heur-lab/values/txt-net.json"
+   ]
+  },
+  {
+   "name": "values-oracle17l",
+   "cmd": [
+    "{py}",
+    "-c",
+    "import json,sys; d=json.load(open(sys.argv[1]))['cards']; json.dump({n:v['gih_wr'] for n,v in d.items() if v['gih_wr'] is not None}, open(sys.argv[2],'w'))",
+    "{repo}/mtg/data.nosync/human/FDN-gih.json",
+    "{repo}/mtg/data.nosync/heur-lab/scores/oracle17l.json"
+   ]
+  },
+  {
+   "name": "values-oracle",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/values_file.py",
+    "{repo}/mtg/data.nosync/heur-lab/scores/oracle17l.json",
+    "{repo}/mtg/data.nosync/heur-lab/ref-card-value.json",
+    "{repo}/mtg/data.nosync/heur-lab/values/oracle17l.json"
+   ]
+  },
+  {
+   "name": "values-sp-net-iwd",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/values_file.py",
+    "{repo}/mtg/data.nosync/heur-lab/scores/selfplay-net-iwd.json",
+    "{repo}/mtg/data.nosync/heur-lab/ref-card-value.json",
+    "{repo}/mtg/data.nosync/heur-lab/values/sp-net-iwd.json"
+   ]
+  },
+  {
+   "name": "values-sp-phase-iwd",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/values_file.py",
+    "{repo}/mtg/data.nosync/heur-lab/scores/selfplay-phase-iwd.json",
+    "{repo}/mtg/data.nosync/heur-lab/ref-card-value.json",
+    "{repo}/mtg/data.nosync/heur-lab/values/sp-phase-iwd.json"
+   ]
+  },
+  {
+   "name": "values-sp-phasedecks-iwd",
+   "cmd": [
+    "{py}",
+    "{repo}/mtg/tools/values_file.py",
+    "{repo}/mtg/data.nosync/heur-lab/scores/selfplay-phasedecks-iwd.json",
+    "{repo}/mtg/data.nosync/heur-lab/ref-card-value.json",
+    "{repo}/mtg/data.nosync/heur-lab/values/sp-phasedecks-iwd.json"
+   ]
+  },
+  {
+   "name": "draft-quota",
+   "rooms": {
+    "agents": "heuristic:creatures=16:twos=5:lands=curve*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-rules2",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/rules2.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-phaseq",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/phaseq.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-sp-heur",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/sp-heur.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-sp-net",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/sp-net.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-sp-phase",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/sp-phase.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-sp-phasedecks",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/sp-phasedecks.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-txt-heur",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/txt-heur.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-txt-phase",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/txt-phase.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-txt-net",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/txt-net.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-oracle17l",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/oracle17l.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-rules2-quota",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/rules2.json:creatures=16:twos=5:lands=curve*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-sp-phase-quota",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/sp-phase.json:creatures=16:twos=5:lands=curve*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-sp-net-iwd",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/sp-net-iwd.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-sp-phase-iwd",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/sp-phase-iwd.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  },
+  {
+   "name": "draft-sp-phasedecks-iwd",
+   "rooms": {
+    "agents": "heuristic:values={repo}/mtg/data.nosync/heur-lab/values/sp-phasedecks-iwd.json*4,heuristic*4",
+    "rooms": 1500,
+    "seed": 3003,
+    "threads": 12,
+    "chunk": 500,
+    "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg2"
+   }
+  }
+ ]
+}

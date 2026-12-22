@@ -1,0 +1,29 @@
+diff --git a/rs/src/eval.rs b/rs/src/eval.rs
+--- a/rs/src/eval.rs
++++ b/rs/src/eval.rs
+@@ -571,7 +571,7 @@
+ 
+ /// Workers, research and the permanent food discounts: everything that converts
+ /// remaining rounds into points.
+-fn engine_value(g: &GameState, p: PlayerId, rounds_left: f32, horizon: f32) -> f32 {
++fn engine_value(g: &GameState, p: PlayerId, rounds_left: f32, _horizon: f32) -> f32 {
+     let pl = &g.players[p.idx()];
+     let mut v = 0.0;
+ 
+@@ -624,9 +624,13 @@
+         // distinguishable from zero and worth a hundredth of a point. The
+         // convexity monument #11 pays for is real and the evaluator never gets
+         // near it. `docs/FINDINGS-eval.md` F52b, F55.
+-        if lvl == 2 && horizon > 0.15 {
+-            v += 0.4;
+-        }
++        // **Deleted.** `docs/FINDINGS-research-value.md` R18 measured the depth
++        // ladder on two tracks: causally the third level carries 65% of
++        // Agriculture and 45% of Architecture, and this flat step put 56-61% of
++        // the evaluator's whole opinion of a track's depth on level *two*.
++        // Stripping it lands `research_step_value`'s own within-track shares
++        // near the measured ones (Architecture 0.154/0.436/0.410 against a
++        // causal 0.186/0.369/0.445).  `docs/FINDINGS-track-shape.md`.
+     }
+ 
+     // Buildings are mostly one-shot and their payoff is already in the state.

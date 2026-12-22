@@ -1,0 +1,147 @@
+# Verbatim Bash tool commands (inline heredoc scripts) and their outputs, copied from session transcript 7b34400e-c59f-4c52-b34b-95603bf5ecd5.jsonl. Never committed; the code they exercised is in commit 6242a94.
+### COMMAND 2026-09-14T22:02:44.337Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+echo "=== compile ==="
+python3.12 -m py_compile tools/ladder.py tools/train_forever.py train/train.py && echo "all compile OK"
+echo
+echo "=== unit: parse_gen / gen_id / newest_gen(size) ==="
+python3.12 - <<'PY'
+import sys; sys.argv=["x"]; sys.path.insert(0,"tools")
+import ladder
+for name in ["gen0025","genm0001","genm0042","p2000","ft-champ","gen0000"]:
+    print(f"  parse_gen({name!r}) = {ladder.parse_gen(name)}")
+print("  gen_id(small,26) =", ladder.gen_id("small",26), " gen_id(main,1) =", ladder.gen_id("main",1))
+print("  newest_gen('small') =", ladder.newest_gen("small"), " (warm start on newest small)")
+print("  newest_gen('main')  =", ladder.newest_gen("main"),  " (no main yet -> seed from small, from scratch)")
+PY
+echo
+echo "=== ladder dry-run --size main (the plan) ==="
+python3.12 tools/ladder.py --dry-run --keep-partial --size main 2>&1 | grep -E "newest net|building|net size|self-play"
+### OUTPUT
+=== compile ===
+all compile OK
+
+=== unit: parse_gen / gen_id / newest_gen(size) ===
+  parse_gen('gen0025') = ('small', 25)
+  parse_gen('genm0001') = ('main', 1)
+  parse_gen('genm0042') = ('main', 42)
+  parse_gen('p2000') = None
+  parse_gen('ft-champ') = None
+  parse_gen('gen0000') = ('small', 0)
+  gen_id(small,26) = gen0026  gen_id(main,1) = genm0001
+  newest_gen('small') = ('gen0025', True)  (warm start on newest small)
+  newest_gen('main')  = ('gen0025', False)  (no main yet -> seed from small, from scratch)
+
+=== ladder dry-run --size main (the plan) ===
+  newest net   : gen0025
+  building     : genm0001
+  net size     : main   (from scratch -- seeded off gen0025, size swap)
+  self-play    : 8000 games with gen0025 -> replay-gen0025 (0 already there)
+### COMMAND 2026-09-14T22:03:03.232Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+SCRATCH=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/7b34400e-c59f-4c52-b34b-95603bf5ecd5/scratchpad/nametest
+rm -rf "$SCRATCH"; mkdir -p "$SCRATCH"
+echo "=== train MAIN with --name genm9999 (3 steps) ==="
+VECLIB_MAXIMUM_THREADS=1 /usr/local/bin/python3.10 train/train.py --replay data/replay-gen0023 \
+  --out "$SCRATCH" --gen 1 --name genm9999 --steps 3 --batch 64 --size main --device cpu 2>&1 | tail -3
+echo "=== files written (expect genm9999.*) ==="
+ls -1 "$SCRATCH"
+echo "=== export --ckpt .../genm9999 ==="
+/usr/local/bin/python3.12 train/export.py --ckpt "$SCRATCH/genm9999" --out "$SCRATCH/genm9999.safetensors" 2>&1 | tail -2
+echo "=== verify container + width via ladder helpers ==="
+python3.12 - "$SCRATCH/genm9999.safetensors" <<'PY'
+import sys,json,struct; sys.argv=["x"]; sys.path.insert(0,"tools"); import ladder
+p=sys.argv[1] if len(sys.argv)>1 else ""
+import pathlib; P=pathlib.Path(p)
+print("  is_real_safetensors:", ladder.is_real_safetensors(P))
+with open(p,"rb") as f:
+    n=struct.unpack("<Q",f.read(8))[0]; meta=json.loads(f.read(n)).get("__metadata__",{})
+print("  width:", meta.get("width"), " label:", meta.get("label"))
+PY
+rm -rf "$SCRATCH"; echo "(cleaned scratch)"
+### OUTPUT
+=== train MAIN with --name genm9999 (3 steps) ===
+  python train/export.py --ckpt /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/7b34400e-c59f-4c52-b34b-95603bf5ecd5/scratchpad/nametest/genm9999 --out /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/7b34400e-c59f-4c52-b34b-95603bf5ecd5/scratchpad/nametest/genm9999.safetensors
+  cargo run --release --bin arena -- --candidate /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/7b34400e-c59f-4c52-b34b-95603bf5ecd5/scratchpad/nametest/genm9999.safetensors \
+      --baseline heuristic:32 --games 600
+=== files written (expect genm9999.*) ===
+genm9999.held.jsonl
+genm9999.json
+genm9999.opt.pt
+genm9999.pt
+=== export --ckpt .../genm9999 ===
+wrote /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/7b34400e-c59f-4c52-b34b-95603bf5ecd5/scratchpad/nametest/genm9999.safetensors  (82 tensors, 4,332,376 parameters)
+      /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/7b34400e-c59f-4c52-b34b-95603bf5ecd5/scratchpad/nametest/genm9999.json  (the manifest src/net.rs should read)
+=== verify container + width via ladder helpers ===
+  is_real_safetensors: False
+Traceback (most recent call last):
+  File "<stdin>", line 5, in <module>
+FileNotFoundError: [Errno 2] No such file or directory: ''
+(cleaned scratch)
+### COMMAND 2026-09-14T22:03:25.345Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+SCRATCH=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/7b34400e-c59f-4c52-b34b-95603bf5ecd5/scratchpad/nametest2
+rm -rf "$SCRATCH"; mkdir -p "$SCRATCH"
+VECLIB_MAXIMUM_THREADS=1 /usr/local/bin/python3.10 train/train.py --replay data/replay-gen0023 \
+  --out "$SCRATCH" --gen 1 --name genm9999 --steps 3 --batch 64 --size main --device cpu >/dev/null 2>&1
+/usr/local/bin/python3.12 train/export.py --ckpt "$SCRATCH/genm9999" --out "$SCRATCH/genm9999.safetensors" >/dev/null 2>&1
+ST="$SCRATCH/genm9999.safetensors" python3.12 - <<'PY'
+import os,json,struct,sys; sys.path.insert(0,"tools"); import ladder
+from pathlib import Path
+p=Path(os.environ["ST"])
+print("  is_real_safetensors:", ladder.is_real_safetensors(p))
+with p.open("rb") as f:
+    n=struct.unpack("<Q",f.read(8))[0]; meta=json.loads(f.read(n)).get("__metadata__",{})
+print("  width:", meta.get("width"), "(512 = MAIN)   label:", meta.get("label"))
+print("  ladder would treat this file as:", ladder.parse_gen(p.stem))
+PY
+rm -rf "$SCRATCH"; echo "(cleaned)"
+### OUTPUT
+  is_real_safetensors: True
+  width: 512 (512 = MAIN)   label: genm9999
+  ladder would treat this file as: ('main', 9999)
+(cleaned)
+### COMMAND 2026-09-14T22:03:51.089Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+echo "=== main_swap_smoke (regression check after train.py edit) ==="
+python3.12 tools/main_swap_smoke.py --no-race 2>&1 | grep -E "PASS|FAIL|RESULT"
+echo
+echo "=== train_forever: prune (both schemes) + plateau (main ids) ==="
+python3.12 - <<'PY'
+import sys,tempfile,argparse,time; sys.argv=["x"]; sys.path.insert(0,"tools")
+import train_forever as tf, ladder
+from pathlib import Path
+def A(**kw):
+    d=dict(games=16000,steps=8000,blocks_fast=100,blocks_deep=40,concurrency=32,
+      selfplay_concurrency=48,size="main",keep_replays=3,min_disk_gb=20.0,max_days=0.0,
+      min_gens=2,fresh=True,status=False); d.update(kw); return argparse.Namespace(**d)
+s=tf.Supervisor(A())
+# prune keeps newest 3 across gen + genm dirs, ignores replay-champ
+with tempfile.TemporaryDirectory() as td:
+    td=Path(td); tf.DATA=td
+    import os
+    for i,name in enumerate(["replay-gen0024","replay-gen0025","replay-genm0001","replay-genm0002","replay-genm0003"]):
+        d=td/name; d.mkdir(); (d/"x").write_text("x"); os.utime(d,(time.time()+i,time.time()+i))
+    (td/"replay-champ").mkdir()
+    s._say=lambda m: None; s._prune_replays(3)
+    print("  after prune keep=3:", sorted(p.name for p in td.glob('replay*') if p.is_dir()))
+# plateau on main ids
+s._ledger_rows=lambda: {
+  "genm0001":{"gen":"genm0001","prev":{"blocks":100,"mean":6.0,"ci":1.0}},   # improved
+  "genm0002":{"gen":"genm0002","prev":{"blocks":100,"mean":0.3,"ci":1.0}},   # no
+  "genm0003":{"gen":"genm0003","prev":{"blocks":100,"mean":-0.1,"ci":0.8}},  # no
+}
+s.state["gens_built_this_run"]=["genm0001","genm0002","genm0003"]
+print("  plateau on genm ids:", s._plateau_reason())
+PY
+### OUTPUT
+=== main_swap_smoke (regression check after train.py edit) ===
+  [PASS]  train (main, from scratch) exits clean
+  [PASS]  export exits clean
+  [PASS]  exported file is a real safetensors container
+  [PASS]  architecture is MAIN (width 512, got 512)
+  RESULT: PASS -- the main swap is ready to launch
+
+=== train_forever: prune (both schemes) + plateau (main ids) ===
+  after prune keep=3: ['replay-champ', 'replay-genm0001', 'replay-genm0002', 'replay-genm0003']
+  plateau on genm ids: converged: genm0002 and genm0003 both failed to clearly beat their predecessor at 100 blocks

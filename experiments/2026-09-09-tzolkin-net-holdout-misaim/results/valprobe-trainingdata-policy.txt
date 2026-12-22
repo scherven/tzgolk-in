@@ -1,0 +1,43 @@
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/replay-champ/gen0020-003-20260909T202303Z.tzr
+  333891 records, probing [300501, 333891) every 1 -> 33390 probed
+  probed 33390
+
+                                         rmse against z_rel, lower better
+  /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/net/ckpt/p2000.safetensors rmse 0.2771  r +0.6498  top1 0.571  sd 0.199 (tgt 0.361) slope 1.18  by day 0.3349 0.2725 0.2065
+  /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/net/ckpt/m8000.safetensors rmse 0.2746  r +0.6504  top1 0.571  sd 0.241 (tgt 0.361) slope 0.98  by day 0.3349 0.2706 0.1987
+  root_value stored in the record        rmse 0.2527  r +0.7213  top1 0.625  sd 0.295 (tgt 0.361) slope 0.88  by day 0.3230 0.2426 0.1645
+
+  Day buckets are 0-8 / 9-17 / 18-26. `top1` is the share of positions
+  where the evaluator's best-placed seat is the one that actually won.
+
+  ===================================================================
+  POLICY PROBE -- the prior, not the value
+  skipped: 0 with policy_kind = NONE, 216 whose edge list did not reconstruct
+
+  features.py's `edge index == head slot` assumption, vs encode::edges:
+  phase        fixed nodes   mismatched
+  Beg                3729        37.6%
+  Mode               4630         0.0%
+  Placing            7930        33.2%
+  PickWorker         8529       100.0%
+  ExtraDay           2424         0.0%
+
+  --- p2000.safetensors
+  phase          nodes  edges   H(tgt)   CE net  CE 1ply  CE unif   T1 net  T1 1ply
+  Beg             3729   3.56   0.2227   0.6274   0.6394   1.2554    0.772    0.795
+  Mode            4630   2.00   0.2168   0.5217   0.6931   0.6931    0.770    0.732
+  Placing         7930   5.88   0.6793   1.4438   1.6101   1.7576    0.450    0.332
+  PickWorker      8529   2.63   0.3821   0.8031   0.9385   0.9424    0.625    0.415
+  Take            5932  16.55   0.3813   0.7901   0.8062   1.9654    0.801    0.817
+  ExtraDay        2424   2.00   0.2306   0.5722   0.7503   0.6931    0.715    0.683
+  ALL            33174   5.87   0.4009   0.8780   0.9938   1.3024    0.658    0.573
+
+  --- m8000.safetensors
+  phase          nodes  edges   H(tgt)   CE net  CE 1ply  CE unif   T1 net  T1 1ply
+  Beg             3729   3.56   0.2227   0.5723   0.6394   1.2554    0.805    0.795
+  Mode            4630   2.00   0.2168   0.4839   0.6931   0.6931    0.802    0.732
+  Placing         7930   5.88   0.6793   1.3936   1.6101   1.7576    0.475    0.332
+  PickWorker      8529   2.63   0.3821   0.7472   0.9385   0.9424    0.681    0.415
+  Take            5932  16.55   0.3813   0.7313   0.8062   1.9654    0.816    0.817
+  ExtraDay        2424   2.00   0.2306   0.5405   0.7503   0.6931    0.732    0.683
+  ALL            33174   5.87   0.4009   0.8274   0.9938   1.3024    0.690    0.573

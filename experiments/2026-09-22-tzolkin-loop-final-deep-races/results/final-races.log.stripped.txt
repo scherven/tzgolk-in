@@ -1,0 +1,145 @@
+  note: target/release/arena is now eb9eb45524efd34e, the ladder is pinned at db3a47340445cf05.
+        Keeping the pin. Delete /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/races/bin/arena to re-pin, but every earlier rung was measured with the old one.
+=== race champ -- genm0004 vs the pre-network champion (40 blocks, from 0)
+arena  rules v1
+  candidate : mcts8192/data/net/ckpt/genm0004.safetensors@0.5:pri=eval:cp=0.02
+  baseline  : mcts8192/heuristic:pt=1:pmin=2:cp=0.02
+  mode      : solo (1 candidate vs 3 baselines, all 4 seats)
+  compute   : 32 blocks in flight, batch <= 32 over 3 inference threads
+  plan      : 40 blocks x 4 games = 160 games (0 already on file)
+  progress  : /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/races/genm0004-champ.jsonl
+=================================================================
+ mcts8192/data/net/ckpt/genm0004.safetensors@0.5:pri=eval:cp=0.02   vs   mcts8192/heuristic:pt=1:pmin=2:cp=0.02
+ 40 blocks / 160 games in 6875s   (0.0 games/s)
+ solo (1 candidate vs 3 baselines, all 4 seats)
+=================================================================
+  metric                  value        95% CI              null
+  ----------------------------------------------------------------
+  mean centred score      21.808   (+20.742, +22.874)  +    0.00
+  points vs baseline      29.077   (+27.656, +30.498)  +    0.00
+  margin vs best rival    21.950   (+20.335, +23.565)        n/a
+  win rate                 0.969   ( +0.936,  +1.001)  +    0.25
+  ----------------------------------------------------------------
+  candidate mean score     73.94                        baseline   44.87
+  mean game length          27.0 rounds (a complete game is 27)
+  STRONGER. The candidate's centred score is +21.81 and the interval 
+  (+20.74, +22.87) excludes zero.
+  Read the win rate against a null of 25%, not 50%: one seat of four is 
+  the candidate's, so an equally strong agent wins a quarter of the games.
+  `margin vs best rival` has no null column on purpose: it is one score 
+  against the maximum of three, which is negative even between identical agents 
+  (about 22 points here). Compare it across runs, never against zero.
+  n in every interval is 40 blocks, not 160 games: games sharing a seed 
+  are correlated and a per-game interval would be up to 2x too narrow.
+  Two-sided p for centred score = 0: 0.0000 (one look; see docs/TRAINING.md).
+  candidate batching: batches 7493081 of mean size 11.6 (max 32), mean queue wait 1429 us, 78.1 us per eval inside the net
+=== race greedy -- genm0004 vs heuristic:full (40 blocks, from 0)
+arena  rules v1
+  candidate : mcts8192/data/net/ckpt/genm0004.safetensors@0.5:pri=eval:cp=0.02
+  baseline  : heuristic:full
+  mode      : solo (1 candidate vs 3 baselines, all 4 seats)
+  compute   : 32 blocks in flight, batch <= 32 over 3 inference threads
+  plan      : 40 blocks x 4 games = 160 games (0 already on file)
+  progress  : /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/races/genm0004-greedy.jsonl
+=================================================================
+ mcts8192/data/net/ckpt/genm0004.safetensors@0.5:pri=eval:cp=0.02   vs   heuristic:full
+ 40 blocks / 160 games in 6276s   (0.0 games/s)
+ solo (1 candidate vs 3 baselines, all 4 seats)
+=================================================================
+  metric                  value        95% CI              null
+  ----------------------------------------------------------------
+  mean centred score      31.484   (+30.197, +32.772)  +    0.00
+  points vs baseline      41.979   (+40.263, +43.696)  +    0.00
+  margin vs best rival    31.800   (+29.926, +33.674)        n/a
+  win rate                 1.000   ( +1.000,  +1.000)  +    0.25
+  ----------------------------------------------------------------
+  candidate mean score     86.46                        baseline   44.48
+  mean game length          27.0 rounds (a complete game is 27)
+  STRONGER. The candidate's centred score is +31.48 and the interval 
+  (+30.20, +32.77) excludes zero.
+  Read the win rate against a null of 25%, not 50%: one seat of four is 
+  the candidate's, so an equally strong agent wins a quarter of the games.
+  `margin vs best rival` has no null column on purpose: it is one score 
+  against the maximum of three, which is negative even between identical agents 
+  (about 32 points here). Compare it across runs, never against zero.
+  n in every interval is 40 blocks, not 160 games: games sharing a seed 
+  are correlated and a per-game interval would be up to 2x too narrow.
+  Two-sided p for centred score = 0: 0.0000 (one look; see docs/TRAINING.md).
+  candidate batching: batches 9732256 of mean size 9.4 (max 32), mean queue wait 1307 us, 83.2 us per eval inside the net
+=== final numbers for genm0004
+  vs predecessor          -0.22 ± 0.61 (100 blocks)
+  vs p2000                +9.80 ± 0.66 (100 blocks)
+  vs old champion        +21.81 ± 1.03 (40 blocks)
+  vs heuristic:full      +31.48 ± 1.25 (40 blocks)
+  note: target/release/arena is now b862a92586ff5608, the ladder is pinned at db3a47340445cf05.
+        Keeping the pin. Delete /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/races/bin/arena to re-pin, but every earlier rung was measured with the old one.
+=== champ: 40 blocks already on file, skipping
+=== greedy: 40 blocks already on file, skipping
+=== final numbers for genm0004
+  vs predecessor          -0.22 ± 0.61 (100 blocks)
+  vs p2000                +9.80 ± 0.66 (100 blocks)
+  vs old champion        +21.81 ± 1.03 (40 blocks)
+  vs heuristic:full      +31.48 ± 1.25 (40 blocks)
+  note: target/release/arena is now b862a92586ff5608, the ladder is pinned at db3a47340445cf05.
+        Keeping the pin. Delete /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/races/bin/arena to re-pin, but every earlier rung was measured with the old one.
+=== champ: 40 blocks already on file, skipping
+=== greedy: 40 blocks already on file, skipping
+=== final numbers for genm0004
+  vs predecessor          -0.22 ± 0.61 (100 blocks)
+  vs p2000                +9.80 ± 0.66 (100 blocks)
+  vs old champion        +21.81 ± 1.03 (40 blocks)
+  vs heuristic:full      +31.48 ± 1.25 (40 blocks)
+  note: target/release/arena is now b862a92586ff5608, the ladder is pinned at db3a47340445cf05.
+        Keeping the pin. Delete /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/races/bin/arena to re-pin, but every earlier rung was measured with the old one.
+=== champ: 40 blocks already on file, skipping
+=== greedy: 40 blocks already on file, skipping
+=== final numbers for genm0004
+  vs predecessor          -0.22 ± 0.61 (100 blocks)
+  vs p2000                +9.80 ± 0.66 (100 blocks)
+  vs old champion        +21.81 ± 1.03 (40 blocks)
+  vs heuristic:full      +31.48 ± 1.25 (40 blocks)
+  note: target/release/arena is now b862a92586ff5608, the ladder is pinned at db3a47340445cf05.
+        Keeping the pin. Delete /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/races/bin/arena to re-pin, but every earlier rung was measured with the old one.
+=== champ: 40 blocks already on file, skipping
+=== greedy: 40 blocks already on file, skipping
+=== final numbers for genm0004
+  vs predecessor          -0.22 ± 0.61 (100 blocks)
+  vs p2000                +9.80 ± 0.66 (100 blocks)
+  vs old champion        +21.81 ± 1.03 (40 blocks)
+  vs heuristic:full      +31.48 ± 1.25 (40 blocks)
+  note: target/release/arena is now b862a92586ff5608, the ladder is pinned at db3a47340445cf05.
+        Keeping the pin. Delete /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/races/bin/arena to re-pin, but every earlier rung was measured with the old one.
+=== champ: 40 blocks already on file, skipping
+=== greedy: 40 blocks already on file, skipping
+=== final numbers for genm0004
+  vs predecessor          -0.22 ± 0.61 (100 blocks)
+  vs p2000                +9.80 ± 0.66 (100 blocks)
+  vs old champion        +21.81 ± 1.03 (40 blocks)
+  vs heuristic:full      +31.48 ± 1.25 (40 blocks)
+  note: target/release/arena is now b862a92586ff5608, the ladder is pinned at db3a47340445cf05.
+        Keeping the pin. Delete /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/races/bin/arena to re-pin, but every earlier rung was measured with the old one.
+=== champ: 40 blocks already on file, skipping
+=== greedy: 40 blocks already on file, skipping
+=== final numbers for genm0004
+  vs predecessor          -0.22 ± 0.61 (100 blocks)
+  vs p2000                +9.80 ± 0.66 (100 blocks)
+  vs old champion        +21.81 ± 1.03 (40 blocks)
+  vs heuristic:full      +31.48 ± 1.25 (40 blocks)
+  note: target/release/arena is now b862a92586ff5608, the ladder is pinned at db3a47340445cf05.
+        Keeping the pin. Delete /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/races/bin/arena to re-pin, but every earlier rung was measured with the old one.
+=== champ: 40 blocks already on file, skipping
+=== greedy: 40 blocks already on file, skipping
+=== final numbers for genm0004
+  vs predecessor          -0.22 ± 0.61 (100 blocks)
+  vs p2000                +9.80 ± 0.66 (100 blocks)
+  vs old champion        +21.81 ± 1.03 (40 blocks)
+  vs heuristic:full      +31.48 ± 1.25 (40 blocks)
+  note: target/release/arena is now b862a92586ff5608, the ladder is pinned at db3a47340445cf05.
+        Keeping the pin. Delete /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/races/bin/arena to re-pin, but every earlier rung was measured with the old one.
+=== champ: 40 blocks already on file, skipping
+=== greedy: 40 blocks already on file, skipping
+=== final numbers for genm0004
+  vs predecessor          -0.22 ± 0.61 (100 blocks)
+  vs p2000                +9.80 ± 0.66 (100 blocks)
+  vs old champion        +21.81 ± 1.03 (40 blocks)
+  vs heuristic:full      +31.48 ± 1.25 (40 blocks)

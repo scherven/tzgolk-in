@@ -1,0 +1,37 @@
+# source: session c022ad4d subagent agent-ae56e323217f091d5.jsonl at 2026-09-09T17:50:58.347Z, Bash tool_use input, verbatim
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cat > $S/rv/wave.sh <<'EOF'
+#!/bin/bash
+# The main wave. Sequential, one writer per file, every run --resume so a kill
+# loses at most one block. Binary is pinned; label carries the arm.
+set -u
+B=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+export JOBS=6
+R() { $B/run.sh "$@"; }
+
+# --- core: the headline and its two matched controls -------------------
+R w_null      'none'           60
+R w_A3e       'res=A3@0-12'    60
+R w_T         "temple=$TK@0-12" 60
+R w_B         "build=$BK@0-12" 60
+R w_A3e_t0    'res=A3@0-12'    60 --tikal 0
+
+# --- depth and track ---------------------------------------------------
+R w_A1e       'res=A1@0-12'    32
+R w_AR1e      'res=A1,R1@0-12' 32
+R w_C3e       'res=C3@0-12'    32
+R w_A3l       'res=A3@14-26'   32
+
+# --- the timing curve: one level, in four windows ----------------------
+R w_A1w00     'res=A1@0-4'     32
+R w_A1w08     'res=A1@8-12'    32
+R w_A1w16     'res=A1@16-20'   32
+R w_A1w21     'res=A1@21-25'   32
+
+# --- pricing corn and blocks, with no forcing at all -------------------
+R w_gc3       'none'           32 --gift corn:1/3
+R w_gc1       'none'           32 --gift corn:1
+R w_gw4       'none'           32 --gift wood:1/4
+
+echo "WAVE DONE"
+EOF
+chmod +x $S/rv/wave.sh; cat /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/tasks/bgj18t137.output | tail

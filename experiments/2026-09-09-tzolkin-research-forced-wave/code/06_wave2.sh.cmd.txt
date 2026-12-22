@@ -1,0 +1,28 @@
+# source: session c022ad4d subagent agent-ae56e323217f091d5.jsonl at 2026-09-09T17:58:47.320Z, Bash tool_use input, verbatim
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cat > $S/rv/wave2.sh <<'EOF'
+#!/bin/bash
+# Depth arms: does a search that plays six turns forward find a use for
+# research the one-ply agent misses? F57 says it researches no more than the
+# one-ply agent and is hurt less by over-pricing; this is the causal version.
+#
+# Caveat carried in the write-up: on a forced turn the move is chosen by a
+# one-ply exhaustive walk, not by the search, so the forced arm plays ~2 turns
+# a game with a weaker chooser. The temple control shares that handicap, which
+# is why the comparison is between arms and not against the null.
+set -u
+B=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+export JOBS=6
+run() {
+  lab=$1; force=$2; blocks=$3; agent=$4; shift 4
+  nice -n 5 $B/bin/rlab-r4 --force "$force" --blocks "$blocks" --seed 700000 \
+    --agent "$agent" --jobs "$JOBS" --out "$B/out/$lab.jsonl" --resume "$@" \
+    > "$B/out/$lab.txt" 2>&1
+  echo "done $lab $(wc -l < $B/out/$lab.jsonl)"
+}
+run d_null   'none'          32 'mcts:1024:cp=0.05'
+run d_A3t0   'res=A3@0-12'   32 'mcts:1024:cp=0.05' --tikal 0
+run d_T10    'temple=10@0-12' 32 'mcts:1024:cp=0.05'
+run d_A1e    'res=A1@0-12'   32 'mcts:1024:cp=0.05'
+echo "WAVE2 DONE"
+EOF
+chmod +x $S/rv/wave2.sh; echo ready

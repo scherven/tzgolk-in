@@ -1,0 +1,12 @@
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/replay-champ/gen0020-003-20260909T202303Z.tzr
+  333891 records, probing [300501, 333891) every 1 -> 33390 probed
+  probed 33390
+
+                                         rmse against z_rel, lower better
+  heuristic (eval.rs, today)             rmse 0.2722  r +0.6757  top1 0.587  sd 0.300 (tgt 0.361) slope 0.81  by day 0.3492 0.2596 0.1778
+  /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/net/ckpt/p2000.safetensors@0.5 rmse 0.2603  r +0.6945  top1 0.601  sd 0.239 (tgt 0.361) slope 1.05  by day 0.3299 0.2511 0.1734
+  /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/net/ckpt/m8000.safetensors@0.5 rmse 0.2593  r +0.6967  top1 0.604  sd 0.258 (tgt 0.361) slope 0.98  by day 0.3286 0.2510 0.1716
+  root_value stored in the record        rmse 0.2527  r +0.7213  top1 0.625  sd 0.295 (tgt 0.361) slope 0.88  by day 0.3230 0.2426 0.1645
+
+  Day buckets are 0-8 / 9-17 / 18-26. `top1` is the share of positions
+  where the evaluator's best-placed seat is the one that actually won.

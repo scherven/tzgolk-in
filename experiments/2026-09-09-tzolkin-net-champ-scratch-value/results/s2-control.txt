@@ -1,0 +1,36 @@
+arena  rules v1
+  candidate : mcts512/heuristic:pt=1:pmin=3
+  baseline  : mcts512/heuristic:pt=1:pmin=3
+  mode      : solo (1 candidate vs 3 baselines, all 4 seats)
+  compute   : 8 blocks in flight, unbatched evaluator
+  plan      : 50 blocks x 4 games = 200 games (0 already on file)
+  progress  : /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/logs2/s2-control.jsonl
+
+=================================================================
+ mcts512/heuristic:pt=1:pmin=3   vs   mcts512/heuristic:pt=1:pmin=3
+ 50 blocks / 200 games in 97s   (2.1 games/s)
+ solo (1 candidate vs 3 baselines, all 4 seats)
+=================================================================
+
+  metric                  value        95% CI              null
+  ----------------------------------------------------------------
+  mean centred score      -0.016   ( -1.421,  +1.389)  .    0.00
+  points vs baseline      -0.022   ( -1.895,  +1.852)  .    0.00
+  margin vs best rival   -10.320   (-12.525,  -8.115)        n/a
+  win rate                 0.305   ( +0.253,  +0.357)  +    0.25
+  ----------------------------------------------------------------
+  candidate mean score     46.26                        baseline   46.28
+  mean game length          27.0 rounds (a complete game is 27)
+
+  NOT DISTINGUISHABLE. Centred score -0.02, interval (-1.42, +1.39) 
+  straddles zero. ~355553 blocks (1422212 games) would resolve an effect of this size.
+
+  Read the win rate against a null of 25%, not 50%: one seat of four is 
+  the candidate's, so an equally strong agent wins a quarter of the games.
+  `margin vs best rival` has no null column on purpose: it is one score 
+  against the maximum of three, which is negative even between identical agents 
+  (about -10 points here). Compare it across runs, never against zero.
+  n in every interval is 50 blocks, not 200 games: games sharing a seed 
+  are correlated and a per-game interval would be up to 2x too narrow.
+  Two-sided p for centred score = 0: 0.9815 (one look; see docs/TRAINING.md).
+

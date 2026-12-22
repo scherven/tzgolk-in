@@ -1,0 +1,8 @@
+arena  rules v1
+  candidate : mcts2048//private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/ckpt3/p2000.safetensors@0.5:pri=eval:cp=0.06
+  baseline  : mcts2048/heuristic:pt=1:pmin=3:cp=0.06
+  mode      : solo (1 candidate vs 3 baselines, all 4 seats)
+  compute   : 6 blocks in flight, batch <= 6 over 3 inference threads
+  plan      : 500 blocks x 4 games = 2000 games (0 already on file)
+  progress  : /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/logs2/f2-full.jsonl
+

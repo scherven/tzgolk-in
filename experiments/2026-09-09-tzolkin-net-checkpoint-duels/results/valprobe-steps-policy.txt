@@ -1,0 +1,65 @@
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/replay-champ/gen0020-007-20260910T001923Z.tzr
+  277527 records, probing [0, 277527) every 18 -> 15418 probed
+  probed 15419
+
+                                         rmse against z_rel, lower better
+  ckpt3/p2000.safetensors rmse 0.2795  r +0.6386  top1 0.560  sd 0.195 (tgt 0.360) slope 1.18  by day 0.3342 0.2768 0.2101
+  ckpt3/p4500.safetensors rmse 0.2847  r +0.6192  top1 0.543  sd 0.191 (tgt 0.360) slope 1.17  by day 0.3379 0.2849 0.2142
+  ckpt4/m3000.safetensors rmse 0.2760  r +0.6461  top1 0.558  sd 0.256 (tgt 0.360) slope 0.91  by day 0.3350 0.2704 0.2034
+  ckpt4/m8000.safetensors rmse 0.2777  r +0.6377  top1 0.558  sd 0.238 (tgt 0.360) slope 0.97  by day 0.3356 0.2757 0.2016
+  root_value stored in the record        rmse 0.2509  r +0.7229  top1 0.624  sd 0.292 (tgt 0.360) slope 0.89  by day 0.3195 0.2408 0.1641
+
+  Day buckets are 0-8 / 9-17 / 18-26. `top1` is the share of positions
+  where the evaluator's best-placed seat is the one that actually won.
+
+  ===================================================================
+  POLICY PROBE -- the prior, not the value
+  skipped: 0 with policy_kind = NONE, 113 whose edge list did not reconstruct
+
+  features.py's `edge index == head slot` assumption, vs encode::edges:
+  phase        fixed nodes   mismatched
+  Beg                1717        36.1%
+  Mode               2118         0.0%
+  Placing            3538        34.0%
+  PickWorker         3969       100.0%
+  ExtraDay           1225         0.0%
+
+  --- p2000.safetensors
+  phase          nodes  edges   H(tgt)   CE net  CE 1ply  CE unif   T1 net  T1 1ply
+  Beg             1717   3.56   0.2235   0.6517   0.6356   1.2552    0.761    0.789
+  Mode            2118   2.00   0.2051   0.5165   0.6931   0.6931    0.780    0.754
+  Placing         3538   5.89   0.6830   1.4518   1.6101   1.7596    0.443    0.328
+  PickWorker      3969   2.63   0.3853   0.8007   0.9371   0.9415    0.631    0.419
+  Take            2739  14.99   0.3517   0.7681   0.7741   1.9208    0.817    0.838
+  ExtraDay        1225   2.00   0.2370   0.5932   0.8074   0.6931    0.704    0.652
+  ALL            15306   5.56   0.3932   0.8727   0.9855   1.2868    0.662    0.580
+
+  --- p4500.safetensors
+  phase          nodes  edges   H(tgt)   CE net  CE 1ply  CE unif   T1 net  T1 1ply
+  Beg             1717   3.56   0.2235   0.6470   0.6356   1.2552    0.759    0.789
+  Mode            2118   2.00   0.2051   0.5117   0.6931   0.6931    0.794    0.754
+  Placing         3538   5.89   0.6830   1.4419   1.6101   1.7596    0.454    0.328
+  PickWorker      3969   2.63   0.3853   0.7765   0.9371   0.9415    0.658    0.419
+  Take            2739  14.99   0.3517   0.7307   0.7741   1.9208    0.819    0.838
+  ExtraDay        1225   2.00   0.2370   0.5940   0.8074   0.6931    0.691    0.652
+  ALL            15306   5.56   0.3932   0.8563   0.9855   1.2868    0.673    0.580
+
+  --- m3000.safetensors
+  phase          nodes  edges   H(tgt)   CE net  CE 1ply  CE unif   T1 net  T1 1ply
+  Beg             1717   3.56   0.2235   0.6518   0.6356   1.2552    0.758    0.789
+  Mode            2118   2.00   0.2051   0.5142   0.6931   0.6931    0.784    0.754
+  Placing         3538   5.89   0.6830   1.4500   1.6101   1.7596    0.453    0.328
+  PickWorker      3969   2.63   0.3853   0.7780   0.9371   0.9415    0.657    0.419
+  Take            2739  14.99   0.3517   0.7329   0.7741   1.9208    0.820    0.838
+  ExtraDay        1225   2.00   0.2370   0.5941   0.8074   0.6931    0.689    0.652
+  ALL            15306   5.56   0.3932   0.8599   0.9855   1.2868    0.670    0.580
+
+  --- m8000.safetensors
+  phase          nodes  edges   H(tgt)   CE net  CE 1ply  CE unif   T1 net  T1 1ply
+  Beg             1717   3.56   0.2235   0.6938   0.6356   1.2552    0.758    0.789
+  Mode            2118   2.00   0.2051   0.5391   0.6931   0.6931    0.768    0.754
+  Placing         3538   5.89   0.6830   1.4384   1.6101   1.7596    0.459    0.328
+  PickWorker      3969   2.63   0.3853   0.7802   0.9371   0.9415    0.662    0.419
+  Take            2739  14.99   0.3517   0.7385   0.7741   1.9208    0.816    0.838
+  ExtraDay        1225   2.00   0.2370   0.6103   0.8074   0.6931    0.696    0.652
+  ALL            15306   5.56   0.3932   0.8682   0.9855   1.2868    0.671    0.580

@@ -1,0 +1,1328 @@
+# Every Bash command that invoked an rlab binary or rv/ script, verbatim, from session c022ad4d subagents ae56e323 (2026-09-09 17:20-18:06Z) and a79d54e9 (20:37-21:19Z). Recovered 2026-12-21. Commands that only wrote the findings doc are omitted (that doc is committed).
+
+## [1] ae56e323 2026-09-09T17:28:46  (Build rlab in pinned tree)
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cp /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/src/bin/rlab.rs $S/rv/tree/src/bin/rlab.rs && cd $S/rv/tree && CARGO_TARGET_DIR=$S/rv/target nice -n 10 cargo build --release --bin rlab -j 3 2>&1 | tail -50
+
+## [2] ae56e323 2026-09-09T17:33:03  (Fix and rebuild)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && python3 - <<'EOF'
+import re
+p='src/bin/rlab.rs'
+s=open(p).read()
+s=s.replace("""        "rlab: agent={} force={} blocks={} (todo {}) jobs={}",
+        spec.name,""","""        "rlab: agent={} force={} blocks={} (todo {}) jobs={}",
+        spec.name(),""")
+s=s.replace("""    report(&all, &plan, &spec.name, started.elapsed());""","""    report(&all, &plan, &spec.name(), started.elapsed());""")
+open(p,'w').write(s)
+EOF
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cp src/bin/rlab.rs $S/rv/tree/src/bin/rlab.rs && cd $S/rv/tree && CARGO_TARGET_DIR=$S/rv/target nice -n 10 cargo build --release --bin rlab -j 3 2>&1 | grep -E "^(error|warning: unused|warning: unre)" -A 6 | head -40; echo "BUILD_EXIT=$?"; ls -la $S/rv/target/release/rlab
+
+## [3] ae56e323 2026-09-09T17:33:25  (Verify driver matches play_game)
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd $S/rv && /usr/bin/time -l ./target/release/rlab --verify 6 --seed 700000 --agent heuristic:full 2>&1 | grep -Ev "^\s+[0-9]+\s+(page|invol|invol)" | head -20
+
+## [4] ae56e323 2026-09-09T17:35:13  (Null control check)
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd $S/rv && mkdir -p out && (/usr/bin/time -l ./target/release/rlab --force none --blocks 4 --seed 700000 --jobs 2 2>&1 | grep -E "centred|vs_base|levels|real|user" | head -10)
+
+## [5] ae56e323 2026-09-09T17:38:36  (Pilot: force max Agriculture by day 12)
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd $S/rv && nice -n 5 ./target/release/rlab --force 'res=A3@0-12' --blocks 8 --seed 700000 --jobs 3 --out out/pilot_A3.jsonl > out/pilot_A3.txt 2>&1; tail -30 out/pilot_A3.txt
+
+## [7] ae56e323 2026-09-09T17:41:10  (Add pacing and baseline columns, rebuild)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && python3 - <<'PYEOF'
+p='src/bin/rlab.rs'
+s=open(p).read()
+
+# 1. Plan gains pacing + a configurable Tikal cap.
+s = s.replace('''    /// The setup key: own workers standing on Tikal, capped by what is still
+    /// owed. Every goal in this file is bought at Tikal, which is what makes
+    /// the arms comparable.
+    fn setup(&self, g: &GameState, p: PlayerId, owed: u32) -> u32 {
+        if owed == 0 {
+            return 0;
+        }
+        let n = tikal_workers(g, p);
+        n.min(owed.min(2))
+    }
+
+    fn active(&self, g: &GameState, p: PlayerId) -> bool {
+        self.goal != Goal::None
+            && g.day >= self.from
+            && g.day <= self.by
+            && self.progress(g, p) < self.target()
+    }
+}''','''    /// The setup key: own workers standing on Tikal, capped at `tikal`.
+    ///
+    /// Every goal in this file is bought at Tikal, which is what makes the arms
+    /// comparable. The cap is 1 by default and that matters: pinning *two* of a
+    /// three-worker opening onto one gear is not "commit to research", it is a
+    /// handcuff, and it measures the handcuff.
+    fn setup(&self, g: &GameState, p: PlayerId, owed: u32) -> u32 {
+        if owed == 0 {
+            return 0;
+        }
+        tikal_workers(g, p).min(self.tikal).min(owed)
+    }
+
+    /// Progress the schedule demands by day `d`.
+    ///
+    /// `asap` is the harsh reading — everything, immediately, for the whole
+    /// window. The default is a *pace*: the goal is spread evenly over the
+    /// window, so "max Agriculture by day 12" asks for level 1 by day 4 and
+    /// level 2 by day 8 and leaves the agent free in between. That is the
+    /// schedule a human would describe, and the difference between the two is
+    /// itself a measurement — see the `asap` rows.
+    fn required(&self, d: u8) -> u32 {
+        let t = self.target();
+        if self.asap {
+            return t;
+        }
+        if d < self.from {
+            return 0;
+        }
+        let span = (self.by.saturating_sub(self.from) as u32) + 1;
+        let elapsed = (d - self.from) as u32 + 1;
+        (t * elapsed.min(span)) / span
+    }
+
+    fn active(&self, g: &GameState, p: PlayerId) -> bool {
+        self.goal != Goal::None
+            && g.day >= self.from
+            && g.day <= self.by
+            && self.progress(g, p) < self.required(g.day)
+    }
+}''')
+
+s = s.replace('''struct Plan {
+    goal: Goal,
+    /// Force only on days `from ..= by`, inclusive.
+    from: u8,
+    by: u8,
+    label: String,
+}''','''struct Plan {
+    goal: Goal,
+    /// Force only on days `from ..= by`, inclusive.
+    from: u8,
+    by: u8,
+    /// Demand the whole goal from day `from`, instead of pacing it.
+    asap: bool,
+    /// How many own workers the setup key wants standing on Tikal.
+    tikal: u32,
+    label: String,
+}''')
+
+s = s.replace('''    fn parse(s: &str) -> Result<Plan, String> {
+        let label = s.to_string();
+        if s == "none" {
+            return Ok(Plan {
+                goal: Goal::None,
+                from: 0,
+                by: 0,
+                label,
+            });
+        }''','''    fn parse(s: &str, asap: bool, tikal: u32) -> Result<Plan, String> {
+        let label = format!("{s}{}{}", if asap { "!" } else { "" },
+            if tikal != 1 { format!("/t{tikal}") } else { String::new() });
+        if s == "none" {
+            return Ok(Plan {
+                goal: Goal::None,
+                from: 0,
+                by: 0,
+                asap,
+                tikal,
+                label,
+            });
+        }''')
+
+s = s.replace('''        Ok(Plan {
+            goal,
+            from,
+            by,
+            label,
+        })
+    }''','''        Ok(Plan {
+            goal,
+            from,
+            by,
+            asap,
+            tikal,
+            label,
+        })
+    }''')
+
+s = s.replace('''    let plan = match Plan::parse(&arg("--force").unwrap_or_else(|| "none".to_string())) {''','''    let plan = match Plan::parse(
+        &arg("--force").unwrap_or_else(|| "none".to_string()),
+        flag("--asap"),
+        arg("--tikal").and_then(|s| s.parse().ok()).unwrap_or(1),
+    ) {''')
+
+# 2. `owed` should be against the *schedule*, not the whole target, so the
+#    setup key does not demand a Tikal worker the pace has not asked for.
+s = s.replace('''        let p0 = self.plan.progress(g, p);
+        let owed = self.plan.target().saturating_sub(p0);''','''        let p0 = self.plan.progress(g, p);
+        let owed = self.plan.required(g.day).saturating_sub(p0);''')
+
+# 3. Baseline placement columns, so "what did the forced seat give up" is
+#    readable rather than inferred.
+s = s.replace('''    corn_place: f64,
+    placed: f64,
+    days: f64,''','''    corn_place: f64,
+    corn_place_base: f64,
+    placed: f64,
+    placed_base: f64,
+    days: f64,''')
+s = s.replace('''            corn_place: t.corn_to_place[c] as f64,
+            placed: t.workers_placed[c] as f64,''','''            corn_place: t.corn_to_place[c] as f64,
+            corn_place_base: others(&|s| t.corn_to_place[s] as f64),
+            placed: t.workers_placed[c] as f64,
+            placed_base: others(&|s| t.workers_placed[s] as f64),''')
+s = s.replace('''r#""mons":{:.3},"mons_base":{:.3},"corn_place":{:.2},"placed":{:.2},"#,''','''r#""mons":{:.3},"mons_base":{:.3},"corn_place":{:.2},"corn_place_base":{:.2},"#,
+                r#""placed":{:.2},"placed_base":{:.2},"#,''')
+s = s.replace('''            g(|o| o.corn_place),
+            g(|o| o.placed),''','''            g(|o| o.corn_place),
+            g(|o| o.corn_place_base),
+            g(|o| o.placed),
+            g(|o| o.placed_base),''')
+s = s.replace('''    stat("corn to place", &col("corn_place"));
+    stat("workers placed", &col("placed"));''','''    stat("corn to place", &col("corn_place"));
+    stat("corn place(b)", &col("corn_place_base"));
+    stat("workers placed", &col("placed"));
+    stat("placed(base)", &col("placed_base"));''')
+
+s = s.replace('''  --force PLAN      none | res=A3@0-12 | res=A1,R1@0-12 | temple=6@0-12 | build=2@0-12''','''  --force PLAN      none | res=A3@0-12 | res=A1,R1@0-12 | temple=6@0-12 | build=2@0-12
+  --asap            demand the whole goal from day `from` (default: pace it)
+  --tikal N         workers the setup key wants standing on Tikal (default 1)''')
+open(p,'w').write(s)
+print("ok")
+PYEOF
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cp src/bin/rlab.rs $S/rv/tree/src/bin/rlab.rs && cd $S/rv/tree && CARGO_TARGET_DIR=$S/rv/target nice -n 10 cargo build --release --bin rlab -j 3 2>&1 | grep -E "^error" -A 8 | head -40; echo EXIT=$?
+
+## [8] ae56e323 2026-09-09T17:43:53  (Pilot paced arms and controls)
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd $S/rv && for f in 'res=A3@0-12' 'temple=6@0-12' 'build=3@0-12' 'none'; do n=$(echo $f | tr -d '=@,'); echo "##### $f"; nice -n 5 ./target/release/rlab --force "$f" --blocks 8 --seed 700000 --jobs 3 --out out/p2_$n.jsonl 2>/dev/null | sed -n '2,30p'; done
+
+## [9] ae56e323 2026-09-09T17:46:05  (Add beg/temple accounting and a gift arm)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && python3 - <<'PYEOF'
+p='src/bin/rlab.rs'; s=open(p).read()
+
+# --- Trace gains beg / temple / block accounting, and a gift hook.
+s = s.replace('''    corn_to_place: [u32; N_PLAYERS],
+    workers_placed: [u32; N_PLAYERS],
+    turns: [u32; N_PLAYERS],''','''    corn_to_place: [u32; N_PLAYERS],
+    workers_placed: [u32; N_PLAYERS],
+    /// Turns that begged: a temple step *down* to buy three corn. If forcing
+    /// pushes a seat into begging, the cost of the forcing is mostly temple
+    /// track, not research, and this is how that shows up.
+    begs: [u32; N_PLAYERS],
+    /// Sum of the three temple positions at the end.
+    temples: [u32; N_PLAYERS],
+    turns: [u32; N_PLAYERS],''')
+
+s = s.replace('''    let mut corn_to_place = [0u32; N_PLAYERS];
+    let mut workers_placed = [0u32; N_PLAYERS];''','''    let mut corn_to_place = [0u32; N_PLAYERS];
+    let mut workers_placed = [0u32; N_PLAYERS];
+    let mut begs = [0u32; N_PLAYERS];''')
+
+s = s.replace('''            let pre = if census { Some(depth_probe(&state, p)) } else { None };
+            if let Some(out) = agents[p.idx()].play_turn(&state, p, temp, rng) {
+                turns[p.idx()] += 1;''','''            let pre = if census { Some(depth_probe(&state, p)) } else { None };
+            if let Some((who, res, num, den)) = gift {
+                if who == p && turns[p.idx()] % den == 0 {
+                    let pl = &mut state.players[p.idx()];
+                    match res {
+                        None => pl.corn = pl.corn.saturating_add(num),
+                        Some(r) => {
+                            pl.res[r as usize] = pl.res[r as usize].saturating_add(num)
+                        }
+                    }
+                }
+            }
+            if let Some(out) = agents[p.idx()].play_turn(&state, p, temp, rng) {
+                turns[p.idx()] += 1;
+                if out.mv.beg.is_some() {
+                    begs[p.idx()] += 1;
+                }''')
+
+s = s.replace('''    cfg: &GameConfig,
+    rng: &mut StdRng,
+    census: bool,
+) -> Trace {''','''    cfg: &GameConfig,
+    rng: &mut StdRng,
+    census: bool,
+    /// `(seat, resource, units, every)` — a standing subsidy, for pricing corn
+    /// and blocks in points without going through the evaluator.
+    gift: Option<(PlayerId, Option<Resource>, u8, u32)>,
+) -> Trace {''')
+
+s = s.replace('''    let research_end = state.research;''','''    let research_end = state.research;
+    let temples: [u32; N_PLAYERS] = std::array::from_fn(|i| {
+        Temple::ALL
+            .iter()
+            .map(|&t| state.temple_pos(PlayerId(i as u8), t) as u32)
+            .sum()
+    });''')
+
+s = s.replace('''        corn_to_place,
+        workers_placed,
+        turns,
+        census: rows,
+    }''','''        corn_to_place,
+        workers_placed,
+        begs,
+        temples,
+        turns,
+        census: rows,
+    }''')
+
+# --- Outcome gains the same columns.
+s = s.replace('''    placed: f64,
+    placed_base: f64,
+    days: f64,''','''    placed: f64,
+    placed_base: f64,
+    begs: f64,
+    begs_base: f64,
+    temples: f64,
+    temples_base: f64,
+    days: f64,''')
+s = s.replace('''            placed: t.workers_placed[c] as f64,
+            placed_base: others(&|s| t.workers_placed[s] as f64),''','''            placed: t.workers_placed[c] as f64,
+            placed_base: others(&|s| t.workers_placed[s] as f64),
+            begs: t.begs[c] as f64,
+            begs_base: others(&|s| t.begs[s] as f64),
+            temples: t.temples[c] as f64,
+            temples_base: others(&|s| t.temples[s] as f64),''')
+s = s.replace('''                r#""placed":{:.2},"placed_base":{:.2},"#,''','''                r#""placed":{:.2},"placed_base":{:.2},"begs":{:.2},"begs_base":{:.2},"#,
+                r#""temples":{:.2},"temples_base":{:.2},"#,''')
+s = s.replace('''            g(|o| o.placed),
+            g(|o| o.placed_base),''','''            g(|o| o.placed),
+            g(|o| o.placed_base),
+            g(|o| o.begs),
+            g(|o| o.begs_base),
+            g(|o| o.temples),
+            g(|o| o.temples_base),''')
+s = s.replace('''    stat("placed(base)", &col("placed_base"));''','''    stat("placed(base)", &col("placed_base"));
+    stat("begs", &col("begs"));
+    stat("begs(base)", &col("begs_base"));
+    stat("temple sum", &col("temples"));
+    stat("temple(base)", &col("temples_base"));''')
+
+# --- gift plumbing at the call sites.
+s = s.replace('''fn play_block(seed: u64, plan: &Plan, base_spec: &AgentSpec, cfg: &GameConfig) -> Block {''','''fn play_block(
+    seed: u64,
+    plan: &Plan,
+    base_spec: &AgentSpec,
+    cfg: &GameConfig,
+    gift: Option<(Option<Resource>, u8, u32)>,
+) -> Block {''')
+s = s.replace('''        let t = play_traced(seed, &agents, cfg, &mut rng, false);
+
+        mon11''','''        let g = gift.map(|(r, n, d)| (PlayerId(c as u8), r, n, d));
+        let t = play_traced(seed, &agents, cfg, &mut rng, false, g);
+
+        mon11''')
+s = s.replace('''            let t = play_traced(seed, &agents, &cfg, &mut rng, true);''','''            let t = play_traced(seed, &agents, &cfg, &mut rng, true, None);''')
+s = s.replace('''        let t = play_traced(seed, &agents, &cfg, &mut r1, false);''','''        let t = play_traced(seed, &agents, &cfg, &mut r1, false, None);''')
+s = s.replace('''            let b = play_block(seed, &plan, &spec, &cfg);''','''            let b = play_block(seed, &plan, &spec, &cfg, gift);''')
+
+# --- gift parsing.
+s = s.replace('''    let blocks: usize = arg("--blocks").and_then(|s| s.parse().ok()).unwrap_or(50);''','''    // `--gift corn:1` or `--gift wood:1/4` — units every `den` own turns, to
+    // the candidate seat only. This is a cheat arm on purpose: it prices a
+    // resource in points directly, which is the only way to check
+    // `CORN_PER_POINT` without asking the evaluator what it thinks corn is
+    // worth.
+    let gift: Option<(Option<Resource>, u8, u32)> = arg("--gift").map(|g| {
+        let (what, rate) = g.split_once(':').expect("--gift RES:N[/D]");
+        let (n, d) = match rate.split_once('/') {
+            Some((n, d)) => (n.parse().expect("N"), d.parse().expect("D")),
+            None => (rate.parse().expect("N"), 1u32),
+        };
+        let r = match what {
+            "corn" => None,
+            "wood" => Some(Resource::Wood),
+            "stone" => Some(Resource::Stone),
+            "gold" => Some(Resource::Gold),
+            other => panic!("--gift: unknown resource {other:?}"),
+        };
+        (r, n, d)
+    });
+    let blocks: usize = arg("--blocks").and_then(|s| s.parse().ok()).unwrap_or(50);''')
+
+s = s.replace('''  --census N        no forcing: per-turn placement-depth rows for N seeds''','''  --gift RES:N[/D]  subsidise the candidate N units of corn/wood/stone/gold
+                    every D of its own turns; prices a resource in points
+  --census N        no forcing: per-turn placement-depth rows for N seeds''')
+open(p,'w').write(s); print("patched")
+PYEOF
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cp src/bin/rlab.rs $S/rv/tree/src/bin/rlab.rs; echo copied
+
+## [10] ae56e323 2026-09-09T17:46:31  (Find rlab processes)
+ps -eo pid,ppid,command | grep -E "rlab" | grep -v grep
+
+## [11] ae56e323 2026-09-09T17:46:37  (Stop pilot chain parents first)
+kill -TERM 70373 2>/dev/null; kill -TERM 70748 2>/dev/null; sleep 2; kill -KILL 70373 70748 2>/dev/null; ps -eo pid,command | grep rlab | grep -v grep | head; echo "--- rows so far:"; wc -l /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv/out/*.jsonl
+
+## [12] ae56e323 2026-09-09T17:47:20  (Rebuild and pin binary r2)
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd $S/rv/tree && CARGO_TARGET_DIR=$S/rv/target nice -n 10 cargo build --release --bin rlab -j 3 2>&1 | grep -E "^error" -A 10 | head -40; mkdir -p $S/rv/bin && cp $S/rv/target/release/rlab $S/rv/bin/rlab-r2 && ls -la $S/rv/bin/
+
+## [13] ae56e323 2026-09-09T17:47:29  (Fix doc comment and rebuild)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && python3 - <<'PYEOF'
+p='src/bin/rlab.rs'; s=open(p).read()
+s = s.replace('''    /// `(seat, resource, units, every)` — a standing subsidy, for pricing corn
+    /// and blocks in points without going through the evaluator.
+    gift: Option<(PlayerId, Option<Resource>, u8, u32)>,''','''    // `(seat, resource, units, every)` — a standing subsidy, for pricing corn
+    // and blocks in points without going through the evaluator.
+    gift: Option<(PlayerId, Option<Resource>, u8, u32)>,''')
+open(p,'w').write(s); print("ok")
+PYEOF
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cp src/bin/rlab.rs $S/rv/tree/src/bin/rlab.rs && cd $S/rv/tree && CARGO_TARGET_DIR=$S/rv/target nice -n 10 cargo build --release --bin rlab -j 3 2>&1 | grep -E "^error" -A 10 | head -30; cp $S/rv/target/release/rlab $S/rv/bin/rlab-r2 && $S/rv/bin/rlab-r2 --help | head -20
+
+## [14] ae56e323 2026-09-09T17:50:23  (Add corn wealth integral)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && python3 - <<'PYEOF'
+p='src/bin/rlab.rs'; s=open(p).read()
+s = s.replace('''    /// Sum of the three temple positions at the end.
+    temples: [u32; N_PLAYERS],''','''    /// Sum of the three temple positions at the end.
+    temples: [u32; N_PLAYERS],
+    /// Corn held at the start of each own turn, summed over the game. A corn
+    /// *wealth integral*: the cheapest observable that says whether a track
+    /// bought with corn actually delivered corn.
+    corn_hold: [u32; N_PLAYERS],''')
+s = s.replace('''    let mut begs = [0u32; N_PLAYERS];''','''    let mut begs = [0u32; N_PLAYERS];
+    let mut corn_hold = [0u32; N_PLAYERS];''')
+s = s.replace('''            if let Some(out) = agents[p.idx()].play_turn(&state, p, temp, rng) {
+                turns[p.idx()] += 1;''','''            corn_hold[p.idx()] += state.players[p.idx()].corn as u32;
+            if let Some(out) = agents[p.idx()].play_turn(&state, p, temp, rng) {
+                turns[p.idx()] += 1;''')
+s = s.replace('''        begs,
+        temples,
+        turns,''','''        begs,
+        temples,
+        corn_hold,
+        turns,''')
+s = s.replace('''    temples: f64,
+    temples_base: f64,
+    days: f64,''','''    temples: f64,
+    temples_base: f64,
+    corn_hold: f64,
+    corn_hold_base: f64,
+    days: f64,''')
+s = s.replace('''            temples: t.temples[c] as f64,
+            temples_base: others(&|s| t.temples[s] as f64),''','''            temples: t.temples[c] as f64,
+            temples_base: others(&|s| t.temples[s] as f64),
+            corn_hold: t.corn_hold[c] as f64,
+            corn_hold_base: others(&|s| t.corn_hold[s] as f64),''')
+s = s.replace('''                r#""temples":{:.2},"temples_base":{:.2},"#,''','''                r#""temples":{:.2},"temples_base":{:.2},"corn_hold":{:.2},"corn_hold_base":{:.2},"#,''')
+s = s.replace('''            g(|o| o.temples),
+            g(|o| o.temples_base),''','''            g(|o| o.temples),
+            g(|o| o.temples_base),
+            g(|o| o.corn_hold),
+            g(|o| o.corn_hold_base),''')
+s = s.replace('''    stat("temple(base)", &col("temples_base"));''','''    stat("temple(base)", &col("temples_base"));
+    stat("corn held", &col("corn_hold"));
+    stat("corn held(b)", &col("corn_hold_base"));''')
+open(p,'w').write(s); print("ok")
+PYEOF
+grep -c corn_hold /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/src/bin/rlab.rs
+
+## [15] ae56e323 2026-09-09T17:51:49  (Add building counts)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && python3 - <<'PYEOF'
+p='src/bin/rlab.rs'; s=open(p).read()
+s = s.replace('''    monuments_held: [u32; N_PLAYERS],''','''    monuments_held: [u32; N_PLAYERS],
+    buildings_held: [u32; N_PLAYERS],''')
+s = s.replace('''    let monuments_held = std::array::from_fn(|i| state.players[i].n_monuments());''','''    let monuments_held = std::array::from_fn(|i| state.players[i].n_monuments());
+    let buildings_held = std::array::from_fn(|i| state.players[i].n_buildings());''')
+s = s.replace('''        monuments_dealt,
+        monuments_held,''','''        monuments_dealt,
+        monuments_held,
+        buildings_held,''')
+s = s.replace('''    mons: f64,
+    mons_base: f64,''','''    mons: f64,
+    mons_base: f64,
+    builds: f64,
+    builds_base: f64,''')
+s = s.replace('''            mons: t.monuments_held[c] as f64,
+            mons_base: others(&|s| t.monuments_held[s] as f64),''','''            mons: t.monuments_held[c] as f64,
+            mons_base: others(&|s| t.monuments_held[s] as f64),
+            builds: t.buildings_held[c] as f64,
+            builds_base: others(&|s| t.buildings_held[s] as f64),''')
+s = s.replace('''r#""mons":{:.3},"mons_base":{:.3},"corn_place":{:.2},"corn_place_base":{:.2},"#,''','''r#""mons":{:.3},"mons_base":{:.3},"builds":{:.3},"builds_base":{:.3},"#,
+                r#""corn_place":{:.2},"corn_place_base":{:.2},"#,''')
+s = s.replace('''            g(|o| o.mons),
+            g(|o| o.mons_base),''','''            g(|o| o.mons),
+            g(|o| o.mons_base),
+            g(|o| o.builds),
+            g(|o| o.builds_base),''')
+s = s.replace('''    stat("monuments(b)", &col("mons_base"));''','''    stat("monuments(b)", &col("mons_base"));
+    stat("buildings", &col("builds"));
+    stat("buildings(b)", &col("builds_base"));''')
+open(p,'w').write(s); print("ok")
+PYEOF
+python3 - <<'PYEOF'
+p='/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv/an.py'
+s=open(p).read()
+s=s.replace('"lv","lv_base"','"lv","lv_base","builds","builds_base"')
+open(p,'w').write(s); print("an ok")
+PYEOF
+
+## [16] ae56e323 2026-09-09T17:53:03  (Build and verify r3)
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cp /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/src/bin/rlab.rs $S/rv/tree/src/bin/rlab.rs && cd $S/rv/tree && CARGO_TARGET_DIR=$S/rv/target nice -n 15 cargo build --release --bin rlab -j 2 2>&1 | grep -E "^error" -A 10 | head -30; cp $S/rv/target/release/rlab $S/rv/bin/rlab-r3 && $S/rv/bin/rlab-r3 --verify 3 --seed 700000 2>&1 | tail -2
+
+## [17] ae56e323 2026-09-09T17:54:19  (Launch main wave in background)
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; nohup $S/rv/wave.sh > $S/rv/out/WAVE.log 2>&1 &
+echo "launched pid $!"; sleep 5; ps -eo pid,command | grep rlab-r3 | grep -v grep | head -3
+
+## [18] ae56e323 2026-09-09T17:54:35  (Launch placement-depth census)
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd $S/rv && nohup nice -n 8 ./bin/rlab-r3 --census 100 --seed 900000 --jobs 2 --out out/census.csv > out/census.txt 2>&1 & echo "census pid $!"
+
+## [20] ae56e323 2026-09-09T17:55:20  (Add --scan and --seeds)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && python3 - <<'PYEOF'
+p='src/bin/rlab.rs'; s=open(p).read()
+
+s = s.replace('''    if let Some(n) = arg("--verify").and_then(|s| s.parse::<u64>().ok()) {''','''    // `--scan N` prints `seed mon11 mon12` for N seeds without playing a
+    // single game: the monument row is fixed by the seed alone, through
+    // `Game::new_undrafted`. That turns question (b) from an underpowered
+    // split of a general run into a *selected* experiment — a row with both
+    // #11 and #12 is C(11,4)/C(13,6) = 19.2% of deals, so conditioning by
+    // selection is five times cheaper than conditioning after the fact.
+    if let Some(n) = arg("--scan").and_then(|s| s.parse::<u64>().ok()) {
+        for i in 0..n {
+            let seed = seed0 + i;
+            let (game, _) = tzolkin::game::Game::new_undrafted(seed);
+            let up: Vec<u8> = game
+                .state
+                .monuments_up
+                .iter()
+                .filter_map(|m| m.map(|x| x.0))
+                .collect();
+            println!(
+                "{seed} {} {} {:?}",
+                up.contains(&11) as u8,
+                up.contains(&12) as u8,
+                up
+            );
+        }
+        return;
+    }
+    if let Some(n) = arg("--verify").and_then(|s| s.parse::<u64>().ok()) {''')
+
+# --seeds FILE: one seed per line, replaces the seed0..seed0+blocks range.
+s = s.replace('''    let todo: Vec<u64> = (0..blocks as u64)
+        .map(|i| seed0 + i)
+        .filter(|s| !done.contains(s))
+        .collect();''','''    let all_seeds: Vec<u64> = match arg("--seeds") {
+        Some(f) => std::fs::read_to_string(&f)
+            .unwrap_or_else(|e| panic!("--seeds {f}: {e}"))
+            .split_whitespace()
+            .filter_map(|w| w.parse().ok())
+            .take(blocks)
+            .collect(),
+        None => (0..blocks as u64).map(|i| seed0 + i).collect(),
+    };
+    let todo: Vec<u64> = all_seeds
+        .into_iter()
+        .filter(|s| !done.contains(s))
+        .collect();''')
+
+s = s.replace('''  --seed S          first seed (default 700000)''','''  --seed S          first seed (default 700000)
+  --seeds FILE      take the block seeds from FILE (whitespace separated)
+  --scan N          print `seed mon11 mon12 row` for N seeds; plays no games''')
+open(p,'w').write(s); print("ok")
+PYEOF
+grep -c "scan\|seeds" /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/src/bin/rlab.rs
+
+## [21] ae56e323 2026-09-09T17:55:29  (Build r4 with scan/seeds)
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cp /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/src/bin/rlab.rs $S/rv/tree/src/bin/rlab.rs && cd $S/rv/tree && CARGO_TARGET_DIR=$S/rv/target nice -n 15 cargo build --release --bin rlab -j 2 2>&1 | grep -E "^error" -A 10 | head -30; cp $S/rv/target/release/rlab $S/rv/bin/rlab-r4 && $S/rv/bin/rlab-r4 --scan 8 --seed 800000
+
+## [22] ae56e323 2026-09-09T17:56:00  (Scan monument rows and build seed lists)
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd $S/rv && ./bin/rlab-r4 --scan 3000 --seed 800000 > out/scan.txt && awk '$2==1 && $3==1 {print $1}' out/scan.txt | head -70 > out/seeds_both.txt && awk '$2==0 && $3==0 {print $1}' out/scan.txt | head -70 > out/seeds_neither.txt && awk '{b+=($2==1&&$3==1); n+=($2==0&&$3==0); e+=($2==1||$3==1); t++} END {printf "scanned %d  both=%.3f  either=%.3f  neither=%.3f\n", t, b/t, e/t, n/t}' out/scan.txt && wc -l out/seeds_both.txt out/seeds_neither.txt
+
+## [23] ae56e323 2026-09-09T17:56:43  (Check census output)
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cp /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/src/bin/rlab.rs $S/rv/bin/rlab-r4.rs; cat $S/rv/out/census.txt 2>/dev/null | head -30; wc -l $S/rv/out/census.csv 2>/dev/null
+
+## [24] ae56e323 2026-09-09T17:56:47  (List outputs)
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; ls -la $S/rv/out/ | head -20; ps -eo pid,command | grep -c "rlab-r"
+
+## [26] ae56e323 2026-09-09T18:00:29  (Set up HEAD confirmation tree)
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs && diff <(git show HEAD:rs/src/bin/rlab.rs) src/bin/rlab.rs && echo "rlab.rs at HEAD == working copy (r4 source)"; rm -rf $S/rv/tree2 && mkdir -p $S/rv/tree2 && git archive HEAD:rs | tar -x -C $S/rv/tree2 && ls $S/rv/tree2 | head
+
+## [27] ae56e323 2026-09-09T18:00:36  (Build r5 from HEAD)
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; git archive HEAD rs | tar -x -C $S/rv/ && mv $S/rv/rs $S/rv/tree2 && ls $S/rv/tree2 | head && cd $S/rv/tree2 && CARGO_TARGET_DIR=$S/rv/target2 nice -n 15 cargo build --release --bin rlab -j 2 2>&1 | grep -E "^error" -A 8 | head -20; cp $S/rv/target2/release/rlab $S/rv/bin/rlab-r5 && echo "r5 built" && $S/rv/bin/rlab-r5 --scan 3 --seed 800000
+
+## [28] ae56e323 2026-09-09T18:00:47  (Build r5 from HEAD tree)
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; ls $S/rv/tree2/rs 2>/dev/null | head -3; rm -rf $S/rv/tree2/rs; cd $S/rv/tree2 && CARGO_TARGET_DIR=$S/rv/target2 nice -n 15 cargo build --release --bin rlab -j 2 2>&1 | grep -E "^error" -A 8 | head -20; cp $S/rv/target2/release/rlab $S/rv/bin/rlab-r5 && echo "r5 built from HEAD" && $S/rv/bin/rlab-r5 --verify 3 --seed 700000 | tail -1
+
+## [29] a79d54e9 2026-09-09T20:37:58  (Search for prior wave output files)
+find /private/tmp/claude-501 -maxdepth 5 -type d -name "rv" 2>/dev/null; echo "===w_ files==="; find /private/tmp/claude-501 -name "w_*.jsonl" 2>/dev/null | head -50; echo "===cal files==="; find /private/tmp/claude-501 -name "cal_*.jsonl" 2>/dev/null | head -20; echo "===rlab bins==="; find /private/tmp/claude-501 -name "rlab*" -maxdepth 8 2>/dev/null | head -20
+
+## [30] a79d54e9 2026-09-09T20:38:15  (Check wave logs and running processes)
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+date
+echo "=== running rlab? ==="; pgrep -fl rlab | head
+echo "=== WAVE.log ==="; cat $RV/out/WAVE.log
+echo "=== MON.log ==="; cat $RV/out/MON.log
+echo "=== wave.sh ==="; cat $RV/wave.sh
+echo "=== wave2.sh ==="; cat $RV/wave2.sh
+echo "=== mon.sh ==="; cat $RV/mon.sh
+echo "=== run.sh ==="; cat $RV/run.sh
+
+## [31] a79d54e9 2026-09-09T20:38:25  (Check analysis script and source versions)
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+echo "=== d_* files? ==="; ls $RV/out/d_*.jsonl 2>/dev/null || echo "NONE - wave2 never ran"
+echo "=== an.py ==="; cat $RV/an.py
+echo "=== census.txt ==="; cat $RV/out/census.txt
+echo "=== diff rlab-r4.rs vs tree/src/bin/rlab.rs ==="; diff $RV/bin/rlab-r4.rs $RV/tree/src/bin/rlab.rs | head -30; echo "(exit $?)"
+echo "=== tree2 ==="; ls -la $RV/tree2; diff $RV/bin/rlab-r4.rs $RV/tree2/src/bin/rlab.rs | head -60
+
+## [32] a79d54e9 2026-09-09T20:38:40  (Compare source trees and pinned revs)
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+diff -q $RV/tree/src/bin/rlab.rs $RV/tree2/src/bin/rlab.rs && echo "tree2 rlab IDENTICAL to tree"
+echo "=== tree vs tree2 whole-src diff ==="; diff -rq $RV/tree/src $RV/tree2/src 2>&1 | head -20
+echo "=== PINNED_REV ==="; cat $RV/tree/PINNED_REV 2>/dev/null; cat $RV/tree2/PINNED_REV 2>/dev/null
+echo "=== repo rlab.rs vs r4 ==="; diff -q /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/src/bin/rlab.rs $RV/bin/rlab-r4.rs && echo "repo rlab.rs == rlab-r4.rs"
+
+## [33] a79d54e9 2026-09-09T20:40:00  (Write summary and find gift/census implementation)
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+cd $RV && for f in out/w_*.jsonl out/mon_*.jsonl; do python3 an.py $f | head -1; done > out/ALL-SUMMARY.txt 2>&1; cat out/ALL-SUMMARY.txt
+echo "=== gift + census impl in rlab ==="
+grep -n "gift\|Gift\|census\|Census" $RV/bin/rlab-r4.rs | head -40
+
+## [34] a79d54e9 2026-09-09T20:40:08  (Read census and depth_probe implementation)
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+sed -n '410,470p' $RV/bin/rlab-r4.rs
+echo "=== depth_probe ==="
+grep -n "fn depth_probe" -A 40 $RV/bin/rlab-r4.rs
+
+## [35] a79d54e9 2026-09-09T20:40:48  (Check for a free-grant option in rlab)
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+grep -n "grant\|Grant" $RV/bin/rlab-r4.rs | head -20
+echo "=== usage block ==="; sed -n '780,810p' $RV/bin/rlab-r4.rs
+echo "=== module docs head ==="; sed -n '1,70p' $RV/bin/rlab-r4.rs
+
+## [36] a79d54e9 2026-09-09T20:41:07  (Read plan parsing structure)
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+grep -n "fn parse\|struct Plan\|enum Goal\|res=\|fn play_block\|fn play_one\|fn play_instrumented" $RV/bin/rlab-r4.rs | head -30
+echo "=== Plan struct + parse ==="; grep -n "struct Plan" -A 45 $RV/bin/rlab-r4.rs | head -60
+
+## [37] a79d54e9 2026-09-09T20:41:15  (Read play_block and driver signatures)
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+echo "=== play_block signature and body ==="; sed -n '675,730p' $RV/bin/rlab-r4.rs
+echo "=== play_instrumented signature ==="; sed -n '388,412p' $RV/bin/rlab-r4.rs
+
+## [38] a79d54e9 2026-09-09T20:41:23  (Find call sites and res parser)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+grep -n "play_traced\|play_block" src/bin/rlab.rs
+echo "=== parse of res= body (for reuse) ==="; sed -n '143,175p' src/bin/rlab.rs
+
+## [39] a79d54e9 2026-09-09T20:41:37  (Thread grant through the driver)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+python3 - <<'PY'
+import re
+p='src/bin/rlab.rs'
+s=open(p).read()
+orig=s
+
+# 1. play_traced signature: add `grant`
+old = """    // `(seat, resource, units, every)` — a standing subsidy, for pricing corn
+    // and blocks in points without going through the evaluator.
+    gift: Option<(PlayerId, Option<Resource>, u8, u32)>,
+) -> Trace {
+    let mut state = record::new_drafted_game(seed, agents, rng);"""
+new = """    // `(seat, resource, units, every)` — a standing subsidy, for pricing corn
+    // and blocks in points without going through the evaluator.
+    gift: Option<(PlayerId, Option<Resource>, u8, u32)>,
+    // `(seat, levels)` — research handed over at day 0 for **free**: no Tikal
+    // action, no corn, no worker-turn. This is the other half of the forcing
+    // experiment. `--force` measures `benefit − price`; this measures `benefit`
+    // alone, so the difference is the price the board charges.
+    grant: Option<(PlayerId, [u8; 4])>,
+) -> Trace {
+    let mut state = record::new_drafted_game(seed, agents, rng);
+    if let Some((who, levels)) = grant {
+        for (s, &l) in levels.iter().enumerate() {
+            state.research[who.idx()][s] = state.research[who.idx()][s].max(l);
+        }
+    }"""
+assert old in s; s = s.replace(old, new)
+
+# 2. play_block signature + call
+old = """    gift: Option<(Option<Resource>, u8, u32)>,
+) -> Block {"""
+new = """    gift: Option<(Option<Resource>, u8, u32)>,
+    grant: Option<[u8; 4]>,
+) -> Block {"""
+assert old in s; s = s.replace(old, new)
+
+old = """        let g = gift.map(|(r, n, d)| (PlayerId(c as u8), r, n, d));
+        let t = play_traced(seed, &agents, cfg, &mut rng, false, g);"""
+new = """        let g = gift.map(|(r, n, d)| (PlayerId(c as u8), r, n, d));
+        let gr = grant.map(|lv| (PlayerId(c as u8), lv));
+        let t = play_traced(seed, &agents, cfg, &mut rng, false, g, gr);"""
+assert old in s; s = s.replace(old, new)
+
+# 3. other two call sites
+s = s.replace("let t = play_traced(seed, &agents, &cfg, &mut rng, true, None);",
+              "let t = play_traced(seed, &agents, &cfg, &mut rng, true, None, None);")
+s = s.replace("let t = play_traced(seed, &agents, &cfg, &mut r1, false, None);",
+              "let t = play_traced(seed, &agents, &cfg, &mut r1, false, None, None);")
+
+# 4. main: call site
+old = "let b = play_block(seed, &plan, &spec, &cfg, gift);"
+new = "let b = play_block(seed, &plan, &spec, &cfg, gift, grant);"
+assert old in s; s = s.replace(old, new)
+
+open(p,'w').write(s)
+print("ok, %d -> %d bytes" % (len(orig), len(s)))
+PY
+
+## [40] a79d54e9 2026-09-09T20:41:42  (Read gift parsing in main)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+sed -n '858,890p' src/bin/rlab.rs
+
+## [41] a79d54e9 2026-09-09T20:41:53  (Add grant parsing and help)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+python3 - <<'PY'
+p='src/bin/rlab.rs'
+s=open(p).read()
+
+old = """        (r, n, d)
+    });
+    let blocks: usize = arg("--blocks").and_then(|s| s.parse().ok()).unwrap_or(50);"""
+new = """        (r, n, d)
+    });
+    // `--grant A3` or `--grant A1,R1` — the levels appear at day 0 for free.
+    // Paired with the matching `--force` arm this splits the causal number in
+    // two: `force = benefit - price`, `grant = benefit`, so `price = grant -
+    // force`. Without it a negative `--force` result cannot distinguish "the
+    // levels are worthless" from "the levels are fine and the board charges
+    // more than they are worth".
+    let grant: Option<[u8; 4]> = arg("--grant").map(|g| {
+        let mut lv = [0u8; 4];
+        for item in g.split(',') {
+            let mut ch = item.chars();
+            let t = ch.next().and_then(science_of)
+                .unwrap_or_else(|| panic!("--grant: bad track in {item:?}; use A R C T"));
+            let l: u8 = ch.as_str().parse()
+                .unwrap_or_else(|_| panic!("--grant: bad level in {item:?}"));
+            assert!((1..=3).contains(&l), "--grant: level in {item:?} must be 1..3");
+            lv[t.idx()] = l;
+        }
+        lv
+    });
+    let blocks: usize = arg("--blocks").and_then(|s| s.parse().ok()).unwrap_or(50);"""
+assert old in s; s = s.replace(old, new)
+
+old = """  --gift RES:N[/D]  subsidise the candidate N units of corn/wood/stone/gold
+                    every D of its own turns; prices a resource in points"""
+new = """  --gift RES:N[/D]  subsidise the candidate N units of corn/wood/stone/gold
+                    every D of its own turns; prices a resource in points
+  --grant A3[,R1]   hand the candidate those levels at day 0, free: no Tikal
+                    action, no corn, no worker-turn. `--force` measures
+                    benefit-minus-price; this measures benefit alone."""
+assert old in s; s = s.replace(old, new)
+open(p,'w').write(s)
+print("ok")
+PY
+# label the grant in the JSONL/label so runs are self-describing
+grep -n '"label"\|label:' src/bin/rlab.rs | head
+
+## [42] a79d54e9 2026-09-09T20:42:01  (Build rlab with grant from pinned tree)
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+cp /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/src/bin/rlab.rs $RV/tree/src/bin/rlab.rs
+cd $RV/tree && CARGO_TARGET_DIR=$RV/target nice -n 10 cargo build --release --bin rlab 2>&1 | tail -20
+
+## [43] a79d54e9 2026-09-09T20:42:14  (Verify driver and sanity-check grant)
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+cp $RV/target/release/rlab $RV/bin/rlab-r6
+cp /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/src/bin/rlab.rs $RV/bin/rlab-r6.rs
+$RV/bin/rlab-r6 --verify 6 --seed 700000 --agent heuristic:full 2>&1 | tail -3
+echo "=== grant sanity: 2 blocks, A3 granted free ==="
+$RV/bin/rlab-r6 --force none --grant A3 --blocks 2 --seed 700000 --jobs 2 --out /dev/null 2>&1 | tail -12
+
+## [44] a79d54e9 2026-09-09T20:43:12  (Sanity-check grant with real output file)
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+$RV/bin/rlab-r6 --force none --grant A3 --blocks 3 --seed 700000 --jobs 3 --out $RV/out/sanity_gA3.jsonl 2>&1 | head -8
+echo "---"; cd $RV && python3 an.py out/sanity_gA3.jsonl
+
+## [45] a79d54e9 2026-09-09T20:43:59  (Add grant day and rebuild)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+python3 - <<'PY'
+p='src/bin/rlab.rs'
+s=open(p).read()
+
+# grant carries a day: apply when state.day first reaches it.
+s = s.replace(
+"""    grant: Option<(PlayerId, [u8; 4])>,
+) -> Trace {
+    let mut state = record::new_drafted_game(seed, agents, rng);
+    if let Some((who, levels)) = grant {
+        for (s, &l) in levels.iter().enumerate() {
+            state.research[who.idx()][s] = state.research[who.idx()][s].max(l);
+        }
+    }""",
+"""    grant: Option<(PlayerId, [u8; 4], u8)>,
+) -> Trace {
+    let mut state = record::new_drafted_game(seed, agents, rng);
+    let mut granted = false;
+    if let Some((who, levels, day)) = grant {
+        if day == 0 {
+            for (s, &l) in levels.iter().enumerate() {
+                state.research[who.idx()][s] = state.research[who.idx()][s].max(l);
+            }
+            granted = true;
+        }
+    }""")
+
+# apply mid-game at the top of the day loop
+s = s.replace(
+"""    while !state.over {
+        if state.day <= MID_DAY {
+            research_mid = state.research;
+        }""",
+"""    while !state.over {
+        if let Some((who, levels, day)) = grant {
+            if !granted && state.day >= day {
+                for (s, &l) in levels.iter().enumerate() {
+                    state.research[who.idx()][s] = state.research[who.idx()][s].max(l);
+                }
+                granted = true;
+            }
+        }
+        if state.day <= MID_DAY {
+            research_mid = state.research;
+        }""")
+
+s = s.replace("    grant: Option<[u8; 4]>,\n) -> Block {",
+              "    grant: Option<([u8; 4], u8)>,\n) -> Block {")
+s = s.replace("let gr = grant.map(|lv| (PlayerId(c as u8), lv));",
+              "let gr = grant.map(|(lv, d)| (PlayerId(c as u8), lv, d));")
+
+# parser: `--grant A3` or `--grant A3@14`
+s = s.replace(
+"""    let grant: Option<[u8; 4]> = arg("--grant").map(|g| {
+        let mut lv = [0u8; 4];
+        for item in g.split(',') {""",
+"""    let grant: Option<([u8; 4], u8)> = arg("--grant").map(|g| {
+        let (body, day) = match g.split_once('@') {
+            Some((b, d)) => (b.to_string(), d.parse().expect("--grant: bad day")),
+            None => (g.clone(), 0u8),
+        };
+        let mut lv = [0u8; 4];
+        for item in body.split(',') {""")
+s = s.replace("""            lv[t.idx()] = l;
+        }
+        lv
+    });""",
+"""            lv[t.idx()] = l;
+        }
+        (lv, day)
+    });""")
+
+s = s.replace("""  --grant A3[,R1]   hand the candidate those levels at day 0, free: no Tikal
+                    action, no corn, no worker-turn. `--force` measures
+                    benefit-minus-price; this measures benefit alone.""",
+"""  --grant A3[,R1][@D]
+                    hand the candidate those levels on day D (default 0), free:
+                    no Tikal action, no corn, no worker-turn. `--force` measures
+                    benefit-minus-price; this measures benefit alone, and
+                    sweeping D measures the shape of `uses` directly.""")
+open(p,'w').write(s)
+print("ok")
+PY
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+cp src/bin/rlab.rs $RV/tree/src/bin/rlab.rs
+cd $RV/tree && CARGO_TARGET_DIR=$RV/target nice -n 10 cargo build --release --bin rlab 2>&1 | grep -E "^error|warning: unused|Finished" | head
+
+## [46] a79d54e9 2026-09-09T20:44:12  (Verify and sanity-check timed grant)
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+cp $RV/target/release/rlab $RV/bin/rlab-r7
+cp /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/src/bin/rlab.rs $RV/bin/rlab-r7.rs
+$RV/bin/rlab-r7 --verify 6 --seed 700000 --agent heuristic:full 2>&1 | tail -2
+echo "=== grant@0 vs grant@21 sanity (3 blocks each) ==="
+rm -f $RV/out/sanity_g0.jsonl $RV/out/sanity_g21.jsonl
+$RV/bin/rlab-r7 --force none --grant A3 --blocks 3 --seed 700000 --jobs 3 --out $RV/out/sanity_g0.jsonl >/dev/null 2>&1
+$RV/bin/rlab-r7 --force none --grant A3@21 --blocks 3 --seed 700000 --jobs 3 --out $RV/out/sanity_g21.jsonl >/dev/null 2>&1
+cd $RV && python3 an.py out/sanity_g0.jsonl out/sanity_g21.jsonl | grep -E "^sanity|lv="
+
+## [49] a79d54e9 2026-09-09T20:53:41  (Add evalcurve instrument)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+python3 - <<'PY'
+p='src/bin/rlab.rs'
+s=open(p).read()
+
+# --evalcurve: what the EVALUATOR thinks the granted track is worth, by day,
+# measured the same way the causal grant sweep measures it.
+old = """    if let Some(n) = arg("--census").and_then(|s| s.parse::<u64>().ok()) {
+        census(&spec, seed0, n, arg("--out").map(PathBuf::from));"""
+new = """    if let Some(n) = arg("--evalcurve").and_then(|s| s.parse::<u64>().ok()) {
+        eval_curve(&spec, seed0, n, arg("--grant").unwrap_or_else(|| "A3".into()));
+        return;
+    }
+    if let Some(n) = arg("--census").and_then(|s| s.parse::<u64>().ok()) {
+        census(&spec, seed0, n, arg("--out").map(PathBuf::from));"""
+assert old in s; s = s.replace(old, new)
+
+# the function itself, appended before the census section marker
+marker = "// =======================================================================\n// --census"
+fn = '''// =======================================================================
+// --evalcurve
+//
+// The causal `--grant A3@D` sweep asks what the levels are worth if they
+// appear on day D. This asks what `eval::heuristic` *thinks* they are worth on
+// day D, on the same states, by evaluating each position twice — once as
+// played, once with the levels written in — and differencing. Put beside the
+// causal curve it reads the `uses` shape off the evaluator directly, in points,
+// with no reverse-engineering of constants.
+// =======================================================================
+
+fn eval_curve(spec: &AgentSpec, seed0: u64, n: u64, grant: String) {
+    let mut lv = [0u8; 4];
+    for item in grant.split(',') {
+        let mut ch = item.chars();
+        let t = ch.next().and_then(science_of).expect("--grant track");
+        lv[t.idx()] = ch.as_str().parse().expect("--grant level");
+    }
+    let cfg = GameConfig::default();
+    // day -> (sum of eval delta, count)
+    let acc: Mutex<Vec<(f64, u32)>> = Mutex::new(vec![(0.0, 0); LAST_DAY as usize + 2]);
+    let next = AtomicU32::new(0);
+    std::thread::scope(|sc| {
+        for _ in 0..4 {
+            sc.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed) as u64;
+                if i >= n {
+                    return;
+                }
+                let seed = seed0 + i;
+                let base = spec.instance();
+                let agents: [&dyn Agent; N_PLAYERS] =
+                    std::array::from_fn(|_| base.as_ref() as &dyn Agent);
+                let mut rng = StdRng::seed_from_u64(seed.wrapping_mul(0x9E37_79B9));
+                let mut state = record::new_drafted_game(seed, &agents, &mut rng);
+                let mut local: Vec<(f64, u32)> = vec![(0.0, 0); LAST_DAY as usize + 2];
+                let mut guard = 0u32;
+                while !state.over && guard < 400 {
+                    guard += 1;
+                    let d = state.day.min(LAST_DAY) as usize;
+                    for p in PlayerId::ALL {
+                        // Only seats with none of the granted levels, so the
+                        // delta is always "gain the whole track".
+                        if lv.iter().enumerate().any(|(s, &l)| l > 0 && state.research[p.idx()][s] > 0) {
+                            continue;
+                        }
+                        let before = eval::heuristic(&state, p);
+                        let saved = state.research[p.idx()];
+                        for (s, &l) in lv.iter().enumerate() {
+                            state.research[p.idx()][s] = state.research[p.idx()][s].max(l);
+                        }
+                        let after = eval::heuristic(&state, p);
+                        state.research[p.idx()] = saved;
+                        local[d].0 += (after - before) as f64;
+                        local[d].1 += 1;
+                    }
+                    state.current = state.first_player;
+                    for _ in 0..N_PLAYERS {
+                        let p = state.current;
+                        let temp = (cfg.temperature)(state.day);
+                        if let Some(out) = agents[p.idx()].play_turn(&state, p, temp, &mut rng) {
+                            apply_move(&mut state, p, &out.mv);
+                            state.refill_buildings();
+                        }
+                        state.current = state.current.next(1);
+                    }
+                    let claimer = state.resolve_first_player();
+                    let mut days = 1u8;
+                    if let Some(p) = claimer {
+                        if state.may_take_extra_day(p) {
+                            let (take, _) = agents[p.idx()].extra_day(&state, p, &mut rng);
+                            if take {
+                                state.take_extra_day(p);
+                                days = 2;
+                            }
+                        }
+                    }
+                    state.advance(days);
+                }
+                let mut g = acc.lock().unwrap();
+                for (i, (s, c)) in local.iter().enumerate() {
+                    g[i].0 += s;
+                    g[i].1 += c;
+                }
+            });
+        }
+    });
+    let g = acc.lock().unwrap();
+    println!("evalcurve: grant={grant} over {n} games, agent={}", spec.label());
+    println!("  day   n      eval delta   rel to day 0");
+    let d0 = g[0].0 / g[0].1.max(1) as f64;
+    for (d, (s, c)) in g.iter().enumerate() {
+        if *c == 0 {
+            continue;
+        }
+        let m = s / *c as f64;
+        println!("  {d:>3} {c:>6}      {m:+8.4f}       {:.3}", m / d0);
+    }
+}
+
+'''
+assert marker in s; s = s.replace(marker, fn + marker, 1)
+s = s.replace('  --census N        no forcing:',
+              '  --evalcurve N     what `eval::heuristic` thinks --grant is worth, by day\n  --census N        no forcing:')
+open(p,'w').write(s)
+print("ok")
+PY
+grep -n "^use tzolkin\|^use crate\|use tzolkin::" src/bin/rlab.rs | head
+
+## [50] a79d54e9 2026-09-09T20:53:49  (Build evalcurve)
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+cp /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/src/bin/rlab.rs $RV/tree/src/bin/rlab.rs
+cd $RV/tree && CARGO_TARGET_DIR=$RV/target nice -n 10 cargo build --release --bin rlab 2>&1 | grep -E "^error" -A 6 | head -30; echo "BUILD EXIT: ${PIPESTATUS[0]}"
+
+## [51] a79d54e9 2026-09-09T20:53:56  (Read the day-advance idiom used elsewhere)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+sed -n '478,520p' src/bin/rlab.rs
+echo "=== how census builds cfg ==="; grep -n "GameConfig" src/bin/rlab.rs | head
+
+## [52] a79d54e9 2026-09-09T20:54:05  (Fix API calls and rebuild)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+python3 - <<'PY'
+p='src/bin/rlab.rs'
+s=open(p).read()
+s = s.replace('    let cfg = GameConfig::default();\n    // day -> (sum of eval delta, count)',
+              '    let cfg = GameConfig::evaluation();\n    // day -> (sum of eval delta, count)')
+s = s.replace('                                state.take_extra_day(p);\n                                days = 2;',
+              '                                state.spend_extra_day(p);\n                                days = 2;')
+s = s.replace('                    state.advance(days);\n                }\n                let mut g = acc.lock().unwrap();',
+              '                    state.advance_days(days);\n                }\n                let mut g = acc.lock().unwrap();')
+s = s.replace('println!("  {d:>3} {c:>6}      {m:+8.4f}       {:.3}", m / d0);',
+              'println!("  {d:>3} {c:>6}      {m:+8.4}       {:.3}", m / d0);')
+open(p,'w').write(s)
+print("ok")
+PY
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+cp src/bin/rlab.rs $RV/tree/src/bin/rlab.rs
+cd $RV/tree && CARGO_TARGET_DIR=$RV/target nice -n 10 cargo build --release --bin rlab 2>&1 | grep -E "^error" -A 8 | head -25; echo "EXIT ${PIPESTATUS[0]}"
+
+## [53] a79d54e9 2026-09-09T20:54:13  (Rebuild and verify)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+sed -i '' 's/println!("evalcurve: grant={grant} over {n} games, agent={}", spec.label());/println!("evalcurve: grant={grant} over {n} games");/' src/bin/rlab.rs
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+cp src/bin/rlab.rs $RV/tree/src/bin/rlab.rs
+cd $RV/tree && CARGO_TARGET_DIR=$RV/target nice -n 10 cargo build --release --bin rlab 2>&1 | grep -E "^error" -A 8 | head -20; echo "EXIT ${PIPESTATUS[0]}"
+cp $RV/target/release/rlab $RV/bin/rlab-r8; cp src/bin/rlab.rs $RV/bin/rlab-r8.rs
+$RV/bin/rlab-r8 --verify 4 --seed 700000 --agent heuristic:full 2>&1 | tail -2
+
+## [54] a79d54e9 2026-09-09T20:55:18  (Measure the evaluator's own research curve)
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+nice -n 8 $RV/bin/rlab-r8 --evalcurve 40 --grant A3 --seed 700000 --agent heuristic:full 2>&1 | tee $RV/out/evalcurve_A3.txt
+
+## [55] a79d54e9 2026-09-09T20:56:24  (Read track grants and eval curves)
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+cd $RV && python3 an.py out/g_C3.jsonl out/g_AR1.jsonl 2>&1 | grep -E "^g_|lv="
+echo "=== evalcurve for C3 and A1 (for the same comparison) ==="
+nice -n 8 $RV/bin/rlab-r8 --evalcurve 30 --grant C3 --seed 700000 2>&1 | sed -n '1,4p;10p;17p;24p' | tee $RV/out/evalcurve_C3.txt
+nice -n 8 $RV/bin/rlab-r8 --evalcurve 30 --grant A1 --seed 700000 2>&1 | sed -n '1,4p' | tee $RV/out/evalcurve_A1.txt
+
+## [56] a79d54e9 2026-09-09T20:57:59  (Eval curve for every track and depth)
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+for g in A1 A2 A3 R1 R3 C1 C2 C3 T1 T3 A1,R1; do
+  printf "%-8s " "$g"
+  nice -n 8 $RV/bin/rlab-r8 --evalcurve 24 --grant "$g" --seed 700000 2>&1 | awk 'NR==4{d0=$3} NR==4||NR==11||NR==18||NR==25{printf "d%s=%s  ", $1, $3}' 
+  echo
+done 2>&1 | tee $RV/out/evalcurve_all.txt
+
+## [58] a79d54e9 2026-09-09T21:03:20  (Add pricecurve calibration table)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+python3 - <<'PY'
+p='src/bin/rlab.rs'
+s=open(p).read()
+
+old = """    if let Some(n) = arg("--evalcurve").and_then(|s| s.parse::<u64>().ok()) {"""
+new = """    if let Some(n) = arg("--pricecurve").and_then(|s| s.parse::<u64>().ok()) {
+        price_curve(&spec, seed0, n);
+        return;
+    }
+    if let Some(n) = arg("--evalcurve").and_then(|s| s.parse::<u64>().ok()) {"""
+assert old in s; s = s.replace(old, new)
+
+marker = "// =======================================================================\n// --census"
+fn = '''// =======================================================================
+// --pricecurve
+//
+// The same double-evaluation trick as `--evalcurve`, applied to every currency
+// at once: corn, a block, a temple step, a building, and each maxed research
+// track. Every row is `eval::heuristic` with the thing and without it, on the
+// same real positions. Beside the causal price of the same thing (the `--gift`
+// arms, the cross-arm regression, the `--grant` arms) this is the evaluator's
+// full calibration table, and every entry is measured the same way, so the
+// ratios between rows are meaningful.
+// =======================================================================
+
+fn price_curve(spec: &AgentSpec, seed0: u64, n: u64) {
+    const NROW: usize = 12;
+    let names = [
+        "corn +1", "corn +3", "wood +1", "stone +1", "gold +1", "skull +1",
+        "temple step (best)", "building +1",
+        "Agriculture max", "Extraction max", "Architecture max", "Theology max",
+    ];
+    let cfg = GameConfig::evaluation();
+    let acc: Mutex<[(f64, u32); NROW]> = Mutex::new([(0.0, 0); NROW]);
+    let next = AtomicU32::new(0);
+    std::thread::scope(|sc| {
+        for _ in 0..4 {
+            sc.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed) as u64;
+                if i >= n {
+                    return;
+                }
+                let seed = seed0 + i;
+                let base = spec.instance();
+                let agents: [&dyn Agent; N_PLAYERS] =
+                    std::array::from_fn(|_| base.as_ref() as &dyn Agent);
+                let mut rng = StdRng::seed_from_u64(seed.wrapping_mul(0x9E37_79B9));
+                let mut state = record::new_drafted_game(seed, &agents, &mut rng);
+                let mut local = [(0.0f64, 0u32); NROW];
+                let mut guard = 0u32;
+                while !state.over && guard < 400 {
+                    guard += 1;
+                    // Only the first six days: the question is what an early
+                    // action is worth, and that is where the forcing bites.
+                    if state.day <= 6 {
+                        for p in PlayerId::ALL {
+                            let before = eval::heuristic(&state, p);
+                            let mut bump = |row: usize, st: &mut GameState| {
+                                let after = eval::heuristic(st, p);
+                                local[row].0 += (after - before) as f64;
+                                local[row].1 += 1;
+                            };
+                            let saved_corn = state.players[p.idx()].corn;
+                            state.players[p.idx()].corn = saved_corn.saturating_add(1);
+                            bump(0, &mut state);
+                            state.players[p.idx()].corn = saved_corn.saturating_add(3);
+                            bump(1, &mut state);
+                            state.players[p.idx()].corn = saved_corn;
+                            for (row, r) in [Resource::Wood, Resource::Stone,
+                                             Resource::Gold, Resource::Skull]
+                                .iter().enumerate()
+                            {
+                                let sv = state.players[p.idx()].res[*r as usize];
+                                state.players[p.idx()].res[*r as usize] = sv.saturating_add(1);
+                                bump(2 + row, &mut state);
+                                state.players[p.idx()].res[*r as usize] = sv;
+                            }
+                            // Best legal single temple step, which is what a
+                            // Tikal 5 action actually buys half of.
+                            let mut best = f32::NEG_INFINITY;
+                            for t in Temple::ALL {
+                                if state.can_temple_step(p, t, 1) {
+                                    state.temple_step(p, t, 1);
+                                    best = best.max(eval::heuristic(&state, p));
+                                    state.temple_step(p, t, -1);
+                                }
+                            }
+                            if best > f32::NEG_INFINITY {
+                                local[6].0 += (best - before) as f64;
+                                local[6].1 += 1;
+                            }
+                            let sb = state.players[p.idx()].buildings;
+                            state.players[p.idx()].buildings = sb + 1;
+                            bump(7, &mut state);
+                            state.players[p.idx()].buildings = sb;
+                            for (row, sc) in Science::ALL.iter().enumerate() {
+                                let sv = state.research[p.idx()][sc.idx()];
+                                if sv > 0 { continue; }
+                                state.research[p.idx()][sc.idx()] = 3;
+                                bump(8 + row, &mut state);
+                                state.research[p.idx()][sc.idx()] = sv;
+                            }
+                        }
+                    }
+                    state.current = state.first_player;
+                    for _ in 0..N_PLAYERS {
+                        let p = state.current;
+                        let temp = (cfg.temperature)(state.day);
+                        if let Some(out) = agents[p.idx()].play_turn(&state, p, temp, &mut rng) {
+                            apply_move(&mut state, p, &out.mv);
+                            state.refill_buildings();
+                        }
+                        state.current = state.current.next(1);
+                    }
+                    let claimer = state.resolve_first_player();
+                    let mut days = 1u8;
+                    if let Some(p) = claimer {
+                        if state.may_take_extra_day(p) {
+                            let (take, _) = agents[p.idx()].extra_day(&state, p, &mut rng);
+                            if take {
+                                state.spend_extra_day(p);
+                                days = 2;
+                            }
+                        }
+                    }
+                    state.advance_days(days);
+                }
+                let mut g = acc.lock().unwrap();
+                for (i, (s, c)) in local.iter().enumerate() {
+                    g[i].0 += s;
+                    g[i].1 += c;
+                }
+            });
+        }
+    });
+    let g = acc.lock().unwrap();
+    println!("pricecurve: days 0-6 over {n} games");
+    println!("  {:<22} {:>8}  {:>7}", "thing", "eval", "n");
+    for (i, nm) in names.iter().enumerate() {
+        if g[i].1 == 0 { continue; }
+        println!("  {:<22} {:>+8.4}  {:>7}", nm, g[i].0 / g[i].1 as f64, g[i].1);
+    }
+}
+
+'''
+assert marker in s; s = s.replace(marker, fn + marker, 1)
+s = s.replace('  --evalcurve N     what',
+              '  --pricecurve N    eval delta for every currency, days 0-6\n  --evalcurve N     what')
+open(p,'w').write(s)
+print("ok")
+PY
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+cp src/bin/rlab.rs $RV/tree/src/bin/rlab.rs
+cd $RV/tree && CARGO_TARGET_DIR=$RV/target nice -n 10 cargo build --release --bin rlab 2>&1 | grep -E "^error" -A 8 | head -25; echo "EXIT ${PIPESTATUS[0]}"
+
+## [59] a79d54e9 2026-09-09T21:03:31  (Fix borrow with macro and rebuild)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+python3 - <<'PY'
+p='src/bin/rlab.rs'
+s=open(p).read()
+s = s.replace("""                            let mut bump = |row: usize, st: &mut GameState| {
+                                let after = eval::heuristic(st, p);
+                                local[row].0 += (after - before) as f64;
+                                local[row].1 += 1;
+                            };""",
+"""                            macro_rules! bump {
+                                ($row:expr, $st:expr) => {{
+                                    let after = eval::heuristic($st, p);
+                                    local[$row].0 += (after - before) as f64;
+                                    local[$row].1 += 1;
+                                }};
+                            }""")
+import re
+s = re.sub(r"bump\((\d+|8 \+ row|2 \+ row), &mut state\);", r"bump!(\1, &state);", s)
+open(p,'w').write(s)
+print("ok")
+PY
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+cp src/bin/rlab.rs $RV/tree/src/bin/rlab.rs
+cd $RV/tree && CARGO_TARGET_DIR=$RV/target nice -n 10 cargo build --release --bin rlab 2>&1 | grep -E "^error" -A 8 | head -20; echo "EXIT ${PIPESTATUS[0]}"
+
+## [60] a79d54e9 2026-09-09T21:03:43  (Run the calibration table)
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+cp $RV/target/release/rlab $RV/bin/rlab-r9; cp /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/src/bin/rlab.rs $RV/bin/rlab-r9.rs
+$RV/bin/rlab-r9 --verify 4 --seed 700000 2>&1 | tail -1
+nice -n 8 $RV/bin/rlab-r9 --pricecurve 30 --seed 700000 2>&1 | tee $RV/out/pricecurve.txt
+
+## [61] a79d54e9 2026-09-09T21:05:58  (Add temple gift and rebuild)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+python3 - <<'PY'
+p='src/bin/rlab.rs'
+s=open(p).read()
+
+# gift resource slot: use Option<Resource>, None=corn. Add a sentinel for temple.
+s = s.replace(
+"""            if let Some((who, res, num, den)) = gift {
+                if who == p && turns[p.idx()] % den == 0 {
+                    let pl = &mut state.players[p.idx()];
+                    match res {
+                        None => pl.corn = pl.corn.saturating_add(num),
+                        Some(r) => {
+                            pl.res[r as usize] = pl.res[r as usize].saturating_add(num)
+                        }
+                    }
+                }
+            }""",
+"""            if let Some((who, res, num, den)) = gift {
+                if who == p && turns[p.idx()] % den == 0 {
+                    match res {
+                        // A free temple step, taken on the temple the evaluator
+                        // likes best. This is the currency the forced arms are
+                        // actually spending, so it needs a causal price measured
+                        // the same way corn and wood were.
+                        Some(GiftKind::Temple) => {
+                            for _ in 0..num {
+                                let mut best: Option<(f32, Temple)> = None;
+                                for t in Temple::ALL {
+                                    if state.can_temple_step(p, t, 1) {
+                                        state.temple_step(p, t, 1);
+                                        let v = eval::heuristic(&state, p);
+                                        state.temple_step(p, t, -1);
+                                        if best.map_or(true, |(b, _)| v > b) {
+                                            best = Some((v, t));
+                                        }
+                                    }
+                                }
+                                if let Some((_, t)) = best {
+                                    state.temple_step(p, t, 1);
+                                }
+                            }
+                        }
+                        Some(GiftKind::Res(r)) => {
+                            let pl = &mut state.players[p.idx()];
+                            pl.res[r as usize] = pl.res[r as usize].saturating_add(num)
+                        }
+                        None => {
+                            let pl = &mut state.players[p.idx()];
+                            pl.corn = pl.corn.saturating_add(num)
+                        }
+                    }
+                }
+            }""")
+
+# the kind enum
+s = s.replace("const MID_DAY: u8 = 14;",
+"""const MID_DAY: u8 = 14;
+
+/// What `--gift` hands over. `None` in the option means corn.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum GiftKind {
+    Res(Resource),
+    /// One step up whichever temple the evaluator rates highest.
+    Temple,
+}""")
+
+s = s.replace("gift: Option<(PlayerId, Option<Resource>, u8, u32)>,",
+              "gift: Option<(PlayerId, Option<GiftKind>, u8, u32)>,")
+s = s.replace("    gift: Option<(Option<Resource>, u8, u32)>,\n    grant:",
+              "    gift: Option<(Option<GiftKind>, u8, u32)>,\n    grant:")
+s = s.replace("let gift: Option<(Option<Resource>, u8, u32)> = arg(\"--gift\").map(|g| {",
+              "let gift: Option<(Option<GiftKind>, u8, u32)> = arg(\"--gift\").map(|g| {")
+s = s.replace("""        let r = match what {
+            "corn" => None,
+            "wood" => Some(Resource::Wood),
+            "stone" => Some(Resource::Stone),
+            "gold" => Some(Resource::Gold),
+            other => panic!("--gift: unknown resource {other:?}"),
+        };""",
+"""        let r = match what {
+            "corn" => None,
+            "wood" => Some(GiftKind::Res(Resource::Wood)),
+            "stone" => Some(GiftKind::Res(Resource::Stone)),
+            "gold" => Some(GiftKind::Res(Resource::Gold)),
+            "temple" => Some(GiftKind::Temple),
+            other => panic!("--gift: unknown resource {other:?}"),
+        };""")
+s = s.replace("  --gift RES:N[/D]  subsidise the candidate N units of corn/wood/stone/gold",
+              "  --gift RES:N[/D]  subsidise the candidate N units of corn/wood/stone/gold/temple")
+open(p,'w').write(s)
+print("ok")
+PY
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+cp src/bin/rlab.rs $RV/tree/src/bin/rlab.rs
+cd $RV/tree && CARGO_TARGET_DIR=$RV/target nice -n 10 cargo build --release --bin rlab 2>&1 | grep -E "^error" -A 6 | head -20; echo "EXIT ${PIPESTATUS[0]}"
+
+## [62] a79d54e9 2026-09-09T21:07:15  (Test verify determinism across binaries)
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+for b in rlab-r9 rlab-r10 rlab-r4; do
+  printf "%-10s " $b
+  for i in 1 2 3; do printf "%s | " "$($RV/bin/$b --verify 4 --seed 700000 2>&1 | tail -1)"; done
+  echo
+done
+uptime
+
+## [65] a79d54e9 2026-09-09T21:18:54  (Confirm scope and no stray processes)
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+echo "=== my files only? ==="; git diff --stat -- src/bin/rlab.rs docs/FINDINGS-research-value.md
+echo "=== did I touch anything off-limits? ==="; git diff --name-only | grep -E "eval\.rs|ui\.rs|tui\.rs|uidump\.rs|net\.rs|encode\.rs|^train/" || echo "none of the off-limits files are modified by me"
+echo "=== stray processes ==="; pgrep -fl "rlab" | head || echo "none"
+echo "=== final doc size ==="; wc -l docs/FINDINGS-research-value.md

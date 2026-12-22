@@ -1,0 +1,14 @@
+# pinned 2026-09-09T14:53:31Z
+# git HEAD: 0fd36d986bfc6bdb6fc39c82e1e691c1cb0333fb
+# working tree at build time:
+#    M docs/FINDINGS-eval.md
+#    M src/bin/evalab.rs
+#    M src/record.rs
+#    M train/features.py
+#    M train/replay.py
+#    M train/train.py
+#   ?? docs/FINDINGS-net.md
+#   ?? src/bin/valprobe.rs
+8148e5343cfdef7dca2188ef637b45f1072229d735dba71ab00408e35d22f9b0  /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/bin2/arena
+db6a73ffb34aa7c49ef04500f01d719aac7cf5294a7617364ab63e29e2e371ef  /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/bin2/selfplay
+4c36be82191e0baf117b147c915aa59f23dfc9f74b1a2bd8533c626d143bcde0  /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/bin2/valprobe

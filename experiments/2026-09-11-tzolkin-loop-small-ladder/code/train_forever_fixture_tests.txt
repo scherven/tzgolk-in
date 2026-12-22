@@ -1,0 +1,177 @@
+# Verbatim Bash tool commands (inline heredoc scripts) and their outputs, copied from session transcript 7b34400e-c59f-4c52-b34b-95603bf5ecd5.jsonl. Never committed; the code they exercised is in commit 6242a94.
+### COMMAND 2026-09-11T19:25:47.993Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+echo "=== syntax/compile ==="
+python3.12 -m py_compile tools/train_forever.py && echo "compiles OK"
+echo "=== --status before any run ==="
+python3.12 tools/train_forever.py --status
+echo "=== import + exercise pure helpers (no pipeline) ==="
+python3.12 - <<'PY'
+import sys; sys.argv=["x"]
+sys.path.insert(0,"tools")
+import train_forever as tf
+print("newest_gen:", tf._newest_gen())
+print("disk_free_gb:", round(tf._disk_free_gb(),1))
+# replay integrity checks against real dirs
+from pathlib import Path
+for d in ["replay-gen21","replay-gen0022(does-not-exist)","replay","replay-champ"]:
+    p = tf.DATA / d
+    print(f"  _replay_ok({d}):", tf._replay_ok(p))
+# build a Supervisor with defaults and dump a status doc without running
+import argparse
+ap=argparse.Namespace(games=8000,steps=4000,blocks_fast=100,blocks_deep=40,
+  concurrency=32,selfplay_concurrency=24,keep_replays=4,min_disk_gb=20.0,
+  max_days=0.0,min_gens=2,fresh=True,status=False)
+s=tf.Supervisor(ap)
+print("plateau_reason (fresh run):", s._plateau_reason())
+print("history rows:", len(s._history()))
+s.write_status("running")
+print("wrote status.json:", tf.STATUS.exists())
+PY
+echo "=== rendered status.json (head) ==="
+python3.12 -c "import json;d=json.load(open('data/loop/status.json'));print(json.dumps({k:d[k] for k in ['state','newest_gen','current_stage','plateau','disk_free_gb','generations_built_this_run']},indent=2))"
+### OUTPUT
+=== syntax/compile ===
+compiles OK
+=== --status before any run ===
+{"state": "not running", "note": "no /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/loop/status.json"}
+=== import + exercise pure helpers (no pipeline) ===
+newest_gen: 22
+disk_free_gb: 133.5
+  _replay_ok(replay-gen21): True
+  _replay_ok(replay-gen0022(does-not-exist)): False
+  _replay_ok(replay): True
+  _replay_ok(replay-champ): True
+plateau_reason (fresh run): None
+history rows: 1
+wrote status.json: True
+=== rendered status.json (head) ===
+{
+  "state": "running",
+  "newest_gen": "gen0022",
+  "current_stage": "starting",
+  "plateau": {
+    "improving": true,
+    "recent_vs_prev": []
+  },
+  "disk_free_gb": 133.5,
+  "generations_built_this_run": 0
+}
+### COMMAND 2026-09-11T19:26:36.397Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+python3.12 - <<'PY'
+import sys, io, tempfile, struct, argparse, json, time
+from pathlib import Path
+sys.argv=["x"]; sys.path.insert(0,"tools")
+import train_forever as tf
+
+def mk_args(**kw):
+    d=dict(games=8000,steps=4000,blocks_fast=100,blocks_deep=40,concurrency=32,
+           selfplay_concurrency=24,keep_replays=4,min_disk_gb=20.0,max_days=0.0,
+           min_gens=2,fresh=True,status=False); d.update(kw)
+    return argparse.Namespace(**d)
+
+print("=== 1. stage + progress parsing from real ladder output lines ===")
+s=tf.Supervisor(mk_args()); log=io.StringIO()
+for line in ["=== self-play 8000 games with gen0022",
+             "  4123/8000 games  0.15 games/s  95000 records  mean score +52.8",
+             "=== train gen0023 (4000 steps, warm start from gen0022)",
+             "  step 1200/4000  loss 0.153",
+             "=== race prev -- gen0023 vs gen0022 (did this turn help)",
+             "  57/100 blocks  centred +2.13 +/- 1.02"]:
+    s._absorb_line(line, log)
+    if any(k in line for k in ("games","step","blocks")) and "===" not in line:
+        print(f"   stage={s.stage:9s} progress={s.progress!r}")
+
+print("\n=== 2. plateau stop: two consecutive non-improving gens ===")
+def fake_ledger(rows): 
+    s._ledger_rows=lambda: rows
+# gen24 & gen25 both fail to beat prev at full blocks (mean<=ci) -> converged
+s.state["gens_built_this_run"]=[23,24,25]
+fake_ledger({
+  "gen0023":{"gen":"gen0023","prev":{"blocks":100,"mean":3.0,"ci":1.0}},   # improved
+  "gen0024":{"gen":"gen0024","prev":{"blocks":100,"mean":0.4,"ci":1.1}},   # no (CI straddles 0)
+  "gen0025":{"gen":"gen0025","prev":{"blocks":100,"mean":-0.2,"ci":0.9}},  # no
+})
+print("   reason:", s._plateau_reason())
+# now gen25 clearly improves -> keep going
+fake_ledger({
+  "gen0024":{"gen":"gen0024","prev":{"blocks":100,"mean":0.4,"ci":1.1}},
+  "gen0025":{"gen":"gen0025","prev":{"blocks":100,"mean":2.5,"ci":0.8}},   # improved
+})
+print("   reason (last improved):", s._plateau_reason())
+# partial blocks (races not finished) must NOT count as a verdict
+fake_ledger({
+  "gen0024":{"gen":"gen0024","prev":{"blocks":100,"mean":0.4,"ci":1.1}},
+  "gen0025":{"gen":"gen0025","prev":{"blocks":12,"mean":-0.2,"ci":0.9}},   # incomplete
+})
+print("   reason (last incomplete):", s._plateau_reason())
+
+print("\n=== 3. replay pruning keeps newest N, ignores non-ladder dirs ===")
+with tempfile.TemporaryDirectory() as td:
+    td=Path(td); tf.DATA=td
+    for g in (18,19,20,21,22): (td/f"replay-gen{g:04d}").mkdir(parents=True); (td/f"replay-gen{g:04d}"/"x").write_text("x")
+    (td/"replay").mkdir(); (td/"replay-champ").mkdir()   # must be untouched
+    s.args=mk_args(keep_replays=3)
+    s._say=lambda m: None
+    s._prune_replays(3)
+    left=sorted(p.name for p in td.glob("replay*") if p.is_dir())
+    print("   remaining:", left)
+
+print("\n=== 4. corrupt published net is rolled back (quarantined) ===")
+with tempfile.TemporaryDirectory() as td:
+    td=Path(td); ck=td/"ckpt"; ck.mkdir(); tf.ladder.CKPT=ck; tf.QUARANTINE=td/"q"
+    # a real container: 8-byte header length then that many bytes
+    good=ck/"gen0022.safetensors"; good.write_bytes(struct.pack("<Q",16)+b"x"*20)
+    bad =ck/"gen0023.safetensors"; bad.write_bytes(struct.pack("<Q",10**9)+b"x"*4)  # header runs past EOF
+    print("   newest before:", tf._newest_gen())   # 23 exists but is bad
+    s._say=lambda m: None
+    moved=s._quarantine_corrupt_nets()
+    print("   quarantined:", moved)
+    print("   newest after rollback:", tf._newest_gen())
+PY
+### OUTPUT
+=== 1. stage + progress parsing from real ladder output lines ===
+   stage=self-play progress='self-play: 4123/8000 game  score +52.8'
+   stage=train     progress='train: 1200/4000 step  loss 0.153'
+   stage=race      progress='race: 57/100 block  centred +2.13 +/- 1.02'
+
+=== 2. plateau stop: two consecutive non-improving gens ===
+   reason: converged: gen0024 and gen0025 both failed to clearly beat their predecessor at 100 blocks
+   reason (last improved): None
+   reason (last incomplete): None
+
+=== 3. replay pruning keeps newest N, ignores non-ladder dirs ===
+   remaining: ['replay', 'replay-champ', 'replay-gen0020', 'replay-gen0021', 'replay-gen0022']
+
+=== 4. corrupt published net is rolled back (quarantined) ===
+   newest before: 22
+   quarantined: ['gen0023.safetensors']
+   newest after rollback: 22
+### COMMAND 2026-09-11T19:26:53.144Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+grep -n "def _atomic_write\|os.replace(tmp\|def _newest_gen\|is_real_safetensors(p)\|def _replay_ok\|def _quarantine_corrupt_nets\|def _quarantine_replay\|def _prune_replays\|def _ensure_disk\|def _plateau_reason\|def _sleep\|def _self_repair\|send_signal(signal.SIGINT)\|VECLIB_MAXIMUM_THREADS\|consecutive_failures\"] += 1\|min(1800\|save_state()\|def run_generation\|after >= building" tools/train_forever.py
+### OUTPUT
+86:def _atomic_write(path: Path, text: str) -> None:
+95:    os.replace(tmp, path)
+105:def _newest_gen() -> int | None:
+115:        if m and ladder.is_real_safetensors(p):
+121:def _replay_ok(replay: Path) -> bool:
+185:                self.proc.send_signal(signal.SIGINT)
+261:    def _quarantine_corrupt_nets(self) -> list[str]:
+267:            if re.fullmatch(GEN_RE, p.stem) and not ladder.is_real_safetensors(p):
+280:    def _quarantine_replay(self, replay: Path) -> None:
+290:    def _prune_replays(self, keep: int) -> None:
+312:    def _ensure_disk(self) -> bool:
+326:        env.setdefault("VECLIB_MAXIMUM_THREADS", "1")
+330:    def run_generation(self, building_num: int) -> int:
+359:                        self.proc.send_signal(signal.SIGINT)
+432:    def _plateau_reason(self) -> str | None:
+442:    def _sleep(self, seconds: float, why: str) -> None:
+499:            if after is not None and after >= building:
+508:                self.save_state()
+514:                self.state["consecutive_failures"] += 1
+520:                self.save_state()
+521:                back = min(1800, 60 * 2 ** (self.state["consecutive_failures"] - 1))
+526:    def _self_repair(self, building_num: int) -> None:
+546:        self.save_state()

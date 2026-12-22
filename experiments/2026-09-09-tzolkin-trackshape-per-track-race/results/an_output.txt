@@ -1,0 +1,24 @@
+
+block = 4 games, one seed, armed seat in each position. null centred 0, null win 0.25.
+
+  arm       agent                          blk  centred score              shift (C-levels - R)       total levels            
+  ----------------------------------------------------------------------------------------------------------------------------
+  head      mcts2048/heuristic:pt=1:pmin    85  -0.226 [-1.157, +0.704]    -0.090 [-0.203, +0.022]    -0.066 [-0.198, +0.067]  
+
+  per-track level change (armed seat minus the three HEAD seats), and behaviour
+  arm       dA                       dR (Extraction)          dC (Architecture)        dT                       P(lv>=2) d builds
+  head      -0.028 [-0.078, +0.021]   +0.015 [-0.056, +0.086]   -0.075 [-0.166, +0.015]   +0.024 [-0.044, +0.091]      0.256    -0.08
+
+  win rate (null 0.25) and points against the baseline seats
+  head      win +0.2779 [+0.2325, +0.3234]  vs_base -0.302 [-1.543, +0.939]  
+
+==============================================================================
+THE PRE-REGISTERED RULE, applied
+==============================================================================
+
+  agent mcts2048/heuristic:pt=1:pmin=3:cp=0.06
+    null (arm head, 85 blk): -0.226 [-1.157, +0.704]  
+      Every arm below is read against THIS, not against an assumed zero (R4/R17.5:
+      rank_all_within's 2,500 ms deadline is not reproducible under load).
+
+  looks: one, at the registered block count. docs/TRAINING.md on repeated looks.

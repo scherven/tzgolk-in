@@ -1,5 +1,0 @@
-{"out": "{repo}/mtg/data.nosync/timing",
- "steps": [
-  {"name": "ab-heur", "rooms": {"agents": "heuristic:timing*4,heuristic*4", "rooms": 3000, "seed": 3001, "threads": 8, "chunk": 500, "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg4"}},
-  {"name": "ab-phase", "rooms": {"agents": "phase:hard:play=1:hdraft:timing*4,phase:hard:play=1:hdraft*4", "rooms": 600, "seed": 3002, "threads": 8, "chunk": 100, "bin": "{repo}/mtg/data.nosync/heur-lab/bin/mtg4"}}
- ]}

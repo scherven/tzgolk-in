@@ -1,0 +1,41 @@
+# source: session c022ad4d subagent agent-ae56e323217f091d5.jsonl at 2026-09-09T17:54:14.710Z, Bash tool_use input, verbatim
+S=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad; sed -i '' 's|rlab-r2|rlab-r3|' $S/rv/run.sh && cat > $S/rv/wave.sh <<'EOF'
+#!/bin/bash
+# The main wave, on `bin/rlab-r3`. Sequential, one writer per file, every run
+# --resume so a kill loses at most one block.
+set -u
+B=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+export JOBS=6
+R() { $B/run.sh "$@"; }
+
+# --- core: the null and the two readings of "max Agriculture early" ----
+R w_null      'none'           48
+R w_A3e_t0    'res=A3@0-12'    48 --tikal 0
+R w_A3e       'res=A3@0-12'    48
+
+# --- dose-response: cost against forced Tikal turns, by what they buy --
+R w_A1e       'res=A1@0-12'    32
+R w_T6        'temple=6@0-12'  32
+R w_T10       'temple=10@0-12' 32
+R w_B3        'build=3@0-12'   32
+R w_B5        'build=5@0-12'   32
+
+# --- which track, how deep, and when -----------------------------------
+R w_AR1e      'res=A1,R1@0-12' 32
+R w_C3e       'res=C3@0-12'    32
+R w_A3l       'res=A3@14-26'   32
+
+# --- the timing curve: one level, in four windows ----------------------
+R w_A1w00     'res=A1@0-4'     28
+R w_A1w08     'res=A1@8-12'    28
+R w_A1w16     'res=A1@16-20'   28
+R w_A1w21     'res=A1@21-25'   28
+
+# --- pricing corn and blocks, with no forcing at all -------------------
+R w_gc3       'none'           28 --gift corn:1/3
+R w_gc1       'none'           28 --gift corn:1
+R w_gw4       'none'           28 --gift wood:1/4
+
+echo "WAVE DONE"
+EOF
+chmod +x $S/rv/wave.sh; tail -3 /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/tasks/bgj18t137.output

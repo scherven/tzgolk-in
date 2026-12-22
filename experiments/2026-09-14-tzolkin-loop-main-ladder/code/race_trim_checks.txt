@@ -1,0 +1,78 @@
+# Verbatim Bash tool commands (inline heredoc scripts) and their outputs, copied from session transcript 7b34400e-c59f-4c52-b34b-95603bf5ecd5.jsonl. Never committed; the code they exercised is in commit 6242a94.
+### COMMAND 2026-09-15T00:35:11.070Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+echo "=== replay-gen0025 state (sealed shards + manifest = resumable) ==="
+ls -la data.nosync/replay-gen0025/ 2>/dev/null
+echo "manifest games count: $(python3.12 -c "import sys;sys.argv=['x'];sys.path.insert(0,'tools');import ladder;print(ladder.games_in(__import__('pathlib').Path('data.nosync/replay-gen0025')))" 2>/dev/null)"
+echo
+echo "=== how the 4 races are defined in ladder (cost drivers: sims x games) ==="
+grep -n "FAST_SIMS, DEEP_SIMS\|blocks_fast\|blocks_deep\|(\"prev\"\|(\"anchor\"\|(\"champ\"\|(\"greedy\"" tools/ladder.py
+### OUTPUT
+=== replay-gen0025 state (sealed shards + manifest = resumable) ===
+total 196680
+drwxr-xr-x@  4 simonchervenak  staff       128 Sep 14 18:04 .
+drwxr-xr-x@ 12 simonchervenak  staff       384 Sep 14 18:04 ..
+-rw-r--r--@  1 simonchervenak  staff  98306112 Sep 14 20:35 gen0025.part
+-rw-r--r--@  1 simonchervenak  staff      3952 Sep 14 18:04 schema.json
+manifest games count: 0
+
+=== how the 4 races are defined in ladder (cost drivers: sims x games) ===
+73:FAST_SIMS, DEEP_SIMS = 2048, 8192
+474:        f"({args.blocks_fast} blocks);")
+476:        f"({args.blocks_deep} blocks)")
+555:        ("prev",   net_spec(nxt_base, FAST_SIMS), net_spec(base, FAST_SIMS),
+556:         args.blocks_fast, f"{nxt_base} vs {base} (did this turn help)"),
+557:        ("anchor", net_spec(nxt_base, FAST_SIMS), net_spec(ANCHOR_NET, FAST_SIMS),
+558:         args.blocks_fast, f"{nxt_base} vs {ANCHOR_NET} (the fixed net anchor)"),
+559:        ("champ",  net_spec(nxt_base, DEEP_SIMS), OLD_CHAMPION,
+560:         args.blocks_deep, f"{nxt_base} vs the pre-network champion"),
+561:        ("greedy", net_spec(nxt_base, DEEP_SIMS), GREEDY,
+562:         args.blocks_deep, f"{nxt_base} vs {GREEDY} (the ladder rung)"),
+586:    for tag in ("prev", "anchor", "champ", "greedy"):
+609:        for tag in ("prev", "anchor", "champ", "greedy"):
+### COMMAND 2026-09-15T00:37:42.789Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+echo "=== compile ==="
+python3.12 -m py_compile tools/ladder.py tools/train_forever.py && echo "OK"
+echo "=== race-selection logic (exact expression from ladder.main) ==="
+python3.12 - <<'PY'
+def select(size, races):
+    selected = ([t.strip() for t in races.split(",") if t.strip()] if races
+                else ["prev","anchor","champ","greedy"] if size=="small"
+                else ["prev","anchor"])
+    if "prev" not in selected:
+        selected = ["prev"] + selected
+    return selected
+cases=[("small",None),("main",None),("main","prev,anchor,champ,greedy"),
+       ("main","greedy"),("main","anchor,champ")]
+for s,r in cases:
+    print(f"  size={s:5s} races={str(r):28s} -> {select(s,r)}")
+PY
+echo "=== dry-run still works (both sizes) ==="
+python3.12 tools/ladder.py --dry-run --keep-partial --size main  2>&1 | grep -E "building|net size" | head -2
+python3.12 tools/ladder.py --dry-run --keep-partial --size small 2>&1 | grep -E "building|net size" | head -2
+mkdir -p data/net/ckpt/.pending 2>/dev/null; echo "(.pending restored)"
+### OUTPUT
+=== compile ===
+OK
+=== race-selection logic (exact expression from ladder.main) ===
+  size=small races=None                         -> ['prev', 'anchor', 'champ', 'greedy']
+  size=main  races=None                         -> ['prev', 'anchor']
+  size=main  races=prev,anchor,champ,greedy     -> ['prev', 'anchor', 'champ', 'greedy']
+  size=main  races=greedy                       -> ['prev', 'greedy']
+  size=main  races=anchor,champ                 -> ['prev', 'anchor', 'champ']
+=== dry-run still works (both sizes) ===
+  building     : genm0001
+  net size     : main   (from scratch -- seeded off gen0025, size swap)
+  building     : gen0026
+  net size     : small
+(.pending restored)
+### COMMAND 2026-09-15T00:38:01.850Z
+cd /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs
+python3.12 -c "import json;d=json.load(open('data.nosync/loop/status.json'));print('state',d['state'],'| building',d['building_gen'],'| stage',d['current_stage'],'| uptime_h',d['uptime_h'],'| fails',d['consecutive_failures'])"
+echo "self-play games so far: $(tr '\r' '\n' < data.nosync/loop/genm0001.log | grep -oE '[0-9]+/16000' | tail -1)"
+pgrep -fl "selfplay --agent" >/dev/null && echo "self-play running (untouched)"
+### OUTPUT
+state running | building genm0001 | stage self-play | uptime_h 2.55 | fails 0
+self-play games so far: 1856/16000
+self-play running (untouched)

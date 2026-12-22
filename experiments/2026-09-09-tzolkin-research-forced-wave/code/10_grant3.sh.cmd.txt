@@ -1,0 +1,22 @@
+# source: session c022ad4d subagent agent-a79d54e95e858af30.jsonl at 2026-09-09T21:06:15.508Z, Bash tool_use input, verbatim
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+cp $RV/target/release/rlab $RV/bin/rlab-r10; cp /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/src/bin/rlab.rs $RV/bin/rlab-r10.rs
+$RV/bin/rlab-r10 --verify 4 --seed 700000 2>&1 | tail -1
+cat > $RV/grant3.sh <<'EOF'
+#!/bin/bash
+# The missing calibration row: a causal price for a temple step, measured the
+# same way corn and wood were (--gift). Two rates, so the slope is checked.
+set -u
+B=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+G() {
+  nice -n 10 $B/bin/rlab-r10 --force none --gift "$2" --blocks "$3" \
+    --seed 700000 --jobs 2 --out "$B/out/$1.jsonl" --resume > "$B/out/$1.txt" 2>&1
+  echo "done $1 $(wc -l < $B/out/$1.jsonl) blocks" >> $B/out/GRANT3.log
+}
+G w_gt6 'temple:1/6' 28
+G w_gt3 'temple:1/3' 28
+echo "GRANT3 DONE" >> $B/out/GRANT3.log
+EOF
+chmod +x $RV/grant3.sh; rm -f $RV/out/GRANT3.log
+nohup $RV/grant3.sh > /dev/null 2>&1 &
+echo launched; cat $RV/out/GRANT.log | tail -3; cat $RV/out/GRANT2.log 2>/dev/null

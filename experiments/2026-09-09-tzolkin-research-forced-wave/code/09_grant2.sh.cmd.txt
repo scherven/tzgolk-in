@@ -1,0 +1,23 @@
+# source: session c022ad4d subagent agent-a79d54e95e858af30.jsonl at 2026-09-09T21:01:04.499Z, Bash tool_use input, verbatim
+RV=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+cat > $RV/grant2.sh <<'EOF'
+#!/bin/bash
+# The Architecture depth ladder. C3 is worth +23.5 and C1 is not; where in the
+# track the money sits is exactly what `research_step_value` needs to be
+# re-based on. Small jobs count: this interleaves with grant.sh.
+set -u
+B=/private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/scratchpad/rv
+G() {
+  nice -n 10 $B/bin/rlab-r8 --force none --grant "$2" --blocks "$3" \
+    --seed 700000 --jobs 2 --out "$B/out/$1.jsonl" --resume > "$B/out/$1.txt" 2>&1
+  echo "done $1 $(wc -l < $B/out/$1.jsonl) blocks" >> $B/out/GRANT2.log
+}
+G g_C1 'C1' 32
+G g_C2 'C2' 32
+G g_A2 'A2' 32
+echo "GRANT2 DONE" >> $B/out/GRANT2.log
+EOF
+chmod +x $RV/grant2.sh
+rm -f $RV/out/GRANT2.log
+nohup $RV/grant2.sh > /dev/null 2>&1 &
+echo "launched $!"; cat /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/c022ad4d-2e63-463b-bc70-9327f34a42b4/tasks/bhgn75asa.output 2>/dev/null | tail -6

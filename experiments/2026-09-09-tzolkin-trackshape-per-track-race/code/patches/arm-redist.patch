@@ -1,0 +1,42 @@
+diff --git a/rs/src/eval.rs b/rs/src/eval.rs
+--- a/rs/src/eval.rs
++++ b/rs/src/eval.rs
+@@ -644,26 +644,26 @@
+ fn research_step_value(s: Science, level: u8) -> f32 {
+     match (s, level) {
+         // +1 corn on green Palenque spaces.
+-        (Science::Agriculture, 1) => 0.35,
++        (Science::Agriculture, 1) => 0.25,
+         // +1 on blue, and irrigation: corn from an exhausted jungle space.
+-        (Science::Agriculture, 2) => 0.45,
++        (Science::Agriculture, 2) => 0.31,
+         // +3 corn on green — the biggest single corn step in the game.
+-        (Science::Agriculture, 3) => 0.75,
++        (Science::Agriculture, 3) => 0.52,
+         // One extra block per gather, by type. Gold is worth the most and is
+         // gated behind the two below it.
+-        (Science::Extraction, 1) => 0.55,
+-        (Science::Extraction, 2) => 0.65,
+-        (Science::Extraction, 3) => 0.75,
++        (Science::Extraction, 1) => 0.18,
++        (Science::Extraction, 2) => 0.22,
++        (Science::Extraction, 3) => 0.25,
+         // +1 corn, then +2 points, on every build. Then a block off the price.
+-        (Science::Architecture, 1) => 0.30,
+-        (Science::Architecture, 2) => 0.85,
+-        (Science::Architecture, 3) => 0.80,
++        (Science::Architecture, 1) => 0.52,
++        (Science::Architecture, 2) => 1.48,
++        (Science::Architecture, 3) => 1.40,
+         // Foresight: use the next Chichen space when yours is taken.
+-        (Science::Theology, 1) => 0.45,
++        (Science::Theology, 1) => 0.52,
+         // Devout: a block buys one more temple step alongside a skull.
+-        (Science::Theology, 2) => 0.65,
++        (Science::Theology, 2) => 0.75,
+         // A second skull from Yaxchilan 4.
+-        (Science::Theology, 3) => 0.90,
++        (Science::Theology, 3) => 1.04,
+         _ => 0.0,
+     }
+ }

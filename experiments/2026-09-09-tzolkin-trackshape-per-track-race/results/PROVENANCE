@@ -1,0 +1,15 @@
+built            2026-09-10T03:21:44Z
+pinned rev       5a8f9d19df1ae5d0416fe46f3fb155d40068e377
+tree             /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/trackshape/tree  (git archive of $PIN + src/bin/trackrace.rs + harness.patch)
+rustc            rustc 1.92.0 (ded5c06cf 2025-12-08)
+harness binary   /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/trackshape/bin/trackrace-harness
+  sha256         e9a716a229df4639f82c5d9175767552d5d2587719cb6ab975c1dd6e11fc7fcc
+head binary      /Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/trackshape/bin/trackrace-head
+  sha256         97b9a6db8724b0332ff5cc66d1d4ed4db2b9846e1a45058dd9f4ba04d4d9b01a
+patch            arm-both.patch  sha256 33e6e4dd51e906d82545a2bda68aabce84575dcb80566641bc925f3cfe7d986b
+patch            arm-mirror.patch  sha256 c6c62e01e74445a073dcb63360fc1d59daccde54dc7a5bd1dbc3aed511007290
+patch            arm-nostep2.patch  sha256 66d806afaa24c7693599aeee910f786bf59298d34bf6b74b24132c11a9663ca3
+patch            arm-redist.patch  sha256 55921e456c1a5cb3b1d24b1f169ab82c78dc8bf4e84ecccfd622ccaebe15e733
+patch            arm-step2x.patch  sha256 23fec572604b4fb42a29a70f60ff821d4a1ee92fc3c003032581d655b389753f
+patch            harness.patch  sha256 4cb263b0c859500ddf739ebf9eb7338bd09c9d44fb6eaa85a7d36c85317420db
+trackrace.rs     sha256 b87a764ec97d84bbf4a5bd74c6090566b6b5760739cd66da54d99217e19cbcbf

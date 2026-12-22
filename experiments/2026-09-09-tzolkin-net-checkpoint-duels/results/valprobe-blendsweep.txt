@@ -1,0 +1,17 @@
+/Users/simonchervenak/Documents/GitHub/tzgolk-in/rs/data/replay-champ/gen0020-007-20260910T001923Z.tzr
+  277527 records, probing [0, 277527) every 18 -> 15418 probed
+  probed 15419
+
+                                         rmse against z_rel, lower better
+  heuristic (eval.rs, today)             rmse 0.2702  r +0.6774  top1 0.585  sd 0.296 (tgt 0.360) slope 0.82  by day 0.3443 0.2586 0.1774
+  p2000.safetensors@0.2 rmse 0.2687  r +0.6732  top1 0.583  sd 0.208 (tgt 0.360) slope 1.17  by day 0.3284 0.2640 0.1927
+  p2000.safetensors@0.3 rmse 0.2649  r +0.6831  top1 0.588  sd 0.216 (tgt 0.360) slope 1.14  by day 0.3270 0.2592 0.1856
+  p2000.safetensors@0.4 rmse 0.2622  r +0.6890  top1 0.590  sd 0.225 (tgt 0.360) slope 1.10  by day 0.3266 0.2555 0.1798
+  p2000.safetensors@0.5 rmse 0.2606  r +0.6916  top1 0.593  sd 0.235 (tgt 0.360) slope 1.06  by day 0.3271 0.2530 0.1755
+  p2000.safetensors@0.6 rmse 0.2602  r +0.6918  top1 0.594  sd 0.246 (tgt 0.360) slope 1.01  by day 0.3286 0.2517 0.1726
+  p2000.safetensors@0.7 rmse 0.2610  r +0.6899  top1 0.593  sd 0.258 (tgt 0.360) slope 0.96  by day 0.3311 0.2516 0.1714
+  p2000.safetensors@1.0 rmse 0.2702  r +0.6774  top1 0.585  sd 0.296 (tgt 0.360) slope 0.82  by day 0.3443 0.2586 0.1774
+  root_value stored in the record        rmse 0.2509  r +0.7229  top1 0.624  sd 0.292 (tgt 0.360) slope 0.89  by day 0.3195 0.2408 0.1641
+
+  Day buckets are 0-8 / 9-17 / 18-26. `top1` is the share of positions
+  where the evaluator's best-placed seat is the one that actually won.
