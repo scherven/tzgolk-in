@@ -179,7 +179,6 @@ pub struct Scratch {
     obs: Vec<u8>,
     sp: Vec<u32>,
     sp_off: Vec<usize>,
-    full: Vec<f32>,
     af: Vec<u8>,
     ax: Vec<f32>,
     a1: Vec<f32>,
@@ -187,29 +186,84 @@ pub struct Scratch {
     q: Vec<f32>,
 }
 
-/// y[B][out] += x[B][in] · w[out][in]ᵀ without a BLAS (Linux, Windows):
-/// dot products over contiguous rows with 8 independent accumulators, which
-/// the compiler vectorises.
-#[cfg(any(not(target_os = "macos"), feature = "portable"))]
+/// y[B][out] += x[B][in] · w[out][in]ᵀ without a BLAS (Linux, Windows): with
+/// AVX2 and FMA where the CPU has them (checked at run time, so one build runs
+/// everywhere), else plain dot products the compiler vectorises.
+#[cfg(any(not(target_os = "macos"), feature = "portable", test))]
 fn portable_gemm(x: &[f32], w: &[f32], batch: usize, n_in: usize, n_out: usize, y: &mut [f32]) {
-    for bi in 0..batch {
-        let xr = &x[bi * n_in..(bi + 1) * n_in];
-        let yr = &mut y[bi * n_out..(bi + 1) * n_out];
-        for (o, yo) in yr.iter_mut().enumerate() {
-            let wr = &w[o * n_in..(o + 1) * n_in];
-            let mut acc = [0f32; 8];
-            let (xc, xt) = xr.split_at(n_in - n_in % 8);
-            let (wc, wt) = wr.split_at(n_in - n_in % 8);
-            for (a, b) in xc.chunks_exact(8).zip(wc.chunks_exact(8)) {
-                for k in 0..8 {
-                    acc[k] += a[k] * b[k];
+    assert!(x.len() >= batch * n_in && w.len() >= n_out * n_in && y.len() >= batch * n_out);
+    #[cfg(target_arch = "x86_64")]
+    if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
+        // SAFETY: the features were just checked, and the lengths above.
+        unsafe { avx2::gemm(x, w, batch, n_in, n_out, y) };
+        return;
+    }
+    for (o, wr) in w.chunks_exact(n_in).take(n_out).enumerate() {
+        for bi in 0..batch {
+            y[bi * n_out + o] += dot(&x[bi * n_in..(bi + 1) * n_in], wr);
+        }
+    }
+}
+
+/// Dot product with 8 independent accumulators, which the compiler vectorises.
+fn dot(x: &[f32], w: &[f32]) -> f32 {
+    let mut acc = [0f32; 8];
+    let (xc, wc) = (x.chunks_exact(8), w.chunks_exact(8));
+    let tail: f32 = xc.remainder().iter().zip(wc.remainder()).map(|(a, b)| a * b).sum();
+    for (a, b) in xc.zip(wc) {
+        for k in 0..8 {
+            acc[k] += a[k] * b[k];
+        }
+    }
+    acc.iter().sum::<f32>() + tail
+}
+
+#[cfg(all(target_arch = "x86_64", any(not(target_os = "macos"), feature = "portable", test)))]
+mod avx2 {
+    use std::arch::x86_64::*;
+
+    /// `portable_gemm` with AVX2 and FMA: four outputs at a time, each group's
+    /// weights used for the whole batch while they are in the L1 cache.
+    ///
+    /// # Safety
+    /// The CPU must have AVX2 and FMA, and the slices must hold
+    /// batch x n_in, n_out x n_in and batch x n_out numbers.
+    #[target_feature(enable = "avx2,fma")]
+    pub unsafe fn gemm(x: &[f32], w: &[f32], batch: usize, n_in: usize, n_out: usize, y: &mut [f32]) {
+        let mut o = 0;
+        while o + 4 <= n_out {
+            let wp: [*const f32; 4] = std::array::from_fn(|k| w.as_ptr().add((o + k) * n_in));
+            for bi in 0..batch {
+                let xr = x.as_ptr().add(bi * n_in);
+                let mut a = [_mm256_setzero_ps(); 4];
+                let mut b = [_mm256_setzero_ps(); 4];
+                let mut i = 0;
+                while i + 16 <= n_in {
+                    let x0 = _mm256_loadu_ps(xr.add(i));
+                    let x1 = _mm256_loadu_ps(xr.add(i + 8));
+                    for k in 0..4 {
+                        a[k] = _mm256_fmadd_ps(x0, _mm256_loadu_ps(wp[k].add(i)), a[k]);
+                        b[k] = _mm256_fmadd_ps(x1, _mm256_loadu_ps(wp[k].add(i + 8)), b[k]);
+                    }
+                    i += 16;
+                }
+                let yr = y.as_mut_ptr().add(bi * n_out + o);
+                for k in 0..4 {
+                    let mut lanes = [0f32; 8];
+                    _mm256_storeu_ps(lanes.as_mut_ptr(), _mm256_add_ps(a[k], b[k]));
+                    let mut s: f32 = lanes.iter().sum();
+                    for j in i..n_in {
+                        s += *xr.add(j) * *wp[k].add(j);
+                    }
+                    *yr.add(k) += s;
                 }
             }
-            let mut s: f32 = acc.iter().sum();
-            for (a, b) in xt.iter().zip(wt) {
-                s += a * b;
+            o += 4;
+        }
+        for o in o..n_out {
+            for bi in 0..batch {
+                y[bi * n_out + o] += super::dot(&x[bi * n_in..(bi + 1) * n_in], &w[o * n_in..(o + 1) * n_in]);
             }
-            *yo += s;
         }
     }
 }
@@ -576,11 +630,12 @@ impl Net {
             *v *= self.score_scale;
         }
 
-        self.policy.forward(&sc.z, b, &mut sc.full);
+        // One logit per legal action, from its own row of the policy layer: a
+        // decision has a few dozen legal actions out of thousands of ids.
+        let (p, w) = (&self.policy, self.width);
         logits.clear();
-        for (i, l) in legal.iter().enumerate() {
-            let row = &sc.full[i * self.n_actions..(i + 1) * self.n_actions];
-            logits.extend(l.iter().map(|&a| row[a as usize]));
+        for (z, l) in sc.z.chunks_exact(w).zip(legal) {
+            logits.extend(l.iter().map(|&a| p.b[a as usize] + dot(z, &p.w[a as usize * w..(a as usize + 1) * w])));
         }
         if let Some(h) = &self.act {
             let da = h.scale.len();
@@ -639,5 +694,34 @@ pub fn softmax(logits: &[f32], temp: f32, out: &mut Vec<f32>) {
     }
     for p in out.iter_mut() {
         *p /= z;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The matrix kernel (whichever this CPU gets) against the definition,
+    /// over sizes that hit every tail.
+    #[test]
+    fn gemm_matches_the_definition() {
+        let mut s = 1u32;
+        let mut r = || {
+            s = s.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (s >> 16) as f32 / 65536.0 - 0.5
+        };
+        for (batch, n_in, n_out) in [(1, 1, 1), (3, 7, 5), (2, 16, 4), (5, 33, 9), (4, 256, 128), (1, 448, 256)] {
+            let x: Vec<f32> = (0..batch * n_in).map(|_| r()).collect();
+            let w: Vec<f32> = (0..n_out * n_in).map(|_| r()).collect();
+            let y0: Vec<f32> = (0..batch * n_out).map(|_| r()).collect();
+            let mut y = y0.clone();
+            portable_gemm(&x, &w, batch, n_in, n_out, &mut y);
+            for b in 0..batch {
+                for o in 0..n_out {
+                    let want: f64 = y0[b * n_out + o] as f64 + (0..n_in).map(|i| x[b * n_in + i] as f64 * w[o * n_in + i] as f64).sum::<f64>();
+                    assert!((y[b * n_out + o] as f64 - want).abs() < 1e-4, "{batch}x{n_in}x{n_out} at {b},{o}: {} vs {want}", y[b * n_out + o]);
+                }
+            }
+        }
     }
 }
