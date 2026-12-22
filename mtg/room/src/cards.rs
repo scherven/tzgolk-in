@@ -44,11 +44,13 @@ impl CardPool {
     /// unsupported. A supported card can still misbehave in play; the audit
     /// (`room audit`) is what checks behaviour.
     pub fn is_supported(&self, name: &str) -> bool {
-        self.supported
-            .get(name)
-            .or_else(|| name.split(" // ").next().and_then(|front| self.supported.get(front)))
-            .copied()
-            .unwrap_or(false)
+        if let Some(&whole) = self.supported.get(name) {
+            return whole;
+        }
+        // Coverage lists a two-part card ("A // B") as two rows: both must be
+        // supported. A back it has no row for doesn't count against the card.
+        let mut faces = name.split(" // ").map(|face| self.supported.get(face).copied());
+        faces.next().flatten() == Some(true) && faces.all(|face| face != Some(false))
     }
 }
 
@@ -74,4 +76,23 @@ fn load_coverage(path: &Path) -> Result<HashMap<String, bool>, String> {
         map.insert(row.card_name, row.supported);
     }
     Ok(map)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn both_halves_of_a_two_part_card_must_be_supported() {
+        let rows = [("Central Elevator", true), ("Promising Stairs", false), ("Moldering Gym", true), ("Weight Room", true)];
+        let pool = CardPool {
+            db: CardDatabase::default(),
+            supported: rows.iter().map(|&(name, ok)| (name.to_string(), ok)).collect(),
+        };
+        assert!(pool.is_supported("Central Elevator"));
+        assert!(!pool.is_supported("Central Elevator // Promising Stairs"));
+        assert!(pool.is_supported("Moldering Gym // Weight Room"));
+        assert!(pool.is_supported("Moldering Gym // No Row"));
+        assert!(!pool.is_supported("No Row // Weight Room"));
+    }
 }
