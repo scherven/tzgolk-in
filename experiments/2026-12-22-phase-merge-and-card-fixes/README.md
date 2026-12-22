@@ -74,7 +74,9 @@ Coverage, counting every card in the set and not just the draft pool:
   - The 10 FDN cards with occasional CastNotCompletable refusals: not investigated.
   - The other unsupported cards each need something the engine lacks, such as a scope on regenerate, a source filter on can't-be-targeted, or spell mastery's "instead" on a later line.
 
-Still open before merging: the no-ban ORI play check and the FDN recheck. They need a release room build, which waits for the night queue.
+**Play check before merging:** queued 05:20 as night-queue steps `306-a-room-build` and `306-b-room-check` (`code/room-build.sh`, `code/room-check.sh`), to run after the other session's timings.
+- 50 rooms (600 games) of heuristic agents per set and arm: the fix branch with its still-unsupported cards banned (ORI, FDN, DSK), the fix branch with nothing banned (ORI, DSK), and base b0bbee8ebc (ORI, FDN).
+- The program is an `iter` build (32 code units, shared generics), not a release build, so compare its refusals and unfinished games with base, not its speed.
 
 ## Verdict
 
