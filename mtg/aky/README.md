@@ -25,9 +25,10 @@ game = all of it as selfplay::Game;  puzzle, check and bin/aky-play use game
 | `differences.rs` | the deliberate differences in options, by name; brings a view from phase to what ours must be (tests only) | done |
 | `cards.rs` | tables per card and ability, made at the start | W1 |
 | `from_aky.rs` | engine to `View` | W1 |
-| `support.rs` | positions for tests in both engines, the pairing of card numbers, moves in words; all inputs of a decision to compare (`Inputs`); golden lines | our side done; phase's W1, `Golden::of` W2 |
-| `from_phase.rs` | phase to `View`, for tests only | W2 |
-| `encode.rs`, `answers.rs`, `heuristic.rs`, `steps.rs` | `View` to bytes, ids, rows; combat one creature at a time | W2 |
+| `support.rs` | positions for tests in both engines, the pairing of card numbers, moves in words; all inputs of a decision to compare (`Inputs`); golden lines | our side and `Golden::of` done; phase's W1 |
+| `from_phase.rs` | phase to `View`, for tests only | done |
+| `encode.rs`, `answers.rs`, `heuristic.rs`, `steps.rs` | `View` to bytes, ids, rows; combat one creature at a time | done |
+| `check_encoder.rs` | `check encoder` and `check golden`: phase's games, its inputs against ours | done |
 | `layer.rs` | which engine questions reach the seat, options and moves, silent and forced ones | W3 |
 | `game.rs`, `check.rs`, `bin/aky-play.rs` | the game, large checks, the program | loop, worlds, `leaks`, `replay` written; the rest W4 |
 | `floor/lookahead.rs` | playing an option out in dealt worlds | W5 |

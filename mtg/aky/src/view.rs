@@ -170,6 +170,7 @@ pub struct Obj {
     pub toughness: i32,
     /// Damage marked.
     pub damage: u32,
+    /// Of a planeswalker on the battlefield, else 0.
     pub loyalty: u32,
     /// Counters of all kinds together, loyalty included.
     pub counters: u32,
@@ -252,7 +253,9 @@ impl Obj {
 pub struct Entry {
     pub controller: u8,
     /// The spell itself, or the ability's source; None once that has ceased to
-    /// exist (a dead token). A source that changed zones is followed.
+    /// exist (a dead token). A source that changed zones is followed. None as well
+    /// if it went where a view doesn't show it (a library, the opponent's hand):
+    /// then `name` still says what the seat's view of phase calls it.
     pub source: Option<Id>,
     /// Its current name, where it is now.
     pub name: Option<Name>,

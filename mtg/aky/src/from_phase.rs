@@ -247,7 +247,7 @@ fn object(s: &GameState, o: &GameObject) -> Result<Obj, String> {
         power: o.power(Reader::Outside).unwrap_or(0),
         toughness: o.toughness(Reader::Outside).unwrap_or(0),
         damage: o.damage_marked(Reader::Outside),
-        loyalty: if on { o.loyalty(Reader::Outside).unwrap_or(0) } else { 0 },
+        loyalty: if on && types & Types::PLANESWALKER != 0 { o.loyalty(Reader::Outside).unwrap_or(0) } else { 0 },
         counters: o.counters(Reader::Outside).values().sum(),
         attachments: o.attachments.len() as u32,
         mana_value: o.mana_cost.mana_value(),

@@ -28,7 +28,9 @@ use selfplay::game::Game;
 use crate::act::Act;
 use crate::check::EXPECTED;
 use crate::encode::Decision;
-use crate::support::{dropped_numbers, test_file, Golden};
+use crate::names::HIDDEN;
+use crate::support::{diff, dropped_numbers, test_file, Golden};
+use crate::view::Zone;
 use crate::{from_phase, steps};
 
 /// What a decision gives a net, whichever encoder made it; sparse ids sorted.
@@ -166,6 +168,8 @@ struct Tally {
     struck: usize,
     /// Compared once more as if a floor judged them.
     as_floor: usize,
+    /// Decisions whose position, read anew by `from_phase::position`, gave the same view.
+    positions: usize,
     /// Rows in which phase leaves out a number that a game here writes.
     dropped_numbers: usize,
     /// Options without an id.
@@ -198,6 +202,7 @@ impl Tally {
         self.advised += t.advised;
         self.struck += t.struck;
         self.as_floor += t.as_floor;
+        self.positions += t.positions;
         self.dropped_numbers += t.dropped_numbers;
         self.unnamed += t.unnamed;
         self.wrong += t.wrong;
@@ -278,7 +283,7 @@ fn players(deal: u64) -> [(u8, f64); 2] {
 }
 
 /// One phase game; `each` sees every decision a seat is asked, with its number.
-fn play(deal: u64, each: &mut dyn FnMut(&PlayDecision, usize, &mut SmallRng)) {
+fn play(deal: u64, each: &mut dyn FnMut(&PlayGame, &PlayDecision, usize, &mut SmallRng)) {
     let mut rng = SmallRng::seed_from_u64(deal ^ 0xE4C0);
     let mut g = PlayGame::new(2, deal);
     let who = players(deal);
@@ -286,7 +291,7 @@ fn play(deal: u64, each: &mut dyn FnMut(&PlayDecision, usize, &mut SmallRng)) {
     let mut k = 0;
     while let Some(seat) = g.to_move() {
         let d = g.decision();
-        each(d, k, &mut rng);
+        each(&g, d, k, &mut rng);
         let live: Vec<usize> = (0..d.ids.len()).filter(|&i| d.ids[i] != u16::MAX).collect();
         let i = if rng.gen_bool(who[usize::from(seat)].1) {
             live[rng.gen_range(0..live.len())]
@@ -308,9 +313,24 @@ fn as_floor(d: &PlayDecision, rng: &mut SmallRng) -> PlayDecision {
     d
 }
 
+/// `from_phase::position` at a decision: the same view as from the decision, but for the
+/// opponent's hand. It is asked with a world the seat may play on in: the game's own
+/// state with the hidden cards dealt anew. What the seat sees (`d.view`) would not do:
+/// phase's filter drops which abilities have been used up and who may look at a card.
+/// False if it can't be asked: a later step of a declaration, in which the creatures
+/// before this one stay out.
+fn again(g: &PlayGame, d: &PlayDecision, o: &Decision) -> Result<bool, Vec<String>> {
+    if d.step.as_ref().is_some_and(|s| steps::start(&o.view).is_none_or(|t| t.asked() != s.asked())) {
+        return Ok(false);
+    }
+    let mut p = from_phase::position(&g.world(), d.me, &d.deck).map_err(|e| vec![e])?;
+    p.opp_hand.clone_from(&o.view.opp_hand);
+    if p == *o.view { Ok(true) } else { Err(diff(&p, &o.view)) }
+}
+
 fn compare_game(deal: u64) -> Tally {
     let mut t = Tally { games: 1, ..Tally::default() };
-    play(deal, &mut |d, k, rng| {
+    play(deal, &mut |g, d, k, rng| {
         let at = format!("game {deal} decision {k} {}", format!("{:.60?}", d.view.waiting_for).chars().take(60).collect::<String>());
         let Some(mut o) = t.compare(d, &at) else { return };
         if d.mode != combat::FLOOR {
@@ -320,6 +340,14 @@ fn compare_game(deal: u64) -> Tally {
             t.as_floor += 1;
             if a != b {
                 t.fail(&format!("{at}, as with a floor"), vec![bytes(&a.rows, &b.rows, D_ACT)]);
+            }
+        }
+        // Only where the game asks as `position` does: in steps, from the first one.
+        if d.mode == combat::STEPS && d.step.as_ref().is_none_or(|s| s.attacks().is_empty() && s.blocks().is_empty()) {
+            match again(g, d, &o) {
+                Ok(true) => t.positions += 1,
+                Ok(false) => {}
+                Err(wrong) => t.fail(&format!("{at}, by its position"), wrong),
             }
         }
         t.dropped_numbers += dropped_numbers(&o);
@@ -424,11 +452,11 @@ fn rarities(d: &PlayDecision, g: &Golden, o: &Decision) -> Vec<(String, usize)> 
         ("blocks", !v.ask.waiting.name().starts_with("Declare") && v.attackers().iter().any(|a| !a.blockers.is_empty()), 4),
         ("a number phase drops", o.like_phase && g.mode == combat::FLOOR && dropped_numbers(o) > 0, 6),
         ("a creature targeted before", v.ask.before.is_some(), 3),
-        ("a hidden card", v.objs.iter().any(|o| o.name.text == crate::names::HIDDEN), 2),
-        ("an emblem", v.objs.iter().any(|o| o.zone == crate::view::Zone::Command), 2),
+        ("a hidden card", v.objs.iter().any(|o| o.name.text == HIDDEN), 2),
+        ("an emblem", v.objs.iter().any(|o| o.zone == Zone::Command), 2),
         ("a copy or token with counters", v.objs.iter().any(|o| o.token && o.counters > 0), 2),
         ("a source that is gone", v.stack.iter().any(|e| e.name.is_none()), 2),
-        ("an ability on the stack", v.stack.iter().any(|e| e.name.is_some() && e.source.and_then(|s| v.obj(s)).is_some_and(|o| o.zone != crate::view::Zone::Stack)), 3),
+        ("an ability on the stack", v.stack.iter().any(|e| e.name.is_some() && e.source.and_then(|s| v.obj(s)).is_some_and(|o| o.zone != Zone::Stack)), 3),
         ("more creatures than places", creatures(0).max(creatures(1)) > 12, 2),
         ("more options than places", o.unnamed > 0, 1),
         ("negative power", v.objs.iter().any(|o| o.on_battlefield() && o.power < 0), 2),
@@ -452,7 +480,7 @@ pub fn golden(args: &[String]) {
     let (mut wrong, mut wanted) = (Vec::new(), BTreeMap::new());
     let one = |deal: u64| {
         let mut out: Vec<(Vec<(String, usize)>, Line)> = Vec::new();
-        play(deal, &mut |d, k, rng| {
+        play(deal, &mut |_, d, k, rng| {
             let asked = [Some(d.clone()), (d.mode != combat::FLOOR && k % 4 == 0).then(|| as_floor(d, rng))];
             for d in asked.iter().flatten() {
                 let Ok(o) = ours(d) else { continue };
