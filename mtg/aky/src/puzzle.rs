@@ -176,6 +176,8 @@ impl End {
     }
 }
 
+const GOALS: [&str; 10] = ["win", "survive", "land", "cast", "keep", "kill", "alive", "pt", "open", "open-at"];
+
 /// Each goal and whether the finished game met it: `mtg_room::puzzle::grade` goal
 /// by goal (win, survive, land, cast, keep, kill, alive, pt, open, open-at). A game
 /// that ended in a panic or with a refused move meets none.
@@ -183,7 +185,7 @@ impl End {
 /// `open:A|B`: a decision left at least two options open, and among those one naming A
 /// and one naming B. `open-at:W`: the same for a decision waiting for W; an attack or
 /// block counts where some creature's step had two open options. A goal of another
-/// name is an error, never a goal that isn't met.
+/// name is an error, never a goal that isn't met ([`main`] looks before it plays).
 pub fn grade(p: &Puzzle, end: &End, seen: &[Seen]) -> Vec<(String, bool)> {
     let on = |side: u8, name: &str| end.battlefield.iter().filter(|o| o.controller == side && o.name == name).count();
     let start_on = |side: &Side, name: &str| side.battlefield.iter().filter(|c| c.name() == name).count();
@@ -372,6 +374,11 @@ type Done = (usize, usize, u64, Vec<(String, bool)>, serde_json::Value);
 pub fn main(args: &[String]) {
     let a = Args::parse(args);
     let puzzles = load_puzzles(a.req("file")).unwrap_or_else(|e| die(&e));
+    for (p, g) in puzzles.iter().flat_map(|p| p.goals.iter().map(move |g| (p, g))) {
+        if !GOALS.contains(&g.split(':').next().unwrap_or_default()) {
+            die(&format!("{}: no goal is called {g:?}", p.name));
+        }
+    }
     let specs: Vec<&str> = a.req("agents").split(',').collect();
     let agents: Vec<Player> = specs.iter().map(|s| Player::parse(s)).collect();
     let opps: Vec<Player> = puzzles.iter().map(|p| Player::parse(p.opp_agent.as_deref().unwrap_or("heuristic"))).collect();
@@ -382,6 +389,11 @@ pub fn main(args: &[String]) {
         let safe: String = spec.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
         dir.join(format!("puzzles-{safe}.jsonl"))
     };
+    let mut paths: Vec<_> = specs.iter().map(|s| path(s)).collect();
+    paths.sort();
+    if paths.windows(2).any(|w| w[0] == w[1]) {
+        die("two agents would write to the same file: run them one after the other");
+    }
     let create = |spec: &str| std::fs::File::create(path(spec)).unwrap_or_else(|e| die(&format!("{}: {e}", path(spec).display())));
     let files: Vec<Mutex<std::fs::File>> = specs.iter().map(|s| Mutex::new(create(s))).collect();
 
