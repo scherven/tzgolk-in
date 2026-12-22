@@ -1,0 +1,28 @@
+Outputs of the commands in code/session_commands.sh, copied verbatim from the session transcript (truncated at 6000 chars each).
+
+---- 2026-12-10T14:38:30Z  tool_use toolu_01GYSebt31Ec1dZyp3zxDiDW
+habits: 1/21 iterationshabits: 2/21 iterationshabits: 3/21 iterationshabits: 4/21 iterationshabits: 5/21 iterationshabits: 6/21 iterationshabits: 7/21 iterationshabits: 8/21 iterationshabits: 9/21 iterationshabits: 10/21 iterationshabits: 11/21 iterationshabits: 12/21 iterationshabits: 13/21 iterationshabits: 14/21 iterationshabits: 15/21 iterationshabits: 16/21 iterationshabits: 17/21 iterationshabits: 18/21 iterationshabits: 19/21 iterationshabits: 20/21 iterationshabits: 21/21 iterations
+wrote brass/data.nosync/habits/4p-lead.jsonl
+wrote brass/data.nosync/habits/4p-b.jsonl
+[0, 100, 200] [1800, 1900, 2000] [2400, 2500, 2600]
+['games', 'habits', 'iter']
+
+---- 2026-12-10T14:38:57Z  tool_use toolu_01ESEjoJMH4V9BGVJYWD1Daq
+habit             L0    B800   L400  B1200  L800  B1600  L1200 B2000  L1600 B2400  L2000 B2600  
+cotton              0.05   0.05   0.05   0.04   0.04   0.03   0.03   0.04   0.01   0.04   0.04   0.03 
+develops            2.37   2.46   2.34   2.27   2.44   2.29   2.34   2.21   2.27   2.25   2.32   2.20 
+double_links        2.14   2.02   2.04   2.05   2.22   2.16   2.17   2.12   2.22   2.14   2.10   2.17 
+loans_canal         2.95   2.96   2.86   2.76   2.95   2.81   2.89   2.78   2.87   2.74   2.84   2.75 
+loans_rail          0.64   0.57   0.70   0.70   0.74   0.63   0.72   0.68   0.72   0.71   0.64   0.73 
+manu_III_plus       0.28   0.27   0.30   0.25   0.31   0.30   0.23   0.28   0.27   0.25   0.27   0.28 
+money_end          27.54  26.59  25.35  27.35  25.48  24.69  26.00  24.43  25.16  25.47  24.93  26.18 
+pottery_I           0.71   0.70   0.72   0.73   0.68   0.69   0.70   0.68   0.70   0.69   0.71   0.69 
+pottery_III_plus    0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00 
+pottery_II_built    0.03   0.03   0.02   0.02   0.01   0.02   0.01   0.01   0.01   0.01   0.01   0.01 
+pottery_II_dev      0.07   0.09   0.07   0.06   0.04   0.06   0.07   0.04   0.04   0.03   0.05   0.04 
+r12_network         0.71   0.65   0.70   0.79   0.65   0.74   0.73   0.76   0.78   0.74   0.83   0.85 
+r1_scout            0.52   0.59   0.58   0.47   0.62   0.58   0.47   0.50   0.45   0.51   0.43   0.46 
+r2_develop          0.38   0.38   0.39   0.40   0.38   0.36   0.36   0.39   0.38   0.40   0.35   0.38 
+scouts              1.50   1.53   1.45   1.44   1.51   1.43   1.40   1.48   1.28   1.40   1.33   1.28 
+sells               2.65   2.61   2.76   2.79   2.73   2.83   2.78   2.85   2.89   2.85   2.86   2.89 
+vp_pottery          7.02   6.84   7.09   7.12   6.76   6.92   6.88   6.92   7.03   6.83   7.19   6.93

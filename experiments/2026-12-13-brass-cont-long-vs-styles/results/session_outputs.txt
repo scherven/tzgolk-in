@@ -1,0 +1,53 @@
+Outputs of the commands in code/session_commands.sh, copied verbatim from the session transcript (truncated at 6000 chars each).
+
+---- 2026-12-13T22:27:03Z  tool_use toolu_01B7PwrifdsHbb8PDtkncs4U
+vs 3 x 4p-b, 4000 deals
+ iter           4p-cont         4p-styles
+ 3200     +1.35 ± 0.16      +1.71 ± 0.15 
+ 3230     +1.12 ± 0.16      +1.76 ± 0.15 
+ 3260     +1.58 ± 0.16      +1.69 ± 0.15 
+ 3290     +1.20 ± 0.16      +1.63 ± 0.15 
+ 3320     +1.13 ± 0.16      +1.73 ± 0.16 
+ 3350     +1.49 ± 0.16      +1.66 ± 0.16 
+ 3370     +1.39 ± 0.16      +1.87 ± 0.16 
+ mean     +1.32             +1.72        
+
+vs 3 x 4p-a, 4000 deals
+ iter           4p-cont         4p-styles
+ 3200     +2.73 ± 0.18      +2.97 ± 0.18 
+ 3230     +2.73 ± 0.18      +2.99 ± 0.18 
+ 3260     +3.10 ± 0.18      +2.85 ± 0.18 
+ 3290     +2.88 ± 0.18      +3.00 ± 0.18 
+ 3320     +3.33 ± 0.18      +3.16 ± 0.18 
+ 3350     +3.29 ± 0.18      +3.12 ± 0.18 
+ 3370     +3.35 ± 0.18      +3.67 ± 0.18 
+ mean     +3.06             +3.11
+
+---- 2026-12-13T22:27:06Z  tool_use toolu_01M8PCWjmBR5k26jW4137Tqs
+vs 3 x 4p-b, 4000 deals
+ iter           4p-cont         4p-styles
+ 1500     +1.46 ± 0.15      +1.35 ± 0.15 
+ 2000     +1.98 ± 0.15      +1.78 ± 0.15 
+ 2500     +1.73 ± 0.15      +1.67 ± 0.15 
+ 3000     +1.85 ± 0.16      +1.68 ± 0.16 
+ mean     +1.76             +1.62        
+
+vs 3 x 4p-a, 4000 deals
+ iter           4p-cont         4p-styles
+ 1500     +1.15 ± 0.19      +1.53 ± 0.19 
+ 2000     +1.45 ± 0.19      +1.63 ± 0.19 
+ 2500     +1.66 ± 0.18      +2.26 ± 0.19 
+ 3000     +2.43 ± 0.18      +3.11 ± 0.18 
+ mean     +1.67             +2.13        
+-cont/nets alone vs 3 x other -0.41 ± 0.15 win 0.241
+-styles/ne alone vs 3 x other -0.71 ± 0.16 win 0.232
+
+---- 2026-12-13T22:38:41Z  tool_use toolu_013SxZG89mBdqfSd8XZBPnTs
+03370 alone vs 3 x 01110 0.46 ± 0.16
+01110 alone vs 3 x 03370 -3.01 ± 0.16
+03370 alone vs 3 x 02000 0.05 ± 0.16
+02000 alone vs 3 x 03370 -1.83 ± 0.16
+03370 alone vs 3 x 02700 0.37 ± 0.15
+02700 alone vs 3 x 03370 -1.61 ± 0.16
+03370 alone vs 3 x 03000 0.46 ± 0.15
+03000 alone vs 3 x 03370 -0.94 ± 0.15

@@ -1,0 +1,79 @@
+Outputs of the commands in code/session_commands.sh, copied verbatim from the session transcript (truncated at 6000 chars each).
+
+---- 2026-12-14T14:25:07Z  tool_use toolu_01UEAdf3gFr88DX1nK6MtnhY
+vs 3 x 4p-b, 4000 deals
+ iter           4p-cont
+ 3370     +1.39 ± 0.16 
+ 4000     +1.83 ± 0.17 
+ 4500     +1.86 ± 0.16 
+ 5000     +2.24 ± 0.16 
+ 5500     +2.75 ± 0.16 
+ 5900     +2.63 ± 0.16 
+ 5950     +2.66 ± 0.16 
+ 6010     +2.45 ± 0.16 
+ mean     +2.23        
+
+vs 3 x 4p-a, 4000 deals
+ iter           4p-cont
+ 3370     +3.35 ± 0.18 
+ 4000     +3.76 ± 0.18 
+ 4500     +3.04 ± 0.19 
+ 5000     +3.30 ± 0.18 
+ 5500     +3.85 ± 0.18 
+ 5900     +4.77 ± 0.18 
+ 5950     +4.10 ± 0.18 
+ 6010     +3.79 ± 0.18 
+ mean     +3.75        
+i6010 alone vs 3 x i3370
+{"a":"net:brass/data.nosync/runs/4p-cont/nets/i06010.safetensors","b":"net:brass/data.nosync/runs/4p-cont/nets/i03370.safetensors","deals":4000,"games":16000,"margin":1.0705000915527343,"margin_ci95":0.15842352626792908,"players":4,"rules_version":2,"win":0.28328125,"win_ci95":0.0066934871431781765}
+
+i3370 alone vs 3 x i6010
+{"a":"net:brass/data.nosync/runs/4p-cont/nets/i03370.safetensors","b":"net:brass/data.nosync/runs/4p-cont/nets/i06010.safetensors","deals":4000,"games":16000,"margin":-2.165437521457672,"margin_ci95":0.15895961232615272,"players":4,"rules_version":2,"win":0.198,"win_ci95":0.005860208627795567}
+
+i6010 alone vs 3 x i4500
+{"a":"net:brass/data.nosync/runs/4p-cont/nets/i06010.safetensors","b":"net:brass/data.nosync/runs/4p-cont/nets/i04500.safetensors","deals":4000,"games":16000,"margin":0.6803542294502258,"margin_ci95":0.15399055244378768,"players":4,"rules_version":2,"win":0.267,"win_ci95":0.006503133251404419}
+
+i4500 alone vs 3 x i6010
+{"a":"net:brass/data.nosync/runs/4p-cont/nets/i04500.safetensors","b":"net:brass/data.nosync/runs/4p-cont/nets/i06010.safetensors","deals":4000,"games":16000,"margin":-1.2934375071525575,"margin_ci95":0.15612272709856104,"players":4,"rules_version":2,"win":0.21709375,"win_ci95":0.006106069707127494}
+
+---- 2026-12-15T14:19:04Z  tool_use toolu_01CQgHqQxaNRxmnatrwnPSa9
+USER               PID  %CPU %MEM      VSZ    RSS   TT  STAT STARTED      TIME COMMAND
+simonchervenak    1258 259.3  0.7 488853968 186912   ??  R     9:18AM   0:14.01 /Users/simonchervenak/Documents/GitHub/tzgolk-in/brass/data.nosync/run
+simonchervenak    1279 256.6  0.9 488860112 228560   ??  R     9:19AM   0:05.72 /Users/simonchervenak/Documents/GitHub/tzgolk-in/brass/data.nosync/run
+simonchervenak   98626  98.5  8.4 489056496 2104192   ??  Rs   Sun08AM 1007:42.30 /System/Library/ExtensionKit/Extensions/LoginItems.appex/Contents/Ma
+simonchervenak   94792  33.5  1.1 488677648 285440   ??  S     8:05AM  17:45.50 /Library/Frameworks/Python.framework/Versions/3.10/Resources/Python.ap
+_windowserver    91233  25.7  0.3 491075184  86944   ??  Ss   Thu05AM 792:39.89 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowS
+
+vs 3 x 4p-b, 4000 deals
+ iter           4p-cont
+ 6010     +2.45 ± 0.16 
+ 7000     +2.89 ± 0.16 
+ 8000     +2.41 ± 0.17 
+ 9000     +2.68 ± 0.17 
+10000     +3.13 ± 0.16 
+11000     +2.86 ± 0.16 
+11500     +2.84 ± 0.17 
+12000     +3.52 ± 0.16 
+12060     +3.53 ± 0.16 
+ mean     +2.92        
+
+vs 3 x 4p-a, 4000 deals
+ iter           4p-cont
+ 6010     +3.79 ± 0.18 
+ 7000     +3.36 ± 0.18 
+ 8000     +3.78 ± 0.19 
+ 9000     +4.51 ± 0.18 
+10000     +5.61 ± 0.18 
+11000     +5.56 ± 0.18 
+11500     +5.69 ± 0.18 
+12000     +5.72 ± 0.18 
+12060     +5.69 ± 0.17 
+ mean     +4.86        
+i12060 alone vs 3 x i06010
++0.97 ± 0.15
+i06010 alone vs 3 x i12060
+-2.77 ± 0.16
+i12060 alone vs 3 x i09000
++0.66 ± 0.15
+i09000 alone vs 3 x i12060
+-1.45 ± 0.16

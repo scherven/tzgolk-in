@@ -1,0 +1,30 @@
+## 4p-cotton
+i00025-vs-bot_greedy.json                                              margin  +74.11 ± 1.30  win 0.995  deals 200
+i00025-vs-i00010.json                                                  margin   -0.15 ± 0.67  win 0.248  deals 200
+i00050-vs-bot_greedy.json                                              margin  +72.31 ± 1.46  win 0.984  deals 200
+i00050-vs-i00030.json                                                  margin   +0.35 ± 0.70  win 0.278  deals 200
+i00075-vs-bot_greedy.json                                              margin  +76.36 ± 1.39  win 0.991  deals 200
+i00075-vs-i00030.json                                                  margin   +0.76 ± 0.71  win 0.261  deals 200
+i00100-vs-bot_greedy.json                                              margin  +76.40 ± 1.27  win 0.993  deals 200
+i00100-vs-i00030.json                                                  margin   +1.40 ± 0.70  win 0.288  deals 200
+i00125-vs-bot_greedy.json                                              margin  +74.37 ± 1.28  win 0.989  deals 200
+i00125-vs-i00100.json                                                  margin   +0.18 ± 0.66  win 0.267  deals 200
+i00150-vs-bot_greedy.json                                              margin  +75.92 ± 1.36  win 0.993  deals 200
+i00150-vs-i00100.json                                                  margin   -0.63 ± 0.71  win 0.227  deals 200
+## 4p-cotton-nan
+i00025-vs-bot_greedy.json                                              margin  +74.86 ± 1.27  win 0.991  deals 200
+i00025-vs-i00010.json                                                  margin   -0.08 ± 0.68  win 0.256  deals 200
+i00050-vs-bot_greedy.json                                              margin  +69.54 ± 1.44  win 0.980  deals 200
+i00050-vs-i00030.json                                                  margin   +0.03 ± 0.69  win 0.250  deals 200
+i00075-vs-bot_greedy.json                                              margin  +68.84 ± 1.52  win 0.983  deals 200
+i00075-vs-i00030.json                                                  margin   +0.87 ± 0.70  win 0.274  deals 200
+i00100-vs-bot_greedy.json                                              margin   -7.13 ± 1.11  win 0.103  deals 200
+i00100-vs-i00030.json                                                  margin  -94.03 ± 1.50  win 0.000  deals 200
+i00125-vs-bot_greedy.json                                              margin   -7.13 ± 1.11  win 0.103  deals 200
+i00125-vs-i00100.json                                                  margin   -0.00 ± 0.00  win 0.258  deals 200
+i00150-vs-bot_greedy.json                                              margin   -7.13 ± 1.11  win 0.103  deals 200
+i00150-vs-i00100.json                                                  margin   -0.00 ± 0.00  win 0.258  deals 200
+i00175-vs-bot_greedy.json                                              margin   -7.13 ± 1.11  win 0.103  deals 200
+i00175-vs-i00100.json                                                  margin   -0.00 ± 0.00  win 0.258  deals 200
+i00200-vs-bot_greedy.json                                              margin   -7.13 ± 1.11  win 0.103  deals 200
+i00200-vs-i00100.json                                                  margin   -0.00 ± 0.00  win 0.258  deals 200

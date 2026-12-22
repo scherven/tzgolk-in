@@ -1,0 +1,15 @@
+Outputs of the commands in code/session_commands.sh, copied verbatim from the session transcript (truncated at 6000 chars each).
+
+---- 2026-12-09T13:59:31Z  tool_use toolu_01CA2DLf4YSjrY7F4mM73KUq
+{"a":"net:data.nosync/runs/pilot-b/nets/i02600.safetensors","b":"net:data.nosync/runs/pilot-a/nets/i02550.safetensors","deals":1000,"games":2000,"margin":8.457,"margin_ci95":0.8631660533856259,"players":2,"rules_version":1,"win":0.689,"win_ci95":0.021111667601326763}
+
+real	0m1.621s
+user	0m14.501s
+sys	0m0.111s
+{"a":"search:data.nosync/runs/pilot-b/nets/i02600.safetensors@32,8","b":"net:data.nosync/runs/pilot-b/nets/i02600.safetensors","deals":100,"games":200,"margin":-9.775,"margin_ci95":3.226548424768135,"players":2,"rules_version":1,"win":0.27,"win_ci95":0.06294356619427062}
+
+real	0m3.660s
+user	0m39.702s
+sys	0m0.276s
+2.5G	data.nosync/runs/pilot-a
+2.5G	data.nosync/runs/pilot-b

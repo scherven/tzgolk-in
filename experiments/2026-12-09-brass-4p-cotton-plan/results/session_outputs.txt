@@ -1,0 +1,59 @@
+Outputs of the commands in code/session_commands.sh, copied verbatim from the session transcript (truncated at 6000 chars each).
+
+---- 2026-12-09T18:17:51Z  tool_use toolu_019mthJbyoPhsUfar3nHFt94
+game 12/12 scores [129, 127, 137, 126]
+12 games; mean score 125.5
+main actions per player-game: {'Build': 11.5, 'Network': 9.5, 'Loan': 3.6, 'Sell': 2.3, 'Develop': 2.3, 'Scout': 1.6, 'Pass': 0.2}
+sells per player-game by industry: {'Manufacturer': 1.65, 'Pottery': 0.67, 'Cotton Mill': 0.02}
+builds per player-game by industry: {'Coal Mine': 3.29, 'Brewery': 2.9, 'Iron Works': 2.35, 'Manufacturer': 2.15, 'Pottery': 0.77, 'Cotton Mill': 0.02}
+VP per player by source: {'cotton': 0.1, 'coal': 9.3, 'iron': 17.8, 'manu': 15.0, 'pottery': 7.1, 'brewery': 22.1, 'links': 54.1, 'other': 0.0}
+Shell cwd was reset to /Users/simonchervenak/Documents/GitHub/tzgolk-in
+
+---- 2026-12-09T18:18:20Z  tool_use toolu_01WqHS9vQicAT7ATyKeSLLy7
+deal 600 pos 0 round 1: cotton 'Build Cotton Mill I on Derby #1 [cotton/brewery] with Derby ' policy 0.00% vs played 'Scout: discard 3, take both Wild cards': -17.2 ± 2.2
+deal 600 pos 6 round 1: cotton 'Build Cotton Mill I on Belper #1 [cotton/manu] with Belper (' policy 0.00% vs played 'Scout: discard 3, take both Wild cards': -16.5 ± 2.1
+deal 600 pos 12 round 2: cotton 'Build Cotton Mill I on Derby #1 [cotton/brewery] with Derby ' policy 0.00% vs played 'Network: canal link Birmingham - Oxford (£3)': -22.0 ± 2.2
+deal 600 pos 15 round 2: cotton 'Build Cotton Mill I on Belper #1 [cotton/manu] with Belper (' policy 0.00% vs played 'Build Iron Works I on Dudley #2 [iron] with I': -15.7 ± 2.3
+deal 601 pos 0 round 1: cotton 'Build Cotton Mill I on Derby #1 [cotton/brewery] with Derby ' policy 0.00% vs played 'Scout: discard 3, take both Wild cards': -17.0 ± 2.6
+deal 601 pos 12 round 1: cotton 'Build Cotton Mill I on Belper #1 [cotton/manu] with Belper (' policy 0.00% vs played 'Scout: discard 3, take both Wild cards': -14.8 ± 2.2
+deal 601 pos 18 round 2: cotton 'Build Cotton Mill I on Derby #1 [cotton/brewery] with Derby ' policy 0.00% vs played 'Build Iron Works I on Birmingham #3 [iron] wi': -20.5 ± 2.2
+deal 601 pos 27 round 2: cotton 'Build Cotton Mill I on Stoke-on-Trent #1 [cotton/manu] with ' policy 0.00% vs played 'Build Iron Works I on Coventry #3 [iron/manu]': -17.9 ± 2.4
+deal 602 pos 0 round 1: cotton 'Build Cotton Mill I on Belper #1 [cotton/manu] with Belper (' policy 0.00% vs played 'Scout: discard 3, take both Wild cards': -19.9 ± 2.4
+deal 602 pos 6 round 1: cotton 'Build Cotton Mill I on Leek #1 [cotton/manu] with Leek (£12)' policy 0.00% vs played 'Scout: discard 3, take both Wild cards': -14.1 ± 2.7
+deal 602 pos 12 round 2: cotton 'Build Cotton Mill I on Stoke-on-Trent #1 [cotton/manu] with ' policy 0.00% vs played 'Build Iron Works I on Walsall #1 [iron/manu] ': -24.3 ± 2.5
+deal 602 pos 24 round 2: cotton 'Build Cotton Mill I on Derby #2 [cotton/manu] with Derby (£1' policy 0.00% vs played 'Build Iron Works I on Birmingham #3 [iron] wi': -12.9 ± 2.1
+
+12 positions: cotton minus the net's move, mean -17.7 VP; cotton better in 0, worse in 12
+Shell cwd was reset to /Users/simonchervenak/Documents/GitHub/tzgolk-in
+
+---- 2026-12-09T19:46:02Z  tool_use toolu_01CCG5wiXfLFfnntqq5LWXNF
+85 120.4 0.4233541786670685 0.05702 None {'records': 226062, 'plan_games': 511, 'plan_forced': 1021}
+86 120.3 0.42259740829467773 0.05129 None {'records': 226008, 'plan_games': 511, 'plan_forced': 1022}
+87 120.6 0.41996678709983826 0.045 None {'records': 227125, 'plan_games': 517, 'plan_forced': 1032}
+88 120.7 0.42266255617141724 0.04516 None {'records': 227855, 'plan_games': 484, 'plan_forced': 967}
+89 120.7 0.4175757169723511 0.04604 None {'records': 227699, 'plan_games': 527, 'plan_forced': 1054}
+90 120.9 0.4178934395313263 nan None {'records': 226068, 'plan_games': 480, 'plan_forced': 960}
+91 0.0 nan nan None {'records': 226875, 'plan_games': 465, 'plan_forced': 465}
+92 0.0 nan nan None {'records': 226373, 'plan_games': 497, 'plan_forced': 497}
+93 0.0 nan nan None {'records': 226557, 'plan_games': 483, 'plan_forced': 483}
+94 0.0 nan nan None {'records': 227784, 'plan_games': 510, 'plan_forced': 510}
+95 0.0 nan nan None {'records': 226481, 'plan_games': 504, 'plan_forced': 504}
+96 0.0 nan nan None {'records': 225581, 'plan_games': 518, 'plan_forced': 518}
+97 0.0 nan nan None {'records': 225792, 'plan_games': 521, 'plan_forced': 521}
+98 0.0 nan nan None {'records': 225929, 'plan_games': 518, 'plan_forced': 518}
+99 0.0 nan nan None {'records': 226449, 'plan_games': 513, 'plan_forced': 513}
+100 0.0 nan nan None {'records': 224660, 'plan_games': 507, 'plan_forced': 507}
+['abs_margin', 'auxl', 'clip', 'collect_s', 'critic_ev', 'dec_per_game', 'ent', 'ent_act', 'ent_sub', 'games', 'games_per_s', 'groups', 'iter', 'kl', 'lr', 'main_decisions', 'mean_score', 'parity_max_abs', 'pl', 'plan_forced', 'plan_games', 'plan_margin', 'pvl', 'records', 'update_s', 'vl']
+165:2026-12-09 14:01:42  [#-----------------------------] 2277/66526   3.4% (time; iteration 90)  25s/it  eta 17:50:48  score 120.9 ent 0.42/0.63 kl nan ev 0.66 parity 2.4e+02
+167:2026-12-09 14:02:02  [#-----------------------------] 2297/66526   3.5% (time; iteration 91)  25s/it  eta 17:50:28  score 0.0 ent nan/nan kl nan ev nan parity nan
+168:2026-12-09 14:02:21  [#-----------------------------] 2316/66526   3.5% (time; iteration 92)  25s/it  eta 17:50:09  score 0.0 ent nan/nan kl nan ev nan parity nan
+169:2026-12-09 14:02:42  [#-----------------------------] 2337/66526   3.5% (time; iteration 93)  25s/it  eta 17:49:48  score 0.0 ent nan/nan kl nan ev nan parity nan
+170:2026-12-09 14:03:01  [#-----------------------------] 2356/66526   3.5% (time; iteration 94)  25s/it  eta 17:49:29  score 0.0 ent nan/nan kl nan ev nan parity nan
+171:2026-12-09 14:03:20  [#-----------------------------] 2376/66526   3.6% (time; iteration 95)  25s/it  eta 17:49:10  score 0.0 ent nan/nan kl nan ev nan parity nan
+172:2026-12-09 14:03:39  [#-----------------------------] 2394/66526   3.6% (time; iteration 96)  25s/it  eta 17:48:51  score 0.0 ent nan/nan kl nan ev nan parity nan
+173:2026-12-09 14:03:59  [#-----------------------------] 2414/66526   3.6% (time; iteration 97)  25s/it  eta 17:48:31  score 0.0 ent nan/nan kl nan ev nan parity nan
+174:2026-12-09 14:04:18  [#-----------------------------] 2433/66526   3.7% (time; iteration 98)  25s/it  eta 17:48:12  score 0.0 ent nan/nan kl nan ev nan parity nan
+175:2026-12-09 14:04:37  [#-----------------------------] 2452/66526   3.7% (time; iteration 99)  25s/it  eta 17:47:53  score 0.0 ent nan/nan kl nan ev nan parity nan
+i00200.safetensors
+i00210.safetensors
+i00215.safetensors

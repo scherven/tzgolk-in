@@ -1,0 +1,9 @@
+## search1
+i00015-vs-i00010.json                                                  margin   -1.97 ± 1.24  win 0.432  deals 300
+i00015-vs-net_brass_data.nosync_runs_pilot-b_nets_i02600.safetensors.json margin   -5.43 ± 1.45  win 0.307  deals 300
+i00018-vs-i00010.json                                                  margin   -2.08 ± 1.10  win 0.436  deals 300
+i00018-vs-net_brass_data.nosync_runs_pilot-b_nets_i02600.safetensors.json margin   -5.91 ± 1.47  win 0.320  deals 300
+i00021-vs-i00010.json                                                  margin   -2.62 ± 1.21  win 0.425  deals 300
+i00021-vs-net_brass_data.nosync_runs_pilot-b_nets_i02600.safetensors.json margin   -8.42 ± 1.42  win 0.287  deals 300
+i00024-vs-i00010.json                                                  margin   -3.10 ± 1.20  win 0.412  deals 300
+i00024-vs-net_brass_data.nosync_runs_pilot-b_nets_i02600.safetensors.json margin   -8.81 ± 1.31  win 0.257  deals 300

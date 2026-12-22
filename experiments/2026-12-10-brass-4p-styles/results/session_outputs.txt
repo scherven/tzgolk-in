@@ -1,0 +1,35 @@
+Outputs of the commands in code/session_commands.sh, copied verbatim from the session transcript (truncated at 6000 chars each).
+
+---- 2026-12-10T19:59:01Z  tool_use toolu_011x3xKNCF3qRqckza2EJS2N
+i00000.bin.zst
+i00001.bin.zst
+     498
+wrote brass/data.nosync/habits/4p-styles-p0.jsonl
+wrote brass/data.nosync/habits/4p-styles-p3.jsonl
+wrote brass/data.nosync/habits/4p-styles-p4.jsonl
+Command did not complete within its 600s timeout and was moved to the background (ID: biveai4x3). Output is being written to: /private/tmp/claude-501/-Users-simonchervenak-Documents-GitHub-tzgolk-in/d34fba56-b6c0-41b4-8a8f-9cf02094f368/tasks/biveai4x3.output. You will be notified when it completes. It is running now: do not start a second copy while it runs. To check interim output, use Read on that file path.
+Session cwd remains /Users/simonchervenak/Documents/GitHub/tzgolk-in/brass/ai; directory changes made by the backgrounded command do not apply to subsequent commands.
+
+---- 2026-12-10T20:09:20Z  tool_use toolu_0112WbN8QphG9BrhqLLCHPfk
+habit                  main  pottery   cotton    links   income
+seats                 69995     1550     1652     1640     1777
+cotton                 0.03     0.02     0.02     0.02     0.02
+develops               2.24     2.22     2.18     2.16     2.22
+double_links           2.14     2.12     2.13     2.22     2.18
+income_end            14.62    14.70    14.90    14.11    15.33
+loans_canal            2.74     2.72     2.70     2.91     2.74
+loans_rail             0.69     0.71     0.71     0.71     0.61
+manu_III_plus          0.28     0.28     0.30     0.26     0.27
+money_end             24.85    25.87    25.62    24.50    26.21
+pottery_I              0.68     0.81     0.68     0.65     0.69
+pottery_III_plus       0.00     0.00     0.00     0.00     0.00
+pottery_II_built       0.01     0.02     0.01     0.01     0.01
+pottery_II_dev         0.03     0.04     0.03     0.03     0.04
+r12_network            0.79     0.79     0.79     0.81     0.81
+r1_scout               0.51     0.53     0.47     0.43     0.49
+r2_develop             0.39     0.39     0.41     0.42     0.41
+scouts                 1.40     1.43     1.39     1.31     1.38
+sells                  2.88     3.00     2.91     2.88     2.88
+vp_cotton              0.09     0.09     0.08     0.06     0.09
+vp_links              55.95    54.44    55.63    57.97    55.66
+vp_pottery             6.85     8.30     6.84     6.43     7.03

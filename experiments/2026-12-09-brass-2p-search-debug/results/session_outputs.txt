@@ -1,0 +1,41 @@
+Outputs of the commands in code/session_commands.sh, copied verbatim from the session transcript (truncated at 6000 chars each).
+
+---- 2026-12-09T14:15:51Z  tool_use toolu_01C81eevM2VwcQQ5rN3Fng6i
+built
+
+---- 2026-12-09T14:15:59Z  tool_use toolu_01VZ3ZvmiXsub4EnHR9aDRX5
+sims=32,k=8                        -8.6 ± 2.0  win 0.31  real 6.75
+sims=32,k=8,norm=50                +0.2 ± 1.2  win 0.50  real 6.37
+sims=32,k=8,same=1                 -8.0 ± 2.1  win 0.33  real 6.76
+sims=32,k=8,same=1,norm=50         +0.4 ± 1.0  win 0.50  real 6.41
+sims=32,k=8,same=1,norm=200        +0.3 ± 1.0  win 0.51  real 6.28
+sims=32,k=8,end=1                 +16.8 ± 2.3  win 0.82  real 129.00
+sims=128,k=4,same=1,norm=50        +0.8 ± 1.4  win 0.50  real 22.71
+
+---- 2026-12-09T14:19:20Z  tool_use toolu_01FMm4QotLrM3rTwnRZNPUua
+pilot-a sims=32,k=8,norm=50            +2.4 ± 1.4  win 0.54
+pilot-b sims=32,k=8,norm=50,end=1     +19.6 ± 2.1  win 0.89
+done
+games-00.bin.zst
+games-01.bin.zst
+
+---- 2026-12-09T14:21:47Z  tool_use toolu_01ForaLwh6jJkte8MtDeJzjg
+records 62395, final-margin std 13.3 VP
+public value                       EV 0.416   rmse 10.1 VP
+critic (sees hidden)               EV 0.418   rmse 10.1 VP
+baseline only (VP if era ended)    EV -0.187   rmse 14.5 VP
+  game 0.00-0.25: public EV 0.196  rmse  11.9   critic EV 0.203
+  game 0.25-0.50: public EV 0.264  rmse  11.4   critic EV 0.264
+  game 0.50-0.75: public EV 0.517  rmse   9.2   critic EV 0.517
+  game 0.75-1.01: public EV 0.684  rmse   7.5   critic EV 0.684
+
+---- 2026-12-09T14:25:24Z  tool_use toolu_01YKGT4xAHLC5DTh2D5HD42G
+net:data.nosync raw policy               vs pilot-a net:   +8.1 ± 1.6  win 0.69
+search:data.nosync sims=16,k=4,turns=10     vs pilot-a net:  +14.5 ± 1.5  win 0.78
+search:data.nosync sims=16,k=4,end=1        vs pilot-a net:   +5.4 ± 1.6  win 0.62
+search turns=10 vs greedy: +109.7 ± 3.5
+
+---- 2026-12-09T14:28:37Z  tool_use toolu_01PrH8xqxrq5Mqc2bpta8h3w
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+{"a":"search:data.nosync/runs/pilot-b/nets/i02600.safetensors","b":"net:data.nosync/runs/pilot-a/nets/i02550.safetensors","deals":100,"games":200,"margin":18.72,"margin_ci95":2.773129426070369,"player

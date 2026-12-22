@@ -1,0 +1,15 @@
+Outputs of the commands in code/session_commands.sh, copied verbatim from the session transcript (truncated at 6000 chars each).
+
+---- 2026-12-09T16:19:20Z  tool_use toolu_01MeWR3qLnz8h7on5N17Fy1q
+[1]   Done                    $B arena --a net:$R/search1/nets/i000$i.safetensors --b $PB --deals 300 --players 2 --threads 4 --seed 7 --quiet > $O/ev_i$i.json
+[2]-  Done                    $B arena --a net:$R/search1/nets/i000$i.safetensors --b $PB --deals 300 --players 2 --threads 4 --seed 7 --quiet > $O/ev_i$i.json
+[3]+  Done                    $B arena --a net:$R/search1/nets/i000$i.safetensors --b $PB --deals 300 --players 2 --threads 4 --seed 7 --quiet > $O/ev_i$i.json
+i03 -1.04 +- 0.86 win 0.47
+i06 -0.41 +- 0.99 win 0.48
+i09 -0.6 +- 1.3 win 0.448
+
+---- 2026-12-09T16:19:28Z  tool_use toolu_01FYWUfMFWkkPHX7fqrXQoiy
+[1]-  Done                    $B arena --a "search:$PBf@$S" --b net:$PBf --deals 150 --players 2 --threads 6 --seed 9 --quiet > $O/s_base.json
+[2]+  Done                    $B arena --a "search:$R/search1/nets/i00024.safetensors@$S" --b net:$PBf --deals 150 --players 2 --threads 6 --seed 9 --quiet > $O/s_i24.json
+s_base 14.89 +- 1.55 win 0.858
+s_i24 -3.95 +- 2.19 win 0.39

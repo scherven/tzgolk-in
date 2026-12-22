@@ -1,0 +1,60 @@
+   400  0.649  0.037  0.0000  6.68
+   500  0.659  0.029  0.0000  6.82
+   600  0.649  0.034  0.0000  6.66
+   700  0.665  0.039  0.0000  6.84
+   800  0.683  0.023  0.0000  6.99
+   900  0.658  0.030  0.0000  6.75
+  1000  0.654  0.033  0.0000  6.85
+  1100  0.668  0.039  0.0000  6.83
+  1200  0.681  0.062  0.0000  6.94
+  1300  0.678  0.036  0.0003  6.94
+  1400  0.667  0.037  0.0003  6.82
+
+4p-pot-control: whole normal games, per player-game
+  iter  pot I  II dev  III+   pot VP
+     0  0.649  0.027  0.0000  6.76
+   100  0.659  0.059  0.0000  6.79
+   200  0.645  0.040  0.0003  6.63
+   300  0.648  0.031  0.0000  6.71
+   400  0.630  0.061  0.0000  6.55
+   500  0.668  0.038  0.0000  6.90
+   600  0.653  0.054  0.0003  6.79
+   700  0.659  0.031  0.0000  6.77
+   800  0.635  0.053  0.0000  6.65
+   900  0.681  0.024  0.0000  6.91
+  1000  0.670  0.035  0.0000  6.76
+  1100  0.666  0.051  0.0003  6.84
+  1200  0.657  0.024  0.0000  6.86
+  1300  0.633  0.025  0.0000  6.62
+  1400  0.659  0.044  0.0003  6.81
+
+Held-out positions, stage 2 i1400: the followed seat's margin (VP), free / forced on the route
+  fresh
+    4p-pot-a          +0.07 ±0.34 /  -27.63 ±0.66   forced-free -27.70 ±0.74   built 0.0000   pottery VP 6.70
+    4p-pot-b          +0.11 ±0.35 /  -26.00 ±0.63   forced-free -26.12 ±0.70   built 0.0000   pottery VP 6.77
+    4p-pot-control    +0.32 ±0.35 /  -26.12 ±0.63   forced-free -26.44 ±0.70   built 0.0000   pottery VP 6.68
+  pottery_III_built
+    4p-pot-a          -7.85 ±0.39 /   -7.85 ±0.39   forced-free  +0.00 ±0.00   built 0.0000   pottery VP 12.11
+    4p-pot-b          -7.36 ±0.39 /   -7.36 ±0.39   forced-free  +0.00 ±0.00   built 0.0000   pottery VP 12.75
+    4p-pot-control    -8.49 ±0.39 /   -8.49 ±0.39   forced-free  +0.00 ±0.00   built 0.0000   pottery VP 11.92
+  pottery_III_legal
+    4p-pot-a          -4.00 ±0.36 /  -10.12 ±0.39   forced-free  -6.12 ±0.25   built 0.0032   pottery VP 10.79
+    4p-pot-b          -4.01 ±0.36 /   -9.95 ±0.39   forced-free  -5.94 ±0.24   built 0.0053   pottery VP 10.81
+    4p-pot-control    -3.94 ±0.36 /  -10.91 ±0.39   forced-free  -6.97 ±0.25   built 0.0045   pottery VP 10.77
+  pottery_II_gone
+    4p-pot-a          -2.99 ±0.35 /   -4.30 ±0.37   forced-free  -1.31 ±0.14   built 0.0005   pottery VP 10.26
+    4p-pot-b          -2.84 ±0.35 /   -4.14 ±0.37   forced-free  -1.30 ±0.16   built 0.0015   pottery VP 10.24
+    4p-pot-control    -2.96 ±0.35 /   -4.45 ±0.38   forced-free  -1.48 ±0.16   built 0.0003   pottery VP 10.24
+  pottery_I_built
+    4p-pot-a          -0.66 ±0.35 /  -10.08 ±0.42   forced-free  -9.43 ±0.31   built 0.0000   pottery VP 11.27
+    4p-pot-b          -0.77 ±0.34 /  -10.19 ±0.41   forced-free  -9.42 ±0.31   built 0.0000   pottery VP 11.22
+    4p-pot-control    -0.54 ±0.34 /  -10.30 ±0.42   forced-free  -9.77 ±0.31   built 0.0000   pottery VP 11.27
+
+Matches at i800-i1400, 4,000 deals each: 1 seat vs 3 (mean of 7 checkpoints)
+  4p-pot-a vs 3 x control -0.22; control vs 3 x 4p-pot-a +0.02; strength -0.12
+  4p-pot-b vs 3 x control -0.32; control vs 3 x 4p-pot-b +0.12; strength -0.22
+
+Verdict (rule set before the runs)
+  4p-pot-a: 1 learned to use III (pottery VP with III built, vs control +0.18, needs +2): NO | 2 route breaks even (forced-free from Pottery I built -9.43, needs CI to reach 0): NO | 3 chosen in normal games (0.0000 per player-game, needs 0.02): NO | 4 strength -0.12 (gain +0.5, loss -0.5)
+  4p-pot-b: 1 learned to use III (pottery VP with III built, vs control +0.83, needs +2): NO | 2 route breaks even (forced-free from Pottery I built -9.42, needs CI to reach 0): NO | 3 chosen in normal games (0.0001 per player-game, needs 0.02): NO | 4 strength -0.22 (gain +0.5, loss -0.5)
+2026-12-16 00:08:56  done

@@ -1,0 +1,24 @@
+{
+ "run": "/Users/simonchervenak/Documents/GitHub/tzgolk-in/brass/data.nosync/runs/4p-expert",
+ "bin": "/Users/simonchervenak/Documents/GitHub/tzgolk-in/brass/ai/target/release/brass-sp",
+ "init": "/Users/simonchervenak/Documents/GitHub/tzgolk-in/brass/data.nosync/inits/4p-b-i2603.state.pt",
+ "foil": [
+  "4p-b=/Users/simonchervenak/Documents/GitHub/tzgolk-in/brass/data.nosync/inits/4p-b-i2603.safetensors",
+  "4p-a=/Users/simonchervenak/Documents/GitHub/tzgolk-in/brass/data.nosync/inits/league/4p-a-i2720.safetensors"
+ ],
+ "players": 4,
+ "games": 400,
+ "chunk": 100,
+ "search": "sims=64,k=4,turns=10",
+ "conf": 0.9,
+ "epochs": 3,
+ "lr": 0.0001,
+ "minibatch": 4096,
+ "vcoef": 0.5,
+ "deals": 2000,
+ "threads": 12,
+ "rounds": 1000,
+ "hours": 8.0,
+ "device": "mps",
+ "first_start": 1797054776.8232992
+}
