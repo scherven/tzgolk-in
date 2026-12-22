@@ -3,9 +3,9 @@ id: 2026-12-21-mtg-lab-forensics-games
 title: Bridge run forensics - was training draft, build and play together right? (bridge2 study 01 and its queued games)
 area: mtg
 kind: analysis
-status: running
+status: stopped
 started: 2026-12-21 18:20
-ended:
+ended: 2026-12-22 00:29
 machine: mac
 asked_by: user
 recorded: reconstructed (mtg/research/bridge2/01-forensics.md draft, lab queue steps and logs; see Sources)
@@ -58,6 +58,9 @@ builder and the final net's edge on drafted vs pre-run decks are unverified unti
 2x2 were cut when the queue paused (~20:33 local, Mac swap 94% full).
 
 ## Next
+**Dropped on 2026-12-22.** The user replaced the joint draft, build and play plan with "play first, alone": a floor of basic rules, and the net only at
+decisions that matter. The waiting steps (the final net's edge on drafted decks, game lengths) test the old net or plan and were taken out of the queue (kept in `dropped-*` next to it).
+
 Queued: `046-forensics-builders`, `050-forensics-edge-decks0`, `050-forensics-edge-drafted`, `050-forensics-length`; finish
 `045-forensics-pod-fd-start`. See `mtg/research/bridge2/01-forensics.md` "What this means for the next run" (stages; drop label
 games; refresh the scorer after a large play gain only; settle the builder). Do not rerun the coupling analysis without new data.

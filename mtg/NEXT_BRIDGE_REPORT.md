@@ -1,6 +1,10 @@
 # After the bridge run: what to speed up, what to change, what to run next
 
 2026-12-21. **Draft: parts marked (waits) have no result yet.** Details are in `mtg/research/bridge2/` (01 to 08) and in `experiments/`.
+
+> **2026-12-22: the plan in this report is replaced.** The user's new plan is play first, alone: a floor of basic rules, and the net only at decisions that matter.
+> The findings below stand; the stages and the waiting tests are dropped.
+
 ± and [ ] are 95% intervals. A "point" is one percentage point of win rate.
 
 ## Short answers

@@ -3,9 +3,9 @@ id: 2026-12-21-mtg-play-steps
 title: Play PPO with stepwise combat (one attacker/blocker at a time), from averaged weights
 area: mtg
 kind: run
-status: running
+status: stopped
 started: 2026-12-21 20:18
-ended:
+ended: 2026-12-22 00:29
 machine: both
 asked_by: user
 recorded: reconstructed (run folder, commit, other session's transcript); status as of 2026-12-21 20:47
@@ -59,6 +59,9 @@ Set 2026-12-21 21:20, before the first eval (iteration 25). The candidate is the
 Too early to say.
 
 ## Next
+**Dropped on 2026-12-22.** The user replaced the joint draft, build and play plan with "play first, alone": a floor of basic rules, and the net only at
+decisions that matter. Stopped at iteration 88 of 750; whether full combat pays in training was not settled. The move list it uses (one creature at a time) stays useful for the new plan.
+
 Stopped by the user's decision. If it goes on, it needs about 5 h on the PC to iteration 750; then `code/verdict.py` plays the deciding games. The automatic evals only show the trend.
 
 ## Sources

@@ -3,9 +3,9 @@ id: 2026-12-21-mtg-lab-extensibility
 title: How extensible is the pipeline? Options our agents never get, c08 carried to DSK, the heuristic-score crutch (bridge2 study 07)
 area: mtg
 kind: test
-status: running
+status: stopped
 started: 2026-12-21 18:06
-ended:
+ended: 2026-12-22 00:29
 machine: mac
 asked_by: user
 recorded: live (begun by another session from the queue logs, kept by the study's own agent since 21:17)
@@ -76,6 +76,9 @@ score (falls to 0.48/0.41) - every new kind of option needs a score. All in the 
 play transfers. Drafter transfer, students, phase:hard on DSK and the set check: pending.
 
 ## Next
+**Dropped on 2026-12-22.** The user replaced the joint draft, build and play plan with "play first, alone": a floor of basic rules, and the net only at
+decisions that matter. The waiting steps (games of the six student nets, phase options, Duskmourn, draft and speed tests) test the old net or plan and were taken out of the queue (kept in `dropped-*` next to it).
+
 Queued steps listed in Setup; both lanes were paused at 21:49. The combat cut led to commit `8f6bbd0` (combat declared one creature at
 a time). The errors that would hit a second set are being mended in `2026-12-21-mtg-multi-set-repairs`. For the next run, from the draft
 report: a text encoder that can't die (layer norm + GELU), several sets per iteration, rows per card hidden part of the time.

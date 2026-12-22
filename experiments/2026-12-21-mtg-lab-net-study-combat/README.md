@@ -3,9 +3,9 @@ id: 2026-12-21-mtg-lab-net-study-combat
 title: Combat inputs - feed the play net computed fight facts or raw creature bytes?
 area: mtg
 kind: probe
-status: running
+status: stopped
 started: 2026-12-21 19:50
-ended:
+ended: 2026-12-22 00:29
 machine: mac
 asked_by: agent
 recorded: reconstructed (lab queue logs, combat fit.jsonl, mtg/research/bridge2/04-net-study.md; see Sources)
@@ -62,6 +62,9 @@ bigger net closes the gap for bytes (the "facts only save time" clause) was stil
 cut-down combat (attack with nobody/one/everybody, one blocker per attacker), see the extensibility record.
 
 ## Next
+**Dropped on 2026-12-22.** The user replaced the joint draft, build and play plan with "play first, alone": a floor of basic rules, and the net only at
+decisions that matter. The waiting steps (longer and larger fits) test the old net or plan and were taken out of the queue (kept in `dropped-*` next to it).
+
 Queued at pause: `045-netstudy-combat-fit3`, `046-netstudy-combat-fit4`. Related engine change already landed in the main session:
 commit `8f6bbd0` "mtg play: combat declared one creature at a time, with what each fight comes to as inputs".
 

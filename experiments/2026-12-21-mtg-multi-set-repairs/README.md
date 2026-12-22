@@ -3,9 +3,9 @@ id: 2026-12-21-mtg-multi-set-repairs
 title: Repairs that let a second set start without silent errors
 area: mtg
 kind: test
-status: running
+status: stopped
 started: 2026-12-21 21:50
-ended:
+ended: 2026-12-22 00:29
 machine: mac
 asked_by: agent (the coordinator, after the extensibility study found errors that no log would show)
 recorded: live
@@ -81,6 +81,9 @@ What is known so far:
 None yet: no rule has been decided. Two things are certain without a build: the deduced library is wrong at 9.0% ±1.6 of the decisions on DSK today, and a net's own face-down cards were never unknown to it.
 
 ## Next
+**Dropped on 2026-12-22.** The user replaced the joint draft, build and play plan with "play first, alone": a floor of basic rules, and the net only at
+decisions that matter. A second set waits until play is solid. The patch is written, not compiled.
+
 **To run, in this order** (2 threads at most, and only when the coordinator says so):
 1. Build the main tree as OLD, apply the patch, build NEW, run the unit tests. Commands: header of `code/check_repairs.py`. If the main tree has changed by then, `make_patch.py` merges it first.
 2. `check_repairs.py names play` (26 min). They decide whether today's FDN nets keep their game. If they don't, nothing gets merged.

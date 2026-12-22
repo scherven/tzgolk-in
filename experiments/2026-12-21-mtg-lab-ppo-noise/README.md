@@ -3,9 +3,9 @@ id: 2026-12-21-mtg-lab-ppo-noise
 title: Why play PPO stopped improving - gradient signal vs noise at the plateau (c08)
 area: mtg
 kind: probe
-status: running
+status: stopped
 started: 2026-12-21 18:16
-ended:
+ended: 2026-12-22 00:29
 machine: mac
 asked_by: user
 recorded: reconstructed (lab queue step files and logs, mtg/research/bridge2/03-ppo-noise.md draft of 20:50, transcript c33f5133; see Sources)
@@ -76,6 +76,9 @@ Rules 2, 2c, 3, 4, 5: PENDING (steps queued, below). Confound: sp-c08 used decks
 may be "learn the new decks"; the same measurements on the run's own decks are pending (`045-gen-*-old*`).
 
 ## Next
+**Dropped on 2026-12-22.** The user replaced the joint draft, build and play plan with "play first, alone": a floor of basic rules, and the net only at
+decisions that matter. The waiting steps (the comparison of critics, which are trained, and noise tests at older nets) test the old net or plan and were taken out of the queue (kept in `dropped-*` next to it).
+
 Still queued when the lanes were paused (~20:33 local, the other session paused them because the Mac's swap was 94% full):
 GPU `044-noise-v3f-scan-dir08`, `-v3g-grads-c08-low`, `-v4a-upd-{1pass,lr1e-4,lr3e-5}`, `-v4b-heldout-*`, `-v4c-upd-shuffled`,
 `-v4d-scan-shuffled`, `-v4e-scan-*`, `-v6-search`, `045-noise-v4-func-*`, `-v5-crit-{ents,oracle}`, `-v9-whole-nets`,

@@ -3,9 +3,9 @@ id: 2026-12-21-mtg-lab-decision-bank
 title: Decision bank - what could search gain over c08's top move, and how noisy are its estimates?
 area: mtg
 kind: probe
-status: running
+status: stopped
 started: 2026-12-21 19:36
-ended:
+ended: 2026-12-22 00:29
 machine: mac
 asked_by: agent
 recorded: reconstructed (lab queue step, bank_study output in transcript c33f5133; see Sources)
@@ -50,6 +50,9 @@ Preliminary (155 roots): search over c08's top 6 moves gains 1-2 points per deci
 noise and less time. Not enough roots yet to act on.
 
 ## Next
+**Dropped on 2026-12-22.** The user replaced the joint draft, build and play plan with "play first, alone": a floor of basic rules, and the net only at
+decisions that matter. The waiting steps (three more banks of c08's decisions) test the old net or plan and were taken out of the queue (kept in `dropped-*` next to it).
+
 Queued: `cpu/043-bank-c08-2` to `-4` (moved forward 21:30) (same settings). Rerun `bank_study.py`
 over all four files.
 
