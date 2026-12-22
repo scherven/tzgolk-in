@@ -33,6 +33,7 @@ Does play PPO improve past the bridge plateau when combat is declared one creatu
   `env.json`, so it uses the PC's build of phase b0bbee8ebc (0.149) and the card data of 23:02; the 0.149 program can't read the Dec 16
   data. **So the engine changed at iteration 35.** The game description (`spec`) is identical. The card table differs in 17 of 5,382 text
   inputs, on 4 of the 288 cards plus the average row. The PC's table was compared with that of the new Mac build: identical. The value window started empty.
+- Stopped cleanly at iteration 88 on 12-22 at 00:22, by a stop request on the PC that this session did not make. `play-steps-verdict` keeps waiting.
 - The verdict games run on the PC as the job `play-steps-verdict` (`code/verdict.py --job`), which waits for the last iteration; same engine as
   the training since iteration 35. Tried on the Mac with 2 to 4 deals per arena.
 - The verdict games are written down in `code/verdict.py`: average of the nets from iteration 550 on; 2,000 deals each against c08 and
