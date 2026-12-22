@@ -44,5 +44,5 @@ If something fails, the tester adds the hand-overs one at a time to find the one
 - The tester keeps its state on disk. Pausing the job or restarting the Mac loses at most the test run in progress. After a restart: `python3.12 selfplay/tools/trainctl.py start cards`.
 - A writer stops when its context gets long, with everything committed and handed over and a note in `mtg/data.nosync/sweep/writer-a.md` (or `-b`): where it is in the set, what is open, what it left and why. The next writer starts from that note.
 - The tester holds off while card batches wait in the night queue, while another compile runs, above 10 GB of swap, and below 50 GB of free disk.
-- Before `tzgolk/fix-sweep` is merged anywhere, run `card_tester.py loops` and wait until `status` says the loop tests are passing and no cards were accepted since.
+- Before `tzgolk/fix-sweep` is merged anywhere, run `card_tester.py loops` and wait until `status` shows a last run later than that request, and passing. Then merge the commit it gives as "good up to", not the tip of the branch.
 - `tzgolk/fix-sweep` goes into `tzgolk/base` only by the rules in the experiment records. Nothing is pushed.

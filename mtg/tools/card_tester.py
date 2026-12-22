@@ -404,7 +404,7 @@ class Tester:
         bad = probe(head, ["--workspace"], LOOPS)
         names = sorted(b["test"] for b in bad)
         if not bad:
-            self.st["loops_ok"] = head
+            self.st.update(loops_ok=head, loops_passed=True)
         elif names != self.st.get("loops_bad"):   # new failures: search the accepted hand-overs by halves
             merges = git("rev-list", "--first-parent", "--reverse", "--grep", "^cards [a-z]*-[0-9]*:", f"{good}..{head}").split()
             args = [w for t in bad[0]["targets"] for w in t.split()] if len(bad[0]["targets"]) == 1 else ["--workspace"]
@@ -511,8 +511,9 @@ def status(_):
     print("waiting:", ", ".join(p.stem for p in sorted((D / "inbox").glob("*.json"))) or "nothing")
     print("claims:", {k: v["writer"] for k, v in read(D / "claims.json", {}).items()})
     st = read(D / "tester.json", {})
-    print(f"loop tests: last run {st.get('loops_at', 'never')}, " + (f"failing: {', '.join(st['loops_bad'])}" if st.get("loops_bad") else "passing")
-          + f"; {len(st.get('unlooped', []))} cards accepted since; good up to {st.get('loops_ok', '?')[:10]}")
+    said = f"failing: {', '.join(st['loops_bad'])}" if st.get("loops_bad") else "passing"
+    print("loop tests: " + (f"last run {st['loops_at']}, {said}" if st.get("loops_at") else "not run yet")
+          + f"; {len(st.get('unlooped', []))} cards accepted since; good up to {st['loops_ok'][:10] if st.get('loops_passed') else 'nothing yet'}")
     try:
         print("last results:\n" + "".join(open(D / "tester-log.jsonl").readlines()[-12:]))
     except FileNotFoundError:
