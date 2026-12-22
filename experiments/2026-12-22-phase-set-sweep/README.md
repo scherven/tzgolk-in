@@ -32,6 +32,9 @@ Which cards in the four newest draft sets (TRK, FRA, HOB, MSH) does our phase en
 
 ## Results
 
+**Interim, 07:25: nothing passes yet.** 11 commits on `tzgolk/fix-sweep` (HEAD a2dc403831), about 3,400 lines added, with 32 new engine card tests (20 MSH, 12 TRK), all untested.
+- `306-cardfix-12` (commit c3dc46dca2) failed: a compile error in `casting_costs.rs` stopped the engine tests and the data regeneration, and the parser test program aborted.
+- `306-cardfix-13` (HEAD) is queued behind the play check of the ORI/FDN/DSK fixes.
 
 ## Verdict
 
