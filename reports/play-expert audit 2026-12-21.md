@@ -63,8 +63,47 @@ There were 32 notes across all of play-expert's collect chunks, out of roughly 1
 
 - Training to imitate the search's confident choices doesn't help much here. After 12 rounds and about 1M imitated decisions, r011 is at most a few points above c08. Its habits barely changed, including the mistakes search should be fixing.
 - The window and anchor change made training bigger, but rounds 6–11 aren't clearly better than rounds 0–5.
-- My guess at the reason: 32 simulations at a tenth of decisions don't look far enough ahead to catch the crack-back mistakes. When search departs from the net, it's mostly on low-stakes priority and target choices.
-- Ideas worth trying instead, cheapest first:
-  - Measure how often search changes the attack decision when the swing back is lethal. A quick check of the departures by decision kind on a recent round would show whether search sees these spots at all.
-  - Give combat decisions more search, or deeper search, rather than more training rows.
-  - Reduce the cast-then-cancel noise, for example by dropping cancelled-cast rows from the training targets.
+- My first guess (that search doesn't look far enough ahead) was wrong; see the next section.
+
+## Search, checked (same evening)
+
+### What play-expert's search actually covers
+
+`sims=32,k=4,end=1,same=1,cs=0.3,frac=0.1` searches only priority decisions: kind 0, meaning cast, play a land, activate or pass. Attacks, blocks, target choices and mulligans are never searched, because `all=1` is off (`selfplay/src/runner.rs`), so the net plays them. Training therefore never saw a search target for an attack or a block.
+
+### Search played for real is much stronger
+
+These are arena games of r011 against plain c08 on the same 100 deals (seed 31, human decks, 200 games each):
+
+| r011 played by | win vs c08 |
+|---|---|
+| the net alone | 0.475 ± 0.047 |
+| search on priority decisions (play-expert's setting) | **0.610 ± 0.051** |
+| search on every decision (`all=1`) | **0.605 ± 0.053** |
+
+- Search is worth about +13 points, all of it from priority decisions.
+- Also searching attacks, blocks and targets adds nothing measurable. At 32 simulations, searching combat doesn't fix the crack-back attacks.
+- Cost: about 20 s per game on 16 threads with search on every decision.
+
+### Its single-decision verdicts are mostly noise
+
+I collected 60 games twice: same games and same net (`play=net`), with only the search's own randomness changed (`seed=2`). Search was on every decision kind (`all=1`) at 30% of decisions. 439 searched positions appear in both runs.
+
+- Where the first search agreed with the net, the second one also agreed 89% of the time.
+- Where the first search departed from the net (81 positions), the second search made the same choice only **23 times (28%)**.
+- **Land drops:** "play the land → skip it" happened 5 times and "skip → play" 1 time; none of these repeated. Search doesn't know land timing better than the net.
+- **Attacks and blocks:** the few departures didn't repeat either.
+- **Cast → pass**, i.e. not starting a cast: repeated 4 of 9 times. This is the closest to a real signal.
+
+Why it's noisy: k=4 with 32 sims gives the final two candidates 12 games each, played to the end (win = +1, loss = −1, margin ±2). One of those 12 games flipping moves q by about 0.33, and sigma = (50 + 12) × 0.3 × 0.33 ≈ 6 logits. That makes the improved policy about 99% on that move, well past `--conf 0.9`. So a single flipped game becomes a confident hard target. play-expert imitated those hard targets, which is why the strength search has in play never reached the net.
+
+## Ideas, in the order I'd try them
+
+1. **Fix the distillation, not the search.** Train toward the full improved policy, as soft targets, with a much smaller `cs` (about 0.03–0.05), so a 1-in-12 flip is a nudge and not a 99% target. Drop the hard `--conf 0.9` argmax rule. More rows with soft targets average the noise out; hard targets bake it in.
+2. **More simulations per searched position, fewer positions:** `k=2,sims=64` gives each of the net's top two moves 32 games instead of 12. Measure first with the two-seed repeat test above: a setting is good when departures repeat well above 28%.
+3. **Keep only targets that repeat.** Search each position with two seeds and train only where both agree. This needs a small Rust change: today `frac` picks positions with the search's own random stream, so two seeds search different positions. Only 439 of the 1434 searched positions here appeared in both runs.
+4. **Use search when it plays.** For the bot itself, priority-only search is +13 points over the net, at a cost of seconds per game.
+5. **Crack-back attacks.** Searching combat didn't help at 32 sims. Better to show the net the threat: encoder features for the opponent's total power and flying power on their next turn against my life and my untapped blockers. These are general features, not card-specific. Another cheap test is the net agent's existing `combat=2` mode, which lets phase's AI declare attacks and blocks, in a few pods against c08.
+6. **Land drops** (about 3% of early turns) and **cast-then-cancel** (26% of casts) don't cost measurable games. Search doesn't fix either, because playing the land now or later, and cancelling or passing, look the same to it. If they matter:
+   - a timing-style rule like `mtg_room::timing` that plays a land at the end of the second main phase if none was played, by the rules and not by card name;
+   - dropping cast-then-cancel pairs from the training rows.
