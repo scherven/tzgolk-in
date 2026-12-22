@@ -14,7 +14,17 @@ Per agent (the event's agent label of the seat):
   floor would have played something else: a lethal attack, a land, a spell
   that wins), `broke:REASON` (a choice the floor strikes: does_nothing,
   harmful, cancel, swing_back, survive, unused_mana, idle_step), per 100 games;
-- cancelled casts.
+- cancelled casts;
+- open decisions per game (two or more options, less the ones the floor
+  played itself: `floor:` notes), for the floor agents;
+- open-board lethal, checked from the board and not by the floor's own code:
+  at a declaration of attackers the defender has no untapped creature and
+  the valid attackers' power reaches its life; converted when the attacker
+  wins on that turn (a fog, lifegain or removal at instant speed can stop
+  it, so a few misses are not the attacker's fault);
+- casts per game by card type, and notes by the type of the card chosen
+  (instant, sorcery, enchantment, artifact, creature, planeswalker,
+  ability, land, combat, other).
 """
 import argparse
 import collections
@@ -36,8 +46,28 @@ def card_info():
         mv = 0
         if isinstance(m, dict) and m.get("type") == "Cost":
             mv = (m.get("generic") or 0) + len(m.get("shards") or [])
-        info[k] = ("Land" in c["card_type"]["core_types"], mv)
+        info[k] = ("Land" in c["card_type"]["core_types"], mv, c["card_type"]["core_types"])
     return info
+
+
+TYPE_ORDER = ["Planeswalker", "Instant", "Sorcery", "Enchantment", "Artifact", "Creature", "Battle", "Land"]
+
+
+def kind_of(option, info):
+    """The kind of card or action a traced option string names."""
+    if option.startswith(("DeclareAttackers", "DeclareBlockers")):
+        return "combat"
+    if option.startswith("ActivateAbility"):
+        return "ability"
+    if option.startswith("PlayLand"):
+        return "land"
+    m = re.match(r"CastSpell: ([^,]+),", option)
+    if m:
+        types = info.get(m.group(1).strip().lower(), (0, 0, []))[2]
+        for t in TYPE_ORDER:
+            if t in types:
+                return t.lower()
+    return "other"
 
 
 def main():
@@ -46,8 +76,10 @@ def main():
     ap.add_argument("--json", default=None)
     a = ap.parse_args()
     info = card_info()
-    is_land = lambda n: info.get(n.lower(), (False, 0))[0]
-    mv = lambda n: info.get(n.lower(), (False, 99))[1]
+    is_land = lambda n: info.get(n.lower(), (False, 0, []))[0]
+    mv = lambda n: info.get(n.lower(), (False, 99, []))[1]
+    casts = collections.defaultdict(collections.Counter)
+    notes_by_kind = collections.defaultdict(collections.Counter)
     A = collections.defaultdict(lambda: collections.Counter())
     notes = collections.defaultdict(collections.Counter)
     for f in a.files:
@@ -71,14 +103,43 @@ def main():
                         A[ag]["decisions"] += 1
                         if d.get("n", 0) >= 2:
                             A[ag]["choices"] += 1
+                        t = d.get("t")
+                        chosen = ""
+                        if t and isinstance(d["c"], int) and d["c"] < len(t["options"]):
+                            chosen = t["options"][d["c"]]
+                        if chosen.startswith("CastSpell"):
+                            casts[ag][kind_of(chosen, info)] += 1
                         if d.get("a"):
                             notes[ag][d["a"]] += 1
-                        t = d.get("t")
+                            if d["a"].startswith("floor:") and d.get("n", 0) >= 2:
+                                A[ag]["forced"] += 1
+                            if not d["a"].startswith("floor:"):
+                                notes_by_kind[ag][(d["a"], kind_of(chosen, info) if chosen else "other")] += 1
                         if t:
                             by_turn[t["turn"]].append(d)
                             c = d["c"]
                             if isinstance(c, int) and c < len(t["options"]) and t["options"][c].startswith("CancelCast"):
                                 A[ag]["cancels"] += 1
+                    for turn, ds in by_turn.items():
+                        for d in ds:
+                            t = d["t"]
+                            w = t["waiting"]
+                            if not w.startswith("DeclareAttackers"):
+                                continue
+                            act = t["active"]
+                            m = re.search(r"valid_attacker_ids: \[([^\]]*)\]", w)
+                            if not m:
+                                break
+                            ids = {int(x) for x in re.findall(r"ObjectId\((\d+)\)", m.group(1))}
+                            power = sum(max(o["pt"][0], 0) for o in t["battlefield"] if o["id"] in ids and o.get("pt"))
+                            blockers = [o for o in t["battlefield"] if o["controller"] != act and o.get("pt") and not o["tapped"]]
+                            life = t["players"][1 - act]["life"]
+                            if not blockers and power >= life > 0:
+                                ag = seat_agent[act]
+                                A[ag]["lethal_chances"] += 1
+                                if not (g.get("winner") == g["seats"][act] and max(by_turn) == turn):
+                                    A[ag]["lethal_missed"] += 1
+                            break
                     turns = sorted(by_turn)
                     for turn in turns[:-1]:  # the last turn may be cut short
                         ds = by_turn[turn]
@@ -111,11 +172,16 @@ def main():
             "score": round(c["score"] / g, 3),
             "turns_per_game": round(c["turns"] / g, 1),
             "choices_per_game": round(c["choices"] / g, 1),
+            "floor_played_per_game": round(c["forced"] / g, 1),
+            "open_per_game": round((c["choices"] - c["forced"]) / g, 1),
             "land_missed_pct": round(100 * c["land_missed"] / max(c["land_chances"], 1), 1),
             "mana_unused_pct_of_turns": round(100 * c["mana_unused"] / max(c["own_turns"], 1), 1),
             "cancels_per_game": round(c["cancels"] / g, 2),
+            "open_board_lethal": [c["lethal_chances"], c["lethal_missed"]],
             "missed_per_100_games": {k: round(100 * v / g, 1) for k, v in sorted(missed.items())},
             "broke_per_100_games": {k: round(100 * v / g, 1) for k, v in sorted(broke.items())},
+            "casts_per_game": {k: round(v / g, 2) for k, v in sorted(casts[ag].items())},
+            "notes_by_kind_per_100": {f"{a} {k}": round(100 * v / g, 1) for (a, k), v in sorted(notes_by_kind[ag].items())},
         }
     text = json.dumps(out, indent=1)
     print(text)

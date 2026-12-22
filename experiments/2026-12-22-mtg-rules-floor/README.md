@@ -63,6 +63,21 @@ Plan for the evaluation (PC, one heavy job at a time):
 
 Progress notes (for the scheduled check-ins at 02:23 and 07:23):
 - 01:00 floor.rs written, first build running.
+- 01:10 built; committed eeb0ef2. First puzzles: floor 19/20, heuristic 11/20.
+- 01:15 the user asked for 20 puzzles per difficulty, kept as a benchmark:
+  mtg/puzzles/{easy,medium,hard}.json. Setup now moves cards with the engine's
+  debug MoveToZone (raw), sides may start with a graveyard.
+- 01:25 floor rules added: LandColour, Nothing for targets/X (value-based when
+  the spell is already on the stack), modes/X/optional costs judged like
+  targets. Puzzles: floor easy 20/20, medium 16/20, hard 15/20; heuristic
+  11, 14, 13. The floor's misses are judgement calls left open for the net
+  (double block, X size, trade-down blocks, sequencing haste, kicker burn
+  sums, counter-magic timing, Bushwhack mode, reanimation target).
+- 01:28 engine panic "pending trigger construction must retain its firing
+  carrier" when exploring an ETB-trigger spell on a player's view (Banishing
+  Light): explore now catches panics as unknown. About 10 caught per game:
+  being chased (engine refusals are reported, not fixed).
+- 01:31 trainctl job floor-eval (15 pairings x 500 traced games, code/eval-steps.json).
 
 ## Decision rule
 

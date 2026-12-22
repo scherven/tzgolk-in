@@ -294,7 +294,21 @@ pub fn explore(view: &GameState, me: PlayerId, action: &GameAction, skip: Object
     // the engine can trip over one of its own invariants there (seen with an
     // ETB trigger's target choice). A panic in the copy means "unknown",
     // never the end of the real game.
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| explore_inner(view, me, action, skip, cast, budget))).ok().flatten()
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| explore_inner(view, me, action, skip, cast, budget))) {
+        Ok(out) => out,
+        Err(_) => {
+            if std::env::var_os("MTG_FLOOR_DEBUG").is_some() {
+                let name = |id: &ObjectId| view.objects.get(id).map(|o| o.name.clone()).unwrap_or_default();
+                let what = match action {
+                    GameAction::CastSpell { object_id, .. } => format!("cast {}", name(object_id)),
+                    GameAction::ActivateAbility { source_id, .. } => format!("ability of {}", name(source_id)),
+                    other => format!("{other:?}").chars().take(80).collect(),
+                };
+                eprintln!("floor explore panicked: {what} (waiting {})", format!("{:?}", view.waiting_for).chars().take(40).collect::<String>());
+            }
+            None
+        }
+    }
 }
 
 fn explore_inner(view: &GameState, me: PlayerId, action: &GameAction, skip: ObjectId, cast: bool, budget: usize) -> Option<Outcome> {
@@ -490,6 +504,13 @@ fn castable_after(view: &GameState, me: PlayerId, land: &GameAction) -> usize {
 }
 
 fn targets(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &mut Verdict) {
+    // A trigger's own target or mode choice can't be played out from a
+    // player's view: phase's viewer filter strips the trigger-firing carriers
+    // (server authority), and the engine panics finishing the trigger. Left
+    // open for the net.
+    if matches!(view.waiting_for, WaitingFor::TriggerTargetSelection { .. } | WaitingFor::AbilityModeChoice { .. }) {
+        return;
+    }
     let n = candidates.len();
     let cancel = candidates.iter().position(|c| matches!(c.action, GameAction::CancelCast));
     let now = value(view, me);
@@ -536,6 +557,36 @@ fn targets(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &m
     if let Some(c) = cancel {
         v.strike(c, Why::Cancel);
     }
+}
+
+/// The floor applied to a net's decision, as `PlayGame` applies it in
+/// FLOOR mode: a forced option leaves only itself, struck ones are taken off
+/// (`u16::MAX`) unless that would leave nothing. Returns true when the floor
+/// forced the play.
+pub fn apply(d: &mut crate::play::PlayDecision) -> bool {
+    let live = |ids: &[u16]| ids.iter().filter(|&&x| x != u16::MAX).count();
+    if live(&d.ids) < 2 {
+        return false;
+    }
+    let v = judge(&d.view, d.me, &d.candidates, d.step.as_ref());
+    if let Some((i, _)) = v.forced {
+        if d.ids[i] != u16::MAX {
+            for (k, id) in d.ids.iter_mut().enumerate() {
+                if k != i {
+                    *id = u16::MAX;
+                }
+            }
+            return true;
+        }
+    }
+    let before = d.ids.clone();
+    for &(i, _) in &v.struck {
+        d.ids[i] = u16::MAX;
+    }
+    if live(&d.ids) == 0 {
+        d.ids = before;
+    }
+    false
 }
 
 /// From the declaration so far: every creature still to ask about that can
