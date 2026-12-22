@@ -55,6 +55,13 @@ None set for the 12-21 log.
 - No failures from 19:00 to 21:07.
 - Most failures hit the 4 s timeout; three failed instantly (5–25 ms), i.e. refused or unreachable rather than slow.
 
+**2026-12-21, 21:55-21:58 (session "Mac processes"):** the Mac's running trainctl server fails where other programs succeed.
+- `trainctl.py status`, which asks the server (PID 53900, up since 12-19 01:11, parent PID 1), gave "No route to host" 12 times in 12 over 40 s.
+- Seconds later curl, Python 3.10, Python 3.12 and /usr/bin/python3 from a session's shell each got 6 of 6 answers from the PC, and `trainctl.call(..., "status")` run directly worked.
+- Side by side, server and shell at the same moments: see `results/server-vs-shell-2026-12-21.txt`.
+- The link itself also wavers: 1 of 3 curls at 21:55:02 was refused at once and 1 timed out; pings to the router lost 84%.
+- `switch` runs inside the server, so it can't work in this state. Untested fix: restart the server.
+
 ## Verdict
 Not settled.
 - The Local Network permission was ruled out on 12-17. GlobalProtect is plausible but was never checked while an outage was happening.
