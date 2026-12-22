@@ -57,7 +57,7 @@ def play(job: Path, kind: str, seed: int, a) -> dict:
     out.unlink(missing_ok=True)
     net = next(p for p in NETS if p.exists())
     spec = f"net:{net}^4@1"
-    env = {**os.environ, "MTG_FORMAT": "set:FDN", "MTG_FLOOR_QUICK": "1", "MTG_DECK_MODEL": str(DATA / "human/fdn-deck-model.json"),
+    env = {**os.environ, "MTG_FORMAT": "set:FDN", "MTG_FLOOR_QUICK": "2", "MTG_DECK_MODEL": str(DATA / "human/fdn-deck-model.json"),
            "MTG_HUMAN_DECKS": str(DATA / "human/fdn-decks.jsonl")}
     t = time.time()
     subprocess.run([str(job / "bin" / f"{kind}-{EXE}"), "arena", "--a", spec, "--b", spec, "--deals", str(a.deals), "--threads", str(a.threads),

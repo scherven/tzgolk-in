@@ -50,7 +50,7 @@ struct Walk {
 
 /// An attack on `me` whose damage may still be to come (with first strike it
 /// comes twice in the damage step, CR 510.4).
-fn attacked(s: &GameState, me: PlayerId) -> bool {
+pub(crate) fn attacked(s: &GameState, me: PlayerId) -> bool {
     matches!(s.phase, Phase::DeclareAttackers | Phase::DeclareBlockers | Phase::CombatDamage)
         && s.combat.as_ref().is_some_and(|c| c.attackers.iter().any(|a| matches!(a.attack_target, AttackTarget::Player(p) if p == me)))
 }

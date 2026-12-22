@@ -64,6 +64,19 @@ about 2.2 hours and the whole job about 20, not the 6 to 10 first estimated.
 
 **After the fix** the pilots ran clean: A 113 s an update, B 24 s. The floor makes games about 4.7 times as slow, so B gets about 280 updates for A's 60.
 
+**About 14:25, stopped again and thrown away (job `model-tests`, runs `mt-*`): the floor's arms lost games to the time limit.** A training game ends as a draw after 5 s of
+engine work, and the floor's look-ahead counted as such work. Cut off: 308 of 8,000 games in A's pilot (3.9%), 123 of the first 2,000 or so in A's first run, but 18 of 8,000
+in B's pilot (0.2%). The long games were missing from one side of the comparison only. Only A's first run had begun; no match had been played.
+- The floor's thinking no longer counts as engine work and has its own limit of 60 s. On the busy Mac: 0 of 600 games cut off, and the same games come out every time.
+- The look-ahead is cheaper as well (`MTG_FLOOR_QUICK=2`, see 2026-12-22-mtg-floor-responses-speed).
+- Earlier matches with floor seats on a busy computer can hold such draws too.
+
+**New job: `model-tests-2`, runs `mu-*`,** the same arms, sizes and rule. Pilots are measured again. Two changes, made before any result:
+- Training and all matches use `MTG_FLOOR_QUICK=2` (none of 36,000 decisions had a different ban or forced play; 0.5% had different hints).
+- `report` shows the share of games cut off. An arm with more than 1% cut off is invalid until explained.
+
+The first plan, now void: 117 s per 1,000 games for A, 24 for B, 106 for D.
+
 Seen in a two-update smoke test (60 games): parity 5e-7; the kept quarter holds 32 to 35% of attack and block decisions, 22% of priority decisions and
 2% of mulligan decisions. Arm C may therefore learn mulligans slowly.
 

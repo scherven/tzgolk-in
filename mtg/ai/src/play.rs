@@ -670,6 +670,8 @@ pub struct PlayGame {
     /// others): past `mtg_room::game::max_game_secs()` it is stopped (a
     /// draw) and recorded.
     busy: f64,
+    /// Seconds the floor spent judging: a player's thinking, not in `busy`.
+    thinking: f64,
     /// Forced decisions applied without building a view (diagnostics).
     forced_skips: usize,
     guard: mtg_room::guard::CastGuard,
@@ -797,12 +799,16 @@ impl CastTiming {
     }
 }
 
+/// The floor's own limit per game, far above what a long game needs: only a
+/// game that slows down without end gets there.
+const MAX_THINKING_SECS: f64 = 60.0;
+
 impl PlayGame {
     pub fn with_decks(decks: [Arc<Vec<String>>; 2], seed: u64) -> PlayGame {
         let c = ctx();
         let full = mtg_room::game::start(&c.cards, [&decks[0][..], &decks[1][..]], seed);
         let first = full.active_player.0;
-        PlayGame { full, decks, pending: None, steps: 0, host_rng: ChaCha8Rng::seed_from_u64(seed ^ 0x5A5A_0000_0000_0003), over: false, refused: 0, last_refused: false, notes: Vec::new(), seed, guard: Default::default(), busy: 0.0, forced_skips: 0, end: "", first, mulligans: [0; 2], combat: Default::default(), modes: [combat::LISTED; 2], list_next: false, phase: None, floor: Default::default() }
+        PlayGame { full, decks, pending: None, steps: 0, host_rng: ChaCha8Rng::seed_from_u64(seed ^ 0x5A5A_0000_0000_0003), over: false, refused: 0, last_refused: false, notes: Vec::new(), seed, guard: Default::default(), busy: 0.0, thinking: 0.0, forced_skips: 0, end: "", first, mulligans: [0; 2], combat: Default::default(), modes: [combat::LISTED; 2], list_next: false, phase: None, floor: Default::default() }
     }
 
     /// For a seat in mode `combat::FLOOR`: strike what the floor strikes from
@@ -821,9 +827,12 @@ impl PlayGame {
             return;
         }
         let t = std::time::Instant::now();
-        let world = mtg_room::obs::sample_world(&self.full, d.me);
-        crate::floor::prof("sample_world", t.elapsed().as_secs_f64(), 0);
-        let v = crate::floor::judge(&world, d.me, &d.candidates, d.step.as_ref());
+        let v = crate::floor::judge_game(&self.full, d.me, &d.candidates, d.step.as_ref());
+        // Not the game's own work: with it, long games of floor seats ran into
+        // the time cap (4 to 8% of them, against 0.2% without the floor).
+        let t = t.elapsed().as_secs_f64();
+        self.busy -= t;
+        self.thinking += t;
         d.advice = v.advice(d.candidates.len());
         let c = &mut self.floor[seat];
         c.judged += 1;
@@ -909,9 +918,9 @@ impl PlayGame {
                 return None;
             }
             let secs = self.busy;
-            if secs > mtg_room::game::max_game_secs() {
+            if secs > mtg_room::game::max_game_secs() || self.thinking > MAX_THINKING_SECS {
                 // An engine slow path (each action slower than the last): stop (a draw) and record it.
-                let line = serde_json::json!({"kind": "time_cap", "seed": self.seed, "secs": secs, "objects": self.full.objects.len(),
+                let line = serde_json::json!({"kind": "time_cap", "seed": self.seed, "secs": secs, "thinking": self.thinking, "objects": self.full.objects.len(),
                     "decisions": self.steps, "turn": self.full.turn_number, "waiting": format!("{:.80}", format!("{:?}", self.full.waiting_for))});
                 self.notes.push(line.to_string());
                 self.stop("time_cap");

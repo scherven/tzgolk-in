@@ -59,13 +59,14 @@ def train(job: Path, prio: int, run: str, arm: str, seed: int, iters: int, games
             "--past-every", share(iters, 1 / 6), "--eval-every", max(1, iters // 3), "--eval-deals", 200, "--eval-vs", "bot:heuristic",
             "--lanes", 64, "--seed", seed, *(["--adv-keep", 0.25] if arm == "C" else [])]
     step(job, prio, run, ["{py}", "mtg/tools/run_step.py", "{repo}/mtg/data.nosync/runs/" + run, "--threads", "{threads}", "--bin", "{bin:mtg-play}", *args],
-         {"MTG_FLOOR_QUICK": "1"})
+         {"MTG_FLOOR_QUICK": "2"})
 
 
 def match(job: Path, prio: int, name: str, a: str, b: str, deals: int, seed: int):
-    # The whole floor here, as it will play.
+    # The same look-ahead as in training: its bans and forced plays are those of the whole one (none of 36,000 decisions
+    # differed), its hints are what the nets learned to read.
     step(job, prio, name, ["{bin:mtg-play}", "arena", "--a", a, "--b", b, "--deals", deals, "--threads", "{threads}", "--seed", seed, "--quiet",
-                           "--results", "{run}/results/" + name + ".jsonl", "--resume"], {"MTG_FLOOR_QUICK": "0"})
+                           "--results", "{run}/results/" + name + ".jsonl", "--resume"], {"MTG_FLOOR_QUICK": "2"})
 
 
 def make(a):
@@ -138,6 +139,16 @@ def read(p: Path) -> dict | None:
     return {"win": round(m, 4), "se": round(math.sqrt(sum((v - m) ** 2 for v in x) / (n - 1) / n), 4), "deals": n}
 
 
+def cut_off(run: Path) -> float | None:
+    """Share of a run's games stopped by the engine-time limit and scored as draws (the 5 s limit once hit the floor's arms
+    far more than arm B: those runs were thrown away)."""
+    n = 0
+    for p in (run / "notes").glob("i*.jsonl"):
+        n += sum('"time_cap"' in line for line in p.read_text(encoding="utf-8", errors="replace").splitlines())
+    games = sum(r["games"] for r in log_rows(run))
+    return round(n / games, 4) if games else None
+
+
 def report(a):
     job = a.job
     c = json.loads((job / "arms.json").read_text())
@@ -152,7 +163,7 @@ def report(a):
                 out["runs"][run.name] = {"iters": len(rows), "games": sum(r["games"] for r in rows),
                                          "minutes": round(sum(r["collect_s"] + r["update_s"] for r in rows) / 60, 1),
                                          "kinds": last.get("kinds"), "flags": last.get("flags"), "critic_ev_hold": last.get("critic_ev_hold"),
-                                         "worst_parity": max(r["parity_max_abs"] for r in rows)}
+                                         "cut_off": cut_off(run), "worst_parity": max(r["parity_max_abs"] for r in rows)}
     for p in sorted((job / "results").glob("*.jsonl")):
         out["matches"][p.stem] = read(p)
     # The rule set before the start: ahead of A by more than 2 s.e. pooled over the seeds, and in both seeds.
@@ -167,7 +178,7 @@ def report(a):
         out["verdicts"][arm] = f"{win:.4f} +- {2 * se:.4f} against A: " + ("better" if better else "worse" if worse else "no clear difference")
     write(job / "report.json", out)
     for k, v in out["runs"].items():
-        print(f"{k}: {v['iters']} iterations, {v['games']} games, {v['minutes']} min, worst parity {v['worst_parity']:.1e}")
+        print(f"{k}: {v['iters']} iterations, {v['games']} games, {v['minutes']} min, {100 * v['cut_off']:.1f}% cut off, worst parity {v['worst_parity']:.1e}")
     for k, v in out["matches"].items():
         print(f"{k:18s} {v}")
     print(json.dumps(out["verdicts"], indent=1))
