@@ -12,8 +12,10 @@ so it is safe to stop at any time and rerun):
   never trained on): top-1 agreement with the human's pick and NLL, overall,
   per pack and per pick range. The pretrained pick net scored 68.3%.
 - games/iNNNNN.json: facts from a sample of the iteration's games
-  (RUN/games/iNNNNN.bin.zst), replayed by the layer binary's `stats`
-  subcommand: draft colours and per-card pick positions; build lands, curve
+  (RUN/games/iNNNNN.bin.zst), replayed by the `stats` subcommand of the run's
+  own program ("program" names it). A log says nothing about the engine it was
+  played on, so a game from aky-play (Antikythera) is never given to mtg-play
+  (phase), or the other way round: draft colours and per-card pick positions; build lands, curve
   and colours; play turns, play/draw results, how games ended. Aggregated over
   the games and seats the trained net played.
 
@@ -36,7 +38,9 @@ import numpy as np
 MTG = Path(__file__).resolve().parents[1]
 REPO = MTG.parent
 sys.path.insert(0, str(REPO / "selfplay" / "train"))
+sys.path.insert(0, str(REPO / "selfplay" / "tools"))
 sys.path.insert(0, str(MTG / "train"))
+from trainctl import ENGINES, EXE, layer_of, program  # noqa: E402
 
 HUMAN_ROWS = 120_000  # held-out picks scored per snapshot (of ~961k)
 SPREAD = '"sample": "spread"'
@@ -49,11 +53,6 @@ def atomic_json(path: Path, obj):
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(obj))
     os.replace(tmp, path)
-
-
-def layer_of(cfg: dict) -> str | None:
-    m = re.search(r"mtg-(draft|build|play)", Path(cfg.get("bin", "")).name)
-    return m.group(1) if m else None
 
 
 def run_env(rd: Path) -> dict:
@@ -169,7 +168,7 @@ def replay_stats(binp: Path, log: Path, env: dict, players: int, sample: int, ga
     return rows
 
 
-def aggregate(layer: str, rows: list[dict]) -> dict:
+def aggregate(layer: str, rows: list[dict], engine: str = "phase") -> dict:
     """One iteration's sampled games -> the dashboard's numbers. The trained
     net's seats are those with policy 0 (the collect convention)."""
     ok = [r for r in rows if "game" in r and isinstance(r["game"], dict)]
@@ -216,8 +215,10 @@ def aggregate(layer: str, rows: list[dict]) -> dict:
             g = r["game"]
             if isinstance(g.get("turns"), (int, float)):
                 turns.append(g["turns"])
-            # A time-capped game replays as "unfinished" (the cap is wall time).
-            ends["time_cap" if g.get("unfinished") else str(g.get("end") or "unknown")] += 1
+            # phase stops a game by the clock, which a replay doesn't repeat: such a game replays as "unfinished".
+            # Antikythera counts steps, so there every game must end as it did: "unfinished" stays, as a fault to look at.
+            open_ = r.get("unfinished") or g.get("unfinished")
+            ends[("time_cap" if engine == "phase" else "unfinished") if open_ else str(g.get("end") or "unknown")] += 1
             for m in g.get("mulligans") or []:
                 mull[min(int(m), 3)] += 1
             for s, sc in enumerate(r.get("scores") or []):
@@ -242,12 +243,11 @@ def aggregate(layer: str, rows: list[dict]) -> dict:
 
 # ---------------------------------------------------------------- pass
 
-def stats_binary(rd: Path, layer: str) -> Path | None:
-    """A binary with the `stats` subcommand: the run's pinned build if it has
-    it, else this checkout's release, else iter build (same rules version)."""
-    exe = ".exe" if os.name == "nt" else ""
-    for p in (rd / "bin" / f"mtg-{layer}{exe}", MTG / "target.nosync" / "release" / f"mtg-{layer}{exe}",
-              MTG / "target.nosync" / "iter" / f"mtg-{layer}{exe}"):
+def stats_binary(rd: Path, name: str) -> Path | None:
+    """The run's program, for its `stats` subcommand: the build the run has
+    pinned if it has that subcommand, else this checkout's release, else iter
+    build. Always the program NAME (aky-play or mtg-play), never the other one."""
+    for p in (rd / "bin" / (name + EXE), MTG / "target.nosync" / "release" / (name + EXE), MTG / "target.nosync" / "iter" / (name + EXE)):
         if p.exists() and has_stats(p):
             return p
     return None
@@ -276,7 +276,7 @@ def has_stats(p: Path) -> bool:
 def one_pass(rd: Path, human_every: int, games_every: int, budget_s: float) -> dict:
     t0 = time.time()
     cfg = json.loads((rd / "config.json").read_text())
-    layer = layer_of(cfg)
+    layer = layer_of(program(cfg))
     done = {"humanpick": 0, "games": 0}
     if not layer:
         return done
@@ -303,7 +303,9 @@ def one_pass(rd: Path, human_every: int, games_every: int, budget_s: float) -> d
             done["humanpick"] += 1
     # Game facts from a sample of the kept games.
     logs = sorted((rd / "games").glob("i*.bin.zst"))
-    binp = stats_binary(rd, layer) if logs else None
+    binp = stats_binary(rd, program(cfg)) if logs else None
+    if logs and not binp:
+        done["not_analysed"] = f"no {program(cfg)} with a stats command here"
     if binp:
         for log in reversed(logs):
             it = int(log.name[1:6])
@@ -313,11 +315,11 @@ def one_pass(rd: Path, human_every: int, games_every: int, budget_s: float) -> d
             if time.time() - t0 > budget_s:
                 break
             try:
-                res = aggregate(layer, replay_stats(binp, log, env, int(cfg.get("players", 2)), GAMES_SAMPLE, cfg.get("games")))
+                res = aggregate(layer, replay_stats(binp, log, env, int(cfg.get("players", 2)), GAMES_SAMPLE, cfg.get("games")), ENGINES[program(cfg)])
             except Exception as e:
                 res = {"error": str(e)[:300]}
             res["sample"] = "spread"  # SPREAD: files without it are redone
-            atomic_json(dst, {"iter": it, "layer": layer, **res})
+            atomic_json(dst, {"iter": it, "layer": layer, "program": program(cfg), "pinned": binp.parent == rd / "bin", **res})
             done["games"] += 1
     return done
 

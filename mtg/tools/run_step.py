@@ -8,7 +8,8 @@ The trainer starts with the program pinned in RUN/bin and the environment in RUN
 would replace that program by the newest build on this computer, which may hold another engine version.
 
 - A run that isn't there yet is made with the PPO ARGS given here (as in `trainctl.py new`), --bin among them, and with
-  this step's MTG_* and SELFPLAY_* variables. Once it exists they are ignored, so the same step also resumes it.
+  this step's MTG_* and SELFPLAY_* variables. Once it exists they are ignored, so the same step also resumes it. Only the
+  program is compared: a step for aky-play (Antikythera) refuses a run of the same name that mtg-play (phase) began.
 - The run shows and pauses on the dashboard like any other. While it is paused there (RUN/STOP) this step waits,
   and the queue behind it with it.
 - If the trainer dies, it is started again, at most three times in a row without a new iteration.
@@ -29,6 +30,9 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "selfplay/tools"))
+import trainctl  # noqa: E402
+
 child = None
 
 
@@ -97,11 +101,8 @@ def create(run, args, threads):
     """Start a new run and stop it once it has saved its settings and program; the main loop then resumes it."""
     if "--bin" not in args:
         sys.exit(f"{run} doesn't exist, and no PPO ARGS with --bin were given to make it")
-    sys.path.insert(0, str(REPO / "selfplay/tools"))
-    import trainctl
+    env = trainctl.run_env()
     run.mkdir(parents=True, exist_ok=True)
-    env = {k: ",".join(trainctl.to_portable(x) if os.path.exists(x) else x for x in v.split(","))
-           for k, v in os.environ.items() if k.startswith(trainctl.ENV_PREFIXES)}
     trainctl.atomic_write(run / "env.json", json.dumps(env, indent=1))
     trainctl.atomic_write(run / "OWNER", trainctl.load_cfg()["name"])
     cmd = [sys.executable, str(REPO / "selfplay/train/ppo.py"), "--run", str(run), *args, "--threads", str(threads)]
@@ -136,7 +137,11 @@ def main():
     if not (run / "config.json").exists():
         create(run, [x for x in ppo_args if x != "--"], a.threads)
     cfg = json.loads((run / "config.json").read_text())
-    program = run / "bin" / Path(cfg["bin"]).name
+    name = trainctl.program(cfg)
+    wanted = trainctl.program({"bin": ppo_args[ppo_args.index("--bin") + 1]}) if "--bin" in ppo_args else name
+    if wanted != name:
+        sys.exit(f"{run.name} exists and was made with {name}, this step is for {wanted}: give the new run another name")
+    program = run / "bin" / (name + trainctl.EXE)
     if not program.exists():
         sys.exit(f"{program} is missing")
     env = {**os.environ, **{k: v.replace("{repo}", str(REPO)) for k, v in json.loads((run / "env.json").read_text()).items()}}

@@ -9,14 +9,16 @@ usage: python3.12 mtg/tools/holiday_report.py collect            # needs, run, p
 collect writes
   needs.json     what only the user can fix: the warnings of holiday_status.py, then the lines of holiday/NEEDS.md
                  ("- text"; whoever adds a line takes it out again)
-  run.json       one row: the training run that is going, or the last one
-  progress.json  its matches so far: games played, opponent, win rate, 95% range
+  run.json       one row: the training run that is going, or the last one, and the rules engine it plays on
+  progress.json  its matches so far: games played, opponent, win rate, 95% range, engine (always the run's own)
   signs.json     the warning signs of MODEL_TRAINING_PLAN.md, each "fine", "look at this", "too early" or "not measured"
   fixes.json     what became of the card fixes handed to the tester
   health.json    both computers
 decide adds a decision to holiday/decisions.jsonl, which only grows, and writes decisions.json (newest first). collect says
 so when the newest check-in has no decision: leaving everything as it is counts as one.
 puzzles writes puzzles.json (one row per player, solved in all three tries) and keeps the names in holiday/puzzles-solved.json.
+They are played in phase, for every net: a net from aky-play (Antikythera) reads the same positions there. So all rows of
+that table, and phase's AI among them, can be compared, whatever a run trained on. play_habits.py works the same way.
 
 A file that can't be filled (the PC doesn't answer) keeps its old content, and the program says so and ends with code 1.
 """
@@ -81,20 +83,29 @@ def needs(s: dict) -> list:
 
 # ---------------------------------------------------------------- the run
 
+def run_file(cfg: dict, machine: str, run: str, name: str) -> str:
+    """A text file of a run, from the computer it is on. Empty if there is none."""
+    if machine == cfg["name"]:
+        p = REPO / "mtg/data.nosync/runs" / run / name
+        return p.read_text() if p.exists() else ""
+    url = cfg["peers"][machine].rstrip("/") + "/api/file?" + urllib.parse.urlencode({"run": run, "path": name})
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"X-Token": cfg["token"]}), timeout=60) as r:
+            return r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError:  # no such file
+        return ""
+
+
+def engine_of(cfg: dict, machine: str, run: str) -> str:
+    """The rules engine a run plays on. A run that doesn't say is an error, never a guess."""
+    name = trainctl.program(json.loads(run_file(cfg, machine, run, "config.json")))
+    return {"phase": "phase", "antikythera": "Antikythera"}[trainctl.ENGINES[name]]
+
+
 def log_of(cfg: dict, machine: str, run: str) -> list:
     """All rows of a run's log.jsonl. The server's /api/log leaves the nested values out, so take the file."""
-    if machine == cfg["name"]:
-        p = REPO / "mtg/data.nosync/runs" / run / "log.jsonl"
-        text = p.read_text() if p.exists() else ""
-    else:
-        url = cfg["peers"][machine].rstrip("/") + "/api/file?" + urllib.parse.urlencode({"run": run, "path": "log.jsonl"})
-        try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"X-Token": cfg["token"]}), timeout=60) as r:
-                text = r.read().decode("utf-8", "replace")
-        except urllib.error.HTTPError:  # no such file
-            return []
     rows = []
-    for line in text.splitlines():
+    for line in run_file(cfg, machine, run, "log.jsonl").splitlines():
         try:
             r = json.loads(line)
         except ValueError:
@@ -124,7 +135,7 @@ def opponent(e: dict) -> str:
             else "the rules alone" if v.endswith("floor") else "the old net" if "net" in v else v)
 
 
-def run_rows(m: str, r: dict, log: list, evals: list) -> tuple:
+def run_rows(m: str, r: dict, log: list, evals: list, engine: str | None = None) -> tuple:
     total, at = 0, {0: 0}
     for x in log:
         total += x["games"]
@@ -135,13 +146,13 @@ def run_rows(m: str, r: dict, log: list, evals: list) -> tuple:
     rate = sum(x["games"] for x in recent) / max(1e-9, sum(x.get("collect_s", 0) + x.get("update_s", 0) for x in recent))
     end = time.time() + left * recent[-1]["games"] / max(rate, 1e-9)
     state = "running" if r["running"] else "finished" if r["iters"] and not left else "stopped early"
-    now = {"run": r["run"], "computer": m, "state": state, "games": total,
+    now = {"run": r["run"], "engine": engine, "computer": m, "state": state, "games": total,
            "games_planned": total + left * recent[-1]["games"] if r["iters"] else None,
            "share": round(log[-1]["iter"] / r["iters"], 4) if r["iters"] else None,
            "games_per_second": round(rate, 1), "hours": round(secs / 3600, 1),
            "ends": time.strftime("%a %b %-d, %H:%M", time.localtime(end)) if r["running"] and r["iters"] else None,
            "updated": r["updated"]}
-    prog = [{"games": at[e["iter"]], "against": opponent(e), "win": round(e["win"], 4), "ci": round(e.get("win_ci95") or 0, 4)}
+    prog = [{"games": at[e["iter"]], "against": opponent(e), "win": round(e["win"], 4), "ci": round(e.get("win_ci95") or 0, 4), "engine": engine}
             for e in evals if e["iter"] in at and "win" in e]
     return now, prog
 
@@ -287,7 +298,7 @@ def collect() -> int:
         m, r, log = current(cfg, s)
         if log:
             evals = trainctl.call(f"http://127.0.0.1:{cfg['port']}", "evals", {"run": r["run"], "machine": m}, cfg["token"])
-            now, prog = run_rows(m, r, log, evals)
+            now, prog = run_rows(m, r, log, evals, engine_of(cfg, m, r["run"]))
             part("run", lambda: [now])
             part("progress", lambda: prog)
             part("signs", lambda: signs(log, prog, read(OUT / "puzzles.json", []), read(HOLIDAY / "puzzles-solved.json", {}), read(HOLIDAY / "habits.json", {})))

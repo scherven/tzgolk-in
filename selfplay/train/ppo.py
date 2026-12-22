@@ -144,6 +144,7 @@ import hashlib
 import json
 import math
 import os
+import re
 try:
     import resource  # POSIX only
 except ImportError:
@@ -658,6 +659,12 @@ def main():
         want = 8192 if hard == resource.RLIM_INFINITY else min(8192, hard)
         if soft < want:
             resource.setrlimit(resource.RLIMIT_NOFILE, (want, hard))
+    cfg_path = run / "config.json"
+    if cfg_path.exists():
+        # The path in it can be another system's (a run moves between computers).
+        was = re.split(r"[\\/]", json.loads(cfg_path.read_text()).get("bin") or "")[-1].removesuffix(".exe")
+        if was and was != Path(a.bin).name.removesuffix(".exe"):
+            raise SystemExit(f"{run.name} was made with {was}; it can't go on with {Path(a.bin).name}, which plays by another engine. Start a new run (--init takes the weights along)")
     # Pin the game binary: a rebuild elsewhere can't change this run.
     pinned = run / "bin" / Path(a.bin).name
     if not pinned.exists():
@@ -671,10 +678,11 @@ def main():
         for k in ("game", "rules_version", "encoder_version", "d_obs", "d_hidden", "n_actions", "max_players"):
             if old[k] != spec[k]:
                 raise SystemExit(f"spec changed since this run started: {k} {old[k]} -> {spec[k]}")
+        if old.get("engine") != spec.get("engine"):
+            say(f"note: the rules engine was {old.get('engine')} when this run started, now it is {spec.get('engine')}", log)
     else:
         atomic_write(spec_path, json.dumps(spec))
 
-    cfg_path = run / "config.json"
     if cfg_path.exists():
         cfg = json.loads(cfg_path.read_text())
         ch = {k: v for k, v in (("lr_final", a.lr_final), ("anneal_start", a.anneal_start),

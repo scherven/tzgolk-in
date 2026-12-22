@@ -99,7 +99,7 @@ def start(run: Path, cmd: list[str], it: int, seed: int, total: int, spec: dict,
     if not plan or local < 1:
         return None
     bin_name = Path(cmd[0]).name.removesuffix(".exe")
-    want = {k: spec[k] for k in ("game", "rules_version", "encoder_version", "d_obs", "n_actions") if k in spec}
+    want = {k: spec[k] for k in ("game", "rules_version", "encoder_version", "d_obs", "n_actions", "engine") if k in spec}
     results: dict = {}
     import trainctl  # tools/trainctl.py
 
