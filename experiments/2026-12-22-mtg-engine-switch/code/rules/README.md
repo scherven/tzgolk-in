@@ -1,0 +1,61 @@
+# Differential tester: Antikythera (A) against phase (P)
+
+Random positions are played out in both engines and the sets of end positions compared. Neither engine is right by default: a difference is a question for the rules and the Oracle text.
+
+## Commands
+
+From the repo folder. `D=experiments/2026-12-22-mtg-engine-switch/code/rules`, `N=mtg/data.nosync/engines/notes/rules/diff`.
+
+```
+# build (again after every change of an engine)
+cp $D/phase_play.rs mtg/ai/examples/                     # only for building; don't commit it there
+(cd mtg && cargo build --release -p mtg-ai --example phase_play -j 4)
+R=$PWD; (cd $D/aky && CARGO_TARGET_DIR=$R/mtg/data.nosync/engines/target cargo build --release -j 4)
+
+# 3,000 positions with seed 100, 4 threads: compare, shrink, group
+python3 -I $D/diff.py run $N/round0 3000 100 --skip $D/skip.txt
+python3 -I $D/diff.py run $N/seed201 3000 201 --skip $D/skip.txt --ignore $D/known.txt     # only what isn't judged yet
+
+python3 -I $D/diff.py report $N/round0 --ignore $D/known.txt     # group again
+python3 -I $D/diff.py one $N/round0 12         # small position 12 ("position 12" in report.md), every end position of both
+python3 -I $D/diff.py show $N/round0/pos.jsonl 1756   # the whole original position ("id 1756")
+```
+
+Options of `run`: `--cards FILE` (another list of card names, one a line: other sets), `--focus "NAME"` (this card in every position), `--rounds 0` (no shrinking), `--each K` (shrink K examples of each kind), `--threads`. `PHASE_PLAY` and `AKY_PLAY` name other builds of the programs, to compare two versions.
+
+Results in the folder: `report.md`, `diff.jsonl` (every difference), `small.jsonl` (shrunk), `pos.jsonl`, `lead.jsonl`. Each step writes its files when done; a stopped run is started again with the same seed and gives the same positions.
+
+## How it works
+
+1. `generate.py`: every card of the list in turn is the focus of a position. 0 to 6 nonland permanents a side, lands of all colours (some tapped), hands of 0 to 4, graveyards, life 1 to 25, counters, Auras and Equipment attached, either player active. A third of the positions have libraries of one single card, so that a shuffle changes nothing.
+2. `phase_play` leads, being the slow one. Stages of a position:
+   - `play`: every option of the active player, with all choices, to an empty stack; `play, play` goes on from two of the end positions.
+   - `respond`: an option, and the opponent answers with each thing he can do.
+   - `combat`: two attacks, up to three sets of blocks (double blocks too), all splits of damage, and in most a trick by one player in one step.
+   - `pass`: the whole next turn up to its main phase, in most with a trick in the end step, upkeep, draw step or main phase.
+3. `aky-play` takes the same ways, tries all choices, and compares. Also compared: the plays offered, and who can attack or block what.
+4. `diff.py` keeps one example for each kind of difference, makes it as small as it can (all examples side by side, one batch a round) and groups them.
+
+An end position is one line: step, life, hands, graveyards, libraries (count, hash, top three), exile, untapped mana sources, and every permanent with controller, types, colours, P/T, tapped, damage, counters, keywords, host.
+
+## Classes
+
+- `only in P`, `only in A`, `both differ`, `option only in A/P`: to be judged.
+- `aky problem: not offered`: the trick of phase isn't possible in A. Goes with an `option only in P`.
+- `start differs`: the setup or a static ability.
+- Counted, not looked at further:
+  - `phase lists some`: phase leaves out choices on purpose (surveil, scry, divided damage, big damage splits). A real fault of A in such a play is hidden if everything phase has is also in A.
+  - `payment only`: the engines tapped different lands or creatures for mana. Only that differs. A wrong cost could hide here: only when a source other than a basic land is on the field.
+  - `random cards only`, `random, not compared`: after a shuffle.
+  - `search cut short in A`, `damage split, A offers one`: over 60,000 steps; over 512 splits.
+
+## Limits
+
+- phase tries at most 14 options at a choice (picked by hash) and 400 steps a play. If cut, what only A has isn't reported.
+- Damage splits are tried by `phase_play` itself up to 40 (phase would list one, but takes every legal one).
+- Not compared: the stack, mana in the pool, effects that show only later (unless a later stage meets them), keywords outside the 13 in the list, protection, who saw what.
+- Later stages start only from end positions that both engines have.
+- An option is known by its name ("activate X"): a missing second ability of X shows only in the end positions.
+- Only cards both engines have. `skip.txt`: cards left out.
+- `known.txt` hides everything of that kind the card does. Take a line out when the fault is fixed.
+- Setup: phase counts what the setup did as done this turn, so `phase_play` clears those histories; Auras keep their place's timestamp; creatures sized by graveyards get graveyards.

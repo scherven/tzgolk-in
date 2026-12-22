@@ -1,0 +1,28 @@
+# Differences already judged (diff-round0.md): --ignore known.txt counts them and leaves them out.
+# KIND | TEXT: KIND is how the class begins, TEXT must be in the play or in the facts that differ.
+# A line hides everything of its kind that this card does, so take it out as soon as the fault is fixed.
+# Antikythera wrong: Drakuseth can't be one of the "other targets" of its own trigger
+only in P | Drakuseth, Maw of Flames C:R
+# Antikythera wrong: castable with the creatures of one player only
+option only in A | cast Run Away Together
+# phase wrong: base power instead of the power it last had
+both differ | activate Heartfire Immolator
+# phase wrong: 8 damage to each target instead of divided
+only in P | activate Chandra, Flameshaper
+both differ | activate Chandra, Flameshaper
+# phase lists only some of the piles
+only in A | Curator of Destinies
+# Antikythera wrong: Etali's spells are cast in a fixed order
+only in P | Etali, Primal Storm C:R
+# Antikythera wrong: a creature is no longer "blocking" once its attacker is gone
+option only in P | cast Joust Through
+only in P | cast Joust Through
+aky problem | cast Joust Through
+# Not judged: one or several "loses life" when several creatures deal combat damage at once (Bloodthirsty Conqueror)
+both differ | Fiendish Panda C:WB
+# phase wrong: takes a stun counter off a creature that wasn't tapped
+both differ | cast Involuntary Employment
+# phase wrong: abilities taken away in the same layer still work on others (CR 613.8a)
+both differ | cast Witness Protection
+# Neither: which creatures the counters come from is not a choice in either engine
+both differ | cast Quilled Greatwurm from Graveyard
