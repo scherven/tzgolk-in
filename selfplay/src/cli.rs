@@ -29,6 +29,7 @@
 //!             [--a-until PHASE --a-then SPEC]   (A's seat is played by the
 //!             --a-then agent from game phase PHASE on: `Game::phase`)
 //!             [--results FILE.jsonl]   (every game's deal, seat of A, scores)
+//!             [--resume]   (games already in FILE.jsonl count and aren't played again)
 //!             [--once]   (each deal once, A in seat 0: for an agent against
 //!             itself, whose other seatings repeat the same game)
 //! <bin> bank --net NET --out FILE.jsonl --games N ... (see `bank`)
@@ -497,6 +498,19 @@ fn load_starts(path: &str, n: u8) -> Vec<Vec<(u64, Vec<u16>)>> {
     cells.into_values().collect()
 }
 
+/// Games of an arena stopped halfway: scores by deal and seat of A, from its
+/// `--results` file. A half-written last line is left out.
+fn finished_games(path: &str) -> std::collections::HashMap<(u64, usize), Vec<f32>> {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    text.lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter_map(|v| {
+            let scores = v["scores"].as_array()?.iter().map(|x| x.as_f64().map(|x| x as f32)).collect::<Option<Vec<f32>>>()?;
+            Some(((v["deal"].as_u64()?, v["a_seat"].as_u64()? as usize), scores))
+        })
+        .collect()
+}
+
 /// Margin of seat `s`: its score minus the mean of the others.
 pub fn margin(scores: &[f32], s: usize) -> f64 {
     let n = scores.len();
@@ -537,37 +551,47 @@ pub fn arena<G: Game>(a: &Args) -> serde_json::Value {
         }
     }
     let total = setups.len() as u64;
-    let per_deal = Mutex::new(vec![(0.0f64, 0.0f64, 0u32); deals]);
-    let log = a.get("log").map(|p| Mutex::new(GameLogWriter::create(Path::new(p)).unwrap_or_else(|e| die(&e.to_string()))));
     // --results FILE: one JSON line per game ({"deal", "a_seat", "scores"}),
     // so tools get each game's result without replaying the log.
-    let results = a.get("results").map(|p| Mutex::new(std::io::BufWriter::new(std::fs::File::create(p).unwrap_or_else(|e| die(&e.to_string())))));
-    let finished = AtomicU64::new(0);
+    let kept = a.get("results").filter(|_| a.flag("resume")).map(finished_games).unwrap_or_default();
+    let per_deal = Mutex::new(vec![(0.0f64, 0.0f64, 0u32); deals]);
+    let count = |d: usize, s: usize, scores: &[f32]| {
+        let best_other = scores.iter().enumerate().filter(|&(i, _)| i != s).map(|(_, &v)| v).fold(f32::MIN, f32::max);
+        let win = if scores[s] > best_other { 1.0 } else if scores[s] == best_other { 0.5 } else { 0.0 };
+        let mut pd = per_deal.lock().unwrap();
+        pd[d].0 += margin(scores, s);
+        pd[d].1 += win;
+        pd[d].2 += 1;
+    };
+    let row = |deal: u64, s: usize, scores: &[f32]| serde_json::json!({"deal": deal, "a_seat": s, "scores": scores}).to_string();
+    let results = a.get("results").map(|p| Mutex::new(std::io::LineWriter::new(std::fs::File::create(p).unwrap_or_else(|e| die(&e.to_string())))));
+    let write_row = |line: String| {
+        if let Some(w) = &results {
+            use std::io::Write;
+            writeln!(w.lock().unwrap(), "{line}").unwrap_or_else(|e| die(&e.to_string()));
+        }
+    };
+    setups.retain(|s| {
+        let (d, rot) = (s.tag as usize / n as usize, s.tag as usize % n as usize);
+        let Some(scores) = kept.get(&(s.deal, rot)).filter(|v| v.len() == n as usize) else { return true };
+        count(d, rot, scores);
+        write_row(row(s.deal, rot, scores));
+        false
+    });
+    let log = a.get("log").map(|p| Mutex::new(GameLogWriter::create(Path::new(p)).unwrap_or_else(|e| die(&e.to_string()))));
+    let finished = AtomicU64::new(total - setups.len() as u64);
     let bar = Mutex::new(Bar::new("arena", total));
     let mut ags: Vec<&Agent<G>> = vec![&ag_a, &ag_b];
     if let Some(t) = &ag_then {
         ags.push(t);
     }
     run_parallel::<G>(&spec, &ags, setups, threads, lanes, seed, &|_, r: GameResult| {
-        let d = r.setup.tag as usize / n as usize;
         let s = r.setup.seat_policy.iter().position(|&p| p == 0).unwrap();
-        let m = margin(&r.scores, s);
-        let best_other = r.scores.iter().enumerate().filter(|&(i, _)| i != s).map(|(_, &v)| v).fold(f32::MIN, f32::max);
-        let win = if r.scores[s] > best_other { 1.0 } else if r.scores[s] == best_other { 0.5 } else { 0.0 };
-        {
-            let mut pd = per_deal.lock().unwrap();
-            pd[d].0 += m;
-            pd[d].1 += win;
-            pd[d].2 += 1;
-        }
+        count(r.setup.tag as usize / n as usize, s, &r.scores);
         if let Some(l) = &log {
             l.lock().unwrap().add(&r).unwrap_or_else(|e| die(&e.to_string()));
         }
-        if let Some(w) = &results {
-            use std::io::Write;
-            let line = serde_json::json!({"deal": r.setup.deal, "a_seat": s, "scores": r.scores});
-            writeln!(w.lock().unwrap(), "{line}").unwrap_or_else(|e| die(&e.to_string()));
-        }
+        write_row(row(r.setup.deal, s, &r.scores));
         let k = finished.fetch_add(1, Ordering::Relaxed) + 1;
         if !quiet {
             bar.lock().unwrap().tick(k, "");
@@ -579,11 +603,7 @@ pub fn arena<G: Game>(a: &Args) -> serde_json::Value {
     if let Some(l) = log {
         l.into_inner().unwrap().finish().unwrap_or_else(|e| die(&e.to_string()));
     }
-    if let Some(w) = results {
-        use std::io::Write;
-        w.into_inner().unwrap().flush().unwrap_or_else(|e| die(&e.to_string()));
-    }
-    let pd = per_deal.into_inner().unwrap();
+    let pd = per_deal.lock().unwrap();
     let ms: Vec<f64> = pd.iter().map(|&(m, _, k)| m / k as f64).collect();
     let ws: Vec<f64> = pd.iter().map(|&(_, w, k)| w / k as f64).collect();
     let (mm, mci) = mean_ci(&ms);
