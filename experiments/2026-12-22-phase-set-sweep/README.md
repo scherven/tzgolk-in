@@ -83,10 +83,14 @@ Left, with the reason:
 | Close Encounter (EOE, u) | Its extra cost may choose a warped card in exile. The engine has no cost that chooses from exile and does not mark a card as warped. |
 | Weftwalking (EOE, m) | "The first spell each player casts during each of their turns" for free is not read. One mythic, not tried. |
 
+**Stopped by the user, 14:46** ("we're thinking of switching off phase and i want the threads"). Writer `a` (`tzgolk/cards-a` at a6a202d0b5) had reached Final Fantasy, writer `b` (`tzgolk/cards-b` at ec7db3371a) Tarkir: Dragonstorm. Their hand-overs wait in `mtg/data.nosync/sweep/inbox`. **None was ever compiled or tested**: the tester was still behind `306-cardfix-18`, which did not finish. `tzgolk/fix-sweep` is unchanged at 56d4353277. Notes on each card: `mtg/data.nosync/sweep/writer-a.md` and `writer-b.md`, copied to `code/`.
+
 ## Verdict
 
 
 ## Next
+
+**On hold until the user decides about phase.** To go on: `trainctl.py start night` and `start cards`, then start the writers from their notes (`mtg/SWEEP_PLAN.md`).
 
 1. Read the results of `306-cardfix-18` and of a-001 onwards, repair what fails, and turn the two "written" columns into "fixed".
 2. Next sets (claimed through the tester), one at a time per writer. See `mtg/tools/card_tester.py status` for who has which set.
