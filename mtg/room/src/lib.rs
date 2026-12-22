@@ -15,6 +15,7 @@ pub mod guard;
 pub mod heuristic;
 pub mod obs;
 pub mod phase_agent;
+pub mod puzzle;
 pub mod record;
 pub mod refusal;
 pub mod rules_tokens;

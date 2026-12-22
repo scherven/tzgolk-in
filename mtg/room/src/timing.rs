@@ -36,10 +36,10 @@ use crate::cards::CardPool;
 /// zone, controller, P/T, damage, counters, attachments, keywords and tapped
 /// state (mana sources excluded: tapping them is the payment), every player's
 /// life, poison, hand and library, and the game's effect bookkeeping.
-type Fingerprint = Vec<i64>;
+pub type Fingerprint = Vec<i64>;
 type ObjectId = engine::types::identifiers::ObjectId;
 
-fn fingerprint(state: &GameState, skip: ObjectId) -> Fingerprint {
+pub fn fingerprint(state: &GameState, skip: ObjectId) -> Fingerprint {
     use engine::game::mana_abilities::is_mana_source_ability;
     let mut ids: Vec<_> = state.objects.keys().copied().filter(|id| *id != skip).collect();
     ids.sort();

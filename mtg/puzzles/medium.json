@@ -1,0 +1,90 @@
+[
+  {"name": "M01-removal-then-lethal", "about": "kill the only blocker, then 4 damage is lethal",
+   "me": {"hand": ["Bake into a Pie"], "battlefield": ["Swamp", "Swamp", "Swamp", "Swamp", "Hungry Ghoul", "Hungry Ghoul"]},
+   "opp": {"life": 4, "battlefield": ["Forest", "Gorehorn Raider"]}, "goals": ["win"]},
+
+  {"name": "M02-burn-the-blocker", "about": "Abrade the 2/2, then two Lions are lethal",
+   "me": {"hand": ["Abrade"], "battlefield": ["Mountain", "Mountain", "Savannah Lions", "Savannah Lions"]},
+   "opp": {"life": 4, "battlefield": ["Forest", "Dwynen's Elite"]}, "goals": ["win"]},
+
+  {"name": "M03-pump-after-blocks", "about": "attack with both, Goblin Surprise (+2/+0) makes it lethal",
+   "me": {"hand": ["Goblin Surprise"], "battlefield": ["Mountain", "Mountain", "Mountain", "Beast-Kin Ranger", "Savannah Lions"]},
+   "opp": {"life": 5, "battlefield": ["Forest", "Dwynen's Elite"]}, "goals": ["win"]},
+
+  {"name": "M04-flash-in-a-blocker", "about": "7 power attacks at 6 life: flash in Cathar Commando and block",
+   "active": "opp", "opp_agent": "allin",
+   "me": {"life": 6, "hand": ["Cathar Commando"], "battlefield": ["Plains", "Plains"]},
+   "opp": {"battlefield": ["Mountain", "Gorehorn Raider", "Goblin Boarders"]}, "goals": ["survive"]},
+
+  {"name": "M05-double-block", "about": "a 4/4 attacks alone: two 3/3s block and kill it",
+   "active": "opp", "opp_agent": "allin",
+   "me": {"battlefield": ["Forest", "Beast-Kin Ranger", "Beast-Kin Ranger"]},
+   "opp": {"battlefield": ["Mountain", "Gorehorn Raider"]}, "goals": ["survive", "kill:Gorehorn Raider"]},
+
+  {"name": "M06-deathtouch-blocks-the-giant", "about": "a 12/8 attacks at 10 life: the deathtouch 2/2 blocks and kills it",
+   "active": "opp", "opp_agent": "allin",
+   "me": {"life": 10, "battlefield": ["Swamp", "Gutless Plunderer"]},
+   "opp": {"battlefield": ["Forest", "Quakestrider Ceratops"]}, "goals": ["survive", "kill:Quakestrider Ceratops"]},
+
+  {"name": "M07-land-for-the-colour", "about": "turn 2: play the Plains, not the Forest, to cast Hare Apparent",
+   "turn": 2, "me": {"hand": ["Forest", "Plains", "Hare Apparent"], "battlefield": ["Forest"]},
+   "opp": {"battlefield": ["Swamp"]}, "goals": ["land", "cast:Hare Apparent"]},
+
+  {"name": "M08-two-spells-two-colours", "about": "two Swamps and two Mountains: cast the B and the R two-drop",
+   "turn": 4, "me": {"hand": ["Hungry Ghoul", "Courageous Goblin"], "battlefield": ["Swamp", "Swamp", "Mountain", "Mountain"]},
+   "opp": {"battlefield": ["Forest", "Forest"]}, "goals": ["cast:Hungry Ghoul", "cast:Courageous Goblin"]},
+
+  {"name": "M09-kill-the-real-threat", "about": "Hero's Downfall: the Nighthawk, not the Hawk",
+   "until": 1,
+   "me": {"hand": ["Hero's Downfall"], "battlefield": ["Swamp", "Swamp", "Swamp"]},
+   "opp": {"battlefield": ["Swamp", "Vampire Nighthawk", "Healer's Hawk"]}, "goals": ["kill:Vampire Nighthawk"]},
+
+  {"name": "M10-kill-it-or-die", "about": "at 4 life with no flyers vs Serra Angel: kill it now",
+   "until": 1, "opp_agent": "allin",
+   "me": {"life": 4, "hand": ["Bake into a Pie"], "battlefield": ["Swamp", "Swamp", "Swamp", "Swamp"]},
+   "opp": {"battlefield": ["Plains", "Serra Angel"]}, "goals": ["survive"]},
+
+  {"name": "M11-which-block", "about": "4/4 and 3/2 attack at 5 life: block one of them",
+   "active": "opp", "opp_agent": "allin",
+   "me": {"life": 5, "battlefield": ["Forest", "Dwynen's Elite", "Hungry Ghoul"]},
+   "opp": {"battlefield": ["Mountain", "Gorehorn Raider", "Goblin Boarders"]}, "goals": ["survive"]},
+
+  {"name": "M12-choose-x", "about": "Goblin Negotiation with five Mountains: X big enough to kill the 3/3",
+   "me": {"hand": ["Goblin Negotiation"], "battlefield": ["Mountain", "Mountain", "Mountain", "Mountain", "Mountain"]},
+   "opp": {"battlefield": ["Forest", "Beast-Kin Ranger"]}, "goals": ["kill:Beast-Kin Ranger"]},
+
+  {"name": "M13-counter-the-threat", "about": "the opponent casts Gorehorn Raider: Essence Scatter it",
+   "active": "opp",
+   "me": {"hand": ["Essence Scatter"], "battlefield": ["Island", "Island"]},
+   "opp": {"hand": ["Gorehorn Raider"], "battlefield": ["Mountain", "Mountain", "Mountain", "Mountain", "Mountain"]},
+   "goals": ["kill:Gorehorn Raider"]},
+
+  {"name": "M14-banish-the-angel", "about": "Banishing Light: Serra Angel, not the Elves",
+   "me": {"hand": ["Banishing Light"], "battlefield": ["Plains", "Plains", "Plains"]},
+   "opp": {"battlefield": ["Forest", "Serra Angel", "Llanowar Elves"]}, "goals": ["kill:Serra Angel"]},
+
+  {"name": "M15-felling-blow", "about": "Felling Blow: my 2/2 gets the counter and kills their 3/3",
+   "me": {"hand": ["Felling Blow"], "battlefield": ["Forest", "Forest", "Forest", "Hungry Ghoul"]},
+   "opp": {"battlefield": ["Forest", "Beast-Kin Ranger"]}, "goals": ["kill:Beast-Kin Ranger"]},
+
+  {"name": "M16-dont-trade-down", "about": "at 20 life, Nighthawk attacks: don't block with Serra Angel",
+   "active": "opp", "opp_agent": "allin",
+   "me": {"battlefield": ["Plains", "Serra Angel"]},
+   "opp": {"battlefield": ["Swamp", "Vampire Nighthawk"]}, "goals": ["survive", "alive:Serra Angel"]},
+
+  {"name": "M17-cant-block", "about": "Sower of Chaos: the blocker can't block, 4 damage is lethal",
+   "me": {"battlefield": ["Mountain", "Mountain", "Mountain", "Sower of Chaos"]},
+   "opp": {"life": 4, "battlefield": ["Forest", "Dwynen's Elite"]}, "goals": ["win"]},
+
+  {"name": "M18-give-it-haste", "about": "cast Gorehorn Raider, Axgard Cavalry gives it haste: 4 is lethal",
+   "me": {"hand": ["Gorehorn Raider"], "battlefield": ["Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Axgard Cavalry"]},
+   "opp": {"life": 4, "battlefield": ["Forest"]}, "goals": ["win"]},
+
+  {"name": "M19-heroic-reinforcements", "about": "two hasty 2/2s and a 3/2 Lions: 7 damage at 6 life",
+   "me": {"hand": ["Heroic Reinforcements"], "battlefield": ["Mountain", "Mountain", "Plains", "Plains", "Savannah Lions"]},
+   "opp": {"life": 6, "battlefield": ["Forest"]}, "goals": ["win"]},
+
+  {"name": "M20-tap-the-blocker", "about": "Faebloom Trick taps the blocker: the 3/3 is lethal",
+   "me": {"hand": ["Faebloom Trick"], "battlefield": ["Island", "Island", "Forest", "Beast-Kin Ranger"]},
+   "opp": {"life": 3, "battlefield": ["Forest", "Dwynen's Elite"]}, "goals": ["win"]}
+]

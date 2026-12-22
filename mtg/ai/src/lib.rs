@@ -20,6 +20,7 @@ pub mod deck_model;
 pub mod draft;
 pub mod encoder;
 pub mod extras;
+pub mod floor;
 pub mod guess;
 pub mod human;
 pub mod net_agent;

@@ -12,7 +12,8 @@ substituted in every string. ("{py}": this Python.) A step is one of:
   time. `run` skips rooms already in the file, so a stopped step resumes
   where it was.
 - {"name", "cmd": [...]}: any command; it is done when it exits 0 (marked by
-  DIR/NAME.done). Its output goes to DIR/NAME.log.
+  DIR/NAME.done). Its output goes to DIR/NAME.log. An optional "env":
+  {NAME: VALUE} is added to its environment.
 
 RUN_DIR/STOP: "now" kills the running command (a rooms step keeps its
 finished rooms), anything else stops after the current chunk or command.
@@ -74,10 +75,11 @@ def main():
         with open(job / "log.jsonl", "a") as f:
             f.write(json.dumps({"iter": it, **row}) + "\n")
 
-    def run(cmd, logf) -> int:
+    def run(cmd, logf, env=None) -> int:
         """Run cmd; return its exit code, or None if stopped now."""
         with open(logf, "a") as lf:
             p = subprocess.Popen([str(c) for c in cmd], stdout=lf, stderr=subprocess.STDOUT,
+                                 env={**os.environ, **(env or {})},
                                  start_new_session=os.name != "nt")
             while p.poll() is None:
                 if stop.exists() and "now" in stop.read_text():
@@ -119,7 +121,7 @@ def main():
                 return status("paused")
             status(f"{s['name']}")
             t0 = time.time()
-            rc = run(s["cmd"], out / f"{s['name']}.log")
+            rc = run(s["cmd"], out / f"{s['name']}.log", s.get("env"))
             if rc is None:
                 return status("paused")
             if rc != 0:

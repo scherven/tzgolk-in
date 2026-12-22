@@ -1,0 +1,6 @@
+[{"name": "L1-krenko", "about": "can Krenko be cast?", "until": 0,
+  "me": {"hand": ["Krenko, Mob Boss", "Courageous Goblin"], "battlefield": ["Mountain", "Mountain", "Mountain", "Mountain"]},
+  "opp": {"battlefield": ["Forest"]}, "goals": ["cast:Krenko, Mob Boss"]},
+ {"name": "L2-dwynen", "about": "can Dwynen be cast?", "until": 0,
+  "me": {"hand": ["Dwynen, Gilt-Leaf Daen"], "battlefield": ["Forest", "Forest", "Forest", "Forest"]},
+  "opp": {"battlefield": ["Forest"]}, "goals": ["cast:Dwynen, Gilt-Leaf Daen"]}]

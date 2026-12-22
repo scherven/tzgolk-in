@@ -46,10 +46,15 @@ pub struct NetAgent {
     fallback: HeuristicAgent,
     sc: Scratch,
     timing: Option<mtg_room::timing::Timing>,
+    /// `floor`: the rules floor plays forced moves and strikes moves first (mtg_ai::floor).
+    floor: bool,
 }
 
 /// Registered with the room (`register_agent_factory`) by the `mtg` binary.
 pub fn factory(spec: &str, cards: &Arc<CardPool>, _seed: u64) -> Option<Result<Box<dyn Agent>, String>> {
+    if let Some(made) = crate::floor::factory(spec, cards, _seed) {
+        return Some(made);
+    }
     let rest = spec.strip_prefix("net:")?;
     Some(NetAgent::parse(spec, rest, cards).map(|a| Box::new(a) as Box<dyn Agent>))
 }
@@ -65,8 +70,13 @@ impl NetAgent {
             fallback: HeuristicAgent::new(Arc::clone(cards)),
             sc: Scratch::default(),
             timing: None,
+            floor: false,
         };
         for part in rest.split([',', '+']).filter(|p| !p.is_empty()) {
+            if part == "floor" {
+                agent.floor = true;
+                continue;
+            }
             if part == "timing" || part == "noeffect" {
                 let t = agent.timing.get_or_insert_with(|| {
                     let mut t = mtg_room::timing::Timing::new(Arc::clone(cards));
@@ -175,7 +185,7 @@ impl Agent for NetAgent {
         // declaration and damage split, the others phase's list.
         let listed = obs.candidates.len();
         let mut candidates = obs.candidates.to_vec();
-        if net.mode == combat::STEPS {
+        if combat::in_steps(net.mode) {
             candidates.extend(combat::more_splits(obs.view()));
         }
         let mut decision = PlayDecision::new(
@@ -187,10 +197,16 @@ impl Agent for NetAgent {
             Vec::new(),
         );
         decision.mode = net.mode;
+        if self.floor {
+            decision.world = Some(obs.world());
+        }
         let on_list = |a: &GameAction| obs.candidates.iter().position(|c| c.action == *a).unwrap_or(0);
         let declared = match net.mode {
-            combat::STEPS => Declaration::start(obs.view(), obs.seat).map(|mut d| loop {
+            m if combat::in_steps(m) => Declaration::start(obs.view(), obs.seat).map(|mut d| loop {
                 decision.step_to(d.clone());
+                if self.floor {
+                    crate::floor::apply(&mut decision);
+                }
                 let (legal, _, k) = choose(net, &mut self.sc, decision.clone(), self.temp, rng);
                 if !d.choose(decision.index_of(legal[k]).unwrap_or(0)) {
                     break d.finish(obs.view());
@@ -201,6 +217,9 @@ impl Agent for NetAgent {
         };
         if let Some(action) = declared.filter(|_| listed > 1) {
             return Decided { index: on_list(&action), weights: Vec::new(), free: Some(action) };
+        }
+        if self.floor {
+            crate::floor::apply(&mut decision);
         }
         let ids = decision.ids.clone();
         if ids.iter().filter(|&&x| x != u16::MAX).count() <= 1 {

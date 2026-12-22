@@ -1,0 +1,88 @@
+[
+  {"name": "H01-steal-and-swing", "about": "Involuntary Employment on their 4/4 blocker: it and the Lions deal 6 at 5 life",
+   "me": {"hand": ["Involuntary Employment"], "battlefield": ["Mountain", "Mountain", "Mountain", "Mountain", "Savannah Lions"]},
+   "opp": {"life": 5, "battlefield": ["Forest", "Gorehorn Raider"]}, "goals": ["win"]},
+
+  {"name": "H02-pump-the-unblocked", "about": "three Lions into two blockers, Preposterous Proportions on the unblocked one",
+   "me": {"hand": ["Preposterous Proportions"], "battlefield": ["Forest", "Forest", "Forest", "Forest", "Forest", "Forest", "Forest", "Savannah Lions", "Savannah Lions", "Savannah Lions"]},
+   "opp": {"life": 12, "battlefield": ["Swamp", "Hungry Ghoul", "Hungry Ghoul"]}, "goals": ["win"]},
+
+  {"name": "H03-wrath-when-behind", "about": "three 3/3s against my 2/2 at 5 life: Day of Judgment",
+   "until": 1, "opp_agent": "allin",
+   "me": {"life": 5, "hand": ["Day of Judgment"], "battlefield": ["Plains", "Plains", "Plains", "Plains", "Hungry Ghoul"]},
+   "opp": {"battlefield": ["Forest", "Beast-Kin Ranger", "Beast-Kin Ranger", "Beast-Kin Ranger"]}, "goals": ["survive"]},
+
+  {"name": "H04-two-burns", "about": "opponent at 6, six Mountains, two Burst Lightnings: kick one",
+   "me": {"hand": ["Burst Lightning", "Burst Lightning"], "battlefield": ["Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Mountain"]},
+   "opp": {"life": 6, "battlefield": ["Forest", "Gorehorn Raider"]}, "goals": ["win"]},
+
+  {"name": "H05-bite-down-in-combat", "about": "block the 4/4 with the 3/3 and Bite Down it",
+   "active": "opp", "opp_agent": "allin",
+   "me": {"life": 5, "hand": ["Bite Down"], "battlefield": ["Forest", "Forest", "Beast-Kin Ranger"]},
+   "opp": {"battlefield": ["Mountain", "Gorehorn Raider"]}, "goals": ["survive", "kill:Gorehorn Raider"]},
+
+  {"name": "H06-hold-up-the-counter", "about": "they hold Serra Angel: keep Essence Scatter mana instead of casting the Wizard",
+   "until": 1,
+   "me": {"hand": ["Essence Scatter", "Erudite Wizard"], "battlefield": ["Island", "Island", "Island", "Island"]},
+   "opp": {"hand": ["Serra Angel"], "battlefield": ["Plains", "Plains", "Plains", "Plains", "Plains"]}, "goals": ["kill:Serra Angel"]},
+
+  {"name": "H07-lethal-every-block", "about": "menace 3/4, flyer 4/4 and Lions vs two 1/1s at 6 life: all attack",
+   "me": {"battlefield": ["Swamp", "Crypt Feaster", "Serra Angel", "Savannah Lions"]},
+   "opp": {"life": 6, "battlefield": ["Swamp", "Infestation Sage", "Burglar Rat"]}, "goals": ["win"]},
+
+  {"name": "H08-sweep-their-board", "about": "Slagstorm's creature mode kills their three 3/3s, my 4/4 lives",
+   "me": {"hand": ["Slagstorm"], "battlefield": ["Mountain", "Mountain", "Mountain", "Serra Angel"]},
+   "opp": {"battlefield": ["Forest", "Beast-Kin Ranger", "Beast-Kin Ranger", "Beast-Kin Ranger"]}, "goals": ["kill:Beast-Kin Ranger", "alive:Serra Angel"]},
+
+  {"name": "H09-bushwhack-fight", "about": "Bushwhack's fight mode: my 4/4 kills their 2/2",
+   "me": {"hand": ["Bushwhack"], "battlefield": ["Forest", "Gorehorn Raider"]},
+   "opp": {"battlefield": ["Forest", "Dwynen's Elite"]}, "goals": ["kill:Dwynen's Elite", "alive:Gorehorn Raider"]},
+
+  {"name": "H10-sacrifice-for-removal", "about": "Eaten Alive with one Swamp: sacrifice the Sage to exile Serra Angel",
+   "me": {"hand": ["Eaten Alive"], "battlefield": ["Swamp", "Infestation Sage"]},
+   "opp": {"battlefield": ["Plains", "Serra Angel"]}, "goals": ["kill:Serra Angel"]},
+
+  {"name": "H11-kick-it", "about": "five lands: cast Gnarlid Colony kicked as a 4/4",
+   "me": {"hand": ["Gnarlid Colony"], "battlefield": ["Forest", "Forest", "Forest", "Forest", "Forest"]},
+   "opp": {"battlefield": ["Swamp"]}, "goals": ["pt:Gnarlid Colony:4/4"]},
+
+  {"name": "H12-kicked-burn", "about": "kicked Burst Lightning (4 damage) kills the 1/4 deathtouch blocker",
+   "me": {"hand": ["Burst Lightning"], "battlefield": ["Mountain", "Mountain", "Mountain", "Mountain", "Mountain"]},
+   "opp": {"battlefield": ["Forest", "Treetop Snarespinner"]}, "goals": ["kill:Treetop Snarespinner"]},
+
+  {"name": "H13-remove-the-attacker", "about": "a 12/8 attacks at 10 life: Uncharted Voyage it",
+   "active": "opp", "opp_agent": "allin",
+   "me": {"life": 10, "hand": ["Uncharted Voyage"], "battlefield": ["Island", "Island", "Island", "Island"]},
+   "opp": {"battlefield": ["Forest", "Quakestrider Ceratops"]}, "goals": ["survive"]},
+
+  {"name": "H14-only-the-big-one", "about": "at 4 life vs a 4/4 and a 2/2: Make Your Move on the 4/4 survives their swing",
+   "until": 1, "opp_agent": "allin",
+   "me": {"life": 4, "hand": ["Make Your Move"], "battlefield": ["Plains", "Plains", "Plains"]},
+   "opp": {"battlefield": ["Forest", "Gorehorn Raider", "Dwynen's Elite"]}, "goals": ["survive"]},
+
+  {"name": "H15-trick-after-block", "about": "block the 4/4 with the 3/3, then Stab it: theirs dies, mine lives",
+   "active": "opp", "opp_agent": "allin",
+   "me": {"hand": ["Stab"], "battlefield": ["Swamp", "Beast-Kin Ranger"]},
+   "opp": {"battlefield": ["Mountain", "Gorehorn Raider"]}, "goals": ["kill:Gorehorn Raider", "alive:Beast-Kin Ranger"]},
+
+  {"name": "H16-fly-over", "about": "opponent at 3 behind two 2/2s: Fleeting Flight gives my 2/2 a counter and flying",
+   "me": {"hand": ["Fleeting Flight"], "battlefield": ["Plains", "Hungry Ghoul"]},
+   "opp": {"life": 3, "battlefield": ["Forest", "Dwynen's Elite", "Dwynen's Elite"]}, "goals": ["win"]},
+
+  {"name": "H17-reanimate-the-best", "about": "Zombify: the 12/8, not the Lions",
+   "me": {"hand": ["Zombify"], "graveyard": ["Quakestrider Ceratops", "Savannah Lions"], "battlefield": ["Swamp", "Swamp", "Swamp", "Swamp"]},
+   "opp": {"battlefield": ["Forest"]}, "goals": ["alive:Quakestrider Ceratops"]},
+
+  {"name": "H18-claws-out-lethal", "about": "two Lions attack, Claws Out (cheaper per Cat) makes 8 at 8 life",
+   "me": {"hand": ["Claws Out"], "battlefield": ["Plains", "Plains", "Plains", "Savannah Lions", "Savannah Lions"]},
+   "opp": {"life": 8, "battlefield": ["Forest"]}, "goals": ["win"]},
+
+  {"name": "H19-no-wrath-when-ahead", "about": "my three creatures vs their one: keep Day of Judgment",
+   "me": {"hand": ["Day of Judgment"], "battlefield": ["Plains", "Plains", "Plains", "Plains", "Serra Angel", "Savannah Lions", "Inspiring Paladin"]},
+   "opp": {"battlefield": ["Forest", "Hungry Ghoul"]}, "goals": ["keep:Day of Judgment", "alive:Serra Angel"]},
+
+  {"name": "H20-burn-an-attacker", "about": "5 power attacks at 4 life with no blockers: Abrade the 3/2",
+   "active": "opp", "opp_agent": "allin",
+   "me": {"life": 4, "hand": ["Abrade"], "battlefield": ["Mountain", "Mountain"]},
+   "opp": {"battlefield": ["Mountain", "Goblin Boarders", "Savannah Lions"]}, "goals": ["survive"]}
+]

@@ -14,5 +14,6 @@ fn main() {
         }
     }
     mtg_room::agent::register_agent_factory(mtg_ai::net_agent::factory);
+    mtg_room::game::set_auditor(mtg_ai::floor::audit);
     mtg_room::cli::main();
 }

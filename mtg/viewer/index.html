@@ -540,6 +540,18 @@ function renderDeck() {
 }
 
 // ── games (phase-like board) ──────────────────────────────────────────────
+// The rules floor's note on a choice (Decision.a, mtg_ai::floor::audit):
+// floor:X the floor's own play, missed:X it would have played something else,
+// broke:X a choice it strikes, open:N a decision it leaves to the player
+// (N options; open:attack:N / open:block:N steps of a combat declaration):
+// what a net is asked and trains on.
+const auditTag = (d) => {
+  if (!d?.a) return "";
+  const [k, ...rest] = d.a.split(":"), why = rest.join(" ");
+  const col = k === "floor" ? "#3a8f4a" : k === "missed" ? "#c08400" : k === "open" ? "#3b6ea8" : "#c0392b";
+  const text = k === "open" ? `open · ${why} choice${why === "1" ? "" : "s"} for the net` : `${k} ${why.replace(/_/g, " ")}`;
+  return ` <span class="small" style="color:#fff;background:${col};border-radius:3px;padding:0 4px;margin-left:4px">${esc(text)}</span>`;
+};
 function currentGame() {
   const ms = seatMatches(); if (!ms.length) return null;
   S.match = Math.min(S.match, ms.length - 1);
@@ -637,7 +649,7 @@ function renderGames() {
   const lit = t ? STEPS.findIndex(([, ks]) => ks.includes(t.phase)) : -1;
   const stepline = `<div class="steps"><span class="who">Turn ${t?.turn ?? "—"} · ${t ? (t.active === me ? "my turn" : "their turn") : ""}</span>
     ${STEPS.map(([l], i) => `<span class="st ${i === lit ? "lit" : ""}">${l}</span>`).join("")}
-    <span class="act">${cur ? `<b>${who}</b> ${withCards(prettyAction(chosenLabel(cur.d), cur.d.t))} <span class="small" style="color:var(--felt-muted)">${cur.d.n > 1 ? `(1 of ${cur.d.n} options)` : ""}</span>` : ""}</span></div>`;
+    <span class="act">${cur ? `<b>${who}</b> ${withCards(prettyAction(chosenLabel(cur.d), cur.d.t))} <span class="small" style="color:var(--felt-muted)">${cur.d.n > 1 ? `(1 of ${cur.d.n} options)` : ""}</span>${auditTag(cur.d)}` : ""}</span></div>`;
   const over = atEnd && g.end ? `<div class="gameover">${g.winner == null ? "Draw" : g.winner === S.seat ? "Victory" : "Defeat"}${g.end.kind !== "game_over" ? ` <span class="small">(${esc(g.end.kind)})</span>` : ""}</div>` : "";
   return `<div class="game"><div class="table">${transport}${stepline}
     <div class="boardarea">${t ? seatView(t, g, 1 - me, false) + midline(t) + seatView(t, g, me, true) : `<div class="empty">No snapshot at this decision.</div>`}</div>
@@ -714,7 +726,7 @@ function rail(g, steps, cur, m) {
       const head = turn !== last ? `<div class="turnh">Turn ${turn ?? "?"}${tr ? ` · ${tr.active === g.seats.indexOf(S.seat) ? "mine" : "theirs"}` : ""}</div>` : "";
       last = turn;
       return head + `<div class="le ${k === S.step ? "sel" : ""} ${d.n < 2 ? "forced" : ""}" data-step="${k}"><span class="w ${mine ? "me" : "op"}">${mine ? "me" : "opp"}</span>
-        <span>${withCards(prettyAction(chosenLabel(d), d.t), false)}${tr ? `<span class="ph">${esc(tr.phase)} · ${d.n} option${d.n === 1 ? "" : "s"}</span>` : ""}</span></div>`;
+        <span>${withCards(prettyAction(chosenLabel(d), d.t), false)}${auditTag(d)}${tr ? `<span class="ph">${esc(tr.phase)} · ${d.n} option${d.n === 1 ? "" : "s"}</span>` : ""}</span></div>`;
     }).join("") + `</div>`;
     body = `<div style="display:flex;gap:6px;margin-bottom:8px"><button class="small ${S.choicesOnly ? "on" : ""}" data-filter="choices">choices only</button>
       <button class="small ${S.mineOnly ? "on" : ""}" data-filter="mine">mine only</button></div>` + body;

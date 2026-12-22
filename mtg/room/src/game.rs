@@ -28,6 +28,12 @@ use crate::obs::{MatchMemory, PlayObs};
 /// Decisions after which a game is stopped and scored as a draw.
 pub const MAX_DECISIONS: usize = 6_000;
 
+/// MAX_DECISIONS, or MTG_ROOM_MAX_DECISIONS for a replay that should stop sooner.
+fn max_decisions() -> usize {
+    static N: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *N.get_or_init(|| std::env::var("MTG_ROOM_MAX_DECISIONS").ok().and_then(|v| v.parse().ok()).unwrap_or(MAX_DECISIONS))
+}
+
 /// Game objects (cards, tokens, emblems...) after which a game is stopped and
 /// scored as a draw: a runaway token or copy loop makes every engine action
 /// slower without bound, so the decision cap alone would take hours to fire.
@@ -77,6 +83,32 @@ pub struct Decision {
     /// Board and readable options at this decision (traced games only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub t: Option<Box<crate::trace::TraceStep>>,
+    /// The auditor's note on the choice (traced games only, see [`set_auditor`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub a: Option<String>,
+}
+
+/// Judges a seat's choice from a world it may search in (`obs::sample_world`) before it is applied: the
+/// candidates offered and the action chosen. Returns a short note, or None
+/// when it has nothing to say. Set once by a binary (the `mtg` binary sets the
+/// floor's, `mtg_ai::floor::audit`); called in traced games only.
+pub type Auditor = fn(&GameState, PlayerId, &[CandidateAction], &GameAction) -> Option<String>;
+
+static AUDITOR: std::sync::OnceLock<Auditor> = std::sync::OnceLock::new();
+
+/// MTG_ROOM_SLOW=SECONDS: report each agent call or audit slower than that.
+fn slow_note(what: &str, since: std::time::Instant, state: &GameState, n: usize) {
+    static LIMIT: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
+    let Some(limit) = *LIMIT.get_or_init(|| std::env::var("MTG_ROOM_SLOW").ok().and_then(|v| v.parse().ok())) else { return };
+    let secs = since.elapsed().as_secs_f64();
+    if secs >= limit {
+        let w = format!("{:?}", state.waiting_for);
+        eprintln!("slow {what}: {secs:.2}s, turn {}, {n} options, {}", state.turn_number, w.chars().take(120).collect::<String>());
+    }
+}
+
+pub fn set_auditor(f: Auditor) {
+    let _ = AUDITOR.set(f);
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,6 +119,8 @@ pub enum EndReason {
     DecisionCap,
     /// Hit `max_objects()`; scored as a draw.
     ObjectCap,
+    /// Past `GameSetup::until_turn` (puzzles); scored as a draw.
+    TurnLimit,
     /// phase offered no decision and the game was not over.
     Stuck(String),
     /// The engine refused a contract-issued choice.
@@ -129,6 +163,10 @@ pub struct GameSetup<'a> {
     pub seed: u64,
     /// Record weights and a board snapshot at every decision (for the viewer).
     pub trace: bool,
+    /// Start from this position instead of a new game between `decks` (puzzles).
+    pub start: Option<GameState>,
+    /// Stop once the turn number passes this (puzzles).
+    pub until_turn: Option<u32>,
 }
 
 /// Play one game. Never panics: an engine panic becomes `EndReason::Panic`.
@@ -202,7 +240,10 @@ fn play_inner(
     summary: &mut Option<Summary>,
     refusals: &mut Vec<crate::refusal::Refusal>,
 ) -> EndReason {
-    let mut state = start(setup.cards, setup.decks, setup.seed);
+    let mut state = match &setup.start {
+        Some(s) => s.clone(),
+        None => start(setup.cards, setup.decks, setup.seed),
+    };
     let players = both_players();
     let mut guard = crate::guard::CastGuard::default();
     // One stream per seat for agent sampling, one for the host (contests).
@@ -220,8 +261,11 @@ fn play_inner(
         if let WaitingFor::GameOver { .. } = &state.waiting_for {
             break EndReason::GameOver;
         }
-        if decisions.len() >= MAX_DECISIONS {
+        if decisions.len() >= max_decisions() {
             break EndReason::DecisionCap;
+        }
+        if setup.until_turn.is_some_and(|t| state.turn_number > t) {
+            break EndReason::TurnLimit;
         }
         if state.objects.len() > max_objects() {
             break EndReason::ObjectCap;
@@ -276,10 +320,12 @@ fn play_inner(
                     break Some(EndReason::Rejected(format!("every candidate refused at {}", short_debug(&state.waiting_for))));
                 }
                 let offered: Vec<CandidateAction> = allowed.iter().map(|&i| contract.candidates[i].clone()).collect();
+                let t_act = std::time::Instant::now();
                 let decided = {
                     let obs = PlayObs::new(&state, actor, &offered, setup.decks[p], setup.memories[p]);
                     agent.act(&obs, &mut seat_rngs[p])
                 };
+                slow_note("act", t_act, &state, n);
                 let i = allowed[decided.index.min(allowed.len() - 1)];
                 // Weights back onto the full candidate list (0 for struck ones).
                 let weights = if decided.weights.is_empty() {
@@ -306,6 +352,16 @@ fn play_inner(
             // The engine restores the state itself when it refuses an action.
             let before = crate::guard::CastGuard::needs_before(&state, &action).then(|| std::sync::Arc::new(state.clone()));
             let forced = !agent.privileged() && n - struck.len() == 1;
+            let audit = match (setup.trace, AUDITOR.get()) {
+                (true, Some(f)) => {
+                    let listed = &contract.candidates[..n.min(contract.candidates.len())];
+                    let t_audit = std::time::Instant::now();
+                    let note = f(&crate::obs::sample_world(&state, actor), actor, listed, &action);
+                    slow_note("audit", t_audit, &state, n);
+                    note
+                }
+                _ => None,
+            };
             match apply_ai_action_proposal(&mut state, &contract, actor, action.clone(), 0) {
                 AiProposalApplication::AppliedAction { .. } | AiProposalApplication::AppliedStackPass { .. } => {
                     if let Some(r) = guard.applied(before, &action, &state, forced, "room", setup.seed) {
@@ -318,6 +374,7 @@ fn play_inner(
                         r: (struck.len() - guarded.len()) as u16,
                         w: if setup.trace { crate::draft::round_weights(&weights) } else { Vec::new() },
                         t: snap,
+                        a: audit,
                     });
                     break None;
                 }

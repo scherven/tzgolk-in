@@ -104,6 +104,9 @@ pub struct PlayDecision {
     pub mode: u8,
     /// The declaration this decision is a step of: the candidates are its options.
     pub step: Option<Declaration>,
+    /// A world the seat may play forward in (`mtg_room::obs::sample_world`),
+    /// for the floor; set where the floor judges.
+    pub world: Option<Arc<GameState>>,
 }
 
 pub(crate) fn kw_head(k: &impl std::fmt::Debug) -> String {
@@ -125,7 +128,7 @@ impl PlayDecision {
         hidden_opp_hand: Vec<String>,
     ) -> PlayDecision {
         let heuristic = mtg_room::heuristic::score_actions(&view, me, &candidates);
-        let mut d = PlayDecision { view: Arc::new(view), me, candidates, ids: Vec::new(), deck, opp_seen, hidden_opp_hand, heuristic, mode: combat::LISTED, step: None };
+        let mut d = PlayDecision { view: Arc::new(view), me, candidates, ids: Vec::new(), deck, opp_seen, hidden_opp_hand, heuristic, mode: combat::LISTED, step: None, world: None };
         d.ids = d.assign_ids();
         d
     }
@@ -148,7 +151,7 @@ impl PlayDecision {
         static EMPTY: std::sync::OnceLock<Arc<GameState>> = std::sync::OnceLock::new();
         let n = candidates.len();
         PlayDecision { view: Arc::clone(EMPTY.get_or_init(Default::default)), me, candidates, ids: (0..n as u16).collect(), deck, opp_seen: Vec::new(),
-            hidden_opp_hand: Vec::new(), heuristic: vec![0.0; n], mode: combat::LISTED, step: None }
+            hidden_opp_hand: Vec::new(), heuristic: vec![0.0; n], mode: combat::LISTED, step: None, world: None }
     }
 
     fn obj(&self, id: ObjectId) -> Option<&GameObject> {
@@ -458,7 +461,7 @@ impl Encoder for PlayDecision {
             obs[440] = bytes(blocks(true));
             obs[441] = bytes(blocks(false));
         }
-        if self.mode == combat::STEPS {
+        if combat::in_steps(self.mode) {
             combat::encode(v, self.me, self.step.as_ref(), &mut obs[LISTED_OBS..]);
         }
     }
@@ -543,7 +546,7 @@ impl Encoder for PlayDecision {
             row[Self::group(action)] = 1;
             let primary = match &steps {
                 None => {
-                    if self.mode == combat::STEPS {
+                    if combat::in_steps(self.mode) {
                         row[LISTED_ACT..].copy_from_slice(&combat::other_facts(&self.view, action));
                     }
                     self.primary(action)
@@ -570,7 +573,7 @@ impl Encoder for PlayDecision {
                 }
                 GameAction::SelectCards { cards } => {
                     row[56] = bytes(cards.len());
-                    if self.mode == combat::STEPS && cards.len() > 1 {
+                    if combat::in_steps(self.mode) && cards.len() > 1 {
                         // Describe the whole set, not its first card.
                         let feats: Vec<&[u8; CARD_F]> = cards.iter().filter_map(|c| self.name(*c)).map(|n| vocab.feat(n)).collect();
                         for (k, r) in row[16..16 + CARD_F].iter_mut().enumerate() {
@@ -654,6 +657,19 @@ pub struct PlayGame {
     list_next: bool,
     /// phase's AI, once it has played for a seat (`combat::PHASE`).
     phase: Option<Arc<PhaseAi>>,
+    /// What the floor did for each seat in mode `combat::FLOOR`.
+    floor: [FloorCount; 2],
+}
+
+/// One seat's floor over a game: decisions it judged, those it left open (two
+/// or more options: the seat was asked), and per reason the decisions it
+/// played itself and the options it struck.
+#[derive(Clone, Default)]
+struct FloorCount {
+    judged: u32,
+    open: u32,
+    forced: HashMap<&'static str, u32>,
+    struck: HashMap<&'static str, u32>,
 }
 
 /// phase's own AI as a player: "hard", with the opponent's hidden cards
@@ -754,7 +770,50 @@ impl PlayGame {
         let c = ctx();
         let full = mtg_room::game::start(&c.cards, [&decks[0][..], &decks[1][..]], seed);
         let first = full.active_player.0;
-        PlayGame { full, decks, pending: None, steps: 0, host_rng: ChaCha8Rng::seed_from_u64(seed ^ 0x5A5A_0000_0000_0003), over: false, refused: 0, last_refused: false, notes: Vec::new(), seed, guard: Default::default(), busy: 0.0, forced_skips: 0, end: "", first, mulligans: [0; 2], combat: Default::default(), modes: [combat::LISTED; 2], list_next: false, phase: None }
+        PlayGame { full, decks, pending: None, steps: 0, host_rng: ChaCha8Rng::seed_from_u64(seed ^ 0x5A5A_0000_0000_0003), over: false, refused: 0, last_refused: false, notes: Vec::new(), seed, guard: Default::default(), busy: 0.0, forced_skips: 0, end: "", first, mulligans: [0; 2], combat: Default::default(), modes: [combat::LISTED; 2], list_next: false, phase: None, floor: Default::default() }
+    }
+
+    /// For a seat in mode `combat::FLOOR`: strike what the floor strikes from
+    /// the pending decision, or everything but what it plays.
+    fn floor_check(&mut self) {
+        let Some(p) = self.pending.as_mut() else { return };
+        let seat = p.actor.0.min(1) as usize;
+        if self.modes[seat] != combat::FLOOR {
+            return;
+        }
+        let d = &mut p.decision;
+        let live = |ids: &[u16]| ids.iter().filter(|&&x| x != u16::MAX).count();
+        if live(&d.ids) < 2 {
+            return;
+        }
+        let world = mtg_room::obs::sample_world(&self.full, d.me);
+        let v = crate::floor::judge(&world, d.me, &d.candidates, d.step.as_ref());
+        let c = &mut self.floor[seat];
+        c.judged += 1;
+        if let Some((i, why)) = v.forced {
+            if d.ids[i] != u16::MAX {
+                *c.forced.entry(why.name()).or_default() += 1;
+                for (k, id) in d.ids.iter_mut().enumerate() {
+                    if k != i {
+                        *id = u16::MAX;
+                    }
+                }
+                return;
+            }
+        }
+        let before = d.ids.clone();
+        for &(i, why) in &v.struck {
+            if d.ids[i] != u16::MAX {
+                d.ids[i] = u16::MAX;
+                *c.struck.entry(why.name()).or_default() += 1;
+            }
+        }
+        if live(&d.ids) == 0 {
+            d.ids = before;
+        }
+        if live(&d.ids) >= 2 {
+            c.open += 1;
+        }
     }
 
     /// Stop the game (scored as a draw unless it is over by the rules).
@@ -835,7 +894,7 @@ impl PlayGame {
             }
             let t = std::time::Instant::now();
             let mut contract = issue(&self.full, owner, actor);
-            if self.modes[actor.0.min(1) as usize] == combat::STEPS && !contract.candidates.is_empty() {
+            if combat::in_steps(self.modes[actor.0.min(1) as usize]) && !contract.candidates.is_empty() {
                 contract.candidates.extend(combat::more_splits(&self.full));
             }
             if t.elapsed().as_secs_f64() > SLOW_CALL_SECS {
@@ -895,10 +954,11 @@ impl PlayGame {
             decision.mode = self.modes[actor.0.min(1) as usize];
             let listed = std::mem::take(&mut self.list_next) || owner != actor;
             let planned = if decision.mode == combat::PLANNED && !listed { combat::planned(&decision.view, actor) } else { None };
-            if let Some(d) = (decision.mode == combat::STEPS && !listed).then(|| Declaration::start(&decision.view, actor)).flatten() {
+            if let Some(d) = (combat::in_steps(decision.mode) && !listed).then(|| Declaration::start(&decision.view, actor)).flatten() {
                 decision.step_to(d);
             }
             self.pending = Some(Pending { decision, contract, actor });
+            self.floor_check();
             if let Some(action) = planned {
                 if self.submit(action, None) {
                     continue;
@@ -965,6 +1025,7 @@ impl PlayGame {
         let mut d = step.clone();
         if d.choose(i) {
             p.decision.step_to(d);
+            self.floor_check();
             return true;
         }
         let action = d.finish(&self.full);
@@ -1226,6 +1287,7 @@ impl Game for PlayGame {
             guard: self.guard.clone(),
             list_next: self.pending.as_ref().is_some_and(|p| p.decision.step.is_none()),
             phase: self.phase.clone(),
+            floor: self.floor.clone(),
             ..*self
         };
         if let Some(p) = &self.pending {
@@ -1233,6 +1295,7 @@ impl Game for PlayGame {
             if let (Some(d), Some(q)) = (&p.decision.step, &mut g.pending) {
                 q.decision.step_to(d.clone());
             }
+            g.floor_check();
         }
         g
     }
@@ -1288,20 +1351,32 @@ impl Game for PlayGame {
             "instant_response": self.combat.map(|c| c.instant_response),
             "flash_own": self.combat.map(|c| c.flash_own),
             "flash_opp": self.combat.map(|c| c.flash_opp),
+            "floor": self.floor.iter().map(|f| serde_json::json!({"judged": f.judged, "open": f.open, "forced": f.forced, "struck": f.struck})).collect::<Vec<_>>(),
         }))
     }
 
     fn bot(name: &str) -> Option<BotFn<Self>> {
         match name {
             // phase's AI decides inside the game; the list is for what it leaves.
-            "heuristic" | "phase" => Some(heuristic_bot),
+            "heuristic" | "phase" | "floor" => Some(heuristic_bot),
+            "floor_random" => Some(random_bot),
             _ => None,
         }
     }
 
     fn bot_mode(name: &str) -> u8 {
-        if name == "phase" { combat::PHASE } else { combat::LISTED }
+        match name {
+            "phase" => combat::PHASE,
+            "floor" | "floor_random" => combat::FLOOR,
+            _ => combat::LISTED,
+        }
     }
+}
+
+/// Uniformly at random among the legal actions (after the floor, for `floor_random`).
+fn random_bot(_g: &PlayGame, legal: &[u16], rng: &mut SmallRng) -> usize {
+    use rand08::Rng as _;
+    rng.gen_range(0..legal.len())
 }
 
 fn heuristic_bot(g: &PlayGame, legal: &[u16], _rng: &mut SmallRng) -> usize {
