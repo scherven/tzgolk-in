@@ -2,6 +2,10 @@
 """Average the weights of several exported nets (selfplay safetensors) into one.
 
 usage: python3.12 mtg/tools/avg_nets.py OUT.safetensors NET [NET ...]
+       python3.12 mtg/tools/avg_nets.py --state STATE.pt OUT.pt NET.safetensors
+
+The second form makes a start for ppo.py --init: STATE.pt's weights (its
+critic and other training-only heads) with NET's play-time weights.
 
 Averaging the checkpoints of a run that has stopped improving removes the
 noise its last updates left in the weights (stochastic weight averaging).
@@ -17,7 +21,23 @@ from safetensors import safe_open
 from safetensors.numpy import save_file
 
 
+def make_state(state: str, out: Path, net: str):
+    import torch
+    st = torch.load(state, weights_only=False, map_location="cpu")
+    with safe_open(net, "pt") as f:
+        new = {k: f.get_tensor(k) for k in f.keys()}
+    for k, v in new.items():
+        assert st["model"][k].shape == v.shape, f"{k}: {tuple(v.shape)} against {tuple(st['model'][k].shape)}"
+        st["model"][k] = v
+    tmp = out.with_name(out.name + ".tmp")
+    torch.save({"model": st["model"], "arch": st["arch"], "from": {"state": state, "net": net}}, tmp)
+    os.replace(tmp, out)
+    print(json.dumps({"out": str(out), "from_net": len(new), "from_state": sorted(set(st["model"]) - set(new))}))
+
+
 def main():
+    if sys.argv[1] == "--state":
+        return make_state(sys.argv[2], Path(sys.argv[3]), sys.argv[4])
     out, nets = Path(sys.argv[1]), sys.argv[2:]
     tot, meta = None, None
     for n in nets:

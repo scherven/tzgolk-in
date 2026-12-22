@@ -102,6 +102,14 @@ iteration of games and 3 epochs the critic memorises each game's result):
      (GAE with no critic, lambda 1), so a critic worse than none can't add
      noise to the policy gradient. Logged as adv_fallback.
 
+Weight averaging (--avg N): the weights of one iteration carry the noise of
+the last few updates; their running average over about the last N iterations
+does not. It plays no part in training: it is exported to
+DIR/nets-avg/iNNNNN.safetensors at every eval, and the evals play it. In the
+MTG bridge run the average of 91 flat iterations beat the last net by 2.5
+points of win rate (mtg/research/bridge2). To start a run from an average:
+mtg/tools/avg_nets.py --state.
+
 Runs live in DIR. The state (model, optimiser, iteration, RNG) is saved
 atomically each iteration, so rerunning the same command resumes.
 - Game logs: DIR/games/iNNNNN.bin.zst, about 2 bytes per decision. They are
@@ -414,7 +422,7 @@ def rollback(run: Path, it: int):
     weights no longer match). Net iNNNNN is made at the start of iteration N
     from the weights saved with iter N, so it stays."""
     gone = 0
-    for sub, keep in (("nets", lambda j: j <= it), ("games", lambda j: j < it), ("notes", lambda j: j < it),
+    for sub, keep in (("nets", lambda j: j <= it), ("nets-avg", lambda j: j <= it), ("games", lambda j: j < it), ("notes", lambda j: j < it),
                       ("eval", lambda j: j <= it)):
         for f in (run / sub).glob("i*"):
             try:
@@ -557,6 +565,8 @@ def main():
                     help="the critic is its own small net of this width on dense features only (see above)")
     ap.add_argument("--adv-fallback", dest="adv_fallback", type=float, default=None,
                     help="while critic_ev <= this, advantages ignore the critic (see above)")
+    ap.add_argument("--avg", type=int, default=0,
+                    help="keep a running average of the weights over about the last N iterations and evaluate that (0 = off)")
     ap.add_argument("--stop-at", type=float, default=None,
                     help="unix time: stop after the iteration that passes it (also respected on resume)")
     a = ap.parse_args()
@@ -652,6 +662,7 @@ def main():
         torch.set_rng_state(st["torch_rng"])
         life_state = st.get("life")
         style_lam = st.get("style_lambda")
+        avg = st.get("avg")
         dropped = rollback(run, it)
         say(f"resumed at iteration {it}" + (f" (dropped {dropped} outputs of later, unsaved iterations)" if dropped else ""), log)
     else:
@@ -678,8 +689,20 @@ def main():
         it = 0
         life_state = None
         style_lam = None
+        avg = None
         rng = np.random.default_rng(cfg["seed"])
         say(f"new run {run.name}: {json.dumps({k: v for k, v in cfg.items() if k != 'changes'})}", log)
+
+    if cfg.get("avg"):
+        avg = {"n": avg["n"], "w": {k: v.to(dev) for k, v in avg["w"].items()}} if avg else \
+            {"n": 0, "w": {k: v.detach().clone() for k, v in model.state_dict().items()}}
+
+    def export_avg(out: Path):
+        m = Net(spec, **model.arch())
+        m.load_state_dict({k: v.detach().cpu() for k, v in avg["w"].items()})
+        if ent_rows is not None:
+            m.set_entities(ent_rows)
+        export(m, out, f"ppo {run.name}: average of about {min(avg['n'], cfg['avg'])} iterations up to {it}", it)
 
     league = League(cfg["league"], run) if cfg.get("league") else None
     sty = json.loads(Path(cfg["style_set"]).read_text()) if cfg.get("style_set") else None
@@ -1100,6 +1123,15 @@ def main():
         if pick:
             league.update(pick[0], coll.get("opp_seat_margin", 0.0), coll.get("opp_games", 0))
         it += 1
+        if cfg.get("avg"):
+            avg["n"] += 1
+            f_ = 1.0 / min(avg["n"], cfg["avg"])
+            with torch.no_grad():
+                for k_, v_ in model.state_dict().items():
+                    if v_.is_floating_point():
+                        avg["w"][k_].lerp_(v_, f_)
+                    else:
+                        avg["w"][k_].copy_(v_)
 
         if sty:
             # Competence floor (DOMiNO-style): shrink a slot's lambda while it
@@ -1114,6 +1146,7 @@ def main():
                                "arch": model.arch(), "opt": opt.state_dict(), "iter": it,
                                "rng": rng.bit_generator.state, "torch_rng": torch.get_rng_state(),
                                **({"life": life.state()} if life else {}),
+                               **({"avg": {"n": avg["n"], "w": {kk: v.detach().cpu() for kk, v in avg["w"].items()}}} if cfg.get("avg") else {}),
                                **({"style_lambda": style_lam.tolist()} if sty else {})}, st_path)
             saved["it"] = it
         saved["fn"] = save_state
@@ -1197,12 +1230,18 @@ def main():
                 if src:
                     model.load_state_dict(init_weights(src)[0], strict=False)
                     opt = torch.optim.Adam(model.parameters(), lr=lr_at(it))
+                    if cfg.get("avg"):
+                        avg = {"n": 0, "w": {k: v.detach().clone() for k, v in model.state_dict().items()}}
                 save_state()
                 say(f"froze {name} ({why['why']}, eval margin {why.get('margin', float('nan')):+.1f}); "
                     f"reset from {src or 'nothing (keeps training)'}", log)
         if it % cfg["eval_every"] == 0:
             enet = run / "nets" / f"i{it:05d}.safetensors"
             export(model, enet, f"ppo {run.name} iteration {it}", it)
+            if cfg.get("avg"):
+                enet = run / "nets-avg" / enet.name
+                enet.parent.mkdir(exist_ok=True)
+                export_avg(enet)
             ev_threads = 2
             run_arena(pinned, f"net:{enet}", resolve_spec(cfg["eval_vs"], run), cfg["eval_deals"], cfg["players"],
                       run / "eval" / eval_name(it, cfg["eval_vs"]), ev_threads, 7)
