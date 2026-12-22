@@ -233,7 +233,7 @@ fn play_inner(
             break EndReason::Stuck(short_debug(&state.waiting_for));
         };
         let p = actor.0 as usize;
-        let contract = AiDecisionContract::issue(&state, owner);
+        let mut contract = AiDecisionContract::issue(&state, owner);
         let agent = &mut *agents[p];
         let snap = setup.trace.then(|| Box::new(crate::trace::snapshot(&state, &contract.candidates)));
         let n = contract.candidates.len();
@@ -291,11 +291,12 @@ fn play_inner(
                 };
                 (contract.candidates[i].action.clone(), Choice::Index(i as u16), weights)
             };
-            let before = state.clone();
+            // The engine restores the state itself when it refuses an action.
+            let before = crate::guard::CastGuard::needs_before(&state, &action).then(|| std::sync::Arc::new(state.clone()));
             let forced = !agent.privileged() && n - struck.len() == 1;
             match apply_ai_action_proposal(&mut state, &contract, actor, action.clone(), 0) {
                 AiProposalApplication::AppliedAction { .. } | AiProposalApplication::AppliedStackPass { .. } => {
-                    if let Some(r) = guard.applied(&before, &action, &state, forced, "room", setup.seed) {
+                    if let Some(r) = guard.applied(before, &action, &state, forced, "room", setup.seed) {
                         refusals.push(r);
                     }
                     decisions.push(Decision {
@@ -310,7 +311,7 @@ fn play_inner(
                 }
                 AiProposalApplication::Stale => break Some(EndReason::Rejected("stale contract".into())),
                 AiProposalApplication::Rejected { rejection } => {
-                    state = before;
+                    contract.state_revision = state.state_revision;
                     refusals.push(crate::refusal::Refusal::new("room", setup.seed, &state, &action, short_debug(&rejection)));
                     match choice {
                         Choice::Index(i) if !agent.privileged() => struck.push(i as usize),

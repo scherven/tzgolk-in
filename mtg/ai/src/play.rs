@@ -22,7 +22,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use engine::ai_support::{apply_ai_action_proposal, AiDecisionContract, AiProposalApplication, CandidateAction};
+use engine::ai_support::{
+    ai_decision_state, apply_ai_action_proposal, candidate_actions, AiDecisionContract, AiProposalApplication, BasicLegalityFilter, CandidateAction,
+    CandidateFilter,
+};
 use engine::game::filter_state_for_viewer;
 use engine::game::game_object::GameObject;
 use engine::types::ability::TargetRef;
@@ -32,6 +35,7 @@ use engine::types::game_state::{GameState, WaitingFor};
 use engine::types::identifiers::ObjectId;
 use engine::types::player::PlayerId;
 use engine::types::zones::Zone;
+use mtg_room::guard::CastGuard;
 use mtg_room::vocab::{card_scale, BASICS, CARD_F};
 use phase_ai::auto_play::eligible_ai_decision;
 use phase_ai::contest::settle_headless_contest;
@@ -72,7 +76,8 @@ const CRE_SLOTS: usize = 12;
 /// One decision of one seat, encoded from its filtered view.
 #[derive(Clone)]
 pub struct PlayDecision {
-    pub view: GameState,
+    /// Shared, since search copies decisions and a state is large.
+    pub view: Arc<GameState>,
     pub me: PlayerId,
     pub candidates: Vec<CandidateAction>,
     /// Action id per candidate (`u16::MAX`: not offered to the net).
@@ -103,7 +108,7 @@ impl PlayDecision {
         hidden_opp_hand: Vec<String>,
     ) -> PlayDecision {
         let heuristic = mtg_room::heuristic::score_actions(&view, me, &candidates);
-        let mut d = PlayDecision { view, me, candidates, ids: Vec::new(), deck, opp_seen, hidden_opp_hand, heuristic };
+        let mut d = PlayDecision { view: Arc::new(view), me, candidates, ids: Vec::new(), deck, opp_seen, hidden_opp_hand, heuristic };
         d.ids = d.assign_ids();
         d
     }
@@ -112,8 +117,9 @@ impl PlayDecision {
     /// without asking anyone). Every candidate gets a placeholder id; struck
     /// ones are then set to `u16::MAX` by the caller.
     pub fn forced(me: PlayerId, candidates: Vec<CandidateAction>, deck: Arc<Vec<String>>) -> PlayDecision {
+        static EMPTY: std::sync::OnceLock<Arc<GameState>> = std::sync::OnceLock::new();
         let n = candidates.len();
-        PlayDecision { view: GameState::default(), me, candidates, ids: (0..n as u16).collect(), deck, opp_seen: Vec::new(),
+        PlayDecision { view: Arc::clone(EMPTY.get_or_init(Default::default)), me, candidates, ids: (0..n as u16).collect(), deck, opp_seen: Vec::new(),
             hidden_opp_hand: Vec::new(), heuristic: vec![0.0; n] }
     }
 
@@ -604,6 +610,58 @@ struct Combat {
     flash_opp: u32,
 }
 
+/// The decision's legal actions. While a spell's or ability's targets are
+/// chosen, phase's `issue` tries every target on a copy of the game first (a
+/// fifth of all search time). Here targets are listed unchecked instead: one
+/// the engine then refuses is struck and the seat asked again, as for any
+/// refusal. `MTG_CHECK_TARGETS=1` brings the check back.
+fn issue(state: &GameState, owner: PlayerId, actor: PlayerId) -> AiDecisionContract {
+    if !lists_unchecked(state) {
+        return AiDecisionContract::issue(state, owner);
+    }
+    let state = &*ai_decision_state(state);
+    let mut candidates = candidate_actions(state);
+    candidates.retain(|c| c.metadata.semantic_owner.is_none_or(|o| o == owner) && BasicLegalityFilter.accept(state, c));
+    candidates.sort_by(|a, b| a.action.cmp_stable(&b.action));
+    AiDecisionContract { semantic_owner: owner, authorized_actor: actor, state_revision: state.state_revision, candidates }
+}
+
+fn lists_unchecked(state: &GameState) -> bool {
+    static CHECK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    matches!(state.waiting_for, WaitingFor::TargetSelection { .. })
+        && !*CHECK.get_or_init(|| std::env::var("MTG_CHECK_TARGETS").is_ok_and(|v| v == "1"))
+}
+
+/// Where an engine call was made, for the slow-call notes.
+struct Site {
+    turn: u32,
+    objects: usize,
+    stack: usize,
+}
+
+impl Site {
+    fn of(state: &GameState) -> Site {
+        Site { turn: state.turn_number, objects: state.objects.len(), stack: state.stack.len() }
+    }
+}
+
+/// When an instant or a flash creature is cast, for the stats: on the caster's
+/// own turn, and in response to something on the stack.
+struct CastTiming {
+    flash: bool,
+    own: bool,
+    response: bool,
+}
+
+impl CastTiming {
+    fn of(state: &GameState, action: &GameAction, actor: PlayerId) -> Option<CastTiming> {
+        let GameAction::CastSpell { object_id, .. } = action else { return None };
+        let o = state.objects.get(object_id)?;
+        let flash = is_type(o, CoreType::Creature) && o.keywords.iter().any(|k| matches!(k, engine::types::keywords::Keyword::Flash));
+        (flash || is_type(o, CoreType::Instant)).then(|| CastTiming { flash, own: state.active_player == actor, response: !state.stack.is_empty() })
+    }
+}
+
 impl PlayGame {
     pub fn with_decks(decks: [Arc<Vec<String>>; 2], seed: u64) -> PlayGame {
         let c = ctx();
@@ -624,10 +682,6 @@ impl PlayGame {
         self.pending.as_ref().expect("no decision pending")
     }
 
-    /// Apply candidate `i`. If the engine refuses it (phase sometimes offers
-    /// a candidate it then rejects), the state is restored, the candidate is
-    /// struck from the pending decision, and the same seat decides again.
-    /// Returns false only when the game cannot continue.
     fn to_move_inner(&mut self) -> Option<u8> {
         // A pending decision (possibly with refused candidates struck).
         if self.pending.is_some() {
@@ -672,10 +726,10 @@ impl PlayGame {
                 return None;
             };
             let t = std::time::Instant::now();
-            let contract = AiDecisionContract::issue(&self.full, owner);
+            let contract = issue(&self.full, owner, actor);
             if t.elapsed().as_secs_f64() > SLOW_CALL_SECS {
-                let state = self.full.clone();
-                self.note_slow("issue", t, &state, None);
+                let waiting = format!("{:.120}", format!("{:?}", self.full.waiting_for));
+                self.note_slow("issue", t, Site::of(&self.full), Some(waiting), None);
             }
             if contract.candidates.is_empty() {
                 // As in the room: cancel a pending cast nothing can complete.
@@ -738,32 +792,48 @@ impl PlayGame {
 
     /// Record an engine call that took longer than `SLOW_CALL_SECS` (the
     /// seed and decision reproduce it; the engine fixers work from these).
-    fn note_slow(&mut self, call: &str, t: std::time::Instant, before: &engine::types::game_state::GameState, action: Option<&engine::types::actions::GameAction>) {
+    fn note_slow(&mut self, call: &str, t: std::time::Instant, before: Site, waiting: Option<String>, action: Option<&GameAction>) {
         let secs = t.elapsed().as_secs_f64();
         if secs <= SLOW_CALL_SECS {
             return;
         }
         let line = serde_json::json!({"kind": "slow_call", "call": call, "seed": self.seed, "secs": secs, "decision": self.steps,
-            "turn": before.turn_number, "objects": before.objects.len(), "stack": before.stack.len(),
-            "waiting": format!("{:.120}", format!("{:?}", before.waiting_for)),
+            "turn": before.turn, "objects": before.objects, "stack": before.stack, "waiting": waiting,
             "action": action.map(|a| format!("{:.200}", format!("{a:?}")))});
         self.notes.push(line.to_string());
     }
 
+    /// Apply candidate `i`. If the engine refuses it (phase sometimes offers
+    /// a candidate it then rejects, and `issue` lists targets unchecked), the
+    /// engine has restored the state; the candidate is struck from the pending
+    /// decision and the same seat decides again. Returns false only when the
+    /// game cannot continue.
     fn apply_index(&mut self, i: usize) -> bool {
         let p = self.pending.as_ref().expect("no decision pending");
         let action = p.contract.candidates[i].action.clone();
-        let before = self.full.clone();
+        // A state is large: copy it only for the actions whose start the guard keeps.
+        let before = CastGuard::needs_before(&self.full, &action).then(|| Arc::new(self.full.clone()));
         let forced = p.decision.ids.iter().filter(|&&x| x != u16::MAX).count() == 1;
         let actor = p.actor.0.min(1) as usize;
-        let actor_id = p.actor;
         let choices = p.contract.candidates.len();
+        let cast = CastTiming::of(&self.full, &action, p.actor);
+        let site = Site::of(&self.full);
         self.steps += 1;
         let t = std::time::Instant::now();
         let applied = apply_ai_action_proposal(&mut self.full, &p.contract, p.actor, action.clone(), 0);
-        self.note_slow("apply", t, &before, Some(&action));
+        self.note_slow("apply", t, site, None, Some(&action));
         match applied {
             AiProposalApplication::AppliedAction { .. } | AiProposalApplication::AppliedStackPass { .. } => {
+                if let Some(cast) = cast {
+                    let c = &mut self.combat[actor];
+                    match cast {
+                        CastTiming { flash: true, own: true, .. } => c.flash_own += 1,
+                        CastTiming { flash: true, .. } => c.flash_opp += 1,
+                        CastTiming { response: true, .. } => c.instant_response += 1,
+                        CastTiming { own: true, .. } => c.instant_own += 1,
+                        _ => c.instant_opp += 1,
+                    }
+                }
                 match &action {
                     GameAction::MulliganDecision { choice } if !matches!(choice, MulliganChoice::Keep) => {
                         self.mulligans[actor] = self.mulligans[actor].saturating_add(1);
@@ -772,26 +842,6 @@ impl PlayGame {
                     // (until then the engine's active player is just seat 0).
                     GameAction::ChooseStartingPlayer { player } => self.first = player.0,
                     GameAction::DeclareAttackers { attacks, .. } => self.combat[actor].attackers += attacks.len() as u32,
-                    GameAction::CastSpell { object_id, .. } => {
-                        if let Some(o) = before.objects.get(object_id) {
-                            let types = &o.card_types.core_types;
-                            let flash = types.contains(&CoreType::Creature) && o.keywords.iter().any(|k| matches!(k, engine::types::keywords::Keyword::Flash));
-                            let instant = types.contains(&CoreType::Instant);
-                            let own = before.active_player == actor_id;
-                            let c = &mut self.combat[actor];
-                            if flash {
-                                if own { c.flash_own += 1 } else { c.flash_opp += 1 }
-                            } else if instant {
-                                if !before.stack.is_empty() {
-                                    c.instant_response += 1
-                                } else if own {
-                                    c.instant_own += 1
-                                } else {
-                                    c.instant_opp += 1
-                                }
-                            }
-                        }
-                    }
                     GameAction::DeclareBlockers { assignments } => {
                         let c = &mut self.combat[actor];
                         c.blockers += assignments.len() as u32;
@@ -803,7 +853,7 @@ impl PlayGame {
                     _ => {}
                 }
                 self.pending = None;
-                if let Some(note) = self.guard.applied(&before, &action, &self.full, forced, "play", self.seed) {
+                if let Some(note) = self.guard.applied(before, &action, &self.full, forced, "play", self.seed) {
                     if let Ok(line) = serde_json::to_string(&note) {
                         self.notes.push(line);
                     }
@@ -812,12 +862,15 @@ impl PlayGame {
             }
             AiProposalApplication::Stale => false,
             AiProposalApplication::Rejected { rejection } => {
-                self.full = before;
-                let note = mtg_room::refusal::Refusal::new("play", self.seed, &self.full, &action, mtg_room::game::short_debug(&rejection));
-                if let Ok(line) = serde_json::to_string(&note) {
-                    self.notes.push(line);
+                let unchecked = lists_unchecked(&self.full);
+                if !unchecked {
+                    let note = mtg_room::refusal::Refusal::new("play", self.seed, &self.full, &action, mtg_room::game::short_debug(&rejection));
+                    if let Ok(line) = serde_json::to_string(&note) {
+                        self.notes.push(line);
+                    }
                 }
                 let p = self.pending.as_mut().expect("pending");
+                p.contract.state_revision = self.full.state_revision;
                 p.decision.ids[i] = u16::MAX;
                 self.refused += 1;
                 p.decision.ids.iter().any(|&x| x != u16::MAX)
@@ -901,6 +954,10 @@ impl Game for PlayGame {
         self.pending().decision.legal(out)
     }
 
+    fn mover(&self) -> Option<u8> {
+        self.pending.as_ref().map(|p| p.actor.0)
+    }
+
     fn last_refused(&self) -> bool {
         self.last_refused
     }
@@ -955,18 +1012,24 @@ impl Game for PlayGame {
     fn determinize(&self, observer: u8, rng: &mut SmallRng) -> Self {
         use rand08::Rng as _;
         use rand::seq::SliceRandom;
-        let mut g = self.clone();
         let me = PlayerId(observer);
         let mut r = rand_chacha::ChaCha20Rng::seed_from_u64(rng.gen::<u64>());
-        g.full = phase_ai::determinize::determinize_opponents(&self.full, me, &mut r);
-        if let Some(p) = g.full.players.iter_mut().find(|p| p.id == me) {
+        let mut full = phase_ai::determinize::determinize_opponents(&self.full, me, &mut r);
+        if let Some(p) = full.players.iter_mut().find(|p| p.id == me) {
             let mut lib: Vec<_> = p.library.iter().copied().collect();
             lib.shuffle(&mut r);
             p.library = lib.into_iter().collect();
         }
-        g.host_rng = ChaCha8Rng::seed_from_u64(rng.gen::<u64>());
-        if g.pending.is_some() {
-            g.pending = None;
+        let mut g = PlayGame {
+            full,
+            decks: self.decks.clone(),
+            pending: None,
+            host_rng: ChaCha8Rng::seed_from_u64(rng.gen::<u64>()),
+            notes: Vec::new(),
+            guard: self.guard.clone(),
+            ..*self
+        };
+        if self.pending.is_some() {
             g.to_move_inner();
         }
         g

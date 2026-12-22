@@ -10,6 +10,8 @@
 //! offered a cast it could not complete; it is reported as a refusal of kind
 //! `CastNotCompletable`.
 
+use std::sync::Arc;
+
 use engine::ai_support::CandidateAction;
 use engine::types::actions::GameAction;
 use engine::types::game_state::{GameState, WaitingFor};
@@ -52,7 +54,7 @@ fn point(state: &GameState) -> Option<Point> {
 pub struct CastGuard {
     /// The cast or activation in progress, the action that began it, and
     /// the state just before it (to rewind to if it can't be completed).
-    begun: Option<(Start, GameAction, Box<GameState>)>,
+    begun: Option<(Start, GameAction, Arc<GameState>)>,
     /// Starts cancelled at `at`; struck while the game stays there.
     blocked: Vec<Start>,
     at: Option<Point>,
@@ -77,29 +79,40 @@ impl CastGuard {
             .collect()
     }
 
-    /// After `action` was applied (`before` → `after`). `forced`: it was the
-    /// only option the seat had. Returns a refusal to report, if any.
-    pub fn applied(&mut self, before: &GameState, action: &GameAction, after: &GameState, forced: bool, source: &str, seed: u64) -> Option<Refusal> {
+    /// Whether `applied` needs the state from before `action`: only the start
+    /// of a cast or activation (kept to rewind to) and a cancel (reported with
+    /// its state) do. For every other action the caller can skip the copy; a
+    /// refused action needs none either, since the engine's action boundary
+    /// restores the state itself.
+    pub fn needs_before(state: &GameState, action: &GameAction) -> bool {
+        matches!(action, GameAction::CancelCast) || (Start::of(action).is_some() && point(state).is_some())
+    }
+
+    /// After `action` was applied (`before` → `after`; `before` may be None
+    /// unless `needs_before`). `forced`: it was the only option the seat had.
+    /// Returns a refusal to report, if any.
+    pub fn applied(&mut self, before: Option<Arc<GameState>>, action: &GameAction, after: &GameState, forced: bool, source: &str, seed: u64) -> Option<Refusal> {
         let mut report = None;
-        if let (Some(start), Some(_)) = (Start::of(action), point(before)) {
-            self.begun = Some((start, action.clone(), Box::new(before.clone())));
-            let here = point(before);
-            if self.at != here {
-                self.blocked.clear();
-                self.at = here;
-            }
-        } else if matches!(action, GameAction::CancelCast) {
-            if let Some((start, began, _)) = self.begun.take() {
-                if forced {
-                    let mut r = Refusal::new(source, seed, before, &began, format!("only CancelCast was left at {}", kind(&before.waiting_for)));
-                    r.waiting = "CastNotCompletable".into();
-                    let name = crate::trace::name_of(before, start.object());
-                    r.cards.retain(|c| c != &name);
-                    r.cards.insert(0, name);
-                    r.engine = String::new();
-                    report = Some(r);
+        if let Some(before) = before {
+            if let (Some(start), Some(here)) = (Start::of(action), point(&before)) {
+                if self.at.as_ref() != Some(&here) {
+                    self.blocked.clear();
+                    self.at = Some(here);
                 }
-                self.blocked.push(start);
+                self.begun = Some((start, action.clone(), before));
+            } else if matches!(action, GameAction::CancelCast) {
+                if let Some((start, began, _)) = self.begun.take() {
+                    if forced {
+                        let mut r = Refusal::new(source, seed, &before, &began, format!("only CancelCast was left at {}", kind(&before.waiting_for)));
+                        r.waiting = "CastNotCompletable".into();
+                        let name = crate::trace::name_of(&before, start.object());
+                        r.cards.retain(|c| c != &name);
+                        r.cards.insert(0, name);
+                        r.engine = String::new();
+                        report = Some(r);
+                    }
+                    self.blocked.push(start);
+                }
             }
         }
         if point(after).is_some() && !matches!(action, GameAction::CastSpell { .. } | GameAction::ActivateAbility { .. }) {
