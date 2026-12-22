@@ -1,0 +1,45 @@
+---
+id: 2026-12-22-infra-compile-time
+title: Shorter compiles - what our MTG builds need, what they waste
+area: infra
+kind: test
+status: running
+started: 2026-12-22
+ended: 
+machine: mac
+asked_by: user
+recorded: live
+related: [2026-12-16-infra-build-profile-iter, 2026-12-21-infra-engine-speedups]
+---
+
+## Question
+"can we lowkey focus on the compilation first. it takes fucking forever. we don't need any of the web stuff, we have our own visualizer right? look for what we need, then pare it down, making sure it still works for our purposes. then work on speed" (user, 2026-12-22 00:3x). Where do our builds spend their time, and what can go?
+
+## Setup
+- Known before: none of phase's web crates is in our build (`cargo tree`: engine, phase-ast, phase-parser, phase-ai, draft-core). In the release profile,
+  thin link-time optimisation runs over the whole engine once per program, and we have seven. On 12-22 it took 30+ minutes for `mtg-play` alone on a busy Mac.
+  About 80% of the machine code in `mtg-play` comes from derives (`Clone` 33%, `Deserialize` 22%, `Serialize` 11%; engine agent, from symbols).
+- Settings: `code/compile_bench.py` builds the same sources (main at 39486d7 and phase b0bbee8ebc, in a copy) under eight settings, `-j 8`: cold, after a change in
+  our code, after a change in the engine. Wall time, CPU, largest compiler process, swap. Steps 300 to 308 of the trainctl job `night`.
+- Speed: `code/speed_bench.py`, 300 self-play games and 37 drafts per round on one thread, 3 rounds in turning order, cycles without start-up. The game logs must be equal.
+- Sources: a separate step, branch `tzgolk/lean`: leave out engine parts we never reach, behind Cargo features that stay on by default.
+
+## Decision rule
+Written 2026-12-22 00:45, before any measurement here.
+1. A setting becomes the default if its programs play the same games, need at most 3% more cycles per game than today's release build, and it cuts the cold build
+   or the rebuild after an engine change by a quarter or more. Among those that pass, the one with the shortest rebuild after an engine change wins.
+2. From 3% to 8% slower: only for development, with release kept for long training runs.
+3. A source cut is kept if it saves 10% or more of the engine's compile CPU, all game checks of `engine_check.py` stay equal, and rooms, events, the viewer's
+   files and `bot:phase` still work.
+
+## Results
+
+
+## Verdict
+
+
+## Next
+
+
+## Sources
+
