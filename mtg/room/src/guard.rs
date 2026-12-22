@@ -9,6 +9,10 @@
 //! agent had no choice about (it was the only option left) means the engine
 //! offered a cast it could not complete; it is reported as a refusal of kind
 //! `CastNotCompletable`.
+//!
+//! The same goes for a cast begun from an offer during a resolution ("you may
+//! cast any number of spells from among them"): cancelling it returns to the
+//! same offer, so that pick is struck until the offer changes.
 
 use std::sync::Arc;
 
@@ -23,6 +27,8 @@ use crate::refusal::Refusal;
 enum Start {
     Cast(ObjectId),
     Activate(ObjectId, usize),
+    /// A pick at an offer to cast (`WaitingFor::CastOffer`).
+    Offer(ObjectId),
 }
 
 impl Start {
@@ -30,22 +36,25 @@ impl Start {
         match action {
             GameAction::CastSpell { object_id, .. } => Some(Start::Cast(*object_id)),
             GameAction::ActivateAbility { source_id, ability_index, .. } => Some(Start::Activate(*source_id, *ability_index)),
+            GameAction::FreeCastWindowChoice { selection: Some(id) } => Some(Start::Offer(*id)),
             _ => None,
         }
     }
     fn object(&self) -> ObjectId {
         match self {
-            Start::Cast(id) | Start::Activate(id, _) => *id,
+            Start::Cast(id) | Start::Activate(id, _) | Start::Offer(id) => *id,
         }
     }
 }
 
-/// Where a priority decision is: turn, step, stack size and who has priority.
+/// Where a priority decision is: turn, step, stack size and who has priority;
+/// at an offer to cast, the offer itself.
 type Point = (u32, String, usize, String);
 
 fn point(state: &GameState) -> Option<Point> {
     match &state.waiting_for {
         WaitingFor::Priority { player } => Some((state.turn_number, format!("{:?}", state.phase), state.stack.len(), format!("{player:?}"))),
+        offer @ WaitingFor::CastOffer { .. } => Some((state.turn_number, format!("{:?}", state.phase), state.stack.len(), format!("{offer:?}"))),
         _ => None,
     }
 }
@@ -115,7 +124,7 @@ impl CastGuard {
                 }
             }
         }
-        if point(after).is_some() && !matches!(action, GameAction::CastSpell { .. } | GameAction::ActivateAbility { .. }) {
+        if matches!(after.waiting_for, WaitingFor::Priority { .. }) && !matches!(action, GameAction::CastSpell { .. } | GameAction::ActivateAbility { .. }) {
             // Back at priority: whatever was being cast is finished.
             self.begun = None;
         }
@@ -144,5 +153,55 @@ impl CastGuard {
             self.blocked.push(start);
         }
         Some(next)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine::ai_support::{ActionMetadata, TacticalClass};
+    use engine::types::ability::{ResolutionCastFacePolicy, TargetFilter};
+    use engine::types::game_state::CastOfferKind;
+    use engine::types::player::PlayerId;
+
+    fn offer(ids: &[u64]) -> GameState {
+        let mut s = GameState::new_two_player(1);
+        s.waiting_for = WaitingFor::CastOffer {
+            player: PlayerId(0),
+            kind: CastOfferKind::FreeCastWindow {
+                candidates: ids.iter().map(|&i| ObjectId(i)).collect(),
+                remaining_casts: None,
+                remaining_mv_budget: None,
+                face_policy: ResolutionCastFacePolicy::new(TargetFilter::Any, ObjectId(7), PlayerId(0), None),
+                zones: Vec::new(),
+                graveyard_replacement: None,
+                enters_with_modifications: Default::default(),
+                member_pool: Vec::new(),
+            },
+        };
+        s
+    }
+
+    fn picks(ids: &[u64]) -> Vec<CandidateAction> {
+        let options = ids.iter().map(|&i| Some(ObjectId(i))).chain([None]);
+        options.map(|selection| CandidateAction { action: GameAction::FreeCastWindowChoice { selection }, metadata: ActionMetadata::for_actor(Some(PlayerId(0)), TacticalClass::Selection) }).collect()
+    }
+
+    /// A free cast picked and cancelled isn't offered again at the same offer;
+    /// the others and "none" are, and a changed offer starts afresh.
+    #[test]
+    fn a_cancelled_free_cast_is_not_offered_again() {
+        let mut guard = CastGuard::default();
+        let (window, targets) = (offer(&[8, 9]), GameState::new_two_player(1));
+        let pick = GameAction::FreeCastWindowChoice { selection: Some(ObjectId(9)) };
+        assert!(guard.strikes(&window, &picks(&[8, 9])).is_empty());
+        assert!(CastGuard::needs_before(&window, &pick));
+        let mut mid = targets;
+        mid.waiting_for = WaitingFor::GameOver { winner: None };
+        guard.applied(Some(Arc::new(window.clone())), &pick, &mid, false, "test", 1);
+        assert!(CastGuard::needs_before(&mid, &GameAction::CancelCast));
+        guard.applied(Some(Arc::new(mid)), &GameAction::CancelCast, &window, false, "test", 1);
+        assert_eq!(guard.strikes(&window, &picks(&[8, 9])), vec![1]);
+        assert!(guard.strikes(&offer(&[9]), &picks(&[9])).is_empty());
     }
 }
