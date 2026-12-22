@@ -45,6 +45,11 @@ Set before the start.
 - If an arm's real machine time is more than 25% off A's, say so next to its verdict. If that favours the winner, repeat it before adopting.
 - Parity above 1e-3, or an arm that passes always or never, makes that arm invalid until explained.
 
+**Predictions, written before any result (Claude, 2026-12-22; they decide nothing):**
+- A beats B clearly, perhaps 60% or more: B must learn land drops and basic combat itself. Fairly confident.
+- C: a small gain or no clear difference. D: level or slightly behind, since it makes few updates in a short run. Not confident in either.
+- The one to watch is `Bfloor`: if it matches A, the floor helps the net play but not learn.
+
 ## Results
 Not started.
 
