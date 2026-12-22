@@ -67,6 +67,14 @@ Started 2026-12-22, about 15:00.
 - Puzzles on phase again, agent `floor`, three runs each: floor 31/31, flash 4/4, easy 20/20, medium 16/20 (not M05, M12, M16, M18), hard 16/20 (not H05, H06, H09; H17 in one run of three), open 6/6. By name in `mtg/aky/tests/puzzles-phase.json`; the test goes by name, not by number.
 - F15 can't pass on the new engine whatever is built (casts can't be taken back), so decision rule 3's 31/31 can't be met to the letter: at most 30.
 
+**Floor: rules, sure losses, puzzles** (W6, 19:00, commits 4a48791 to the one with this text). The rules are shown to be phase's; sure losses and puzzles are written but have never run, since the layer isn't there yet.
+- Rules: 1,500 of phase's games (heuristic, random and floor players, seeds 1001 to 2500), 171,425 decisions with a choice, judged by phase's floor and by ours on the view of the same decision: **0 differences** in bans, forced plays, advice, their reasons and their order. The board's count, "idle", "can answer" and "by the numbers" are equal at each of them too. Ours used phase's look-aheads, so this proves the rules and the view, not our look-ahead (W5) or our doom.
+- Every reason of the floor came up (rarest: `loses_now` 11 times, `lethal_attack` as a forced play 14) but `play_first`, which is never asked here. 545 decisions a view can't hold (phase's payment questions, both kinds expected) weren't judged. Six games hit phase's clock.
+- The comparison can fail: eight small faults put into the view are each noticed within 12 games.
+- Sure losses: 14 positions with what must be called lost; phase's doom says exactly that. Ours is waiting to be run on them (`mtg/aky/tests/doom.rs`).
+- Puzzles: all 101 but F20 and F23 (cards missing) can be set up on the bare engine; goals are tested by hand-made ends. None has been played.
+- `mtg-play` is unchanged by opening five more functions of the floor: arenas equal byte for byte, the spec but for `sources`. Script and counts: `code/w6-floor`.
+
 **Rules, before the first full round** (17:20). Six readers checked all 286 FDN cards against their text; a tester (`code/rules/`) plays random boards in both engines.
 - Fixed on `tzgolk/base` (189b40e7 to 6b1d48ca): "artifact, enchantment, or creature with ..." (13 cards wrong in the whole pool), searches for "a card" that could find nothing (63 searches), Temporal Manipulation added, an adjective said once before a list of subtypes (8 cards, none of ours). Antikythera's tests: same 164 pass; scenarios 32,038 before, 32,081 after, 0 failed. One of its own scenarios relied on the last fault and was corrected. Scripts: `code/rules-known-faults`.
 - Tester, 9,000 positions (seeds 100, 200, 201), about 196,000 end positions: nine more faults of Antikythera, first among them lifelink on several creatures counted as several gains; five of phase. The readers found 34 suspects, some of them the same. None of these counts as fixed until a round says so.
