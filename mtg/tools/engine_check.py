@@ -1,7 +1,7 @@
 #!/usr/bin/env python3.12
 r"""Does a changed phase engine play exactly the same games as the old one, and how much less CPU does it need?
 Runs on Windows and on the Mac with Python 3.12 and numpy. It starts OLD and NEW and nothing else (no shell).
-OLD is phase b0bbee8ebc (tzgolk/base, 0.149), NEW is tzgolk/perf at e7c298832d, both under our player of a2af269.
+OLD is phase b0bbee8ebc (tzgolk/base, 0.149), NEW is tzgolk/perf at 66ad1631e7, both under our player of a2af269.
 
   py -3.12 mtg/tools/engine_check.py --old OLD --new NEW --data PACK --out DIR --threads 14
       --steps A,B       only these steps (default A,B,C,D,E)
@@ -68,7 +68,7 @@ that one does move both checkouts.
        git -c core.autocrlf=false worktree add --detach C:\b\main engine-check
        git -C mtg\phase.nosync fetch $P\perf.bundle tzgolk/perf:tzgolk/perf
        git -C mtg\phase.nosync -c core.autocrlf=false worktree add --detach C:\b\phase-old b0bbee8ebc
-       git -C mtg\phase.nosync -c core.autocrlf=false worktree add --detach C:\b\phase-new tzgolk/perf   # e7c298832d
+       git -C mtg\phase.nosync -c core.autocrlf=false worktree add --detach C:\b\phase-new tzgolk/perf   # 66ad1631e7
   3. The player's sources at a2af269, with the hooks, and with mtg/Cargo.toml pointed at that engine:
        cd C:\b\main
        py -3.12 mtg\tools\engine_check.py --workspace C:\b\old --engine C:\b\phase-old --variant old
@@ -101,7 +101,7 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
 PATCHES = REPO / "experiments/2026-12-21-infra-engine-speedups/code"
-PLAYER, ENGINE = "a2af269", {"old": "b0bbee8ebc", "new": "e7c298832d"}
+PLAYER, ENGINE = "a2af269", {"old": "b0bbee8ebc", "new": "66ad1631e7"}
 WIN = os.name == "nt"
 LAB = "mtg/data.nosync/lab/"
 TABLE = """

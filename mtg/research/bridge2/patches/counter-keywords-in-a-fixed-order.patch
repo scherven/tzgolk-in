@@ -1,0 +1,74 @@
+diff --git a/crates/engine/src/game/layers.rs b/crates/engine/src/game/layers.rs
+index ef916d4f32..a87c41eda8 100644
+--- a/crates/engine/src/game/layers.rs
++++ b/crates/engine/src/game/layers.rs
+@@ -402,6 +402,27 @@ fn finish_type_layer_creature_subtypes(
+     }
+ }
+ 
++/// CR 122.1b + CR 613.1f: grants an object the keywords its keyword counters give.
++///
++/// The kinds are sorted first: the counters are a hash map, whose order changes from process to
++/// process, and the order the keywords are added in shows in the state.
++fn grant_counter_keywords(obj: &mut GameObject) {
++    let mut kinds: Vec<_> = obj
++        .counters(Reader::Bookkeeping)
++        .keys()
++        .filter_map(|counter| match counter {
++            CounterType::Keyword(kind) => Some(*kind),
++            _ => None,
++        })
++        .collect();
++    kinds.sort_unstable();
++    for keyword in kinds.into_iter().filter_map(Keyword::promote_keyword_kind) {
++        if !obj.has_keyword(&keyword) {
++            obj.keywords.push(keyword);
++        }
++    }
++}
++
+ /// CR 702.73a + CR 613.3: A Changeling CDA has already applied in layer 4.
+ /// Expand keyword-only grants, but don't undo a type replacement after a CDA.
+ fn apply_changeling_keyword_fixup(state: &mut GameState, ids: impl IntoIterator<Item = ObjectId>) {
+@@ -4375,19 +4396,7 @@ fn derive_layer_characteristics(state: &mut GameState) -> Vec<ObjectId> {
+     // without a runtime effect — e.g. a "charge" counter doesn't grant Charge.
+     for &id in &bf_ids {
+         if let Some(obj) = state.objects.get_mut(&id) {
+-            let granted: Vec<Keyword> = obj
+-                .counters(Reader::Bookkeeping)
+-                .keys()
+-                .filter_map(|ct| match ct {
+-                    CounterType::Keyword(kind) => Keyword::promote_keyword_kind(*kind),
+-                    _ => None,
+-                })
+-                .collect();
+-            for keyword in granted {
+-                if !obj.has_keyword(&keyword) {
+-                    obj.keywords.push(keyword);
+-                }
+-            }
++            grant_counter_keywords(obj);
+         }
+     }
+ 
+@@ -8231,19 +8240,7 @@ fn apply_layers_incremental(
+     // layer 7c before the 7d switch — CR 613.4c/613.4d.)
+     for &id in &recipient_ids {
+         if let Some(obj) = state.objects.get_mut(&id) {
+-            let granted: Vec<Keyword> = obj
+-                .counters(Reader::Bookkeeping)
+-                .keys()
+-                .filter_map(|ct| match ct {
+-                    CounterType::Keyword(kind) => Keyword::promote_keyword_kind(*kind),
+-                    _ => None,
+-                })
+-                .collect();
+-            for keyword in granted {
+-                if !obj.has_keyword(&keyword) {
+-                    obj.keywords.push(keyword);
+-                }
+-            }
++            grant_counter_keywords(obj);
+ 
+             if let Some(&loyalty_counters) =
+                 obj.counters(Reader::Bookkeeping).get(&CounterType::Loyalty)

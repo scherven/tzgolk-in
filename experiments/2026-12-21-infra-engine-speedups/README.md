@@ -17,7 +17,7 @@ related: [2026-12-21-infra-selfplay-runner-speedups, 2026-12-21-mtg-play-steps, 
 
 ## Setup
 - **Base:** phase at b0bbee8ebc (0.149.0, `tzgolk/base`). The work began on 996879e820 (0.146.0) and was moved on 2026-12-21 between 22:30 and midnight, before any changed engine had run.
-- **Code:** ten commits, one per change, and the merge onto the new base, on branch `tzgolk/perf` (HEAD e7c298832d), worktree `mtg/phase-wt.nosync/perf`, never pushed. The state before the merge is `tzgolk/perf-0146` (7d0f60c181).
+- **Code:** ten commits, one per change, and the merge onto the new base, on branch `tzgolk/perf` (HEAD 66ad1631e7; the first check ran e7c298832d), worktree `mtg/phase-wt.nosync/perf`, never pushed. The state before the merge is `tzgolk/perf-0146` (7d0f60c181).
 - **Player:** commit a2af269, which reads 0.149's getters.
 - **Old arm:** that player on b0bbee8ebc, with my measuring hooks (`code/harness-old.patch`).
 - **New arm:** the same player and hooks on the changed engine (`code/harness-new.patch`). The player calls `apply_ai_action_proposal_undisplayed`, a one-line change.
@@ -56,8 +56,24 @@ Amended 2026-12-22 01:00, still before any changed engine had played a game:
 - Both arms are built with one setting, the winner of `2026-12-22-infra-compile-time`. The first NEW build (`iter`, 256 units) is kept as `bin/new-iter256` and is not used for the verdict.
 - Added, reported only: search-like work on one thread, and games per second on 10 threads (`speed_extra.py`). The verdict stays with cycles per game in mode 1.
 
+Amended 2026-12-22 06:10, after the first check had failed and its causes were known, before the second check (`code/check2.sh`):
+- **Old arm:** no longer the unmodified base. Both arms get the same small fix (`patches/counter-keywords-in-a-fixed-order.patch`), because the unmodified engine differs from itself without it. The rule stays strict: one difference fails the set.
+- **Screen fields** are now also left out of the undo lists that phase keeps while a cast or an activation is being paid for. They were always allowed to differ; the first check only looked for them on the objects.
+- **Heuristic in the sampled worlds:** no longer panics in mode 1. It now plays on in the five games that broke off, in both arms.
+
 ## Results
-The merged engine compiles (2026-12-22 00:50, 993 s, 15.0 GB at most, `results/crates-new.json`). **It has not played a game yet,** so neither its speed nor identical play is shown. On the side:
+The merged engine compiles (2026-12-22 00:50, 993 s, 15.0 GB at most, `results/crates-new.json`). 
+
+**First check, 05:31 to 05:37: FAIL** (`results/check1-summary.txt`). A passed: 1,800 games with equal record files. B, C and D failed in five of the games, all DSK. In all five, the moves offered, the net's inputs and the scores were equal. States were dumped around each first split (`code/dumps.sh`, `code/jdiff.py`; 6 runs of each program per game):
+
+| Games | Field that differs | Cause |
+|---|---|---|
+| DSK-1-5 #53 and #64, DSK-1-6 #26, DSK-0-5 #57 | order of "Flying" and "Lifelink" in one creature's `keywords`; all else equal | chance, in the old program too: keyword counters are read in a hash map's order. In 0.146 as well |
+| DSK-0-1 #26 | `spell_cast_reversal`: the old program's undo lists also hold `has_mana_ability` and `mana_ability_index` of the creatures tapped for convoke; without these entries the lists are equal, and so is all else | commit a8696ef75f doesn't work these screen fields out |
+
+Five of the 100 games with sampled worlds panicked in both programs: our `heuristic_bot` (`mtg/ai/src/play.rs`) looked up a candidate that isn't there when combat is declared one creature at a time. Read, not tested: arenas and training ask that bot in mode 0, so they don't reach it.
+
+On the side:
 
 **Our own code: a deck's cards kept between games** (`mtg/research/bridge2/patches/room-keep-deck-cards.patch`, `mtg/room` only). Measured, no gain visible, not landed; worth one more look only on a quiet machine. The coordinator built and ran it on 0.146 (`mtg-play13` against `mtg-play13-keep`; runs in `mtg/data.nosync/lab/perfws/keep/`):
 
