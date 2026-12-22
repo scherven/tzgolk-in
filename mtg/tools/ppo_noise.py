@@ -350,6 +350,20 @@ def search_objective(a, ch, m, rows, lp, mask, name):
     return (W * lp.masked_fill(~mask, 0)).sum()
 
 
+def part(ch, name, adv, norm):
+    """The decisions a variant NAME@WHICH keeps: a subset (see `subset`), or
+    keepF: the share F of the chunk's decisions with the largest normalised
+    |advantage| (ppo.py's --adv-keep, a chunk standing for an iteration)."""
+    which = name.split("@")[1]
+    if not which.startswith("keep"):
+        return subset(ch, which)
+    mu, sd = norm[base_of(name)]
+    w = np.abs((adv[base_of(name)] - mu) / sd)
+    keep = np.zeros(ch.n, bool)
+    keep[np.argsort(-w, kind="stable")[:max(1, round(float(which[4:]) * ch.n))]] = True
+    return keep
+
+
 def group_grads(a, ch, m, params, adv, norm, variants, rows, denom):
     """Yields (variant, flat gradient) of one group's decisions."""
     lp, mask, sl = ch.fwd(m, rows)
@@ -363,7 +377,7 @@ def group_grads(a, ch, m, params, adv, norm, variants, rows, denom):
             mu, sd = norm[base_of(name)]
             w = (adv[base_of(name)][rows] - mu) / sd
             if "@" in name:
-                w = w * subset(ch, name.split("@")[1])[rows]
+                w = w * part(ch, name, adv, norm)[rows]
             obj = (new * torch.from_numpy(w.astype(np.float32)).to(ch.dev)).sum()
         gr = torch.autograd.grad(obj / denom, params, retain_graph=vi + 1 < len(variants), allow_unused=True)
         yield name, torch.cat([(x if x is not None else torch.zeros_like(p)).reshape(-1) for x, p in zip(gr, params)])
