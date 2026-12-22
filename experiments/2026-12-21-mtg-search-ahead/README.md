@@ -4,7 +4,7 @@ title: Search that stops four turns later and asks the value net, instead of pla
 area: mtg
 kind: arena
 status: running
-started: 2026-12-21 21:40
+started: 2026-12-21 21:31
 ended:
 machine: mac
 asked_by: user

@@ -6,7 +6,7 @@ usage: bank_study.py BANK.jsonl... [--kinds 0=priority,1=attack,...] [--boot 400
 A root is one decision with up to K moves, each played out in the same W
 sampled worlds (selfplay/src/bank.rs). The margin z is own score minus the
 opponent's: +2 for a win and -2 for a loss in MTG, so a gap of 0.04 is one point
-of win rate (PTS; until 2026-12-21 21:35 this read 0.02, which doubled every gain).
+of win rate (PTS; until 2026-12-21 21:27 this read 0.02, which doubled every gain).
 
 Everything that picks a move and then scores it does so on different worlds
 (cross-fitting: pick on some worlds, score on the others), because the best of

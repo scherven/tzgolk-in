@@ -33,7 +33,7 @@ none set (found in the sources).
 Piece 1 of 4: 155 roots, 64 worlds, up to 6 moves, 49 decisions per playout. Full output: `results/bank_study-c08-1.txt`
 (rerun 2026-12-21 21:27).
 
-**Correction:** until 21:35 on 2026-12-21 `bank_study.py` counted a win as +1 instead of +2 margin, so every gain it printed, and the
+**Correction:** until 21:27 on 2026-12-21 `bank_study.py` counted a win as +1 instead of +2 margin, so every gain it printed, and the
 first version of this record, was twice too big. The numbers below are right; ratios (noise, worlds needed, correlations) never changed.
 
 - Real SD between moves 0.27 margin units (a win is +2, a loss -2) vs noise 0.82 per world: ~9 worlds for SNR 1 overall (blocks 5,
