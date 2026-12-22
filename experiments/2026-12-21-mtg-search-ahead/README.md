@@ -35,9 +35,13 @@ per world and ranked moves as well. Does that hold in games, and does it pay to 
   drawn from the bank (never the real one) that shares the most cards with what has been seen, with the missing seen cards put in.
   - `a4guess`: `a4` with `MTG_GUESS_DECKS=300`, same deals.
   - Imagined worlds now also get their own random stream (before: the real game's; no effect on Foundations cards).
-- phase-AI baseline, also new (`bot:phase`: phase's AI at "hard" plays a seat inside the arena, hidden cards resampled before each decision, no time
-  limit): `phase-c08` is c08 against it, `phase-a4guess` the fair search against it, on the same deals. In rooms c08 beats it 0.566 +-0.020.
-- Binary for all arms: the first build with these options (mtg-play12), not mtg-play11.
+- phase-AI baseline, also new (`bot:phase`: phase's AI at "hard" plays a seat inside the arena, hidden cards resampled before each decision; its 1.5 s
+  clock is replaced by a limit of 60 s with its lookahead over whole turns off, as under the clock in rooms): `phase-c08` is c08 against it, `phase-a4guess` the fair search against it, on the same deals. In rooms c08 beats it 0.566 +-0.020.
+- Binary for all arms: the first build with these options (mtg-play12 = 7b57aa5 on phase 996879e820), not mtg-play11. From the second step on
+  mtg-play13 (3697470), which only adds `--resume` and writes each game as it ends.
+- Moved 22:22 from the CPU lane to a run of its own, `mtg/data.nosync/runs/search-arenas` (`code/make_run.py`), with its own copy of the nets
+  and of the Dec-16 card data, in rounds of 100 deals per arm. Added arms: `a4allguess`, `phase-a4guess`.
+- `code/arena_rates.py` reads the results: win rate over deals and paired differences between arms.
 
 ## Decision rule
 Set before the first game:
@@ -51,6 +55,16 @@ Set before the first game:
   until that is explained.
 
 ## Results
+**phase's AI inside the arena** (22:16, before the search arms; seed 9300, 200 deals, 400 games): c08 beats `bot:phase` **0.593 +-0.039**. Rooms
+gave 0.566 +-0.020, so the rule is met (within 4 points) and `bot:phase` counts as phase's AI. A first build without any time limit let phase also
+simulate whole turns ahead, which it never does in rooms: the same 400 results for 18% more CPU.
+
+**Do the imagined worlds hide what they should?** (ignored test `imagined_worlds_keep_what_is_seen_and_deal_the_rest_anew`, 137 worlds) Every
+seen card stays. Of the opponent's hidden cards 100% come from their real deck with phase's own resampling, 42% with `MTG_GUESS_DECKS=300`.
+
+| Arm (deals) | Win rate against c08 | CPU per game |
+|---|---|---|
+| `a4` (100) | 0.545 +-0.048 | 29 s |
 
 
 ## Verdict

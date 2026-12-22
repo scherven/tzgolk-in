@@ -37,7 +37,7 @@ for piece in range(4):
     for i, (name, a, b, env) in enumerate(ARMS):
         step = {"name": f"{name}-{piece + 1}", "env": {**env, "MTG_PHASE": "{run}/phase"}, "timeout": 0, "cmd": [
             "{bin:mtg-play}", "arena", "--a", a, "--b", b, "--deals", "100", "--players", "2", "--threads", "{threads}",
-            "--seed", str(9300 + piece), "--quiet", "--results", f"{{run}}/out/{name}-{piece + 1}.jsonl"]}
+            "--seed", str(9300 + piece), "--quiet", "--resume", "--results", f"{{run}}/out/{name}-{piece + 1}.jsonl"]}
         f = RUN / f"queue/cpu/{piece + 1}{i}0-{name}-{piece + 1}.json"
         if not f.with_suffix(".done").exists():
             f.write_text(json.dumps(step, indent=1))
