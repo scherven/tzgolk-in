@@ -300,6 +300,17 @@ this showed in the run's own curves.
 - **Deterministic players repeat themselves.** Two players that always take
   their top move play the same game twice from the same deal: half of the
   gate and label games were exact copies. Count distinct games.
+- **Ask what the search is told.** Our search dealt the opponent's hidden
+  cards from their real decklist, because the library function for it does.
+  No player of a draft game knows that list, so every gain measured that way
+  is an upper bound. Test it: how much of the hidden state do the imagined
+  games get right? (100% with the list, 42% with a guess from the cards seen.)
+- **A fixed opponent must not depend on the clock.** phase's AI stops thinking
+  after 1.5 seconds, so it is weaker on a busy computer. Give it a limit it
+  never reaches, and check what else hangs on that limit: with none at all it
+  also turns on a lookahead that it never uses otherwise.
+- **Before an engine or data file is replaced, copy what a running experiment
+  reads.** A queue loads its files again at every step.
 - **Write units next to numbers.** 0.024 nats was reported as "2.4 points"
   (it is a typical edge of 11), and a win was counted as a margin of 1 where
   the arena counts 2, which doubled every gain. Test each analysis script on
