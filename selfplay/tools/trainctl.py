@@ -744,8 +744,8 @@ class Node:
         if not found:
             raise RuntimeError("no mtg binary: cargo build --release -p mtg-ai --bin mtg")
         mtg = max(found, key=lambda p: p.stat().st_mtime)
-        env = dict(os.environ, **load_env(rd))
-        fmt = env.get("MTG_FORMAT") or "set:FDN"
+        fmt = run_format(rd)
+        env = {**os.environ, **load_env(rd), "MTG_FORMAT": fmt}
         seed = secrets.randbelow(1 << 31)
         (rd / "watch").mkdir(exist_ok=True)
         out = rd / "watch" / f"i{it:05d}-{seed}.jsonl"
@@ -786,8 +786,8 @@ class Node:
         if not found:
             raise RuntimeError("no mtg-17l binary: cargo build --profile iter -p mtg-ai --bin mtg-17l")
         tool = max(found, key=lambda p: p.stat().st_mtime)
-        env = dict(os.environ, **load_env(rd))
-        fmt = env.get("MTG_FORMAT") or "set:FDN"
+        fmt = run_format(rd)
+        env = {**os.environ, **load_env(rd), "MTG_FORMAT": fmt}
         set_ = fmt.removeprefix("set:")
         data = REPO / "mtg" / "data.nosync"
         csv = data / "17lands" / f"draft_data_public.{set_}.PremierDraft.csv.gz"
@@ -867,6 +867,22 @@ def load_env(rd: Path) -> dict:
     except (OSError, ValueError):
         return {}
     return {k: v.replace("{repo}", str(REPO)) for k, v in env.items()}
+
+
+def run_format(rd: Path) -> str:
+    """The card list an mtg run plays, written as MTG_FORMAT ("set:DSK",
+    "cube:NAME:LIST"): from its env.json, else from its spec, which names a set
+    in full. A run that names none is an error, never FDN."""
+    env = load_env(rd).get("MTG_FORMAT") or ""
+    try:
+        spec = json.loads((rd / "spec.json").read_text())["game"].partition(":")[2]
+    except (OSError, ValueError, KeyError):
+        spec = ""
+    if env and spec and ":".join(env.split(":")[:2]).lower() != spec.lower():
+        raise RuntimeError(f"{rd.name}: env.json says {env}, but the run was started with {spec}")
+    if env or spec.startswith("set:"):
+        return env or spec
+    raise RuntimeError(f"{rd.name}: no MTG_FORMAT in its env.json, so its card list is unknown")
 
 
 def env_files(rd: Path) -> list[str]:
