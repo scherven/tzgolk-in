@@ -1,6 +1,6 @@
 """corp.py REGEX: matching Oracle lines in the base data (name | match context | flagged?)"""
 import json,re,sys
-d=json.load(open('/private/tmp/claude-501/s/619014157578/scratchpad/sweep/base/card-data.json'))
+d=json.load(open('/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/sweep/base/card-data.json'))
 n=0
 for c in d.values():
     for l in (c.get('oracle_text') or '').split('\n'):
