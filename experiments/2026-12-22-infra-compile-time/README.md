@@ -81,6 +81,12 @@ Written 2026-12-22 00:38, before any measurement here.
   So shared generic code costs 11% to 13% in play, and none of these passes rule 1. `units16` and `units32` had been left out on the wrong guess that sharing beats them.
 - 05:32, added before their speeds were known: speeds of `units16` and `units32`, and `nolto` (today's release profile, only without link-time optimisation), then the choice
   by the rules again. The engine timing runs with that choice instead of the shared one, since sharing changes how clones are called, and clones are what the speedups avoid.
+- Second speed comparison (step 305c3, rounds 3 to 5, same games in all; play / drafts, cycles against release): `threads` 1.042 / 1.016 over all six rounds, `units16` 1.008 / 1.011,
+  **`units32` 1.025 / 1.021**, `nolto` 1.034 / 1.016 (cold 538 s, 2,048 CPU s, 6.4 GB with `-j 4`). `units32` by round: 0.997, 1.035, 1.047, and 5.2% more instructions, so
+  its true cost lies between about 0% and 5%. Rule 1 passes `units16` and `units32`; `units32` rebuilds faster after an engine change (171 s against 194 s), so it wins.
+- Rooms (`code/room_check.py`, release against `units32`, one room each with `heuristic`/`random` and `phase:hard`/`heuristic`, `--trace` on): every line equal except clock times and
+  a debug text (`t.waiting`) that also differs between two runs of the same program; all replays exact.
+- 06:04: `units32` made the default in `mtg/Cargo.toml` (`release` and `iter`), the old release build kept as `lto`. Step 305e builds it in the real folder and repeats the room check.
 
 ## Verdict
 

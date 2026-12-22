@@ -122,7 +122,7 @@ FDN Premier Draft (2026-12-16), share of held-out picks matching the human's:
 - **Pools:** 107k final pools give the build layer real pools. Unsupported cards are dropped from them.
 - **Held-out drafts** are excluded from all of the above.
 
-Dev builds: `cargo build --profile iter` (release without LTO; seconds for an incremental build). Use `--release` for training binaries.
+Builds: `cargo build --release` for everything since 2026-12-22 (no LTO: about 6 minutes from nothing on the Mac, 3 after an engine change, 10 seconds after one of ours). `--profile iter` is the same in its own folder; `--profile lto` is the old release build, about 2.5% faster in play but 40 minutes. Never compare speeds across two profiles.
 
 ## Several computers (and Windows)
 

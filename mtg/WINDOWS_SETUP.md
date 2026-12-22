@@ -107,7 +107,7 @@ cargo build --release -p mtg-room -p mtg-ai
 ```
 
 - **Expect:** a long first build (all of phase; the Mac takes about 10 minutes).
-- **For iteration:** use `cargo check` and `--profile iter` (release without LTO), with `--bin X` for one binary. Use release only for real training binaries.
+- **For iteration:** use `cargo check`, and `--bin X` for one binary. Release builds have no LTO since 2026-12-22, so they serve for training and iteration alike.
 - **Binaries** end in `.exe`. trainctl and bench.py handle that.
 - **If phase itself fails to compile on Windows:** report the exact error before patching phase. The fallback is WSL2 (Ubuntu), where everything should work as on Linux, but ask the user before switching.
 

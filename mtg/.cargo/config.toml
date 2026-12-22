@@ -1,2 +1,3 @@
 [build]
 target-dir = "target.nosync"
+rustflags = ["-Zthreads=8"]  # the compiler's parallel front end (our toolchain is a nightly)

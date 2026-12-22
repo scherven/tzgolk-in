@@ -84,7 +84,7 @@ dependencies = [
 
 [[package]]
 name = "draft-core"
-version = "0.146.0"
+version = "0.149.0"
 dependencies = [
  "phase-engine",
  "rand 0.9.4",
@@ -366,7 +366,7 @@ dependencies = [
 
 [[package]]
 name = "phase-ai"
-version = "0.146.0"
+version = "0.149.0"
 dependencies = [
  "mimalloc",
  "nom",
@@ -383,7 +383,7 @@ dependencies = [
 
 [[package]]
 name = "phase-ast"
-version = "0.146.0"
+version = "0.149.0"
 dependencies = [
  "im",
  "nom",
@@ -397,7 +397,7 @@ dependencies = [
 
 [[package]]
 name = "phase-engine"
-version = "0.146.0"
+version = "0.149.0"
 dependencies = [
  "im",
  "indexmap",
@@ -423,7 +423,7 @@ dependencies = [
 
 [[package]]
 name = "phase-parser"
-version = "0.146.0"
+version = "0.149.0"
 dependencies = [
  "nom",
  "phase-ast",
