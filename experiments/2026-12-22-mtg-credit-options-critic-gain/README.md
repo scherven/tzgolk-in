@@ -5,7 +5,7 @@ area: mtg
 kind: probe
 status: done
 started: 2026-12-22 17:42
-ended: 2026-12-22 17:50
+ended: 2026-12-22 17:46
 machine: pc
 asked_by: user
 recorded: live
