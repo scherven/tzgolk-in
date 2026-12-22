@@ -31,11 +31,16 @@ pub enum Difference {
     XUpTo30,
     /// A creature type to name: phase lists all; we list those that can matter.
     CreatureTypes,
+    /// A creature type asked for as something enters, if its counters are counted by
+    /// it (Banner of Kinship): phase has it on the battlefield already; here it is on the
+    /// stack still, as whatever else asks as it enters is in both engines.
+    Entering,
 }
 
 impl Difference {
-    pub const ALL: [Difference; 6] = [
+    pub const ALL: [Difference; 7] = [
         Difference::CancelCast, Difference::OneAtATime, Difference::EverySubset, Difference::OneCopy, Difference::XUpTo30, Difference::CreatureTypes,
+        Difference::Entering,
     ];
 
     /// How its row in ENGINE_SWITCH.md begins.
@@ -47,6 +52,7 @@ impl Difference {
             Difference::OneCopy => "| Copies of a card in a library search |",
             Difference::XUpTo30 => "| X |",
             Difference::CreatureTypes => "| A creature type to name (",
+            Difference::Entering => "| Banner of Kinship while its creature type is asked |",
         }
     }
 }
@@ -56,7 +62,8 @@ pub const MOST_X: u32 = 30;
 
 /// The view our side should have, made from phase's: every difference that applies
 /// is applied, and named in the list (in the order of [`Difference::ALL`]). `ours` is
-/// asked for one thing only: which of the creature types it offers.
+/// asked for two things only: which of the creature types it offers, and what is on the
+/// stack still as it enters.
 pub fn agreed(theirs: &View, ours: &View) -> (View, Vec<Difference>) {
     let mut v = theirs.clone();
     let mut used = Vec::new();
@@ -109,6 +116,16 @@ pub fn agreed(theirs: &View, ours: &View) -> (View, Vec<Difference>) {
         // doesn't have stays a difference, and so does an empty list of ours.
         let kept: Vec<Act> = v.options.iter().filter(|a| ours.options.contains(a)).cloned().collect();
         now(Difference::CreatureTypes, kept, &mut v);
+    }
+
+    if v.ask.waiting == Waiting::NamedChoice {
+        // Ours has the card on the stack, but no entry for it: it resolves.
+        let enters = |id: Id| ours.obj(id).is_some_and(|o| o.zone == Zone::Stack && ours.stack.iter().all(|e| e.source != Some(id)));
+        for o in v.objs.iter_mut().filter(|o| o.zone == Zone::Battlefield && enters(o.id)) {
+            // What is said of permanents alone.
+            (o.zone, o.sick, o.rule, o.activates, o.pinned) = (Zone::Stack, false, false, false, false);
+            used.push(Difference::Entering);
+        }
     }
 
     // Library cards are in a view only as far as an option names them.

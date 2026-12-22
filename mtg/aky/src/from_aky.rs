@@ -16,6 +16,7 @@ use antikythera_core::ids::{ObjId, PlayerId};
 use antikythera_core::state::{AltCast, Characteristics, Flow, GameObject, GameState, ObjKind, Target, Zone as Z};
 use smallvec::SmallVec;
 
+use crate::act::Act;
 use crate::cards::{basic_types, cards, Cards};
 use crate::eng;
 use crate::layer::Layer;
@@ -39,9 +40,15 @@ use crate::waiting::Waiting;
 ///   resolving (`eng::resolving`: that entry and no other; it need not be the last,
 ///   since abilities may trigger meanwhile, and at a legend rule there is none); a card being announced counts in the zone it came from as well.
 pub fn view(layer: &Layer, deck: &Arc<Vec<(Name, u32)>>) -> View {
+    let waiting = layer.waiting();
+    let declares = matches!(waiting, Waiting::DeclareAttackers | Waiting::DeclareBlockers);
+    read(layer, waiting, if declares { Vec::new() } else { layer.options().iter().map(|o| o.act.clone()).collect() }, deck)
+}
+
+/// [`view`] with the question's name and options given.
+pub fn read(layer: &Layer, waiting: Waiting, options: Vec<Act>, deck: &Arc<Vec<(Name, u32)>>) -> View {
     let state = eng::shown(&layer.engine);
     let me = eng::seat(&layer.engine).expect("a seat is asked");
-    let waiting = layer.waiting();
     let look = Look::new(layer, state, me);
     let announced = Announced::of(state);
     let resolving = eng::resolving(&layer.engine);
@@ -97,7 +104,9 @@ pub fn view(layer: &Layer, deck: &Arc<Vec<(Name, u32)>>) -> View {
     }
 
     let declares = matches!(waiting, Waiting::DeclareAttackers | Waiting::DeclareBlockers);
-    let options: Vec<_> = if declares { Vec::new() } else { layer.options().iter().map(|o| o.act.clone()).collect() };
+    // "Exile the top two cards, choose one of them": the engine asks before it exiles
+    // them, phase and the rules after.
+    let exiles_first = resolving.and_then(|id| state.objects[id].ability).is_some_and(|a| cards().ability(a.ability).exiles_first);
     // Cards that only an option names: found, looked at, shown from a hand.
     let mut missing: SmallVec<[Id; 16]> = SmallVec::new();
     for id in options.iter().flat_map(|a| a.named()) {
@@ -107,11 +116,16 @@ pub fn view(layer: &Layer, deck: &Arc<Vec<(Name, u32)>>) -> View {
     }
     for id in missing {
         let object = layer.object(state, id).expect("an option names an object of the state");
-        let mut o = look.object(object);
-        if look.is_hidden(&state.objects[object]) {
+        let at = &state.objects[object];
+        let o = if exiles_first && at.zone == Z::Library {
+            players[at.owner.index()].library -= 1;
+            look.make(object, at, &state.characteristics(object).expect("an object of the state"), Zone::Exile)
+        } else if look.is_hidden(at) {
             // It is shown to `me` by the question.
-            o = look.open(object);
-        }
+            look.open(object)
+        } else {
+            look.object(object)
+        };
         let k = objs.binary_search_by_key(&id, |o| o.id).expect_err("not there yet");
         objs.insert(k, o);
     }
@@ -351,18 +365,17 @@ impl<'a> Look<'a> {
         let o = &state.objects[id];
         if o.zone == Z::Battlefield {
             let chars = state.battlefield_chars();
-            self.make(id, o, chars.get(id, o).expect("a permanent has characteristics"))
+            self.make(id, o, chars.get(id, o).expect("a permanent has characteristics"), Zone::Battlefield)
         } else {
-            self.make(id, o, &state.characteristics(id).expect("an object of the state"))
+            self.make(id, o, &state.characteristics(id).expect("an object of the state"), zone(o.zone))
         }
     }
 
-    fn make(&self, id: ObjId, o: &GameObject, c: &Characteristics) -> Obj {
+    /// `at`: where the view has it.
+    fn make(&self, id: ObjId, o: &GameObject, c: &Characteristics, at: Zone) -> Obj {
         let (state, table) = (self.state, self.table);
-        let at = zone(o.zone);
         let (there, types) = (at == Zone::Battlefield, types(c.types));
         let name = self.true_name(id, o);
-        
         let (mut fight_trigger, mut activates, mut rule, mut elsewhere) = (false, false, table.card(o.def).rule, false);
         for a in c.abilities.iter().map(|a| table.ability(*a)) {
             fight_trigger |= a.fight_trigger;

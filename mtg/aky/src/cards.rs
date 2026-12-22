@@ -47,6 +47,9 @@ pub struct AbilityInfo {
     /// Triggered, on attacking or on dealing damage: phase's trigger mode has
     /// "Attack" or "Damage" in its name.
     pub fight_trigger: bool,
+    /// It exiles cards from the top of a library, one of them to be chosen
+    /// (Strongbox Raider): the engine asks which before they move.
+    pub exiles_first: bool,
     /// Used from the hand, the graveyard or exile.
     pub elsewhere: bool,
 }
@@ -173,7 +176,7 @@ impl AbilityInfo {
                 let mana_source = mana && a.effects.first().is_some_and(Effect::adds_mana);
                 // {T}, and mana to filter through, is all that a harmless one costs.
                 let costly_mana = mana && a.cost != antikythera_core::card::Cost { tap: a.cost.tap, mana: a.cost.mana.clone(), ..Default::default() };
-                AbilityInfo { listed: true, activates: !mana_source, mana, mana_source, costly_mana, elsewhere: a.from_hand || a.from_graveyard || a.from_exile, ..none }
+                AbilityInfo { listed: true, activates: !mana_source, mana, mana_source, costly_mana, elsewhere: a.from_hand || a.from_graveyard || a.from_exile, exiles_first: exiles_first(&a.effects), ..none }
             }
             AbilityDef::TapForMana(m) => AbilityInfo { listed: true, color: *m != Mana::Colorless, mana: true, mana_source: true, ..none },
             AbilityDef::RestrictedMana { .. } => AbilityInfo { listed: true, mana: true, mana_source: true, ..none },
@@ -182,7 +185,7 @@ impl AbilityInfo {
             AbilityDef::OpeningHand | AbilityDef::OpeningHandWith(_) | AbilityDef::OpeningHandReveal(_) => AbilityInfo { listed: true, rule: true, ..none },
             AbilityDef::Enchant(_) => none,
             AbilityDef::Triggered(t) if is_ward(t) => none,
-            AbilityDef::Triggered(t) => AbilityInfo { rule: true, rule_not_on_land: true, fight_trigger: in_a_fight(&t.trigger), ..none },
+            AbilityDef::Triggered(t) => AbilityInfo { rule: true, rule_not_on_land: true, fight_trigger: in_a_fight(&t.trigger), exiles_first: exiles_first(&t.effects), ..none },
             AbilityDef::Replacement(_) | AbilityDef::ManaTrigger { .. } | AbilityDef::AsEntersChoose(_) | AbilityDef::EntersAsCopy(..) => {
                 AbilityInfo { rule: true, rule_not_on_land: true, ..none }
             }
@@ -190,6 +193,10 @@ impl AbilityInfo {
             _ => AbilityInfo { rule: true, ..none },
         }
     }
+}
+
+fn exiles_first(effects: &[Effect]) -> bool {
+    effects.iter().any(|e| matches!(e, Effect::ExilePlayable { choose: true, .. }))
 }
 
 /// Ward (CR 702.21a), a keyword on phase, so no rule of the card for `by_numbers`.

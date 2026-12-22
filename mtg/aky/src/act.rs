@@ -293,8 +293,8 @@ impl Act {
         ids
     }
 
-    /// Every id in it (for [`View::ranked`]).
-    pub(crate) fn each_id(&mut self, f: &mut dyn FnMut(&mut Id)) {
+    /// Every id in it (for [`View::ranked`], and tests that compare two engines).
+    pub fn each_id(&mut self, f: &mut dyn FnMut(&mut Id)) {
         let tgt = |t: &mut Tgt, f: &mut dyn FnMut(&mut Id)| {
             if let Tgt::Card(id) = t {
                 f(id);

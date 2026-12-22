@@ -12,7 +12,7 @@ use engine::types::ability::{AbilityCost, AbilityKind};
 use engine::types::game_state::GameState;
 use engine::types::identifiers::ObjectId;
 use engine::types::player::PlayerId;
-use mtg_aky::cards::{ability_index, cards};
+use mtg_aky::cards::{ability_index, cards, grants_way};
 use mtg_aky::layer::{Layer, Numbers};
 use mtg_aky::support::{pair, placed, placed_there, More, Position};
 use mtg_aky::view::{Id, Obj, Zone};
@@ -105,7 +105,7 @@ fn read(name: &str) -> Result<Read, String> {
 }
 
 /// The cards of the format, basics too.
-fn pool() -> Vec<String> {
+fn list() -> Vec<String> {
     let names = &mtg_ai::ctx::ctx().vocab.names;
     let have = |n: &&String| cards().pool.lookup(n).is_some();
     let (here, not): (Vec<&String>, Vec<&String>) = names.iter().filter(|n| !n.is_empty()).partition(have);
@@ -130,7 +130,7 @@ fn fields(o: &Obj) -> serde_json::Map<String, serde_json::Value> {
 #[ignore = "needs MTG_FORMAT and the card data"]
 fn every_card_reads_the_same() {
     let (mut wrong, mut used) = (Vec::new(), vec![false; DIFFERENT.len()]);
-    let list = pool();
+    let list = list();
     for name in &list {
         let r = match read(name) {
             Ok(r) => r,
@@ -164,7 +164,7 @@ fn every_card_reads_the_same() {
 #[ignore = "needs MTG_FORMAT and the card data"]
 fn ability_numbers() {
     let (mut wrong, mut seen) = (Vec::new(), 0);
-    for name in pool() {
+    for name in list() {
         let Ok(r) = read(&name) else {
             wrong.push(format!("{name}: can't be read"));
             continue;
@@ -179,4 +179,23 @@ fn ability_numbers() {
     }
     println!("{seen} abilities that are options");
     assert!(wrong.is_empty() && seen > 0, "{} cards and zones (phase | here):\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// `Obj::usable_there` knows what an effect gave a single card. A permanent that gives
+/// all cards of a graveyard flashback or the like isn't looked for: no card of the
+/// format does. With another format this test tells.
+#[test]
+#[ignore = "needs MTG_FORMAT and the card data"]
+fn no_permanent_gives_ways_to_cast() {
+    let pool = &cards().pool;
+    let mut wrong = Vec::new();
+    for name in list() {
+        let d = pool.get(pool.lookup(&name).expect("a card"));
+        for a in d.printed.iter().flat_map(|c| c.abilities.iter()) {
+            if matches!(pool.ability(*a), AbilityDef::CardGrant(g) if grants_way(&g.grant)) {
+                wrong.push(name.clone());
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }

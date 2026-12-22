@@ -3,9 +3,14 @@
 //! together is told at the top of `support.rs`.
 #![recursion_limit = "1024"]
 
-use mtg_aky::differences::agreed;
-use mtg_aky::support::{diff, positions, Position};
-use mtg_aky::view::View;
+use mtg_aky::act::Act;
+use mtg_aky::differences::{agreed, Difference};
+use mtg_aky::layer::{Layer, Numbers};
+use mtg_aky::support::{diff, pair, placed, placed_there, positions, Position};
+use mtg_aky::view::{Id, View, Zone};
+use mtg_aky::{eng, from_aky, from_phase};
+
+mod walk;
 
 /// What differs, but for the deliberate differences the position names.
 fn compare(p: &Position) -> Result<Vec<String>, String> {
@@ -84,4 +89,62 @@ fn phase_asks_what_the_positions_say() {
         }
     }
     assert!(wrong.is_empty(), "{} positions:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// phase's options with the numbers our cards have: the cards seen without the options go by
+/// their place (later ones, and all after a shuffle, have other numbers here), those
+/// that only an option shows by the numbers they were paired by.
+fn renumbered(options: &[Act], theirs: &View, ours: &View) -> Vec<Act> {
+    let seen = |v: &View| v.objs.iter().filter(|o| o.zone != Zone::Library && (o.zone != Zone::Hand || o.owner == v.me)).map(|o| o.id).collect::<Vec<_>>();
+    let (a, b) = (seen(theirs), seen(ours));
+    // Cards on their way out of a library while the options name them: no other numbers.
+    let map: Vec<(Id, Id)> = if a.len() == b.len() { a.into_iter().zip(b).collect() } else { Vec::new() };
+    let mut options = options.to_vec();
+    options.iter_mut().for_each(|a| a.each_id(&mut |id| *id = map.iter().find(|m| m.0 == *id).map_or(*id, |m| m.1)));
+    options
+}
+
+/// `both_engines_give_the_same_view` for the reader alone, without the layer: the
+/// name of the question, its options, mulligans and `before` are taken from phase, all
+/// else is read here.
+fn compare_reader(p: &Position) -> Result<Vec<String>, String> {
+    let (state, start) = p.to_phase()?;
+    let mut engine = p.engine(&mtg_aky::cards::cards().pool)?;
+    let numbers = pair(&placed(&engine), &placed_there(&start))?;
+    walk::go(p, &mut engine)?;
+    let mut layer = Layer::new(engine);
+    layer.number(Numbers::new(numbers)?);
+    let seat = eng::seat(&layer.engine).ok_or("the game is over")?;
+    let theirs = from_phase::position(&state, engine::types::player::PlayerId(seat), &p.names(seat))?;
+    layer.memory.mulligans[usize::from(seat)] = theirs.ask.mulligans;
+    layer.memory.before = theirs.ask.before;
+    let options = agreed(&theirs, &theirs).0.options;
+    let deck = p.deck(seat);
+    let bare = from_aky::read(&layer, theirs.ask.waiting, Vec::new(), &deck);
+    let ours = from_aky::read(&layer, theirs.ask.waiting, renumbered(&options, &theirs, &bare), &deck);
+    // Only the layer knows which creature types to offer: those of phase, all.
+    let (wanted, used) = agreed(&theirs, &ours);
+    let mut wrong: Vec<String> = ours.faults().into_iter().map(|f| format!("our view: {f}")).collect();
+    let named: Vec<_> = p.differs.iter().copied().filter(|d| *d != Difference::CreatureTypes).collect();
+    if used != named {
+        wrong.push(format!("differences used: {used:?}, named: {named:?}"));
+    }
+    wrong.extend(diff(&wanted, &ours));
+    Ok(wrong)
+}
+
+#[test]
+#[ignore = "needs MTG_FORMAT and the card data"]
+fn the_reader_alone_sees_what_phase_shows() {
+    let list: Vec<Position> = positions().into_iter().filter(|p| p.only_here.is_none()).collect();
+    let mut wrong = Vec::new();
+    for p in &list {
+        match compare_reader(p) {
+            Ok(d) if d.is_empty() => {}
+            Ok(d) => wrong.push(format!("{} (phase | here):\n  {}", p.name, d.join("\n  "))),
+            Err(e) => wrong.push(format!("{}: {e}", p.name)),
+        }
+    }
+    println!("{} of {} positions equal", list.len() - wrong.len(), list.len());
+    assert!(wrong.is_empty(), "{} of {} positions differ\n{}", wrong.len(), list.len(), wrong.join("\n"));
 }

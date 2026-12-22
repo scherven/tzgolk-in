@@ -532,6 +532,11 @@ fn walk(at: &str, a: &serde_json::Value, b: &serde_json::Value, out: &mut Vec<St
             let name = v.get("name").and_then(|n| n.as_str()).map_or(String::new(), |n| format!("({n})"));
             walk(&format!("{at}[{i}]{name}"), v, w, out)
         }),
+        (Array(x), Array(y)) if a != b && x.iter().chain(y).all(|v| v.get("zone").is_some()) => {
+            // Cards: which there are is enough.
+            let list = |l: &[serde_json::Value]| l.iter().map(|o| format!("{} {}", o["zone"].as_str().unwrap_or("?"), o["name"].as_str().unwrap_or("?"))).collect::<Vec<_>>().join(", ");
+            out.push(format!("{at}: {} cards ({}) | {} ({})", x.len(), list(x), y.len(), list(y)));
+        }
         _ if a != b => out.push(format!("{at}: {a} | {b}")),
         _ => {}
     }
