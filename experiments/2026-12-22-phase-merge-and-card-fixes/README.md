@@ -96,11 +96,11 @@ Coverage, counting every card in the set and not just the draft pool:
 
 ## Verdict
 
-The branch meets the rule for merging into base: no test that passed before fails, the remaining ORI gaps are explained, and the no-ban ORI check has 0 unfinished games and 0 refusals. The merge waits until the other session's engine checks no longer need `phase.nosync` where it is.
+The branch meets the rule for merging into base: no test that passed before fails, the remaining ORI gaps are explained, and the no-ban ORI check has 0 unfinished games and 0 refusals. Merged about 07:50: `tzgolk/base` fast-forwarded from b0bbee8ebc to 14c2535128, local only. The rebuild with the new card data is queued (`code/base-rebuild.sh`); the old card data goes to `mtg/data.nosync/lab/phase-data-1221`.
 
 ## Next
 
-- Merge `tzgolk/fix-ori` into `tzgolk/base`, install its card data, append new rules tokens and rebuild the mtg programs.
+- Finish the rebuild: programs, card data, rules tokens, tests. Later card fixes stay on `tzgolk/fix-sweep` until the faster engine (`tzgolk/perf`) is settled.
 - DSK's additional-cost refusals (Fear of Exposure, Fear of Isolation) and the two-part room choice, before any DSK training.
 - FDN: Midnight Snack's repeated refusal, and the CastNotCompletable cards.
 - First life gain each turn (Cat Collector, Vanguard Seraph).
