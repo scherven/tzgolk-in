@@ -817,7 +817,9 @@ impl PlayGame {
         if live(&d.ids) < 2 {
             return;
         }
+        let t = std::time::Instant::now();
         let world = mtg_room::obs::sample_world(&self.full, d.me);
+        crate::floor::prof("sample_world", t.elapsed().as_secs_f64(), 0);
         let v = crate::floor::judge(&world, d.me, &d.candidates, d.step.as_ref());
         d.advice = v.advice(d.candidates.len());
         let c = &mut self.floor[seat];
