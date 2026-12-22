@@ -1,0 +1,9 @@
+[package]
+name = "aky-pool-dump"
+version = "0.1.0"
+edition = "2024"
+[workspace]
+[dependencies]
+antikythera-core = { path = "../../../../../antikythera.nosync/crates/antikythera-core" }
+antikythera-dsl = { path = "../../../../../antikythera.nosync/crates/antikythera-dsl" }
+serde_json = "1"
