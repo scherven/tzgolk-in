@@ -1,0 +1,44 @@
+---
+id: 2026-12-22-mtg-credit-lambda-ab
+title: Shorter credit in training: GAE lambda 0.5 against 0.85 from random weights, two seeds
+area: mtg
+kind: test
+status: running
+started: 2026-12-22 16:00
+ended: 
+machine: pc
+asked_by: user
+recorded: live
+related: [2026-12-22-mtg-credit-estimators, 2026-12-22-mtg-model-small-tests]
+---
+
+## Question
+`2026-12-22-mtg-credit-estimators` measured, on the play-steps net, that an update with GAE lambda 0.5 carries about 1.33 times the
+real gain of one with 0.85 at equal noise (0 gives 1.41), although more of such a step follows the critic's errors (real share 0.43
+against 0.70). That is a first-order measure at one trained net. Does lambda 0.5 give a stronger net in actual training from random
+weights, where the critic starts out knowing nothing? Asked by the user's "keep testing stuff until i return" (2026-12-22); the
+answer sets lambda for the model's long run (the plan has 0.85).
+
+## Setup
+- Recipe: arm B of `mtg/MODEL_TRAINING_PLAN.md` (no floor, `--mode 1`, because it is 4.7 times as fast and the question is about the
+  update, not the floor), from random weights: 100 updates of 1,000 games, 3 passes, lr 3e-4 falling to 3e-5 over the last 40,
+  clip 0.2, entropy 0.01, detached dense critic (window 20), 20% of games with one past seat, weights averaged over the last 25.
+- Arms: `--gae 0.85` (base) and `--gae 0.5`, seeds 1 and 2. Runs `cl-g85-s1`, `cl-g50-s1`, `cl-g85-s2`, `cl-g50-s2`.
+- Job: trainctl `credit-lab` on the PC (`lab_queue.py` lane, 14 threads), steps `1xx` and `2xx`; each run is a `run_step.py` step.
+  Program: this computer's newest `mtg-play` (pinned by the queue). Decks: human FDN decks. About 40 minutes a run.
+- Matches (`mtg-play arena`, each deal from both seats, averaged nets of the last update): g50 against g85 of the same seed, 2,000
+  deals; then each net against phase's AI (`bot:phase`), 300 deals.
+- Other load: the PC was idle when this started (the four-arm job `model-tests-3` was stopped by its session).
+
+## Decision rule
+Set before the start; the rule of the four-arm test. Lambda 0.5 replaces 0.85 in the recipe if it beats it by more than 2 standard
+errors pooled over the two seeds and is ahead in both. If 0.85 wins by the same rule, the gradient measure misleads for this choice
+and lower lambdas are dropped. In between: no clear difference, keep 0.85. The matches against phase's AI are for information.
+
+## Results
+
+## Verdict
+
+## Next
+
+## Sources
