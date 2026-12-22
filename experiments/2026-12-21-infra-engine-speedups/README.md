@@ -61,13 +61,18 @@ Amended 2026-12-22 06:01, after the first check had failed and its causes were k
 - **Screen fields** are now also left out of the undo lists that phase keeps while a cast or an activation is being paid for. They were always allowed to differ; the first check only looked for them on the objects.
 - **Heuristic in the sampled worlds:** no longer panics in mode 1. It now plays on in the five games that broke off, in both arms.
 
-Amended 2026-12-22 08:05, before the final round, because `tzgolk/base` moved to 14c2535128 (26 commits of card fixes, `2026-12-22-phase-merge-and-card-fixes`):
+Amended 2026-12-22 08:03, before the final round, because `tzgolk/base` moved to 14c2535128 (26 commits of card fixes, `2026-12-22-phase-merge-and-card-fixes`):
 - **NEW:** `tzgolk/perf` merged with it (67ed02534a, no conflicts). **OLD:** 14c2535128 with the keyword-order fix. **Player:** main at 1da4c42 with the same hooks, both arms.
 - **Card files:** a copy of the new base's (card-data.json sha256 3e14bbc2).
 - **Games:** all newly played by OLD, because the card data changed. None of the earlier logs is used.
 - **A fourth set, ORI:** 400 decks from the rooms of the card-fix check (nothing banned), and FDN's two nets carried over with `net_to_set.py --fill near`.
 - **phase's own tests** (`code/phase_tests.sh`): the engine's unit tests of the touched modules, the integration tests of drafted cards, two filters of `phase-ai`. A test that fails or is missing on one side only counts against NEW.
 - The rule stays: one difference fails the set. The timing isn't repeated on this base.
+
+Amended 2026-12-22 08:50, before the final check ran. The first part of phase's tests on NEW (67ed02534a) ended with 6,061 passed and 2 failed:
+- `debug_output_matches_bare_im_map`: the object list's debug text came in iteration order, not by id. Fixed in 6cb5a9701b.
+- `offer_side_auto_payment_phase_accounting_has_exact_clone_ownership`: a performance counter also counted the source lists of the payment shortcut (13, expected 1). Fixed in 9da982dc5a.
+- NEW for the final check is therefore 9da982dc5a. All tests of `phase-engine` and `phase-ai` run on it too (`code/phase_tests_full.sh`), except `game_state_stack_budget`, which overflows its stack on the old base.
 
 ## Results
 The merged engine compiles (2026-12-22 00:50, 993 s, 15.0 GB at most, `results/crates-new.json`). 

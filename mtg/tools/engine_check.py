@@ -2,7 +2,7 @@
 r"""Does a changed phase engine play exactly the same games as the old one, and how much less CPU does it need?
 Runs on Windows and on the Mac with Python 3.12 and numpy. It starts OLD and NEW and nothing else (no shell).
 OLD is phase 14c2535128 (tzgolk/base, 0.149) with one fix, without which it differs from itself from run to run:
-mtg/research/bridge2/patches/counter-keywords-in-a-fixed-order.patch. NEW is tzgolk/perf at 67ed02534a (the fix is in it).
+mtg/research/bridge2/patches/counter-keywords-in-a-fixed-order.patch. NEW is tzgolk/perf at 9da982dc5a (the fix is in it).
 Both under our player of 1da4c42.
 
   py -3.12 mtg/tools/engine_check.py --old OLD --new NEW --data PACK --out DIR --threads 14
@@ -72,7 +72,7 @@ that one does move both checkouts.
        git -C mtg\phase.nosync fetch $P\perf.bundle tzgolk/perf:tzgolk/perf
        git -C mtg\phase.nosync -c core.autocrlf=false worktree add --detach C:\b\phase-old 14c2535128
        git -C C:\b\phase-old apply C:\b\main\mtg\research\bridge2\patches\counter-keywords-in-a-fixed-order.patch
-       git -C mtg\phase.nosync -c core.autocrlf=false worktree add --detach C:\b\phase-new tzgolk/perf   # 67ed02534a
+       git -C mtg\phase.nosync -c core.autocrlf=false worktree add --detach C:\b\phase-new tzgolk/perf   # 9da982dc5a
   3. The player's sources at 1da4c42, with the hooks, and with mtg/Cargo.toml pointed at that engine:
        cd C:\b\main
        py -3.12 mtg\tools\engine_check.py --workspace C:\b\old --engine C:\b\phase-old --variant old
@@ -105,7 +105,7 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
 PATCHES = REPO / "experiments/2026-12-21-infra-engine-speedups/code"
-PLAYER, ENGINE = "1da4c42", {"old": "14c2535128", "new": "67ed02534a"}
+PLAYER, ENGINE = "1da4c42", {"old": "14c2535128", "new": "9da982dc5a"}
 WIN = os.name == "nt"
 LAB = "mtg/data.nosync/lab/"
 TABLE = """
