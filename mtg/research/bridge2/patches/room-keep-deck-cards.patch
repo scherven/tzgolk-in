@@ -1,0 +1,137 @@
+Keep a deck's resolved cards between games (mtg/room only, engine untouched).
+
+Starting a game copies about 46 full cards out of a database of every card printed. Most
+of those copies start from memory that is not in the cache, so they cost more than the
+rest of the start. This keeps the copies and hands them to the next game that needs the
+same card. Bounded by the number of games being started at once.
+
+Expected: about 5% of mode 1 self-play CPU (share of `resolve_names` in a profile of
+steps-start, 24 to 120 games; the whole start is 7%). Not compiled and not measured yet.
+Apply from the repository root: git apply mtg/research/bridge2/patches/room-keep-deck-cards.patch
+Made against the working tree of 2026-12-21 21:20 (mtg/room/src/game.rs of 21:10).
+
+diff -ru a/mtg/room/src/cards.rs b/mtg/room/src/cards.rs
+--- a/mtg/room/src/cards.rs	2026-12-21 21:12:26
++++ b/mtg/room/src/cards.rs	2026-12-21 21:12:26
+@@ -2,8 +2,10 @@
+ 
+ use std::collections::HashMap;
+ use std::path::{Path, PathBuf};
++use std::sync::Mutex;
+ 
+ use engine::database::CardDatabase;
++use engine::game::deck_loading::DeckEntry;
+ 
+ /// Where phase's generated data lives (`./scripts/gen-card-data.sh` output).
+ #[derive(Debug, Clone)]
+@@ -30,6 +32,9 @@
+     pub db: CardDatabase,
+     /// Card name (and each face name of a multi-face card) → every clause parsed.
+     supported: HashMap<String, bool>,
++    /// Resolved deck entries no game is being built from, by the name a deck
++    /// lists (`deck_entries`, `keep_entries`).
++    spare: Mutex<HashMap<String, Vec<DeckEntry>>>,
+ }
+ 
+ impl CardPool {
+@@ -37,7 +42,60 @@
+         let db = CardDatabase::from_export(&paths.card_data)
+             .map_err(|e| format!("loading {}: {e}", paths.card_data.display()))?;
+         let supported = load_coverage(&paths.coverage)?;
+-        Ok(Self { db, supported })
++        Ok(Self { db, supported, spare: Mutex::default() })
++    }
++
++    /// The deck's entries as phase's `resolve_deck_list` resolves them: one per
++    /// card in deck order, spellings of one card counted together, unknown names
++    /// left out. An entry is a full copy of its card, and the originals lie
++    /// scattered over a database of every card printed, so making the ~46 of a
++    /// game's two decks anew costs more than the rest of its start. They come
++    /// from `spare` instead; hand them back with `keep_entries`.
++    pub fn deck_entries(&self, names: &[String]) -> Vec<DeckEntry> {
++        let mut entries: Vec<DeckEntry> = Vec::new();
++        let mut known: Vec<(&str, Option<usize>)> = Vec::new();
++        for name in names {
++            let index = match known.iter().find(|(n, _)| n == name) {
++                Some(&(_, index)) => index,
++                None => {
++                    let spare = self.spare.lock().unwrap().get_mut(name).and_then(Vec::pop);
++                    let entry = spare.or_else(|| {
++                        let face = self.db.get_face_by_name(name)?;
++                        Some(DeckEntry::from_resolved_face(&self.db, face, 0))
++                    });
++                    let index = entry.map(|entry| {
++                        let same = |e: &DeckEntry| e.card.name.eq_ignore_ascii_case(&entry.card.name);
++                        entries.iter().position(same).unwrap_or_else(|| {
++                            entries.push(entry);
++                            entries.len() - 1
++                        })
++                    });
++                    known.push((name, index));
++                    index
++                }
++            };
++            if let Some(i) = index {
++                entries[i].count += 1;
++            }
++        }
++        entries
++    }
++
++    /// Takes back the entries `deck_entries` made for `names`.
++    pub fn keep_entries(&self, names: &[String], entries: Vec<DeckEntry>) {
++        let mut spare = self.spare.lock().unwrap();
++        for mut entry in entries {
++            // A card listed only under another spelling is not kept.
++            if names.contains(&entry.card.name) {
++                entry.count = 0;
++                match spare.get_mut(&entry.card.name) {
++                    Some(kept) => kept.push(entry),
++                    None => {
++                        spare.insert(entry.card.name.clone(), vec![entry]);
++                    }
++                }
++            }
++        }
+     }
+ 
+     /// Whether phase parses every clause of this card. Unknown names count as
+diff -ru a/mtg/room/src/game.rs b/mtg/room/src/game.rs
+--- a/mtg/room/src/game.rs	2026-12-21 21:12:26
++++ b/mtg/room/src/game.rs	2026-12-21 21:12:26
+@@ -10,7 +10,7 @@
+ 
+ use engine::ai_support::{apply_ai_action_proposal, ActionMetadata, AiDecisionContract, AiProposalApplication, CandidateAction, TacticalClass};
+ use engine::database::ComboTable;
+-use engine::game::deck_loading::{load_and_hydrate_decks, resolve_deck_list, DeckList, PlayerDeckList};
++use engine::game::deck_loading::{load_and_hydrate_decks, resolve_deck_list, DeckList};
+ use engine::types::actions::GameAction;
+ use engine::types::game_state::{GameState, WaitingFor};
+ use engine::types::player::PlayerId;
+@@ -177,20 +177,14 @@
+ 
+ /// A started game between two deck lists (player 0 gets `decks[0]`).
+ pub fn start(cards: &CardPool, decks: [&[String]; 2], seed: u64) -> GameState {
+-    let list = DeckList {
+-        player: PlayerDeckList {
+-            main_deck: decks[0].to_vec(),
+-            ..Default::default()
+-        },
+-        opponent: PlayerDeckList {
+-            main_deck: decks[1].to_vec(),
+-            ..Default::default()
+-        },
+-        ..Default::default()
+-    };
+-    let payload = resolve_deck_list(&cards.db, &ComboTable::default(), &list);
++    // Only main decks are played with, so the rest of the payload is that of an empty list.
++    let mut payload = resolve_deck_list(&cards.db, &ComboTable::default(), &DeckList::default());
++    payload.player.main_deck = cards.deck_entries(decks[0]);
++    payload.opponent.main_deck = cards.deck_entries(decks[1]);
+     let mut state = GameState::new_two_player(seed);
+     load_and_hydrate_decks(&mut state, &payload, Some(&cards.db));
++    cards.keep_entries(decks[0], payload.player.main_deck);
++    cards.keep_entries(decks[1], payload.opponent.main_deck);
+     engine::game::engine::start_game(&mut state);
+     state
+ }
