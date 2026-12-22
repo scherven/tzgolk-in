@@ -4,7 +4,7 @@ title: Shorter credit in training: GAE lambda 0.5 against 0.85 from random weigh
 area: mtg
 kind: test
 status: running
-started: 2026-12-22 16:00
+started: 2026-12-22 15:52
 ended: 
 machine: pc
 asked_by: user

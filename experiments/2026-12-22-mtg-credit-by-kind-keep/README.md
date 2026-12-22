@@ -4,8 +4,8 @@ title: Where the update's real signal sits: by kind of decision, by stage, and w
 area: mtg
 kind: probe
 status: done
-started: 2026-12-22 16:05
-ended: 2026-12-22 16:15
+started: 2026-12-22 15:55
+ended: 2026-12-22 16:02
 machine: pc
 asked_by: user
 recorded: live

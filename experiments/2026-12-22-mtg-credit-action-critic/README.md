@@ -4,8 +4,8 @@ title: A critic that judges each action (Q minus V) as the advantage: real signa
 area: mtg
 kind: probe
 status: done
-started: 2026-12-22 16:20
-ended: 2026-12-22 16:40
+started: 2026-12-22 15:58
+ended: 2026-12-22 16:08
 machine: pc
 asked_by: user
 recorded: live

@@ -4,8 +4,8 @@ title: Which advantage estimate carries the most real signal (per-turn decay, a 
 area: mtg
 kind: probe
 status: done
-started: 2026-12-22 15:30
-ended: 2026-12-22 15:55
+started: 2026-12-22 15:20
+ended: 2026-12-22 15:50
 machine: pc
 asked_by: user
 recorded: live

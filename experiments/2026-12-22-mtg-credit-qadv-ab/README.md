@@ -4,7 +4,7 @@ title: The action critic in training: ppo.py --qadv 0.3 against the same recipe 
 area: mtg
 kind: test
 status: running
-started: 2026-12-22 16:45
+started: 2026-12-22 16:09
 ended: 
 machine: pc
 asked_by: user
