@@ -47,6 +47,8 @@ def swap():
 def workspace(engine):
     """A copy of mtg/{room,ai} and selfplay whose phase paths point at `engine`."""
     w = OUT / "ws"
+    if (w / "mtg/Cargo.toml").exists():   # the same sources for every setting, though main moves on; delete ws for new ones
+        return w / "mtg"
     (w / "mtg").mkdir(parents=True, exist_ok=True)
     for a in ("mtg/ai", "mtg/room"):
         subprocess.run(["rsync", "-a", "--delete", f"{REPO / a}/", f"{w / a}/"], check=True)
@@ -103,6 +105,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--engine", type=Path, default=REPO / "mtg/phase-wt.nosync/lean")
     ap.add_argument("--tag", default="")
+    ap.add_argument("--steps", default="cold,edit-ours,edit-engine")
     a = ap.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     OUT.mkdir(parents=True, exist_ok=True)
@@ -114,7 +117,7 @@ def main():
         profile, env, more = (*VARIANTS[v], [])[:3]
         name = v + a.tag
         for n, kind in enumerate(("cold", "edit-ours", "edit-engine"), 1):
-            if (name, kind) in done:
+            if (name, kind) in done or kind not in a.steps.split(","):
                 continue
             if kind == "cold":
                 shutil.rmtree(OUT / f"target-{name}", ignore_errors=True)

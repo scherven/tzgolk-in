@@ -31,12 +31,17 @@ def speed(v, w):
 out = []
 for v in VARIANTS:
     c, o, e = (wall.get((v, k)) for k in ("cold", "edit-ours", "edit-engine"))
+    if v == "release" and c:
+        print(f"release        cold {c['wall']:6.0f} s ({c['cpu']:6.0f} CPU, {c['rustc_gb']:4.1f} GB, -j {c['jobs']})")
+        continue
     if not (c and e):
         print(f"{v:14s} incomplete: " + ", ".join(k for k in ("cold", "edit-ours", "edit-engine") if (v, k) not in wall))
         continue
     (play, same), (draft, same2) = speed(v, "play"), speed(v, "draft")
-    base = [wall.get(("release", k)) for k in ("cold", "edit-engine")]
-    cut = max(1 - x["wall"] / b["wall"] for x, b in zip((c, e), base)) if all(base) else None
+    # Release needs -j 4 to fit in memory, so its wall time is not comparable with the others' -j 8: CPU decides then.
+    cuts = [1 - x[u] / b[u] for x, b in ((c, wall.get(("release", "cold"))), (e, wall.get(("release", "edit-engine")))) if b
+            for u in (("wall",) if x["jobs"] == b["jobs"] else ("cpu",))]
+    cut = max(cuts, default=None)
     ok = bool(v != "release" and same and same2 and play <= 1.03 and draft <= 1.03 and cut is not None and cut >= 0.25)
     out.append((v, e["wall"], ok, same is not False and same2 is not False))
     f = lambda x: "  -  " if x is None else f"{x:5.3f}"

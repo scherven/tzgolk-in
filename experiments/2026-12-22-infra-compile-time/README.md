@@ -46,6 +46,10 @@ Written 2026-12-22 00:38, before any measurement here.
   at most 23% and make phase merges harder: not recommended. `Clone` without `#[inline]`: 3% to 5% once there are 16 units.
 - Estimate for 16 units, not measured: engine machine code 139 MB to about 77 MB (-44%), nearly all of it from clones, comparisons and drop code.
 - Correction: the engine's serde code has almost no extra copies; the 238.6 to 77.0 MB comparison above overstates the repeats there (name matching).
+- `iter` (01:13 to 01:25): cold 504 s wall, 3,635 s CPU, 6.6 GB; after a change in our code 11 s; after a change in the engine 159 s.
+- `release` with `-j 8` was stopped after 340 s at 12.1 GB of swap, before any program was linked. It gets a second try with `-j 4`, cold only, after the other settings.
+  Changes to the plan at 02:27, with only `iter` measured: since release then has fewer jobs, the quarter in rule 1 is judged on CPU seconds, not wall time.
+  Dropped for time (the other session's tests share the queue): `nodebug`, `opt2`, `noincr`, and the early speed comparison. The sources are frozen now.
 
 ## Verdict
 
