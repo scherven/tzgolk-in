@@ -1,6 +1,6 @@
 # Speedups: compiling and the rules engine
 
-Night of 2026-12-21 to 22, on the Mac only. State: 07:22. All timings are in. Phase's own tests on the faster engine and the reason for the large gain are still OPEN.
+Night of 2026-12-21 to 22, on the Mac only. State: 07:22. All timings are in. Phase's own tests on the faster engine and a last check with today's sources are still OPEN.
 
 ## Short answer
 
@@ -64,9 +64,18 @@ Old and new engine with the same build setting, one thread, alternating old, new
 
 - **The ± in this table is too narrow,** because it counts repeats of the same workload as new evidence. Counted by workload it is 0.38 ± 0.05 over all nine, and 0.41 ± 0.13 for the four with attackers one at a time. One of those holds a game that loops up to the limit of 6,000 decisions, where the new engine gains less.
 - **Checked a second way,** with my own speed test and our final play net: 300 games took 19 to 20 s of processor time instead of 47 to 48, the same games. That includes the net's own work.
-- **Why so much better than the 40% saving we expected is not known yet.** The estimate came from the older engine, 0.146. The new version 0.149 does more work per tap, which one of the speedups avoids. The profile that would show it is queued.
+- **Why so much better than the 40% we expected:** the gain is real, the estimate was too careful. Both engines were profiled the same way on the new version, and nothing slows the old one down artificially. In points of the old engine's time (63 saved, without the looping game):
+
+  | Part | Expected | Saved |
+  |---|---|---|
+  | The eight speedups in the estimate | 38 | 46 |
+  | Two more (creature type names, land mana), left out of the estimate | up to 5 | 7 |
+  | Spread over the rest of the engine; probably the flat object lists, not tested | 0 | 10 |
+
+  The biggest are "can this be paid?" (16.5), the flat object lists (12.7) and printed keywords (6.9). None is so small that it should be dropped.
+- **What costs most now:** carrying out actions 48%, listing the possible plays 30%, then triggers, the hidden-card view and continuous effects at about 10% each (they overlap).
 - **What it means for training:** playing the games takes a bit less than half the time. The update on the graphics card stays as it is, so the whole gains less.
-- **Search:** 0.381 ± 0.009 (logs of four workloads, three rounds each), so about 2.6 times as many looks ahead in the same time.
+- **Search:** 0.38 ± 0.02 (four workloads), so about 2.6 times as many looks ahead in the same time.
 - **Whole program on 10 threads,** the closest to training: **122 games per second instead of 56, 2.18 ± 0.02 times as many** (FDN, attackers and blockers one at a time, net included, six pairs of 1,000 games). Old against itself: 1.02 ± 0.03.
 
 ### Does it play the same?
