@@ -67,6 +67,9 @@ pub struct Spec {
     /// policy) use ids by list position and still generalise across options.
     pub d_action: usize,
     pub action_scale: Vec<f32>,
+    /// Named per-action bytes that are yes or no (name, index). The trainer
+    /// logs how often each is set and how often the option taken has it.
+    pub action_flags: Vec<(String, usize)>,
 }
 
 impl Default for Spec {
@@ -90,6 +93,7 @@ impl Default for Spec {
             n_sparse: 0,
             d_action: 0,
             action_scale: vec![],
+            action_flags: vec![],
         }
     }
 }
@@ -113,6 +117,7 @@ impl Spec {
             "n_sparse": self.n_sparse,
             "d_action": self.d_action,
             "action_scale": self.action_scale,
+            "action_flags": self.action_flags,
             "action_groups": self.action_groups.iter().map(|(k, v)| (k.clone(), serde_json::json!(v))).collect::<serde_json::Map<_, _>>(),
         })
     }

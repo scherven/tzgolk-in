@@ -137,6 +137,7 @@ impl Encoder for BuildView {
             n_sparse: v * SLOTS as usize,
             d_action: D_ACT,
             action_scale,
+            ..Spec::default()
         }
     }
 

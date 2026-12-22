@@ -97,6 +97,10 @@ iteration of games and 3 epochs the critic memorises each game's result):
      explained 0.35 of held-out outcome variance against <= 0.07 for the
      shared-trunk critic (reports/Critic study 2026-12-17.md). Pair with
      --value-detach so the public value head can't memorise into the trunk.
+  --adv-keep F: only the fraction F of an iteration's decisions with the largest
+     |advantage| enter the policy loss and the entropy bonus; the rest still
+     train the value heads. Most decisions change nothing about a game, and
+     their advantages are mostly noise.
   --adv-fallback T: while critic_ev (measured before the update, on this
      iteration's games) is <= T, advantages are the normalised outcome
      (GAE with no critic, lambda 1), so a critic worse than none can't add
@@ -625,6 +629,8 @@ def main():
                     help="the critic is its own small net of this width on dense features only (see above)")
     ap.add_argument("--adv-fallback", dest="adv_fallback", type=float, default=None,
                     help="while critic_ev <= this, advantages ignore the critic (see above)")
+    ap.add_argument("--adv-keep", dest="adv_keep", type=float, default=1.0,
+                    help="share of decisions, those with the largest |advantage|, that steer the policy (see above)")
     ap.add_argument("--avg", type=int, default=0,
                     help="keep a running average of the weights over about the last N iterations and evaluate that (0 = off)")
     ap.add_argument("--fresh", action="append", default=None, metavar="ENV=HOURS",
@@ -1047,6 +1053,13 @@ def main():
         advn = (adv - adv.mean()) / (adv.std() + 1e-8)
         t_adv = torch.from_numpy(advn.astype(np.float32)).to(dev)
 
+        keep = None
+        if cfg.get("adv_keep", 1.0) < 1.0 and not searching:
+            # The top share exactly (ties broken by order), on the device.
+            top = np.argsort(-np.abs(advn), kind="stable")[:max(1, round(cfg["adv_keep"] * n))]
+            keep = np.zeros(n, dtype=np.float32)
+            keep[top] = 1.0
+            t_keep = torch.from_numpy(keep).to(dev)
         prof.mark("gae")
         vsep = not searching and (cfg.get("value_window", 1) > 1 or cfg.get("value_holdout", 0.0) > 0)
         if vsep:
@@ -1103,7 +1116,8 @@ def main():
                 lp, lmask, v, c, ax = fwd(rows, sl)
                 new = lp.gather(1, act[sl][:, None])[:, 0]
                 ratio = torch.exp(new - old_lp[sl])
-                ent = -(lp.exp() * lp.masked_fill(~lmask, 0)).sum(1).mean()
+                ent = -(lp.exp() * lp.masked_fill(~lmask, 0)).sum(1)
+                ent = ent.mean() if keep is None else (ent * t_keep[sl]).sum() / t_keep[sl].sum().clamp(min=1)
                 if searching:
                     # Cross-entropy to the search's improved policy (searched rows only).
                     tg = targets(rows, lp.shape[1])
@@ -1131,7 +1145,7 @@ def main():
                         # -inf, then NaN). Stop pushing a move down once it is
                         # below 0.1%; it can still be learned upward.
                         obj = obj * ~((A < 0) & (new < LOGP_FLOOR))
-                    pl = -obj.mean()
+                    pl = -obj.mean() if keep is None else -(obj * t_keep[sl]).sum() / t_keep[sl].sum().clamp(min=1)
                 pm = present[sl].float()
                 if vsep:
                     # Value heads on their own sample (window and holdout).
@@ -1254,6 +1268,30 @@ def main():
         taken = taken_all[acts_main]
         groups = {g: float(np.isin(taken, np.array(gids)).mean()) if len(taken) else 0.0
                   for g, gids in spec.get("action_groups", {}).items()}
+        # Per kind of decision: how many a game, entropy, and the share that is
+        # among the decisions steering the policy (--adv-keep).
+        kinds = {}
+        for k_, name in enumerate(spec.get("kind_names", [])):
+            at = kind == k_
+            if at.any():
+                kinds[name] = {"per_game": round(float(at.sum()) / max(1, coll["games"]), 2), "ent": round(float(ent_k[at].mean()), 4),
+                               "abs_adv": round(float(np.abs(advn[new_rows][at]).mean()), 3),
+                               **({"kept": round(float(keep[new_rows][at].mean()), 3)} if keep is not None else {})}
+        # Per named yes-or-no byte of the options (advice, passing): how many
+        # decisions a game have it on some options but not all, and how often
+        # the option taken then has it.
+        flags = {}
+        if afeat_r is not None and spec.get("action_flags"):
+            cols = [c for _, c in spec["action_flags"]]
+            on = b["afeat"][:, cols] != 0
+            starts = np.concatenate([[0], np.cumsum(b["nlegal"])[:-1]])
+            some = np.add.reduceat(on.astype(np.int64), starts, axis=0)
+            hit = on[starts + b["act"]]
+            open_ = (some > 0) & (some < b["nlegal"][:, None])
+            for j, (name, _) in enumerate(spec["action_flags"]):
+                o_ = open_[new_rows, j]
+                if o_.any():
+                    flags[name] = {"per_game": round(float(o_.sum()) / max(1, coll["games"]), 3), "taken": round(float(hit[new_rows, j][o_].mean()), 4)}
         prof.mark("stats")
         row = {"iter": it, "host": os.environ.get("TRAINCTL_MACHINE") or socket.gethostname(), "games": coll["games"], "records": n, "dec_per_game": n / max(1, coll["games"]),
                "mean_score": float(score_new[:, 0].mean()), "abs_margin": float(np.abs(real * scale).mean()),
@@ -1265,7 +1303,7 @@ def main():
                "update_s": round(time.time() - t1 + bench_extra, 1), "games_per_s": coll["games_per_s"],
                **({"update_scaled_from": f"{mb_done}/{mb_total} minibatches"} if bench_extra else {}),
                **({"phases": prof.out} if prof.on else {}), **({"inputs": fed} if fed else {}),
-               **{kk: round(v, 5) for kk, v in stats.items()}, "groups": groups,
+               **{kk: round(v, 5) for kk, v in stats.items()}, "groups": groups, "kinds": kinds, **({"flags": flags} if flags else {}),
                **{f"games_on_{kk}": vv for kk, vv in (coll.get("by_machine") or {}).items()},
                **{kk: coll[kk] for kk in ("opp_games", "opp_margin", "opp_seat_margin", "explore_games", "start_games") if coll.get(kk)},
                **({"league_opp": pick[0]} if pick else {}),

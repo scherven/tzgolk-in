@@ -433,6 +433,9 @@ impl Encoder for PlayDecision {
             n_sparse: v * SLOTS as usize,
             d_action: D_ACT,
             action_scale,
+            action_flags: std::iter::once(("pass".to_string(), 0))
+                .chain(Why::ALL.iter().map(|w| (format!("against_{}", w.name()), ADVICE_AT + *w as usize)))
+                .collect(),
         }
     }
 
