@@ -3,9 +3,9 @@ id: 2026-12-22-mtg-credit-action-critic
 title: A critic that judges each action (Q minus V) as the advantage: real signal against plain GAE
 area: mtg
 kind: probe
-status: running
+status: done
 started: 2026-12-22 16:20
-ended: 
+ended: 2026-12-22 16:40
 machine: pc
 asked_by: user
 recorded: live
@@ -37,9 +37,47 @@ gain of the best plain `gae` row made from the same fit's V, with the 95% interv
 held back. (Against the base, lambda 0.85 with the run's critic, is reported too but decides nothing: a new V fit alone may differ.)
 
 ## Results
+`results/worth-q-vs-base.txt`, `results/worth-q-vs-own-gae0.txt`, `results/stats-q.txt`, `results/q_fit_log.jsonl`.
+
+**The fit.** First try, as planned (Q's residual trained on who won): it learned nothing. Q - V had a standard deviation of 0.01
+(margin units, win +2 / loss -2) and Q explained no more of the result than V (0.356 both). Changed before any gradient was
+computed, and written into `code/q_fit.py` as stage 2: the residual is fitted to the one-step change of V (the seat's next
+estimate, or the result, minus the estimate now), by squared error, same folds. V explains 0.35 to 0.38 of the result.
+- On held-out games the action taken explains **2.0% of the one-step change** (correlation 0.14; the change has sd 0.34, the
+  action's part 0.049). The other 98% of what lambda 0 calls an advantage is what happened between two decisions and the
+  critic's own wobble.
+
+**Real gain** (judged by the lambda 1 gradient with the run's critic; 400 groups of 50 games):
+
+| advantage (V and Q from this fit) | critical batch, games | real share of its signal | real gain / base lambda 0.85 | / this fit's best plain row |
+|---|---|---|---|---|
+| plain lambda 0.85 | 12,700 | 0.71 | 1.06 ± 0.08 | 0.62 |
+| plain 0.5 | 4,100 | 0.44 | 1.51 ± 0.17 | 0.89 |
+| plain 0.0 | 2,600 | 0.33 | 1.70 ± 0.24 | 1.00 |
+| **Q - V alone (`qgae0.0`)** | **660** | 0.38 | **2.56 ± 0.43** | **1.51 ± 0.12** |
+| `qgae0.3` | 970 | 0.38 | 2.36 ± 0.35 | 1.39 ± 0.06 |
+| `qgae0.5` | 1,600 | 0.41 | 2.05 ± 0.27 | 1.21 ± 0.04 |
+| `qgae0.7` | 3,500 | 0.50 | 1.66 ± 0.17 | 0.97 ± 0.06 |
+| `qgae0.85` | 9,000 | 0.66 | 1.21 ± 0.09 | 0.71 ± 0.08 |
 
 ## Verdict
+**Passes the rule:** the action critic's advantage has 1.51 ± 0.12 times the real gain of the best plain row from the same fit,
+and 2.56 ± 0.43 times the plan's setting. Half of a 660-game update is signal, against 13,500 games today. It is worth building
+into the trainer and testing in training.
+
+The same caution as for a low lambda, and stronger: about 60% of such a step follows the critic's opinion of the action, not
+results. This measure is first-order at one trained net with a critic fitted on 16,000 games it didn't judge. In training the
+action critic has to be learned alongside, from fewer games, and its errors repeat from update to update.
+
+Limits: play-steps i00080 (no floor), FDN; the Adam scaling is per variant; one fit, one seed per fold.
 
 ## Next
+- Trainer: an opt-in action critic (`ppo.py --qadv L`), fitted on earlier updates' games only so that it never judges games it
+  was trained on, then an A/B from random weights against the same recipe without it
+  (`2026-12-22-mtg-credit-lambda-ab` has the base arms).
+- If it holds in training, mixing a little of the result back in (`qgae0.3`) costs only 8% of the measured gain and is the safer
+  setting.
 
 ## Sources
+- `mtg/data.nosync/lab/credit/crit-q` (V, Q per record), `g-q` (gradients), `base` (the judge).
+- VRPO, arXiv 2605.19235 (the idea; abstract only, as the training plan says).

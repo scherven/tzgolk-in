@@ -20,6 +20,7 @@ dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 m = load_net(a.net, dev); spec = m.spec
 ds = chunk_dirs(a.data, None)
 obs, hid, y, afe, ids, pi, cnt, act, names, ns = [], [], [], [], [], [], [], [], [], []
+seat_key, real_all, goff = [], [], 0
 for d in ds:
     ch = Chunk(d, spec, dev); b = ch.b; probs = []
     with torch.no_grad():
@@ -29,6 +30,7 @@ for d in ds:
     obs.append(b["obs"]); hid.append(b["hid"]); y.append((np.sign(ch.real) + 1) / 2); afe.append(b["afeat"]); ids.append(b["legal"])
     pi.append(np.concatenate(probs)); cnt.append(b["nlegal"]); act.append(b["act"]); names.append(d.name); ns.append(ch.n)
     assert len(pi[-1]) == len(b["legal"])
+    seat_key.append((b["game"] + goff) * 2 + b["mover"]); real_all.append(ch.real); goff += b["n_games"]
     del ch; print("loaded", d.name, flush=True)
 chunk_of = np.repeat(np.arange(len(ds)), ns)
 obs = torch.from_numpy(np.concatenate(obs)).to(dev); hid = torch.from_numpy(np.concatenate(hid)).to(dev)
@@ -103,6 +105,67 @@ for f in range(a.folds):
     ev = lambda p: float(1 - np.var(yn[te_np] - p[te_np]) / np.var(yn[te_np]))
     row = {"fold": f, "ev_v": ev(V), "ev_q": ev(Q), "sd_q_minus_v": float(np.std((Q - V)[te_np])), "secs": int(time.time() - t0)}
     print(row, flush=True); log.write(json.dumps(row) + "\n"); log.flush()
+# Stage 2 (added after the first fit: trained on the result alone, the residual learned nothing, Q - V had sd 0.01).
+# The residual is now fitted to the one-step change of V, d = V(the seat's next decision, or the result) - V(now), by squared
+# error: what an action is worth is learned from the next estimate, not from the result (expected SARSA). Same folds.
+seat_key = np.concatenate(seat_key); real_all = np.concatenate(real_all).astype(np.float32)
+order = np.lexsort((np.arange(N), seat_key)); k = seat_key[order]
+nxt = np.empty(N, np.float32); last = np.r_[k[1:] != k[:-1], True]
+nxt[order] = np.where(last, real_all[order], V[np.r_[order[1:], order[-1]]])
+delta = torch.from_numpy(nxt - V).to(dev)
+
+
+class R(nn.Module):
+    def __init__(s, w):
+        super().__init__()
+        s.trunk = nn.Sequential(nn.Linear(spec["d_obs"] + spec["d_hidden"], w), nn.ReLU(), nn.Linear(w, w))
+        s.emb = nn.Embedding(spec["n_actions"], 32); s.a1 = nn.Linear(spec["d_action"] + 32, w)
+        s.r = nn.Sequential(nn.ReLU(), nn.Dropout(0.1), nn.Linear(w, w), nn.ReLU(), nn.Linear(w, 1))
+
+    def forward(s, rows):
+        h = s.trunk(torch.cat([obs[rows].float() * osc, hid[rows].float() * hsc], 1))
+        c = cnt_t[rows]; rec = torch.repeat_interleave(torch.arange(len(rows), device=dev), c)
+        col = torch.arange(len(rec), device=dev) - torch.repeat_interleave(torch.cumsum(c, 0) - c, c)
+        flat = off[rows][rec] + col
+        r = s.r(h[rec] + s.a1(torch.cat([afe[flat].float() * asc, F.dropout(s.emb(ids[flat]), 0.3, s.training)], 1)))[:, 0]
+        mean = torch.zeros(len(rows), device=dev).index_add_(0, rec, pi[flat] * r)
+        return (r - mean[rec])[(torch.cumsum(c, 0) - c) + act[rows]]
+
+
+def run2(net, rows_all, train, opt=None, sched=None):
+    net.train(train); tot, n, outs = 0.0, 0, []
+    order = rows_all[torch.randperm(len(rows_all), device=dev)] if train else rows_all
+    for i in range(0, len(order), 4096):
+        rows = order[i:i + 4096]
+        with torch.set_grad_enabled(train):
+            pr = net(rows); loss = F.mse_loss(pr, delta[rows])
+            if train:
+                opt.zero_grad(); loss.backward(); opt.step(); sched.step()
+            else:
+                outs.append(pr.cpu().numpy())
+        tot += loss.item() * len(rows); n += len(rows)
+    return tot / n, outs
+
+
+A = np.zeros(N, np.float32); dn = delta.cpu().numpy(); multi = cnt_np > 1
+for f in range(a.folds):
+    t0 = time.time(); torch.manual_seed(100 + f)
+    tr_ch = [i for i in range(len(ds)) if fold[i] != f]; va_ch = tr_ch[-1]; tr_ch = tr_ch[:-1]
+    tr = torch.from_numpy(np.flatnonzero(np.isin(chunk_of, tr_ch) & multi)).to(dev); va = torch.from_numpy(np.flatnonzero((chunk_of == va_ch) & multi)).to(dev)
+    te_np = np.flatnonzero(fold[chunk_of] == f); te = torch.from_numpy(te_np).to(dev)
+    net = R(a.width).to(dev); opt = torch.optim.AdamW(net.parameters(), 1e-3, weight_decay=1e-2); E2 = 6
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, 1e-3, total_steps=E2 * (len(tr) // 4096 + 1))
+    best, sd = 9e9, None
+    for ep in range(E2):
+        run2(net, tr, True, opt, sched); l, _ = run2(net, va, False)
+        if l < best:
+            best, sd = l, {k_: v_.clone() for k_, v_ in net.state_dict().items()}
+    net.load_state_dict(sd); _, outs = run2(net, te, False); A[te_np] = np.concatenate(outs)
+    mm = te_np[multi[te_np]]
+    row = {"stage": 2, "fold": f, "r2_of_delta": float(1 - np.mean((dn[mm] - A[mm]) ** 2) / np.var(dn[mm])), "sd_delta": float(dn[mm].std()),
+           "sd_adv": float(A[mm].std()), "corr": float(np.corrcoef(dn[mm], A[mm])[0, 1]), "secs": int(time.time() - t0)}
+    print(row, flush=True); log.write(json.dumps(row) + "\n"); log.flush()
+Q = V + A
 o = np.r_[0, np.cumsum(ns)]
 for i, n in enumerate(names):
     np.save(a.out / f"{n}.npy", V[o[i]:o[i + 1]]); np.save(a.out / f"q-{n}.npy", Q[o[i]:o[i + 1]])
