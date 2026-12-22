@@ -22,8 +22,19 @@ Does play PPO improve past the bridge plateau when combat is declared one creatu
 - Init `lab/nets/steps-start.state.pt` = average of bridge-play i1060–i1960 converted for stepwise combat. Decks: final drafter's. Config `results/run-config.json`, log `results/log.jsonl`.
 - Start check (700 deals vs c08): raw average 0.477 ±0.019, converted 0.487 ±0.020, converted argmax 0.496 ±0.018.
 
+- Stopped at iteration 19 (20:55, to free memory for a compile), resumed 21:25 with a new binary: commit 9d5e774 (damage splits over
+  several blockers, targets and fights described by outcome), built by `code/sync.sh` + `code/relink.py` against phase 996879e820.
+  From iteration 300 the learning rate falls from 3e-4 to 3e-5 over 400 iterations; the run ends by itself at 750 (settings from
+  the PPO noise study, provisional).
+
 ## Decision rule
-unknown (none found in the sources).
+Set 2026-12-21 21:25, before the first eval (iteration 25). The candidate is the average of the last 200+ saved nets
+(`mtg/tools/avg_nets.py`), always judged over 2,000+ deals; the automatic 400-deal evals (+-2.5 points) only show the trend.
+- Averaged net vs c08 at or above 0.55 by iteration 750: full combat is worth training for; replay the 6,400 judge decks with it,
+  refit the deck scorer and make it the start net of the next run.
+- 0.52 to 0.55: compare with `avg-1060-1960` (0.525 vs c08), which costs nothing. Only a gain over that net counts as combat's.
+- Below 0.52 after cooling: full combat does not pay at this budget; keep stepwise mode for correctness, not for strength.
+- Also play it against phase:hard (rooms) and the heuristic bot before calling it stronger.
 
 ## Results
 17 iterations by 20:47 (~100 s each on a loaded Mac): critic EV ~0.37–0.44 held out, entropy ~0.36–0.40, KL ~0.02, parity ≤ 2.3e-4. No eval yet (first at iteration 25, vs c08, 400 deals).
