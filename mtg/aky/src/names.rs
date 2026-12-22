@@ -124,3 +124,20 @@ impl<'de> Deserialize<'de> for Name {
         Ok(name(&String::deserialize(d)?))
     }
 }
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// A name without vocabulary or features, for tests that need no format; one
+    /// entry per text and thread.
+    pub(crate) fn plain(text: &str) -> Name {
+        thread_local!(static ALL: std::cell::RefCell<HashMap<String, Name>> = Default::default());
+        ALL.with_borrow_mut(|all| {
+            *all.entry(text.to_string()).or_insert_with(|| {
+                let text = Box::leak(text.to_string().into_boxed_str());
+                Name(Box::leak(Box::new(CardName { text, vocab: 0, feat: &[0; CARD_F], marks: [0; 4], basic: 0 })))
+            })
+        })
+    }
+}

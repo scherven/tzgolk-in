@@ -13,6 +13,10 @@
 //! - *At a question raised while something resolves*, the spell or ability that
 //!   resolves is not in `stack`, and the board is as it stands at the question
 //!   (`Engine::shown_state`).
+//! - *A legend rule or replacement* that comes up beside a resolution leaves the
+//!   stack as it is: only what resolves is left out (`eng::resolving`).
+//! - *A token being made* (asked about before it is on the battlefield) isn't
+//!   there yet: of the command zone only emblems are in `objs`.
 //! - *Phased-out permanents* count as on the battlefield.
 //! - *Mulligans* are asked in turn 1.
 //! - *The first-strike damage step* is `Step::CombatDamage`.
@@ -190,8 +194,8 @@ pub struct Obj {
     /// An effect keeps it from attacking at all (CR 508.1c), whatever else does:
     /// not tapped, sick, defender. phase's `creature_cant_attack`.
     pub pinned: bool,
-    /// On the battlefield: it has an ability of its own to activate that is not
-    /// a source of mana (loyalty abilities count).
+    /// On the battlefield: it has an ability of its own to activate that is not a
+    /// source of mana (loyalty abilities count; `AbilityInfo::activates`).
     pub activates: bool,
     /// On the battlefield: it has a rule of its own that combat arithmetic
     /// doesn't read: a static ability, or (unless it is a land) a triggered or
@@ -302,11 +306,30 @@ pub struct Declare {
     /// which of the other side's first 128 could block it by the rules of the
     /// pair and the blocker's own (`can_block_pair`: tapped or not). When
     /// blocking, `stops_mine` is all 0 and `stops_theirs` is read off `asks`.
+    #[serde(with = "bits")]
     pub stops_mine: Vec<u128>,
+    #[serde(with = "bits")]
     pub stops_theirs: Vec<u128>,
     /// Attackers that take more than one blocker, and how many. When attacking:
     /// 2 for every creature with menace on either side and nothing else (as phase).
     pub needs: Vec<(Id, u32)>,
+}
+
+/// Masks as lists of the places set: JSON numbers end at 64 bits.
+mod bits {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<S: Serializer>(masks: &[u128], s: S) -> Result<S::Ok, S::Error> {
+        masks.iter().map(|m| (0..128).filter(|b| m >> b & 1 == 1).collect::<Vec<u8>>()).collect::<Vec<_>>().serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u128>, D::Error> {
+        let lists = Vec::<Vec<u8>>::deserialize(d)?;
+        if lists.iter().flatten().any(|b| *b > 127) {
+            return Err(serde::de::Error::custom("a mask has 128 places"));
+        }
+        Ok(lists.iter().map(|l| l.iter().fold(0, |m, b| m | 1 << b)).collect())
+    }
 }
 
 /// The damage of an attacker (or a blocker of several) to be split.
@@ -345,13 +368,17 @@ pub struct View {
     /// (zone `Command`), and what options name besides (library cards, revealed ones). The opponent's hand
     /// is not here unless revealed by the question.
     pub objs: Vec<Obj>,
+    /// Each seat's creatures as places in `objs`, in the one order that the inputs
+    /// and the combat steps use ([`creature_order`], which both readers call once).
+    pub order: [Vec<u16>; 2],
     /// Bottom first.
     pub stack: Vec<Entry>,
     /// Set from the beginning of combat to its end.
     pub combat: Option<Combat>,
     pub ask: Ask,
     /// The options in phase's order; empty at an attack or block (`declare`).
-    /// Every option is legal and none is missing (ENGINE_SWITCH.md).
+    /// Every option is legal and none is missing (ENGINE_SWITCH.md), but for
+    /// what `Layer` cuts and counts (creature types).
     pub options: Vec<Act>,
     pub declare: Option<Declare>,
     /// `me`'s deck, each name once with its count, sorted by text. Names as in
@@ -359,6 +386,20 @@ pub struct View {
     pub deck: Arc<Vec<(Name, u32)>>,
     /// The opponent's true hand, sorted by text. For `encode_hidden*` only.
     pub opp_hand: Vec<Name>,
+}
+
+/// Each seat's creatures on the battlefield as places in `objs`: power, then
+/// toughness (both without damage), strongest first, then the lower id
+/// (`mtg_ai::combat::creatures`).
+pub fn creature_order(objs: &[Obj]) -> [Vec<u16>; 2] {
+    [0, 1].map(|seat| {
+        let mut list: Vec<u16> = objs.iter().enumerate().filter(|(_, o)| o.controller == seat && o.on_battlefield() && o.is_creature()).map(|(i, _)| i as u16).collect();
+        list.sort_by_key(|&i| {
+            let o = &objs[i as usize];
+            (std::cmp::Reverse(o.power), std::cmp::Reverse(o.toughness), o.id)
+        });
+        list
+    })
 }
 
 impl View {
@@ -378,13 +419,56 @@ impl View {
         self.objs.iter().filter(move |o| o.on_battlefield() && o.controller == seat)
     }
 
-    /// A side's creatures in the one order that the inputs and the combat steps
-    /// use: power, then toughness (both without damage), strongest first, then
-    /// the lower id (`mtg_ai::combat::creatures`).
-    pub fn creatures(&self, seat: u8) -> Vec<&Obj> {
-        let mut list: Vec<&Obj> = self.permanents(seat).filter(|o| o.is_creature()).collect();
-        list.sort_by_key(|o| (std::cmp::Reverse(o.power), std::cmp::Reverse(o.toughness), o.id));
-        list
+    /// A side's creatures, in the order of [`View::order`].
+    pub fn creatures(&self, seat: u8) -> impl ExactSizeIterator<Item = &Obj> + Clone {
+        self.order[seat as usize].iter().map(|&i| &self.objs[i as usize])
+    }
+
+    /// What is wrong with the view itself: orders, places, ids without a card.
+    /// Both readers' tests want none for every view; nothing in a game calls it.
+    pub fn faults(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if !self.objs.windows(2).all(|w| w[0].id < w[1].id) {
+            out.push("objs aren't ascending by id".to_string());
+        }
+        if self.order != creature_order(&self.objs) {
+            out.push("order isn't creature_order(objs)".to_string());
+        }
+        if !self.deck.windows(2).all(|w| w[0].0.text < w[1].0.text) {
+            out.push("deck isn't sorted by text".to_string());
+        }
+        if !self.opp_hand.windows(2).all(|w| w[0].text <= w[1].text) {
+            out.push("opp_hand isn't sorted by text".to_string());
+        }
+        if let Some(c) = &self.combat {
+            let up = |l: &[Id]| l.windows(2).all(|w| w[0] < w[1]);
+            if !up(&c.attackers.iter().map(|a| a.id).collect::<Vec<_>>()) || !up(&c.blockers) || !c.attackers.iter().all(|a| up(&a.blockers)) {
+                out.push("combat isn't ascending by id".to_string());
+            }
+        }
+        if let Some(d) = &self.declare {
+            let mine: Vec<Id> = self.creatures(self.me).map(|o| o.id).collect();
+            let place = |id: &Id| mine.iter().position(|m| m == id);
+            if !d.asks.windows(2).all(|w| place(&w[0].0) < place(&w[1].0)) || !d.asks.iter().all(|a| place(&a.0).is_some()) {
+                out.push("declare.asks isn't in the order of my creatures".to_string());
+            }
+            if (d.stops_mine.len(), d.stops_theirs.len()) != (self.order[self.me as usize].len(), self.order[self.opp() as usize].len()) {
+                out.push("declare.stops_* hasn't one mask per creature".to_string());
+            }
+            if !self.options.is_empty() {
+                out.push("options at an attack or block".to_string());
+            }
+        }
+        let mut lost = std::collections::BTreeSet::new();
+        self.clone().each_id(&mut |id| {
+            if self.obj(*id).is_none() {
+                lost.insert(*id);
+            }
+        });
+        if !lost.is_empty() {
+            out.push(format!("ids without a card: {lost:?}"));
+        }
+        out
     }
 
     pub fn attackers(&self) -> &[Attacker] {
@@ -425,5 +509,46 @@ impl View {
             d.needs.iter_mut().for_each(|x| f(&mut x.0));
         }
         self.options.iter_mut().for_each(|a| a.each_id(f));
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::names::tests::plain;
+
+    /// Seat 0 to act on an empty board.
+    pub(crate) fn empty() -> View {
+        View {
+            me: 0, turn: 1, active: 0, step: Step::PreCombatMain, players: [Player::default(); 2], objs: vec![], order: Default::default(), stack: vec![], combat: None,
+            ask: Ask { waiting: Waiting::Priority, before: None, mulligans: 0, split: None }, options: vec![], declare: None, deck: Default::default(), opp_hand: vec![],
+        }
+    }
+
+    #[test]
+    fn creatures_stand_strongest_first_then_by_number() {
+        let mut v = empty();
+        let bear = |id, seat, power, toughness| Obj { types: Types(Types::CREATURE), power, toughness, ..Obj::plain(Id(id), plain("Bear"), Zone::Battlefield, seat) };
+        v.objs = vec![bear(1, 0, 2, 2), bear(2, 1, 9, 9), bear(3, 0, 2, 3), bear(4, 0, 2, 2), bear(5, 0, -1, 5), bear(6, 0, 3, 1)];
+        v.objs[3].zone = Zone::Graveyard;
+        assert_eq!(v.faults(), ["order isn't creature_order(objs)"]);
+        v.order = creature_order(&v.objs);
+        assert_eq!(v.creatures(0).map(|o| o.id.0).collect::<Vec<_>>(), [6, 3, 1, 5]);
+        assert_eq!(v.creatures(1).len(), 1);
+        v.options = vec![Act::Cast(Id(9))];
+        assert_eq!(v.faults(), ["ids without a card: {Id(9)}"]);
+    }
+
+    fn declare(n: usize) -> Declare {
+        Declare { blocking: false, asks: vec![(Id(1), vec![None])], stops_mine: vec![1 << 100 | 1, 0], stops_theirs: vec![u128::MAX; n], needs: vec![] }
+    }
+
+    #[test]
+    fn masks_of_more_than_64_creatures_are_json() {
+        let d = declare(70);
+        let v = serde_json::to_value(&d).expect("JSON");
+        assert_eq!(v["stops_mine"], serde_json::json!([[0, 100], []]));
+        assert_eq!(serde_json::from_value::<Declare>(v).expect("a Declare"), d);
+        assert!(serde_json::from_str::<Declare>(r#"{"blocking":false,"asks":[],"stops_mine":[[128]],"stops_theirs":[],"needs":[]}"#).is_err());
     }
 }

@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use mtg_ai::combat::{self, Declaration};
 use mtg_ai::encoder::Encoder;
-use mtg_ai::floor::Why;
+use mtg_ai::floor::{Verdict, Why};
 use mtg_ai::play::PlayDecision;
 use selfplay::game::{Entities, Spec};
 
@@ -30,21 +30,38 @@ pub struct Decision {
     /// `view.options` is empty.
     pub step: Option<Declaration>,
     /// Action id per option; `u16::MAX`: not offered (struck by the floor, or
-    /// more options than places: counted by [`Decision::unnamed`]).
+    /// more options than places: counted in `unnamed`).
     pub ids: Vec<u16>,
+    /// Options that got no place among the ids. The game counts them in its notes.
+    pub unnamed: usize,
     pub heuristic: Vec<f32>,
     /// `combat::STEPS` or `combat::FLOOR`.
     pub mode: u8,
     /// Per option the floor's reason against it (mode FLOOR; else empty).
     pub advice: Vec<Option<Why>>,
+    /// Tests against phase only: rows leave out a number that happens to equal the
+    /// id of a card the option names (`answers::answer`). Always false in a game.
+    pub like_phase: bool,
+}
+
+/// What the floor did to a decision, for the game's counts (`FloorCount`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Judged {
+    /// It plays the one option left, for this reason.
+    pub forced: Option<&'static str>,
+    /// Reasons of the options it took off.
+    pub struck: Vec<&'static str>,
+    /// Two or more are left.
+    pub open: bool,
 }
 
 impl Decision {
     /// The decision at a question. At an attack or block `step` is
-    /// `steps::start(view)`, never None there (the layer doesn't stop where
-    /// there is nothing to choose).
+    /// `steps::start(view)`; where that is None (no creature has two options, though
+    /// the layer asks) there is no decision: the caller calls
+    /// `Layer::declare_nothing` instead.
     pub fn new(view: Arc<View>, mode: u8, step: Option<Declaration>) -> Decision {
-        let mut d = Decision { view, step, ids: Vec::new(), heuristic: Vec::new(), mode, advice: Vec::new() };
+        let mut d = Decision { view, step, ids: Vec::new(), unnamed: 0, heuristic: Vec::new(), mode, advice: Vec::new(), like_phase: false };
         d.refresh();
         d
     }
@@ -62,6 +79,29 @@ impl Decision {
             Some(d) => crate::heuristic::score_step(&self.view, d),
         };
         self.ids = self.assign_ids();
+        self.unnamed = self.len() - self.live();
+    }
+
+    /// Puts the floor's verdict on the decision, as `PlayGame::floor_check` does: the
+    /// advice is written down, then every option but the forced one is taken off,
+    /// or the struck ones unless none would be left.
+    pub fn judged(&mut self, v: &Verdict) -> Judged {
+        self.advice = v.advice(self.len());
+        if let Some((i, why)) = v.forced.filter(|f| self.ids[f.0] != u16::MAX) {
+            self.ids.iter_mut().enumerate().filter(|(k, _)| *k != i).for_each(|(_, id)| *id = u16::MAX);
+            return Judged { forced: Some(why.name()), ..Judged::default() };
+        }
+        let (before, mut out) = (self.ids.clone(), Judged::default());
+        for &(i, why) in &v.struck {
+            if std::mem::replace(&mut self.ids[i], u16::MAX) != u16::MAX {
+                out.struck.push(why.name());
+            }
+        }
+        if self.live() == 0 {
+            self.ids = before;
+        }
+        out.open = self.live() >= 2;
+        out
     }
 
     /// How many options there are.
@@ -79,11 +119,6 @@ impl Decision {
     /// from 1; `u16::MAX` when the 63 places are used up.
     fn assign_ids(&self) -> Vec<u16> {
         todo!("W2")
-    }
-
-    /// Options without a place among the ids. The game counts them in its notes.
-    pub fn unnamed(&self) -> usize {
-        self.assign_ids().iter().filter(|&&x| x == u16::MAX).count()
     }
 
     pub fn index_of(&self, id: u16) -> Option<usize> {
@@ -123,8 +158,10 @@ impl Encoder for Decision {
         todo!("W2")
     }
 
-    /// inputs.md 5. The order of the ids doesn't matter (they are summed);
-    /// tests sort them.
+    /// inputs.md 5. The ids are summed, so their order means nothing, but it
+    /// must be the same every time (rounding, and equal record files): in the order of
+    /// `view.objs`, then the stack, then the deck. phase's own order is a hash
+    /// map's, different in every run: compare with it sorted, never raw.
     fn encode_sparse(&self, out: &mut Vec<u32>) {
         let _ = out;
         todo!("W2")
@@ -135,6 +172,7 @@ impl Encoder for Decision {
         todo!("W2: from view.opp_hand")
     }
 
+    /// In the order of `view.opp_hand`.
     fn encode_hidden_sparse(&self, out: &mut Vec<u32>) {
         let _ = out;
         todo!("W2: from view.opp_hand")
@@ -144,5 +182,44 @@ impl Encoder for Decision {
     fn action_features(&self, legal: &[u16], out: &mut [u8]) {
         let _ = (legal, out);
         todo!("W2")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A question with `n` options, each with a place. Built by hand: the bodies
+    /// above aren't needed for what the floor does to it.
+    fn decision(n: usize) -> Decision {
+        let view = View { options: vec![crate::act::Act::Pass; n], ..crate::view::tests::empty() };
+        let ids = (0..n as u16).collect();
+        Decision { view: Arc::new(view), step: None, ids, unnamed: 0, heuristic: vec![0.0; n], mode: combat::FLOOR, advice: vec![], like_phase: false }
+    }
+
+    #[test]
+    fn a_verdict_is_put_on_as_on_phase() {
+        const GONE: u16 = u16::MAX;
+        // Advice changes no id.
+        let (mut d, mut v) = (decision(3), Verdict::default());
+        v.lean(1, Why::Idle);
+        assert_eq!(d.judged(&v), Judged { open: true, ..Judged::default() });
+        assert_eq!((d.ids.as_slice(), d.advice.as_slice()), (&[0, 1, 2][..], &[None, Some(Why::Idle), None][..]));
+        // Struck ones go; the reason counts once per option.
+        v.strike(0, Why::Loses);
+        v.strike(0, Why::Harmful);
+        assert_eq!(d.judged(&v), Judged { struck: vec!["loses_now"], open: true, forced: None });
+        assert_eq!(d.ids, [GONE, 1, 2]);
+        // All struck: nothing is, though it is counted (as on phase).
+        let mut d = decision(2);
+        v.strike(1, Why::Loses);
+        assert!(d.judged(&v).open && d.ids == [0, 1]);
+        // A forced option is the only one left; one already gone forces nothing.
+        let mut d = decision(3);
+        v.force(2, Why::Wins);
+        assert_eq!((d.judged(&v).forced, d.ids.as_slice(), d.live()), (Some("wins_now"), &[GONE, GONE, 2][..], 1));
+        let mut d = decision(3);
+        d.ids[2] = GONE;
+        assert_eq!(d.judged(&v).forced, None);
     }
 }

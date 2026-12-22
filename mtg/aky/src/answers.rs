@@ -29,9 +29,13 @@ pub fn values(act: &Act) -> Values {
 
 /// The inputs of one option. At a combat step `act` is None, and `named` the
 /// creature asked about (also when it stays out) and the attacker it would
-/// block; else `named` is `Act::named`. phase leaves a number out that happens to
-/// equal the id of a named card; we don't (inputs.md 6.4).
-pub fn answer(view: &View, act: Option<&Act>, named: &[Id]) -> [u8; ANSWER] {
-    let _ = (view, act, named);
+/// block; else `named` is `Act::named`.
+///
+/// phase leaves out a number that happens to equal the id of a named card (but for
+/// keys with "ind" or "order" in them, "value" and "count"); we don't: an accident of
+/// numbering (inputs.md 6.4, ENGINE_SWITCH.md). `like_phase` does as phase does, so that
+/// tests can want every byte equal, and count the rows this changes.
+pub fn answer(view: &View, act: Option<&Act>, named: &[Id], like_phase: bool) -> [u8; ANSWER] {
+    let _ = (view, act, named, like_phase);
     todo!("W2")
 }

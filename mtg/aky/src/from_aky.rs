@@ -3,7 +3,7 @@
 //! engine-state.md 2 and 3 and combat.md 5.
 //!
 //! Always from `eng::shown`. One pass over the battlefield; `battlefield_chars`
-//! once. Ids are serials. What `me` may not see never enters: a face-down
+//! once. Ids are made by `Layer::id`. What `me` may not see never enters: a face-down
 //! card it can't look at has the name "Hidden Card", no types, no keys and no
 //! numbers, as in phase's filtered state; the opponent's hand isn't in `objs`
 //! (but for a card shown at this question). `tests/reader.rs` deals the hidden
@@ -14,28 +14,60 @@ use std::sync::Arc;
 use antikythera_core::ids::ObjId;
 use antikythera_core::state::GameState;
 
-use crate::layer::{Layer, Opt};
+use crate::layer::Layer;
 use crate::names::Name;
 use crate::view::{Obj, View};
 
-/// The view of the seat asked at the open question. `opts` from
-/// `Layer::options`; `deck` is the seat's own.
+/// The view of the seat asked at the open question, its options
+/// `Layer::options`; `deck` is the seat's own. It reads the layer alone, so two layers
+/// in the same position give the same view whatever was read before.
 ///
 /// - `ask.waiting`, `ask.before`, `ask.mulligans`, `ask.split` from the decision
 ///   and `Layer::memory` (`split`: `eng::damage_question`).
 /// - `declare` at DeclareAttackers and DeclareBlockers ([`declare`]).
 /// - Objects named by options but hidden otherwise (a library card found) are
 ///   added with their true zone.
+/// - `order` by `view::creature_order`, once.
+/// - From the command zone only emblems (`ObjKind::Emblem`): a token being made
+///   sits there too while something about it is asked.
 /// - The stack without an activated ability being announced and without what is
-///   resolving; a card being announced counts in the zone it came from as well.
-pub fn view(layer: &Layer, opts: &[Opt], deck: &Arc<Vec<(Name, u32)>>) -> View {
-    let _ = (layer, opts, deck);
+///   resolving (`eng::resolving`: that entry and no other; it need not be the last,
+///   since abilities may trigger meanwhile, and at a legend rule there is none); a card being announced counts in the zone it came from as well.
+pub fn view(layer: &Layer, deck: &Arc<Vec<(Name, u32)>>) -> View {
+    let _ = (layer, deck);
     todo!("W1")
 }
 
-/// One object as `me` sees it.
-pub fn object(state: &GameState, id: ObjId, me: u8) -> Obj {
-    let _ = (state, id, me);
+/// The opponent's true hand as the layer has it now, sorted by text (`View::opp_hand`).
+/// The only reader of cards hidden from `me`.
+pub fn opp_hand(layer: &Layer, me: u8) -> Vec<Name> {
+    let _ = (layer, me);
+    todo!("W1")
+}
+
+/// phase's step for the engine's: both combat damage steps are one.
+pub fn step(s: antikythera_core::turn::Step) -> crate::view::Step {
+    use crate::view::Step as V;
+    use antikythera_core::turn::Step as S;
+    match s {
+        S::Untap => V::Untap,
+        S::Upkeep => V::Upkeep,
+        S::Draw => V::Draw,
+        S::PrecombatMain => V::PreCombatMain,
+        S::BeginningOfCombat => V::BeginCombat,
+        S::DeclareAttackers => V::DeclareAttackers,
+        S::DeclareBlockers => V::DeclareBlockers,
+        S::FirstStrikeDamage | S::CombatDamage => V::CombatDamage,
+        S::EndOfCombat => V::EndCombat,
+        S::PostcombatMain => V::PostCombatMain,
+        S::End => V::End,
+        S::Cleanup => V::Cleanup,
+    }
+}
+
+/// One object of `state` as `me` sees it.
+pub fn object(layer: &Layer, state: &GameState, id: ObjId, me: u8) -> Obj {
+    let _ = (layer, state, id, me);
     todo!("W1")
 }
 

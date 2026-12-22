@@ -25,7 +25,7 @@ use std::collections::BTreeMap;
 use mtg_ai::combat::Declaration;
 use mtg_ai::floor::Verdict;
 
-use crate::layer::{Layer, Opt};
+use crate::layer::Layer;
 use crate::view::View;
 
 /// A decision to judge.
@@ -33,13 +33,13 @@ pub struct Scene<'a> {
     pub view: &'a View,
     /// The step of an attack or block, if it is one.
     pub step: Option<&'a Declaration>,
-    /// The moves of `view.options`, in the same order.
-    pub opts: &'a [Opt],
     /// The game as it is, with its true hidden cards: only ever looked at through
-    /// `Layer::deal(view.me, ..)`.
+    /// `Layer::deal(view.me, ..)`. The moves of `view.options` are `layer.options()`,
+    /// in the same order, and those of a dealt world are its own `options()`.
     pub layer: &'a Layer,
-    /// For dealing worlds: the game's seed and the number of the decision mixed
-    /// (`speed::mix`). The same decision always gets the same verdict.
+    /// For dealing worlds: made of the game's seed, the number of the decision and
+    /// that of the step (`game::judge`). The same decision always gets the same
+    /// verdict, in the game and in every world dealt from it (`AkyGame::reread`).
     pub seed: u64,
 }
 

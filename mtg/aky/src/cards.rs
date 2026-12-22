@@ -11,11 +11,17 @@ use crate::names::Name;
 /// What is asked of one ability (floor.md 8.9).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AbilityInfo {
-    /// `Activated`, loyalty abilities too, and no mana ability.
+    /// `Activated`, loyalty abilities too, and no `mana_source`: it makes
+    /// `Obj::activates` (floor.md 4.7).
     pub activates: bool,
-    /// `ActivatedAbility::is_mana_ability` or a plain tap for mana. Such options
-    /// are never shown and never looked at in the look-ahead (floor.md 8.5).
+    /// By the rules a mana ability (CR 605.1a: `ActivatedAbility::is_mana_ability`,
+    /// or a plain tap for mana). Such options are never shown and never looked at in
+    /// the look-ahead (floor.md 8.5). phase's `is_mana_ability`.
     pub mana: bool,
+    /// What it does first is add mana, mana ability or not: Chandra's +2 is one, and
+    /// yet an option. phase's `is_mana_source_ability`, which its floor asks for
+    /// where it means "nothing to answer with", and where it counts untapped mana.
+    pub mana_source: bool,
     /// Of a mana ability: it costs more than tapping (a creature sacrificed).
     /// Only doom keeps those: leaving one out could call a live seat dead.
     pub costly_mana: bool,

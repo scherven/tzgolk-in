@@ -16,6 +16,9 @@
 //!   may live.
 //! - Damage splits of the opponent: only phase's own and the one with the most
 //!   damage to me; if either lets me live, I may live.
+//! - A block or attack that comes up on the way has steps only if `steps::start`
+//!   gives some; else `Layer::declare_nothing`. What the rules make of a finished
+//!   one is `Layer::declare`'s.
 //! - If every option is dead, none is called so.
 
 use mtg_ai::combat::Declaration;

@@ -12,6 +12,7 @@
 //! Options with no phase action of their own go in [`Act::Other`].
 
 use serde::{Deserialize, Serialize};
+use smallvec::{smallvec, SmallVec};
 
 use crate::names::Text;
 use crate::view::{Id, View};
@@ -35,7 +36,9 @@ pub enum Act {
     /// on the back of a spell (`Choice::CastFace` of a land face).
     PlayLand(Id),
     /// `CastSpell` ["type=CastSpell", "type=Auto"]: every way to cast (face,
-    /// evoke, permission, for free, ...). Two ways to cast one card are two options.
+    /// evoke, permission, for free, ...). ONE option per card, as on phase; a card
+    /// with several ways is asked for the way next (`AlternativeCast`,
+    /// `CastVariant`, `OptionalCost`; `layer.rs`, "Ways to cast").
     Cast(Id),
     /// `Foretell` ["type=Foretell"].
     Foretell(Id),
@@ -65,6 +68,15 @@ pub enum Act {
     OrderTriggers(Vec<u32>),
     /// `CancelCast` ["type=CancelCast"]. Never on Antikythera.
     Cancel,
+    /// `CrewVehicle` ["type=CrewVehicle"], `ActivateStation`
+    /// ["type=ActivateStation"], `SaddleMount` ["type=SaddleMount"]: the ability of
+    /// `of`, and the creature tapped for it. At priority `with` is None; then
+    /// the creatures are asked for one at a time, `Select([])` for enough of them.
+    Crew { of: Id, with: Option<Id> },
+    Station { of: Id, with: Option<Id> },
+    Saddle { of: Id, with: Option<Id> },
+    /// `PlayFaceDown` ["type=PlayFaceDown"]: cast face down (morph, disguise).
+    FaceDown(Id),
     /// `TurnFaceUp` ["type=TurnFaceUp", "x=0" with number 0].
     TurnFaceUp(Id),
     /// `ChooseStartingPlayer` ["type=ChooseStartingPlayer", "player=N" with
@@ -81,6 +93,19 @@ pub enum Act {
     /// `DecideOptionalCost` ["type=DecideOptionalCost", "index=N" with number
     /// N]. For "you may pay": 0 pays, 1 doesn't.
     OptionalCost(u32),
+    /// `ChooseAdventureFace` ["type=ChooseAdventureFace", "creature=true" yes /
+    /// "creature=false" no]: which half of an adventurer to cast.
+    AdventureFace(bool),
+    /// `ChooseModalFace` ["type=ChooseModalFace", "back_face=true" yes /
+    /// "back_face=false" no]: which face or half to cast.
+    ModalFace(bool),
+    /// `ChooseAlternativeCast` ["type=ChooseAlternativeCast", "type=Normal" /
+    /// "type=Alternative"]: the printed cost (false) or the keyword's (evoke,
+    /// warp, dash, overload, bestow, ...).
+    AlternativeCast(bool),
+    /// `ChooseCastingVariant` ["type=ChooseCastingVariant", "index=N" with number
+    /// N]: which of several permissions or ways, in the engine's order.
+    CastVariant(u32),
     /// `DecideOptionalEffect` ["type=DecideOptionalEffect", "accept=true" yes /
     /// "accept=false" no].
     Optional(bool),
@@ -237,27 +262,34 @@ impl Act {
     }
 
     /// The cards the option is about, each once (phase's `related_object_ids`):
-    /// what the answer bytes name and describe.
-    pub fn named(&self) -> Vec<Id> {
+    /// what the answer bytes name and describe. No allocation for up to four.
+    pub fn named(&self) -> SmallVec<[Id; 4]> {
         let card = |t: &Tgt| match t {
             Tgt::Card(id) => Some(*id),
             Tgt::Player(_) => None,
         };
-        let mut ids: Vec<Id> = match self {
-            Act::PlayLand(id) | Act::Cast(id) | Act::Foretell(id) | Act::TurnFaceUp(id) | Act::Legend(id) => vec![*id],
-            Act::Activate { source, .. } => vec![*source],
-            Act::Unlock { room, .. } => vec![*room],
-            Act::Select(c) => c.clone(),
+        let mut ids: SmallVec<[Id; 4]> = match self {
+            Act::PlayLand(id) | Act::Cast(id) | Act::Foretell(id) | Act::FaceDown(id) | Act::TurnFaceUp(id) | Act::Legend(id) => smallvec![*id],
+            Act::Activate { source, .. } => smallvec![*source],
+            Act::Unlock { room, .. } => smallvec![*room],
+            Act::Crew { of, with } | Act::Station { of, with } | Act::Saddle { of, with } => std::iter::once(*of).chain(*with).collect(),
+            Act::Select(c) => c.iter().copied().collect(),
             Act::Targets(t) => t.iter().filter_map(card).collect(),
             Act::Target(t) => t.iter().filter_map(card).collect(),
             Act::FreeCast(c) => c.iter().copied().collect(),
             Act::Damage { to, .. } | Act::BlockerDamage(to) => to.iter().map(|x| x.0).collect(),
             Act::Distribute(to) => to.iter().filter_map(|x| card(&x.0)).collect(),
-            Act::Other(o) => o.cards.clone(),
-            _ => Vec::new(),
+            Act::Other(o) => o.cards.iter().copied().collect(),
+            _ => return SmallVec::new(),
         };
-        let mut seen = Vec::new();
-        ids.retain(|id| !seen.contains(id) && { seen.push(*id); true });
+        let mut k = 1;
+        while k < ids.len() {
+            if ids[..k].contains(&ids[k]) {
+                ids.remove(k);
+            } else {
+                k += 1;
+            }
+        }
         ids
     }
 
@@ -269,9 +301,13 @@ impl Act {
             }
         };
         match self {
-            Act::PlayLand(id) | Act::Cast(id) | Act::Foretell(id) | Act::TurnFaceUp(id) | Act::Legend(id) => f(id),
+            Act::PlayLand(id) | Act::Cast(id) | Act::Foretell(id) | Act::FaceDown(id) | Act::TurnFaceUp(id) | Act::Legend(id) => f(id),
             Act::Activate { source, .. } => f(source),
             Act::Unlock { room, .. } => f(room),
+            Act::Crew { of, with } | Act::Station { of, with } | Act::Saddle { of, with } => {
+                f(of);
+                with.iter_mut().for_each(f);
+            }
             Act::Select(c) => c.iter_mut().for_each(f),
             Act::Targets(t) => t.iter_mut().for_each(|t| tgt(t, f)),
             Act::Target(t) => t.iter_mut().for_each(|t| tgt(t, f)),
@@ -280,7 +316,7 @@ impl Act {
             Act::Distribute(to) => to.iter_mut().for_each(|x| tgt(&mut x.0, f)),
             Act::Other(o) => o.cards.iter_mut().for_each(f),
             Act::Pass | Act::Mulligan { .. } | Act::Replacement(_) | Act::OrderTriggers(_) | Act::Cancel | Act::StartingPlayer(_) | Act::Named(_) | Act::Branch(_)
-            | Act::Modes(_) | Act::OptionalCost(_) | Act::Optional(_) | Act::PayUnless(_) | Act::UnlessBranch(_) | Act::TopOrBottom(_) | Act::X(_)
+            | Act::Modes(_) | Act::OptionalCost(_) | Act::AdventureFace(_) | Act::ModalFace(_) | Act::AlternativeCast(_) | Act::CastVariant(_) | Act::Optional(_) | Act::PayUnless(_) | Act::UnlessBranch(_) | Act::TopOrBottom(_) | Act::X(_)
             | Act::ManaColor(_) => {}
         }
     }
@@ -307,9 +343,46 @@ mod tests {
             Act::Pass, Act::PlayLand(id(9)), Act::Cast(id(2)), Act::Cast(id(3)), Act::Activate { source: id(1), index: 0 }, Act::Activate { source: id(1), index: 2 },
             Act::Mulligan { again: false }, Act::Mulligan { again: true }, Act::Select(vec![]), Act::Select(vec![id(3)]), Act::Select(vec![id(3), id(7)]),
             Act::Select(vec![id(5)]), Act::Target(None), Act::Target(Some(Tgt::Card(id(8)))), Act::Target(Some(Tgt::Player(0))), Act::OrderTriggers(vec![0, 1]),
-            Act::Cancel, Act::Modes(vec![0]), Act::Modes(vec![1]), Act::OptionalCost(0), Act::OptionalCost(1), Act::Optional(false), Act::Optional(true),
+            Act::Cancel, Act::Crew { of: id(4), with: None }, Act::Crew { of: id(4), with: Some(id(2)) }, Act::Station { of: id(1), with: None },
+            Act::Saddle { of: id(1), with: None }, Act::FaceDown(id(1)), Act::TurnFaceUp(id(1)), Act::Modes(vec![0]), Act::Modes(vec![1]),
+            Act::OptionalCost(0), Act::OptionalCost(1), Act::ModalFace(false), Act::AlternativeCast(false), Act::AlternativeCast(true), Act::CastVariant(0),
+            Act::Optional(false), Act::Optional(true),
             Act::PayUnless(false), Act::TopOrBottom(false), Act::TopOrBottom(true), Act::Legend(id(4)), Act::X(0), Act::X(3), Act::ManaColor(2),
         ];
         assert!(list.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    /// The same order as phase's own type gives the actions these stand for.
+    #[test]
+    fn the_order_is_that_of_phases_type() {
+        use engine::types::actions::{AlternativeCastDecision, GameAction, MulliganChoice};
+        use engine::types::identifiers::{CardId, ObjectId};
+        let (o, card_id) = (ObjectId(3), CardId(0));
+        let list = [
+            GameAction::PassPriority, GameAction::PlayLand { object_id: o, card_id },
+            GameAction::CastSpell { object_id: o, card_id, targets: vec![], payment_mode: Default::default() },
+            GameAction::ActivateAbility { source_id: o, ability_index: 0, payment_mode: Default::default() }, GameAction::MulliganDecision { choice: MulliganChoice::Keep },
+            GameAction::SelectCards { cards: vec![] }, GameAction::ChooseTarget { target: None }, GameAction::ChooseReplacement { index: 0 }, GameAction::CancelCast,
+            GameAction::CrewVehicle { vehicle_id: o, creature_ids: vec![] }, GameAction::CrewVehicle { vehicle_id: o, creature_ids: vec![o] },
+            GameAction::ActivateStation { spacecraft_id: o, creature_id: None }, GameAction::ActivateStation { spacecraft_id: o, creature_id: Some(o) },
+            GameAction::SaddleMount { mount_id: o, creature_ids: vec![] }, GameAction::PlayFaceDown { object_id: o, card_id },
+            GameAction::TurnFaceUp { object_id: o, x: Some(0) }, GameAction::ChooseOption { choice: "Black".into() }, GameAction::ChooseBranch { index: 0 },
+            GameAction::SelectModes { indices: vec![0] }, GameAction::DecideOptionalCost { index: 0 }, GameAction::ChooseAdventureFace { creature: false },
+            GameAction::ChooseModalFace { back_face: false }, GameAction::ChooseAlternativeCast { choice: AlternativeCastDecision::Normal },
+            GameAction::ChooseAlternativeCast { choice: AlternativeCastDecision::Alternative }, GameAction::ChooseCastingVariant { index: 0 },
+            GameAction::DecideOptionalEffect { accept: false }, GameAction::DecideOptionalEffect { accept: true }, GameAction::PayUnlessCost { pay: false },
+            GameAction::ChooseTopOrBottom { top: false }, GameAction::ChooseLegend { keep: o }, GameAction::ChooseX { value: 0 },
+        ];
+        for w in list.windows(2) {
+            assert_eq!(w[0].cmp_stable(&w[1]), std::cmp::Ordering::Less, "{:?} {:?}", w[0], w[1]);
+        }
+    }
+
+    #[test]
+    fn a_card_named_twice_is_named_once() {
+        let (a, b) = (Id(1), Id(2));
+        assert_eq!(Act::Select(vec![a, b, a, b, a]).named().as_slice(), [a, b]);
+        assert_eq!(Act::Crew { of: a, with: Some(b) }.named().as_slice(), [a, b]);
+        assert!(!Act::Select(vec![a, b]).named().spilled());
     }
 }

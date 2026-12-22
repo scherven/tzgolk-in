@@ -22,9 +22,14 @@ use crate::view::View;
 ///   `declare` filled as `Declaration::start` reads it.
 /// - `CancelCast` and the like become their `Act`s though Antikythera never
 ///   offers them, so that phase's own decisions can be encoded whole.
+/// - `order` by `view::creature_order`.
+/// - A cast or activation whose payment mode isn't `Auto` ("AutoExceptSacrificialMana",
+///   about 0.3% of the casts: a Treasure could pay) marks another text in its row.
+///   Antikythera pays by itself, so no `Act` says it: `Err` "payment_mode: ...".
 /// - `Err`: something the view can't hold (a whole attack as an option, a
 ///   mana payment, a `WaitingFor` or action without a counterpart), in words.
-///   The encoder test counts those by kind and fails on one it doesn't expect.
+///   The text before the first ":" is the kind; the encoder check counts by it and
+///   fails on a kind that isn't in `check::EXPECTED`.
 pub fn view(d: &PlayDecision) -> Result<View, String> {
     let _ = d;
     todo!("W2")
@@ -38,9 +43,10 @@ pub fn position(state: &GameState, me: PlayerId, deck: &[String]) -> Result<View
     todo!("W2")
 }
 
-/// phase's action as an [`Act`]; None for whole attacks and blocks. An action
-/// without a variant becomes `Act::Other` with what `answers::answer` would mark.
-pub fn act(state: &GameState, action: &GameAction) -> Option<Act> {
+/// phase's action as an [`Act`]. An action without a variant becomes `Act::Other`
+/// with what `answers::answer` would mark. `Err` as for [`view`]: a whole attack or
+/// block, a payment mode, a crew of several creatures at once.
+pub fn act(state: &GameState, action: &GameAction) -> Result<Act, String> {
     let _ = (state, action);
     todo!("W2")
 }

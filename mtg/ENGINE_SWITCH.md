@@ -12,16 +12,36 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | | phase | here | why |
 |---|---|---|---|
 | Backing out of a cast (`CancelCast`) | offered at most steps | never | only castable spells are offered; it only invites loops |
+| Several ways to cast one card | asked after the cast is chosen; under Omniscience always for free, without asking | asked after the cast is chosen; under Omniscience too | the same question as on phase, and every way legal |
 | Who starts | asked, always answered "me" by the floor | decided by the deal | no real choice |
-| Scry, surveil | keep none, all or one | every subset (still encoded as "cards kept on top") | phase leaves out legal choices |
-| Several cards to pick (discard 2, bottom, order) | sets, capped | one at a time | complete, and options stay few |
-| Targets, kicker, extra costs, X | targets first | the engine's order | same choices |
-| Splitting trample damage | phase's one split and ours | the same short list | up to 512 splits otherwise |
-| Priority after an empty attack, and in turn 1's draw step | not asked | passed silently | nothing is lost, same rhythm |
 | Mulligans | first player finishes, then the second | the engine's order | neither sees more |
+| Scry, surveil | keep none, all or one | every subset (still encoded as "cards kept on top"), then the order of what stays, if two different cards do | phase leaves out legal choices |
+| Several cards to pick (discard 2, bottom, sacrifice 2) | sets, capped | one at a time | complete, and options stay few |
+| How many cards are still to be picked | in the sets | not in the inputs, unless the hand's size says it | the engine doesn't tell, and no byte of phase's holds it |
+| Copies of a card in a library search | every copy | one of them, the one with the lowest number | the library is shuffled afterwards; naming the first from the top would say where it lies |
+| Triggers to order | the whole order at once | the next one, until one is left | the same choices; for two triggers the same two options |
+| Targets, kicker, extra costs, X | targets first | the engine's order | same choices |
+| X | up to what can be paid | the same, at most 30 | the engine's list ends there |
+| Dividing a spell's damage (Chandra) | not asked, a known fault | asked | the rules |
+| A creature type to name (Banner of Kinship, Secluded Courtyard) | all of them, over 400, of which 63 have a place | those in my deck, then those on the battlefield, mine first, 63 at most; what is left out is counted | the rest can't matter, and which 63 of 400 had a place was the alphabet |
+| Curator of Destinies' two piles | the opponent picks one of 4 fixed splits | card by card | phase leaves out legal choices |
+| Etali's free casts | one question: none or one of the cards, again after each | yes or no per card, then the order | same choices |
+| "Unless" with several costs (Perforating Artist) | "no" first | the engine's order | same choices |
+| Sacrifices of several players (Blasphemous Edict, Liliana) | what is picked leaves at once | everything leaves together once all have chosen | the rules |
+| Permanents cast with Muldrotha | the type used up isn't asked | asked if two are open | the rules |
+| Splitting trample damage | phase's one split and ours | the same short list | up to 512 splits otherwise |
+| Splitting the damage of my creature that blocks several | phase's one split and ours, as `AssignBlockerDamage` | the same | |
 | Combat | whole declarations or one creature at a time | one creature at a time only | the only way still trained |
+| A creature that must attack | not asked if every proposal comes to one attack; else a choice against it is corrected | the same, corrections counted | |
+| Attackers or blockers that cost mana | never declared in steps | never declared | phase doesn't pay in steps; legal choices lost, but no FDN card asks for such mana |
+| Priority after an empty attack, and in turn 1's draw step | not asked | passed silently | nothing is lost, same rhythm |
+| Priority once all attackers have left combat | asked in the two steps that follow | those steps end at once | the engine's way; two windows fewer, nothing to do in them |
 | Limits per game | 5 s engine, 5 s floor, on the clock | counts of steps | the same game on every computer, exact replay |
-| Mana payment | automatic | automatic, sources sorted by phase's rule | games stay comparable |
+| Mana payment | automatic; about 0.3% of the casts stop to ask before a Treasure is used up, and some abilities ask for a colour | automatic, sources sorted by phase's rule, never asked | games stay comparable |
+| A number that equals the id of a card the option names (X = 7 beside card 7) | left out of the option's bytes | written | an accident of numbering |
+| Order of the sparse ids | a hash map's, different in every run | fixed | they are summed: only rounding |
+
+The reader's test applies the rows about options to phase's view and wants the rest equal (`mtg/aky/src/differences.rs`; a test holds its list against this table).
 
 ## Parts
 
@@ -39,7 +59,7 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 3. **Floor:** puzzles, and the same positions judged by both floors: bans, forced plays and hints.
 4. **Games:** the same agents in both programs: win rates, length, mulligans, attacks, blocks, decisions by kind.
 5. **Nets:** the old net plays in both programs and is as strong against the floor in each.
-6. **Soundness:** nothing hidden leaks (changing the hidden cards changes no input), exact replay, same games on Mac and PC, 100,000 games without a crash, debug build for unforeseen questions.
+6. **Soundness:** nothing hidden leaks (a world with other hidden cards, read anew from the engine, gives the same options, inputs and floor verdict at every decision, and the critic's inputs do change, or the check itself is broken), exact replay, same games on Mac and PC, 100,000 games without a crash, debug build for unforeseen questions.
 
 Each part is checked by someone who didn't write it.
 

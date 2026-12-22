@@ -10,7 +10,7 @@ use mtg_aky::support::Position;
 
 fn position(json: &str) -> mtg_aky::layer::Layer {
     let p: Position = serde_json::from_str(json).expect("a position");
-    let mut l = p.to_aky().expect("a position");
+    let mut l = p.to_aky(None).expect("a position");
     assert!(matches!(l.settle(1000), Status::Ask(0)));
     l
 }
@@ -21,7 +21,7 @@ fn position(json: &str) -> mtg_aky::layer::Layer {
 fn a_winning_spell_is_seen() {
     let l = position(r#"{"name": "shock", "sides": [{"hand": ["Shock"], "battlefield": ["Mountain"]}, {"life": 2, "battlefield": ["Forest"]}]}"#);
     let world = l.deal(0, 1).expect("a world");
-    let o = world.options().into_iter().find(|o| matches!(o.act, Act::Cast(_))).expect("castable");
+    let o = world.options().iter().find(|o| matches!(o.act, Act::Cast(_))).expect("castable");
     let mut trouble = Trouble::default();
     let out = lookahead::explore(&world, 0, &o.mv, o.act.subject(), &mut trouble).expect("an outcome");
     assert!(out.wins && out.complete && !out.nothing);

@@ -1,47 +1,37 @@
 //! W2's acceptance: the encoder gives phase's bytes. The large run is
-//! `aky-play check encoder --games 2000`.
+//! `aky-play check encoder --games 2000`, once as it is and once with
+//! MTG_COMBAT_OBS=1 (a run reads the variable once, so it needs two).
 #![recursion_limit = "1024"]
 
 use mtg_ai::encoder::Encoder;
-use mtg_ai::play::{D_ACT, D_HIDDEN, D_OBS};
 use mtg_aky::encode::Decision;
-use mtg_aky::support::{hex, test_file, Golden};
+use mtg_aky::support::{dropped_numbers, test_file, Golden};
 
-/// Every line of `tests/golden/encoder.jsonl` (made by `aky-play check golden`).
-/// Needs MTG_FORMAT=set:FDN and the card data: the vocabulary is the format's.
+/// Every line of `tests/golden/encoder.jsonl` (made by `aky-play check golden`, without
+/// MTG_COMBAT_OBS). Needs MTG_FORMAT=set:FDN and the card data: the vocabulary is
+/// the format's. Every byte equal, and the file has what is rare in it.
 #[test]
 #[ignore = "W2: needs the encoder, the golden file and MTG_FORMAT"]
 fn golden_decisions_encode_to_phases_bytes() {
+    assert!(!mtg_ai::play::combat_obs(), "the file is made without MTG_COMBAT_OBS");
     let text = std::fs::read_to_string(test_file("golden/encoder.jsonl")).expect("tests/golden/encoder.jsonl");
-    let mut n = 0;
+    let (mut wrong, mut n) = (Vec::new(), 0);
+    let (mut steps, mut advised, mut struck, mut numbers, mut kinds) = (0, 0, 0, 0, std::collections::BTreeSet::new());
     for (k, line) in text.lines().enumerate() {
         let g: Golden = serde_json::from_str(line).unwrap_or_else(|e| panic!("line {}: {e}", k + 1));
-        let step = g.view.declare.is_some().then(|| {
-            let mut d = mtg_aky::steps::start(&g.view).expect("a creature to ask about");
-            g.steps.iter().for_each(|&i| assert!(d.choose(i), "line {}: the declaration is over", k + 1));
-            d
-        });
-        let d = Decision::new(std::sync::Arc::new(g.view), g.mode, step);
-        let at = format!("line {}, {:?}", k + 1, d.view.ask.waiting);
-        assert_eq!(d.ids, g.ids, "{at}: ids");
-        let mut obs = vec![0; D_OBS];
-        d.encode(&mut obs);
-        assert_eq!(hex(&obs), g.obs, "{at}: observation");
-        let mut sparse = Vec::new();
-        d.encode_sparse(&mut sparse);
-        sparse.sort();
-        assert_eq!(sparse, g.sparse, "{at}: sparse ids");
-        let mut hidden = vec![0; D_HIDDEN];
-        d.encode_hidden(&mut hidden);
-        assert_eq!(hex(&hidden), g.hidden, "{at}: hidden");
-        let mut legal = Vec::new();
-        d.legal(&mut legal);
-        let mut rows = vec![0; legal.len() * D_ACT];
-        d.action_features(&legal, &mut rows);
-        assert_eq!(hex(&rows), g.rows, "{at}: rows");
+        let bad = g.check().unwrap_or_else(|e| vec![e]);
+        if !bad.is_empty() {
+            wrong.push(format!("line {}, {:?}: {}", k + 1, g.view.ask.waiting, bad.join(", ")));
+        }
         n += 1;
+        steps += usize::from(!g.steps.is_empty());
+        advised += usize::from(g.advice.iter().any(Option::is_some));
+        struck += usize::from(!g.struck.is_empty());
+        numbers += g.decision().map_or(0, |d| dropped_numbers(&d));
+        kinds.insert(g.view.ask.waiting);
     }
-    assert!(n >= 200, "only {n} decisions");
+    assert!(wrong.is_empty(), "{} of {n} differ\n{}", wrong.len(), wrong.join("\n"));
+    assert!(n >= 200 && steps >= 20 && advised >= 20 && struck >= 10 && numbers >= 3 && kinds.len() >= 15, "{n} {steps} {advised} {struck} {numbers} {kinds:?}");
 }
 
 /// The network's shape is `mtg-play`'s, so its nets load.

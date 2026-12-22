@@ -241,6 +241,11 @@ pub(crate) mod tests {
         start_from(pool(), &setup)
     }
 
+    /// Any position at an ordinary question.
+    pub(crate) fn bare() -> Engine {
+        at(side(&["Shock"], &["Mountain"], &[]), side(&[], &["Forest"], &[]))
+    }
+
     fn open(e: &Engine) -> &Decision {
         match e.current() {
             StepResult::Decision(d) => d,

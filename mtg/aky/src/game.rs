@@ -4,13 +4,14 @@
 //!
 //! The engine is behind a lock because `Game` asks for `Sync` and the engine
 //! keeps caches in cells. `&self` calls read the [`Decision`], which is plain data;
-//! only `determinize` takes the lock.
-
-#![allow(dead_code)] // W4: take this out when the bodies are there
+//! only `determinize`, `reread`, `verdict` and `stats` take the lock, and none keeps
+//! it while it deals a world or judges: they work on a copy. `&mut self` calls need
+//! no lock ([`AkyGame::layer`]). A lock left by a panic is taken all the same: the
+//! game it belongs to is stopped, and what is read of it then is only counts.
 
 use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use mtg_ai::combat;
 use mtg_ai::ctx::ctx;
@@ -20,13 +21,16 @@ use selfplay::game::{BotFn, Entities, Game, Spec};
 
 use crate::act::Act;
 use crate::encode::Decision;
-use crate::floor::Trouble;
-use crate::layer::{Layer, Opt};
+use crate::floor::{Scene, Trouble};
+use crate::layer::{Layer, Move, Status};
 use crate::names::Name;
+use crate::speed::mix;
+use crate::view::View;
+use crate::{eng, from_aky, steps};
 
 /// Limits of a game, all counts, so that a game goes the same on every computer.
-/// A game that meets one is a draw and leaves a note of kind "time_cap", which
-/// is what the tools count (`model_tests.cut_off`), with the limit as "limit".
+/// A game that meets one is a draw and leaves one note, whose kind is its end:
+/// "decision_cap", "step_cap" or "object_cap" (`model_tests.cut_off` counts them).
 pub mod caps {
     /// Decisions, forced ones counted (as `mtg_ai::play::MAX_DECISIONS`).
     pub const DECISIONS: usize = mtg_ai::play::MAX_DECISIONS;
@@ -42,9 +46,9 @@ pub mod caps {
 #[derive(Clone)]
 struct Pending {
     decision: Decision,
-    /// The moves of the options; empty at a step of an attack or block.
-    opts: Vec<Opt>,
     seat: u8,
+    /// At a step of an attack or block: the options taken in the steps before it.
+    steps: Vec<usize>,
 }
 
 /// One seat's floor over a game (`mtg_ai::play`'s `FloorCount`).
@@ -57,11 +61,10 @@ pub struct FloorCount {
 }
 
 /// One seat's combat and quick spells over a game, counted as in `mtg_ai::play`:
-/// `block_choices` are declarations with more than one possible answer.
+/// `block_choices` are declarations with more than one possible answer. Attackers
+/// and blockers are counted by the layer, which declares some by itself.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Tally {
-    pub attackers: u32,
-    pub blockers: u32,
     pub block_choices: u32,
     pub no_blocks: u32,
     pub instant_own: u32,
@@ -81,7 +84,7 @@ struct Rest {
     first: u8,
     modes: [u8; 2],
     pending: Option<Pending>,
-    /// Decisions so far, forced ones too.
+    /// Decisions so far, forced ones too: finished declarations and moves.
     steps: usize,
     over: bool,
     winner: Option<u8>,
@@ -95,18 +98,29 @@ struct Rest {
     notes: Vec<String>,
     last_refused: bool,
     refused: u32,
+    /// Options that got no action id (`Decision::unnamed`), over all decisions asked.
+    unnamed: usize,
 }
 
 pub struct AkyGame {
     layer: Mutex<Layer>,
     rest: Rest,
+    /// Why worlds couldn't be dealt from this game (`determinize`, which has
+    /// `&self`). Written into the notes at the end.
+    undealt: Mutex<Trouble>,
 }
 
 impl Clone for AkyGame {
     fn clone(&self) -> AkyGame {
-        AkyGame { layer: Mutex::new(self.lock().clone()), rest: self.rest.clone() }
+        let layer = self.lock().clone();
+        AkyGame { layer: Mutex::new(layer), rest: self.rest.clone(), undealt: Mutex::default() }
     }
 }
+
+/// How many seeds `determinize` tries before it gives a stopped game.
+const DEALS: u32 = 8;
+/// The end of a world that couldn't be dealt.
+const NO_WORLD: &str = "no_world";
 
 /// The decks of this process: `ctx().decks` without those that name a card the
 /// engine doesn't have. The first use says on stderr how many were left out and
@@ -154,7 +168,11 @@ impl AkyGame {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Layer> {
-        self.layer.lock().expect("a game whose engine panicked is stopped, not used again")
+        self.layer.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn layer(&mut self) -> &mut Layer {
+        self.layer.get_mut().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn pending(&self) -> &Pending {
@@ -169,55 +187,234 @@ impl AkyGame {
     /// What `floor::judge` makes of the pending decision, whatever the seat's
     /// mode (puzzles' `open:` goals, `check floors`).
     pub fn verdict(&self) -> mtg_ai::floor::Verdict {
-        todo!("W4")
+        let (layer, p) = (self.lock().clone(), self.pending());
+        judge(&layer, &self.rest, &p.decision, p.steps.len(), &mut Trouble::default())
+    }
+
+    /// The pending decision made once more from nothing but the engine: options,
+    /// view, the declaration's steps so far, ids and scores, and in mode FLOOR the
+    /// floor's verdict. In the game itself it must equal [`AkyGame::decision`]; in a world
+    /// from [`Game::determinize`], whose pending decision is a copy, it shows
+    /// whether that world really looks the same to the seat (`check leaks`).
+    pub fn reread(&self) -> Decision {
+        let (layer, p) = (self.lock().clone(), self.pending());
+        let mut d = read(&layer, &self.rest, p.decision.mode, p.seat, &p.steps).expect("the same question has the same steps");
+        if d.mode == combat::FLOOR && d.live() >= 2 {
+            let v = judge(&layer, &self.rest, &d, p.steps.len(), &mut Trouble::default());
+            d.judged(&v);
+        }
+        d
     }
 
     /// Goes on to the next decision with two or more options left:
     ///
     /// 1. `Layer::settle`; limits (`caps`); the end of the game.
-    /// 2. `Layer::options`, `from_aky::view`, `Decision::new` with
-    ///    `steps::start` at an attack or block.
+    /// 2. The decision ([`read`]). An attack or block in which no creature has two
+    ///    options is declared by `Layer::declare_nothing`.
     /// 3. In mode FLOOR [`AkyGame::floor_check`]; if one option is left it is taken
     ///    at once, counted as a decision, and the loop goes on.
-    ///
-    /// Runs in `catch_unwind`: a panic ends the game as a draw, `end` "panic", with
-    /// a note {"kind":"panic", "seed", "decisions", "turn", "waiting", "text"}.
     fn advance(&mut self) -> Option<u8> {
-        todo!("W4")
+        loop {
+            if self.rest.over {
+                return None;
+            }
+            if let Some(p) = &self.rest.pending {
+                if p.decision.live() >= 2 {
+                    return Some(p.seat);
+                }
+                match p.decision.ids.iter().position(|&id| id != u16::MAX) {
+                    Some(i) => self.take(i),
+                    // Every option was refused.
+                    None => self.stop("rejected", serde_json::json!({})),
+                }
+                continue;
+            }
+            if self.rest.steps >= caps::DECISIONS {
+                self.stop("decision_cap", serde_json::json!({}));
+                return None;
+            }
+            let status = self.layer().settle(caps::STEPS);
+            let layer = self.layer.get_mut().unwrap_or_else(PoisonError::into_inner);
+            // Forced answers are decisions too, as on phase.
+            self.rest.steps += std::mem::take(&mut layer.counts.forced) as usize;
+            let state = eng::shown(&layer.engine);
+            self.rest.turn = state.turn_number;
+            self.rest.life = [0, 1].map(|p| state.players[p].life);
+            let objects = state.objects.len();
+            let seat = match status {
+                Status::Ask(seat) => seat,
+                Status::TooLong => {
+                    self.stop("step_cap", serde_json::json!({"limit": caps::STEPS}));
+                    return None;
+                }
+                Status::Over(winner) => {
+                    self.rest.winner = winner;
+                    self.rest.over = true;
+                    self.closing_notes();
+                    return None;
+                }
+            };
+            if objects > caps::objects() {
+                self.stop("object_cap", serde_json::json!({"objects": objects, "limit": caps::objects()}));
+                return None;
+            }
+            let mode = self.rest.modes[seat as usize];
+            match read(layer, &self.rest, mode, seat, &[]) {
+                Some(decision) => {
+                    self.rest.unnamed += decision.unnamed;
+                    if decision.step.as_ref().is_some_and(|d| d.is_block()) {
+                        self.rest.tally[seat as usize].block_choices += 1;
+                    }
+                    self.rest.pending = Some(Pending { decision, seat, steps: Vec::new() });
+                    self.floor_check();
+                }
+                None => {
+                    if let Err(why) = layer.declare_nothing() {
+                        self.stop("rejected", serde_json::json!({"text": why}));
+                    }
+                }
+            }
+        }
     }
 
-    /// `PlayGame::floor_check`: with two or more options, judge; write the advice;
-    /// leave only the forced option, or take the struck ones off unless none is left;
-    /// count. The seed of the scene: `mix(seed ^ mix(steps))`, with the number of
-    /// the step inside a declaration mixed in.
+    /// `PlayGame::floor_check`: with two or more options, judge, and put the verdict
+    /// on the decision ([`Decision::judged`]); count.
     fn floor_check(&mut self) {
-        todo!("W4")
+        let Some(mut p) = self.rest.pending.take() else { return };
+        if p.decision.mode == combat::FLOOR && p.decision.live() >= 2 {
+            let layer = self.layer.get_mut().unwrap_or_else(PoisonError::into_inner);
+            let mut trouble = std::mem::take(&mut self.rest.trouble);
+            let v = judge(layer, &self.rest, &p.decision, p.steps.len(), &mut trouble);
+            self.rest.trouble = trouble;
+            let j = p.decision.judged(&v);
+            let c = &mut self.rest.floor[p.seat as usize];
+            c.judged += 1;
+            c.open += u32::from(j.open);
+            j.forced.iter().for_each(|&w| *c.forced.entry(w).or_default() += 1);
+            j.struck.iter().for_each(|&w| *c.struck.entry(w).or_default() += 1);
+        }
+        self.rest.pending = Some(p);
     }
 
     /// Takes option `i`: the next creature of a declaration, the finished
-    /// declaration (`Layer::declare`), or a move (`Layer::take`). `rest.steps`
-    /// counts finished declarations and moves, as phase's does. Keeps `tally`.
+    /// declaration (`Layer::declare`), or a move (`Layer::take`). A move the engine
+    /// refuses (never expected) is taken off the decision, which stays open.
     fn take(&mut self, i: usize) {
-        let _ = i;
-        todo!("W4")
+        let mut p = self.rest.pending.take().expect("no decision pending");
+        let layer = self.layer.get_mut().unwrap_or_else(PoisonError::into_inner);
+        let tally = &mut self.rest.tally[p.seat as usize];
+        let done = if let Some(mut d) = p.decision.step.clone() {
+            if d.choose(i) {
+                p.steps.push(i);
+                p.decision.step_to(d);
+                self.rest.pending = Some(p);
+                return self.floor_check();
+            }
+            let (attacks, blocks) = steps::finished(&d);
+            layer.declare(&attacks, &blocks).map(|mv| tally.no_blocks += u32::from(matches!(mv, Move::Block(b) if b.is_empty())))
+        } else {
+            let opt = layer.options()[i].clone();
+            layer.take(&opt.mv).map(|()| count_cast(&p.decision.view, &opt.act, tally))
+        };
+        if let Err(why) = done {
+            let r = &mut self.rest;
+            let name = crate::words::option(&p.decision, i);
+            r.notes.push(note("refused", r, serde_json::json!({"waiting": p.decision.view.ask.waiting.name(), "option": name, "text": why})));
+            (r.refused, r.last_refused) = (r.refused + 1, true);
+            p.decision.ids[i] = u16::MAX;
+            r.pending = Some(p);
+            return;
+        }
+        self.rest.steps += 1;
     }
 
-    /// Notes at the end of a game, one per kind of trouble met: "unforeseen"
-    /// (`eng::unforeseen`), "unknown_question" (`Counts::unknown`), "repaired",
-    /// "unnamed" (options without an action id), "floor" (`Trouble`). None in a
-    /// clean game.
+    /// Notes at the end of every game, one per kind of trouble met: "unforeseen"
+    /// (`eng::unforeseen`), "unknown_question" (`Counts::unknown`), "floor"
+    /// (`Trouble`), "undealt" (worlds `determinize` couldn't deal), "unnamed" (options
+    /// for which there was no place). None in a clean game. What happens in clean
+    /// games too (repaired declarations, creature types left out) is in `stats` instead.
     fn closing_notes(&mut self) {
-        todo!("W4")
-    }
-
-    /// Ends the game as a draw unless the rules have ended it.
-    fn stop(&mut self, why: &'static str) {
-        self.rest.over = true;
-        self.rest.pending = None;
-        if self.rest.end.is_empty() {
-            self.rest.end = why;
+        let undealt = std::mem::take(&mut self.undealt.get_mut().unwrap_or_else(PoisonError::into_inner).seen);
+        let layer = self.layer.get_mut().unwrap_or_else(PoisonError::into_inner);
+        let u = eng::unforeseen(&layer.engine);
+        let r = &mut self.rest;
+        let mut found = Vec::new();
+        if *u != eng::Unforeseen::default() {
+            found.push(("unforeseen", serde_json::json!({"questions": u.questions, "last": format!("{:?}", u.last), "bad_answers": u.bad_answers})));
+        }
+        for (kind, seen) in [("unknown_question", &layer.counts.unknown), ("floor", &r.trouble.seen), ("undealt", &undealt)] {
+            if !seen.is_empty() {
+                found.push((kind, serde_json::json!({ "seen": seen })));
+            }
+        }
+        if r.unnamed > 0 {
+            found.push(("unnamed", serde_json::json!({"options": r.unnamed})));
+        }
+        for (kind, more) in found {
+            let line = note(kind, r, more);
+            r.notes.push(line);
         }
     }
+
+    /// Stops the game, which the rules haven't ended: a draw. It leaves one note
+    /// whose kind is `why`, with `more` in it, then the closing notes.
+    fn stop(&mut self, why: &'static str, more: serde_json::Value) {
+        let r = &mut self.rest;
+        if r.over {
+            return;
+        }
+        let line = note(why, r, more);
+        r.notes.push(line);
+        (r.over, r.end, r.pending) = (true, why, None);
+        self.closing_notes();
+    }
+
+    /// Runs `f`; a panic in it stops the game with a note, `end` "panic". Every
+    /// call that touches the engine and comes from the runner goes through here.
+    fn guarded<T>(&mut self, what: &str, f: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        let waiting = self.rest.pending.as_ref().map(|p| p.decision.view.ask.waiting.name());
+        match catch_unwind(AssertUnwindSafe(|| f(self))) {
+            Ok(x) => Some(x),
+            Err(e) => {
+                let text = crate::floor::panic_text(&*e);
+                self.rest.pending = None;
+                self.stop("panic", serde_json::json!({"in": what, "waiting": waiting, "text": text}));
+                None
+            }
+        }
+    }
+}
+
+/// A note: one JSON line that says where in which game.
+fn note(kind: &str, r: &Rest, more: serde_json::Value) -> String {
+    let mut line = serde_json::json!({"kind": kind, "seed": r.seed, "decisions": r.steps, "turn": r.turn});
+    if let (Some(line), serde_json::Value::Object(more)) = (line.as_object_mut(), more) {
+        line.extend(more);
+    }
+    line.to_string()
+}
+
+/// The decision at the layer's open question, `taken` steps into a declaration.
+/// None: an attack or block in which no creature has two options.
+fn read(layer: &Layer, r: &Rest, mode: u8, seat: u8, taken: &[usize]) -> Option<Decision> {
+    let view: Arc<View> = Arc::new(from_aky::view(layer, &r.decks[seat as usize]));
+    let mut step = None;
+    if view.declare.is_some() {
+        let mut d = steps::start(&view)?;
+        for &i in taken {
+            assert!(d.choose(i), "the declaration ended after fewer steps");
+        }
+        step = Some(d);
+    }
+    Some(Decision::new(view, mode, step))
+}
+
+/// The floor's verdict on a decision `taken` steps into a declaration. Everything
+/// random in it comes from the seed of the game, the number of the decision and
+/// that of the step.
+fn judge(layer: &Layer, r: &Rest, d: &Decision, taken: usize, trouble: &mut Trouble) -> mtg_ai::floor::Verdict {
+    let seed = mix(mix(r.seed ^ mix(r.steps as u64)) ^ taken as u64);
+    crate::floor::judge(&Scene { view: &d.view, step: d.step.as_ref(), layer, seed }, trouble)
 }
 
 impl Game for AkyGame {
@@ -261,34 +458,23 @@ impl Game for AkyGame {
     }
 
     fn to_move(&mut self) -> Option<u8> {
-        if let Some(p) = &self.rest.pending {
-            return Some(p.seat);
-        }
-        if self.rest.over {
-            return None;
-        }
-        match catch_unwind(AssertUnwindSafe(|| self.advance())) {
-            Ok(seat) => seat,
-            Err(e) => {
-                let text = crate::floor::panic_text(&*e);
-                let note = serde_json::json!({"kind": "panic", "seed": self.rest.seed, "decisions": self.rest.steps, "turn": self.rest.turn, "text": text});
-                self.rest.notes.push(note.to_string());
-                self.stop("panic");
-                None
-            }
-        }
+        self.guarded("to_move", AkyGame::advance).flatten()
     }
 
     fn mover(&self) -> Option<u8> {
         self.rest.pending.as_ref().map(|p| p.seat)
     }
 
-    /// As `to_move`, a panic stops the game. Only the runner's `to_move` goes on
-    /// to the next question, but steps of one declaration follow at once.
+    /// A panic stops the game, as in `to_move`: then nothing is pending and the next
+    /// `to_move` says None. In a world that couldn't be dealt (`determinize`) it does
+    /// nothing: the search plays its move there without looking.
     fn apply(&mut self, action: u16) {
         self.rest.last_refused = false;
+        if self.rest.end == NO_WORLD {
+            return;
+        }
         let i = self.decision().index_of(action).expect("illegal action id");
-        self.take(i);
+        self.guarded("apply", |g| g.take(i));
     }
 
     fn legal(&self, out: &mut Vec<u16>) {
@@ -344,17 +530,41 @@ impl Game for AkyGame {
     fn aux(&self, _seat: u8, _out: &mut [f32]) {}
 
     /// A copy in which all that is hidden from `observer` is dealt anew
-    /// (`Layer::deal`). The pending decision is copied as it
-    /// stands, with the floor's verdict and the part of a declaration already
-    /// made: the observer sees and may do exactly the same (`check leaks`). Only
-    /// `view.opp_hand` is read anew. Notes start empty; counts go on.
+    /// (`Layer::deal`). The pending decision is copied as it stands, with the
+    /// floor's verdict and the part of a declaration already made: judging again would
+    /// cost as much as the game itself, and the observer sees and may do exactly the
+    /// same (`reread` and `check leaks` show it). Only `view.opp_hand` is read anew.
+    /// Notes start empty; counts go on.
     ///
-    /// Panics with the reason if the world can't be dealt, or if it isn't
-    /// `observer`'s decision (the search never asks then). MTG_GUESS_DECKS (dealing
-    /// from a guessed deck) isn't supported: the program refuses to start with it.
+    /// A world that can't be dealt with `DEALS` seeds is never replaced by the true
+    /// one: the copy is a game stopped as a draw, `end` "no_world", and the reasons
+    /// are counted here and noted at the end of this game ("undealt").
+    ///
+    /// Panics if it isn't `observer`'s decision (the search never asks then).
+    /// MTG_GUESS_DECKS (dealing from a guessed deck) isn't supported: the program
+    /// refuses to start with it.
     fn determinize(&self, observer: u8, rng: &mut SmallRng) -> Self {
-        let _ = (observer, rng);
-        todo!("W4")
+        use rand08::Rng as _;
+        assert_eq!(self.mover(), Some(observer), "worlds are dealt for the seat that decides");
+        let layer = self.lock().clone();
+        let mut rest = Rest { notes: Vec::new(), trouble: Trouble::default(), ..self.rest.clone() };
+        for _ in 0..DEALS {
+            let seed = rng.gen();
+            let why = match catch_unwind(AssertUnwindSafe(|| layer.deal(observer, seed))) {
+                Ok(Ok(world)) => {
+                    let p = rest.pending.as_mut().expect("asserted above");
+                    let mut view = View::clone(&p.decision.view);
+                    view.opp_hand = from_aky::opp_hand(&world, observer);
+                    p.decision.view = Arc::new(view);
+                    return AkyGame { layer: Mutex::new(world), rest, undealt: Mutex::default() };
+                }
+                Ok(Err(why)) => why,
+                Err(e) => format!("panic: {}", crate::floor::panic_text(&*e)),
+            };
+            self.undealt.lock().unwrap_or_else(PoisonError::into_inner).add(why);
+        }
+        (rest.over, rest.end, rest.pending) = (true, NO_WORLD, None);
+        AkyGame { layer: Mutex::new(layer), rest, undealt: Mutex::default() }
     }
 
     /// Words for people: "cast Shock", "Bear blocks Elf" (as mtg-play's).
@@ -367,10 +577,14 @@ impl Game for AkyGame {
         self.rest.turn
     }
 
-    /// `PlayGame::stats`' fields with the same meaning, and "engine".
+    /// `PlayGame::stats`' fields with the same meaning, and a few of our own.
     fn stats(&self) -> Option<serde_json::Value> {
         let r = &self.rest;
         let end = if !r.end.is_empty() { r.end } else if r.over { "game_over" } else { "unknown" };
+        let (mulligans, counts) = {
+            let layer = self.lock();
+            (layer.memory.mulligans, layer.counts.clone())
+        };
         let tally = |f: fn(&Tally) -> u32| r.tally.each_ref().map(f);
         Some(serde_json::json!({
             "engine": ENGINE,
@@ -379,12 +593,12 @@ impl Game for AkyGame {
             "winner": r.winner,
             "end": end,
             "colors": r.colors.map(mtg_ai::ctx::color_letters),
-            "mulligans": self.lock().memory.mulligans,
+            "mulligans": mulligans,
             "life": r.life,
             "refused": r.refused,
             "decisions": r.steps,
-            "attackers": tally(|t| t.attackers),
-            "blockers": tally(|t| t.blockers),
+            "attackers": counts.attackers,
+            "blockers": counts.blockers,
             "block_choices": tally(|t| t.block_choices),
             "no_blocks": tally(|t| t.no_blocks),
             "instant_own": tally(|t| t.instant_own),
@@ -392,6 +606,11 @@ impl Game for AkyGame {
             "instant_response": tally(|t| t.instant_response),
             "flash_own": tally(|t| t.flash_own),
             "flash_opp": tally(|t| t.flash_opp),
+            // Not on phase: declarations the rules changed, options left out for want of
+            // places, steps of the engine.
+            "repaired": counts.repaired,
+            "cut": counts.cut,
+            "engine_steps": counts.steps,
             "floor": r.floor.iter().map(|f| serde_json::json!({"judged": f.judged, "open": f.open, "forced": f.forced, "struck": f.struck})).collect::<Vec<_>>(),
         }))
     }
@@ -449,6 +668,7 @@ fn count_cast(view: &crate::view::View, act: &Act, tally: &mut Tally) {
 }
 
 /// Colours of a deck (`stats`).
+#[allow(dead_code)] // W4: for `with_decks`
 fn colors(deck: &[String]) -> u8 {
     let model = &ctx().model;
     deck.iter().fold(0, |m, c| m | model.colors(c))
@@ -468,6 +688,47 @@ mod tests {
         for bot in ["heuristic", "floor", "floor_random", "random"] {
             assert_eq!(mode_error(AkyGame::bot_mode(bot)), None, "{bot}");
         }
+    }
+
+    /// A game at an ordinary question of the real engine; `advance` isn't needed.
+    fn game() -> AkyGame {
+        let layer = Layer::new(eng::tests::bare());
+        let rest = Rest {
+            decks: Default::default(), colors: [0; 2], seed: 7, first: 0, modes: [combat::STEPS; 2], pending: None, steps: 3, over: false, winner: None, end: "",
+            turn: 5, life: [20; 2], tally: Default::default(), floor: Default::default(), trouble: Trouble::default(), notes: vec![], last_refused: false, refused: 0, unnamed: 0,
+        };
+        AkyGame { layer: Mutex::new(layer), rest, undealt: Mutex::default() }
+    }
+
+    /// Whatever panics, wherever: the game is a draw, says so once, and can
+    /// still be asked for its results; also when the panic left the lock poisoned.
+    #[test]
+    fn a_panic_stops_the_game_and_no_more() {
+        let mut g = game();
+        let poisoned = catch_unwind(AssertUnwindSafe(|| {
+            let _lock = g.layer.lock().expect("whole");
+            panic!("while locked")
+        }));
+        assert!(poisoned.is_err() && g.layer.is_poisoned());
+        assert_eq!(g.guarded("apply", |_| -> u8 { panic!("the engine fell over") }), None);
+        assert_eq!((g.to_move(), g.scores(), g.rest.end), (None, vec![0.0, 0.0], "panic"));
+        let notes = g.take_notes();
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        let note: serde_json::Value = serde_json::from_str(&notes[0]).expect("JSON");
+        assert_eq!((&note["kind"], &note["in"], &note["text"], &note["seed"]), (&"panic".into(), &"apply".into(), &"the engine fell over".into(), &7.into()));
+        assert_eq!(g.stats().expect("statistics")["end"], "panic");
+        let _ = g.clone();
+    }
+
+    #[test]
+    fn a_stopped_game_leaves_one_note_of_its_kind() {
+        let mut g = game();
+        g.undealt.lock().expect("whole").add("deal: no world");
+        g.stop("step_cap", serde_json::json!({"limit": 5}));
+        g.stop("stuck", serde_json::json!({}));
+        let kinds: Vec<String> = g.take_notes().iter().map(|n| serde_json::from_str::<serde_json::Value>(n).expect("JSON")["kind"].as_str().expect("a kind").into()).collect();
+        assert_eq!(kinds, ["step_cap", "undealt"]);
+        assert_eq!(g.stats().expect("statistics")["end"], "step_cap");
     }
 
     #[test]
