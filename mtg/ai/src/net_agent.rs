@@ -197,6 +197,9 @@ impl Agent for NetAgent {
             Vec::new(),
         );
         decision.mode = net.mode;
+        if self.floor {
+            decision.world = Some(obs.world());
+        }
         let on_list = |a: &GameAction| obs.candidates.iter().position(|c| c.action == *a).unwrap_or(0);
         let declared = match net.mode {
             m if combat::in_steps(m) => Declaration::start(obs.view(), obs.seat).map(|mut d| loop {

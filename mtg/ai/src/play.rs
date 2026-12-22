@@ -104,6 +104,9 @@ pub struct PlayDecision {
     pub mode: u8,
     /// The declaration this decision is a step of: the candidates are its options.
     pub step: Option<Declaration>,
+    /// A world the seat may play forward in (`mtg_room::obs::sample_world`),
+    /// for the floor; set where the floor judges.
+    pub world: Option<Arc<GameState>>,
 }
 
 pub(crate) fn kw_head(k: &impl std::fmt::Debug) -> String {
@@ -125,7 +128,7 @@ impl PlayDecision {
         hidden_opp_hand: Vec<String>,
     ) -> PlayDecision {
         let heuristic = mtg_room::heuristic::score_actions(&view, me, &candidates);
-        let mut d = PlayDecision { view: Arc::new(view), me, candidates, ids: Vec::new(), deck, opp_seen, hidden_opp_hand, heuristic, mode: combat::LISTED, step: None };
+        let mut d = PlayDecision { view: Arc::new(view), me, candidates, ids: Vec::new(), deck, opp_seen, hidden_opp_hand, heuristic, mode: combat::LISTED, step: None, world: None };
         d.ids = d.assign_ids();
         d
     }
@@ -148,7 +151,7 @@ impl PlayDecision {
         static EMPTY: std::sync::OnceLock<Arc<GameState>> = std::sync::OnceLock::new();
         let n = candidates.len();
         PlayDecision { view: Arc::clone(EMPTY.get_or_init(Default::default)), me, candidates, ids: (0..n as u16).collect(), deck, opp_seen: Vec::new(),
-            hidden_opp_hand: Vec::new(), heuristic: vec![0.0; n], mode: combat::LISTED, step: None }
+            hidden_opp_hand: Vec::new(), heuristic: vec![0.0; n], mode: combat::LISTED, step: None, world: None }
     }
 
     fn obj(&self, id: ObjectId) -> Option<&GameObject> {
@@ -783,7 +786,8 @@ impl PlayGame {
         if live(&d.ids) < 2 {
             return;
         }
-        let v = crate::floor::judge(&d.view, d.me, &d.candidates, d.step.as_ref());
+        let world = mtg_room::obs::sample_world(&self.full, d.me);
+        let v = crate::floor::judge(&world, d.me, &d.candidates, d.step.as_ref());
         let c = &mut self.floor[seat];
         c.judged += 1;
         if let Some((i, why)) = v.forced {

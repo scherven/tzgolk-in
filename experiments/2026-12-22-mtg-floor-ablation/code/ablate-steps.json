@@ -1,0 +1,275 @@
+{
+ "out": "{repo}/mtg/data.nosync/runs/floor-ablate/games",
+ "steps": [
+  {
+   "name": "full",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-ablate/bin/mtg.exe",
+    "games",
+    "--format",
+    "set:FDN",
+    "--a",
+    "net:play={repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors+combat=1+floor",
+    "--b",
+    "net:play={repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors+combat=1",
+    "--decks-a",
+    "{repo}/mtg/data.nosync/floor/human-decks.jsonl",
+    "--decks-b",
+    "{repo}/mtg/data.nosync/floor/human-decks.jsonl",
+    "--games",
+    "2000",
+    "--seed",
+    "5000",
+    "--threads",
+    "14",
+    "--out",
+    "{out}/full.jsonl"
+   ],
+   "env": {
+    "MTG_FLOOR_OFF": "",
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json"
+   }
+  },
+  {
+   "name": "net-vs-net",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-ablate/bin/mtg.exe",
+    "games",
+    "--format",
+    "set:FDN",
+    "--a",
+    "net:play={repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors+combat=1",
+    "--b",
+    "net:play={repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors+combat=1",
+    "--decks-a",
+    "{repo}/mtg/data.nosync/floor/human-decks.jsonl",
+    "--decks-b",
+    "{repo}/mtg/data.nosync/floor/human-decks.jsonl",
+    "--games",
+    "2000",
+    "--seed",
+    "5000",
+    "--threads",
+    "14",
+    "--out",
+    "{out}/net-vs-net.jsonl"
+   ],
+   "env": {
+    "MTG_FLOOR_OFF": "",
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json"
+   }
+  },
+  {
+   "name": "off-cancel",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-ablate/bin/mtg.exe",
+    "games",
+    "--format",
+    "set:FDN",
+    "--a",
+    "net:play={repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors+combat=1+floor",
+    "--b",
+    "net:play={repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors+combat=1",
+    "--decks-a",
+    "{repo}/mtg/data.nosync/floor/human-decks.jsonl",
+    "--decks-b",
+    "{repo}/mtg/data.nosync/floor/human-decks.jsonl",
+    "--games",
+    "2000",
+    "--seed",
+    "5000",
+    "--threads",
+    "14",
+    "--out",
+    "{out}/off-cancel.jsonl"
+   ],
+   "env": {
+    "MTG_FLOOR_OFF": "cancel",
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json"
+   }
+  },
+  {
+   "name": "off-land",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-ablate/bin/mtg.exe",
+    "games",
+    "--format",
+    "set:FDN",
+    "--a",
+    "net:play={repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors+combat=1+floor",
+    "--b",
+    "net:play={repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors+combat=1",
+    "--decks-a",
+    "{repo}/mtg/data.nosync/floor/human-decks.jsonl",
+    "--decks-b",
+    "{repo}/mtg/data.nosync/floor/human-decks.jsonl",
+    "--games",
+    "2000",
+    "--seed",
+    "5000",
+    "--threads",
+    "14",
+    "--out",
+    "{out}/off-land.jsonl"
+   ],
+   "env": {
+    "MTG_FLOOR_OFF": "land,land_first,land_colour",
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json"
+   }
+  },
+  {
+   "name": "off-idle",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-ablate/bin/mtg.exe",
+    "games",
+    "--format",
+    "set:FDN",
+    "--a",
+    "net:play={repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors+combat=1+floor",
+    "--b",
+    "net:play={repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors+combat=1",
+    "--decks-a",
+    "{repo}/mtg/data.nosync/floor/human-decks.jsonl",
+    "--decks-b",
+    "{repo}/mtg/data.nosync/floor/human-decks.jsonl",
+    "--games",
+    "2000",
+    "--seed",
+    "5000",
+    "--threads",
+    "14",
+    "--out",
+    "{out}/off-idle.jsonl"
+   ],
+   "env": {
+    "MTG_FLOOR_OFF": "idle_step",
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json"
+   }
+  },
+  {
+   "name": "off-unused",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-ablate/bin/mtg.exe",
+    "games",
+    "--format",
+    "set:FDN",
+    "--a",
+    "net:play={repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors+combat=1+floor",
+    "--b",
+    "net:play={repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors+combat=1",
+    "--decks-a",
+    "{repo}/mtg/data.nosync/floor/human-decks.jsonl",
+    "--decks-b",
+    "{repo}/mtg/data.nosync/floor/human-decks.jsonl",
+    "--games",
+    "2000",
+    "--seed",
+    "5000",
+    "--threads",
+    "14",
+    "--out",
+    "{out}/off-unused.jsonl"
+   ],
+   "env": {
+    "MTG_FLOOR_OFF": "unused_mana",
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json"
+   }
+  },
+  {
+   "name": "off-nothing",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-ablate/bin/mtg.exe",
+    "games",
+    "--format",
+    "set:FDN",
+    "--a",
+    "net:play={repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors+combat=1+floor",
+    "--b",
+    "net:play={repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors+combat=1",
+    "--decks-a",
+    "{repo}/mtg/data.nosync/floor/human-decks.jsonl",
+    "--decks-b",
+    "{repo}/mtg/data.nosync/floor/human-decks.jsonl",
+    "--games",
+    "2000",
+    "--seed",
+    "5000",
+    "--threads",
+    "14",
+    "--out",
+    "{out}/off-nothing.jsonl"
+   ],
+   "env": {
+    "MTG_FLOOR_OFF": "does_nothing,harmful",
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json"
+   }
+  },
+  {
+   "name": "off-combat",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-ablate/bin/mtg.exe",
+    "games",
+    "--format",
+    "set:FDN",
+    "--a",
+    "net:play={repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors+combat=1+floor",
+    "--b",
+    "net:play={repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors+combat=1",
+    "--decks-a",
+    "{repo}/mtg/data.nosync/floor/human-decks.jsonl",
+    "--decks-b",
+    "{repo}/mtg/data.nosync/floor/human-decks.jsonl",
+    "--games",
+    "2000",
+    "--seed",
+    "5000",
+    "--threads",
+    "14",
+    "--out",
+    "{out}/off-combat.jsonl"
+   ],
+   "env": {
+    "MTG_FLOOR_OFF": "lethal_attack,swing_back,survive",
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json"
+   }
+  },
+  {
+   "name": "off-opening",
+   "cmd": [
+    "{repo}/mtg/data.nosync/runs/floor-ablate/bin/mtg.exe",
+    "games",
+    "--format",
+    "set:FDN",
+    "--a",
+    "net:play={repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors+combat=1+floor",
+    "--b",
+    "net:play={repo}/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors+combat=1",
+    "--decks-a",
+    "{repo}/mtg/data.nosync/floor/human-decks.jsonl",
+    "--decks-b",
+    "{repo}/mtg/data.nosync/floor/human-decks.jsonl",
+    "--games",
+    "2000",
+    "--seed",
+    "5000",
+    "--threads",
+    "14",
+    "--out",
+    "{out}/off-opening.jsonl"
+   ],
+   "env": {
+    "MTG_FLOOR_OFF": "play_first,keep,mulligan",
+    "MTG_FORMAT": "set:FDN",
+    "MTG_DECK_MODEL": "{repo}/mtg/data.nosync/human/fdn-deck-model.json"
+   }
+  }
+ ]
+}

@@ -5,6 +5,7 @@
 //! `privileged` and is a baseline only). See DRAFT_ROOM.md §3.
 
 use std::cell::OnceCell;
+use std::sync::Arc;
 
 use draft_core::types::DraftCardInstance;
 use engine::ai_support::CandidateAction;
@@ -94,6 +95,7 @@ pub struct PlayObs<'a> {
     pub match_memory: &'a MatchMemory,
     full: &'a GameState,
     view: OnceCell<GameState>,
+    world: OnceCell<Arc<GameState>>,
 }
 
 impl<'a> PlayObs<'a> {
@@ -111,6 +113,7 @@ impl<'a> PlayObs<'a> {
             match_memory,
             full,
             view: OnceCell::new(),
+            world: OnceCell::new(),
         }
     }
 
@@ -118,4 +121,38 @@ impl<'a> PlayObs<'a> {
         self.view
             .get_or_init(|| filter_state_for_viewer(self.full, self.seat))
     }
+
+    /// A world this seat may play forward in ([`sample_world`]).
+    pub fn world(&self) -> Arc<GameState> {
+        Arc::clone(self.world.get_or_init(|| Arc::new(sample_world(self.full, self.seat))))
+    }
+}
+
+/// A world `seat` may search in: the real game with what the seat cannot
+/// know resampled (the opponent's unseen hand and library from its deck pool,
+/// by phase-ai's determinizer; the seat's own library order; the RNG).
+///
+/// Use it, not `view()`, to play actions forward: the view is a display
+/// snapshot from which phase strips the engine's execution state (trigger
+/// firings, resolution frames, continuations), so a choice inside a trigger
+/// can't be played on from it. Seeded from the position, so the same
+/// decision samples the same world.
+pub fn sample_world(full: &GameState, seat: PlayerId) -> GameState {
+    use rand::seq::SliceRandom;
+    use rand::{Rng, SeedableRng};
+    let seed = full.rng_seed
+        ^ (u64::from(full.turn_number) << 40)
+        ^ ((full.objects.len() as u64) << 20)
+        ^ ((full.stack.len() as u64) << 8)
+        ^ u64::from(seat.0);
+    let mut r = rand_chacha::ChaCha20Rng::seed_from_u64(seed);
+    let mut w = phase_ai::determinize::determinize_opponents(full, seat, &mut r);
+    w.rng_seed = r.random();
+    w.rng = engine::types::game_state::GameRng::seed_from_u64(w.rng_seed);
+    if let Some(p) = w.players.iter_mut().find(|p| p.id == seat) {
+        let mut lib: Vec<_> = p.library.iter().copied().collect();
+        lib.shuffle(&mut r);
+        p.library = lib.into_iter().collect();
+    }
+    w
 }

@@ -286,14 +286,13 @@ impl Explorer {
     }
 }
 
-/// Take `action` on a copy of `view` and play on until the stack is empty.
+/// Take `action` on a copy of `view` (a world the seat may play forward in,
+/// `mtg_room::obs::sample_world`) and play on until the stack is empty.
 /// `skip`: the object whose own change doesn't count (the card cast, or the
 /// source of an ability). None when nothing could be resolved.
 pub fn explore(view: &GameState, me: PlayerId, action: &GameAction, skip: ObjectId, cast: bool, budget: usize) -> Option<Outcome> {
-    // The copy is a player's view of the game: hidden cards are stand-ins, and
-    // the engine can trip over one of its own invariants there (seen with an
-    // ETB trigger's target choice). A panic in the copy means "unknown",
-    // never the end of the real game.
+    // A panic in the copy (an engine invariant tripped by a resampled card,
+    // say) means "unknown", never the end of the real game.
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| explore_inner(view, me, action, skip, cast, budget))) {
         Ok(out) => out,
         Err(_) => {
@@ -345,14 +344,31 @@ fn instant_speed(view: &GameState, action: &GameAction) -> bool {
     }
 }
 
-/// The floor's verdict at a decision of `me`. `view` is what `me` sees;
+/// The floor's verdict at a decision of `me`. `view` is a world `me` may
+/// play forward in (`mtg_room::obs::sample_world`), never phase's viewer
+/// projection, which can't be played on through a trigger;
 /// `step` the combat declaration being made one creature at a time, whose
 /// options `candidates` are.
 pub fn judge(view: &GameState, me: PlayerId, candidates: &[CandidateAction], step: Option<&Declaration>) -> Verdict {
-    // Everything the floor plays out runs on a player's view, where phase can
-    // trip over its own invariants (it strips server-only carriers from a
-    // view). A panic anywhere in judging means no verdict, never a lost game.
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| judge_inner(view, me, candidates, step))).unwrap_or_default()
+    // A panic anywhere in judging means no verdict, never a lost game.
+    let mut v = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| judge_inner(view, me, candidates, step))).unwrap_or_default();
+    let off = rules_off();
+    if !off.is_empty() {
+        v.forced = v.forced.filter(|(_, w)| !off.contains(w));
+        v.struck.retain(|(_, w)| !off.contains(w));
+    }
+    v
+}
+
+/// MTG_FLOOR_OFF=name,name: rules (`Why::name`) the floor doesn't apply, for
+/// ablations. Read once.
+fn rules_off() -> &'static [Why] {
+    static OFF: std::sync::OnceLock<Vec<Why>> = std::sync::OnceLock::new();
+    OFF.get_or_init(|| {
+        let names = std::env::var("MTG_FLOOR_OFF").unwrap_or_default();
+        let off: Vec<Why> = names.split(',').filter(|n| !n.is_empty()).map(|n| *Why::ALL.iter().find(|w| w.name() == n).unwrap_or_else(|| panic!("MTG_FLOOR_OFF: no rule {n}"))).collect();
+        off
+    })
 }
 
 fn judge_inner(view: &GameState, me: PlayerId, candidates: &[CandidateAction], step: Option<&Declaration>) -> Verdict {
@@ -528,13 +544,6 @@ fn castable_after(view: &GameState, me: PlayerId, land: &GameAction) -> usize {
 }
 
 fn targets(view: &GameState, me: PlayerId, candidates: &[CandidateAction], v: &mut Verdict) {
-    // A trigger's own target or mode choice can't be played out from a
-    // player's view: phase's viewer filter strips the trigger-firing carriers
-    // (server authority), and the engine panics finishing the trigger. Left
-    // open for the net.
-    if matches!(view.waiting_for, WaitingFor::TriggerTargetSelection { .. } | WaitingFor::AbilityModeChoice { .. }) {
-        return;
-    }
     let n = candidates.len();
     let cancel = candidates.iter().position(|c| matches!(c.action, GameAction::CancelCast));
     let now = value(view, me);
@@ -592,7 +601,7 @@ pub fn apply(d: &mut crate::play::PlayDecision) -> bool {
     if live(&d.ids) < 2 {
         return false;
     }
-    let v = judge(&d.view, d.me, &d.candidates, d.step.as_ref());
+    let v = judge(d.world.as_deref().unwrap_or(&d.view), d.me, &d.candidates, d.step.as_ref());
     if let Some((i, _)) = v.forced {
         if d.ids[i] != u16::MAX {
             for (k, id) in d.ids.iter_mut().enumerate() {
@@ -838,7 +847,7 @@ impl Agent for FloorAgent {
                 }
             }
         }
-        let v = judge(view, me, obs.candidates, None);
+        let v = judge(&obs.world(), me, obs.candidates, None);
         let h = mtg_room::heuristic::score_actions(view, me, obs.candidates);
         let k = pick(&v, n, &h, self.random.then_some(&mut *rng));
         // The viewer's weights: 1 for the floor's own play, 0 for what it

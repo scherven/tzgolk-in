@@ -88,7 +88,7 @@ pub struct Decision {
     pub a: Option<String>,
 }
 
-/// Judges a seat's choice from its own view before it is applied: the
+/// Judges a seat's choice from a world it may search in (`obs::sample_world`) before it is applied: the
 /// candidates offered and the action chosen. Returns a short note, or None
 /// when it has nothing to say. Set once by a binary (the `mtg` binary sets the
 /// floor's, `mtg_ai::floor::audit`); called in traced games only.
@@ -356,7 +356,7 @@ fn play_inner(
                 (true, Some(f)) => {
                     let listed = &contract.candidates[..n.min(contract.candidates.len())];
                     let t_audit = std::time::Instant::now();
-                    let note = f(&engine::game::filter_state_for_viewer(&state, actor), actor, listed, &action);
+                    let note = f(&crate::obs::sample_world(&state, actor), actor, listed, &action);
                     slow_note("audit", t_audit, &state, n);
                     note
                 }
