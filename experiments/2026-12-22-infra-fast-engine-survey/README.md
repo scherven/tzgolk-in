@@ -33,7 +33,7 @@ None set before. A candidate must have FDN complete, copy a game cheaply, and be
 | [managym](https://github.com/manabot-community/manabot) | Rust, MIT | about 140 (6.9 to 7.7 ms a game, two fixed decks) | 517 | no | no | the only one with a trained net on it. Their FDN training ran at 14,885 games an hour, about 4 a second |
 | gorge | Go, Apache-2.0 | 55 to 61 | all | most | ? | given up |
 | [SA-engine](https://github.com/smallchao/SA-engine) | Rust, Apache-2.0 | 33 | 99% of formats claimed | | | |
-| [gaussian](https://github.com/mtg-by-numbers/gaussian) | Rust, Apache-2.0 | about 1,400 (698 µs, two seats, marked stale) | not stated | | | in the making, Commander first |
+| [gaussian](https://github.com/mtg-by-numbers/gaussian) | Rust, Apache-2.0 | about 1,400 (698 µs, two seats, marked stale) | 258 of 286 | 194 of 286 | 195 of 280 | in the making, Commander first; its card counts are our lists against its own list of compiled cards |
 | [mtg-kernel](https://github.com/mtg-kernel/mtg-kernel) | Rust, MIT | 76 a thread (draft-zero's patched version) | 43 of 286 in October | no | no | |
 | XMage, Forge | Java | 2 and 1 (gorge's measurement) | all | all | all | |
 | [mtg-gpu-engine-training](https://github.com/ksiondag/mtg-gpu-engine-training) | CUDA, MIT | no figure | no (only FRA) | no | no | its author calls it an unfinished experiment |
@@ -46,6 +46,10 @@ None set before. A candidate must have FDN complete, copy a game cheaply, and be
 **Why a new set needs new code.** A card is a short description made of building blocks; each block is code. Burst Lightning is two known ones (damage, kicker). Abhorrent Oculus says "manifest
 dread": a card played face down, turned up later, is a new thing for the engine, once, and then 27 DSK cards can use it. Foretell does the same for 37 KHM cards. phase and Antikythera have already
 paid this for most sets; our own compact engine would start at zero.
+
+**gaussian, looked at again (2026-12-22, read online, not downloaded):** its roadmap has the whole Foundations set as current work, target December 26. Today 36% of 20,000 human FDN decks are fully covered, so about
+13% of pairings; among the 28 missing are Chandra, Liliana, Niv-Mizzet, Doubling Season. It refuses cards it can't read rather than guess. Lockstep with a second engine: 191 of 1,000 Commander games identical. A search step by undoing
+costs 15,486 instructions, a copy 50,869. One author. No faster than Antikythera by its own figures.
 
 ## Verdict
 Antikythera is worth a real test: all of FDN and DSK, most of KHM, MIT, Rust like ours, and by its own figures 50 to 100 times phase. dirac is the faster of the two on paper but abandoned.

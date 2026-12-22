@@ -1,0 +1,97 @@
+{
+ "name": "one card",
+ "turn": 5,
+ "goals": [],
+ "me": {
+  "life": 15,
+  "hand": [
+   "Shock",
+   "Bear Cub"
+  ],
+  "battlefield": [
+   "Plains",
+   "Plains",
+   "Plains",
+   "Island",
+   "Island",
+   "Island",
+   "Swamp",
+   "Swamp",
+   "Swamp",
+   "Mountain",
+   "Mountain",
+   "Mountain",
+   "Forest",
+   "Forest",
+   "Forest",
+   "Bear Cub",
+   "Serra Angel",
+   "Swiftfoot Boots"
+  ],
+  "graveyard": [
+   "Bear Cub",
+   "Shock"
+  ],
+  "library": [
+   "Plains",
+   "Plains",
+   "Plains",
+   "Plains",
+   "Plains",
+   "Plains",
+   "Plains",
+   "Plains",
+   "Plains",
+   "Plains",
+   "Plains",
+   "Plains",
+   "Plains",
+   "Plains",
+   "Plains",
+   "Plains",
+   "Plains",
+   "Plains",
+   "Plains",
+   "Plains"
+  ]
+ },
+ "opp": {
+  "life": 15,
+  "hand": [
+   "Shock",
+   "Mountain"
+  ],
+  "battlefield": [
+   "Mountain",
+   "Mountain",
+   "Centaur Courser",
+   "Vampire Nighthawk",
+   "Swiftfoot Boots"
+  ],
+  "graveyard": [
+   "Centaur Courser"
+  ],
+  "library": [
+   "Mountain",
+   "Mountain",
+   "Mountain",
+   "Mountain",
+   "Mountain",
+   "Mountain",
+   "Mountain",
+   "Mountain",
+   "Mountain",
+   "Mountain",
+   "Mountain",
+   "Mountain",
+   "Mountain",
+   "Mountain",
+   "Mountain",
+   "Mountain",
+   "Mountain",
+   "Mountain",
+   "Mountain",
+   "Mountain"
+  ]
+ }
+}

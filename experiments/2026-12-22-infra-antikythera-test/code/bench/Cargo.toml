@@ -8,6 +8,7 @@ edition = "2024"
 
 [dependencies]
 antikythera-core = { path = "../../../../mtg/data.nosync/engines/antikythera/crates/antikythera-core" }
+antikythera-scenario = { path = "../../../../mtg/data.nosync/engines/antikythera/crates/antikythera-scenario" }
 antikythera-dsl = { path = "../../../../mtg/data.nosync/engines/antikythera/crates/antikythera-dsl" }
 antikythera-agents = { path = "../../../../mtg/data.nosync/engines/antikythera/crates/antikythera-agents" }
 antikythera-sim = { path = "../../../../mtg/data.nosync/engines/antikythera/crates/antikythera-sim" }
