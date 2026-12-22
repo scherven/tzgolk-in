@@ -36,8 +36,10 @@ use crate::play::CRE_SLOTS;
 pub const LISTED: u8 = 0;
 /// ... declare combat one creature at a time, with the combat inputs filled ...
 pub const STEPS: u8 = 1;
-/// ... or let phase's AI declare combat for the seat (for comparisons).
+/// ... let phase's AI declare combat for the seat (for comparisons) ...
 pub const PLANNED: u8 = 2;
+/// ... or let phase's AI play the seat (`bot:phase`).
+pub const PHASE: u8 = 3;
 
 /// Bytes per option (`Declaration::facts`).
 pub const FACTS: usize = 32;

@@ -173,7 +173,8 @@ pub enum Agent<G: Game> {
     /// Net, temperature, action-group bias, style slot.
     Net(Net, f32, Option<Vec<f32>>, u8),
     Search(Net, crate::search::SearchCfg),
-    Bot(crate::game::BotFn<G>),
+    /// Bot, and how the game asks it (`Game::bot_mode`).
+    Bot(crate::game::BotFn<G>, u8),
     Random,
 }
 
@@ -209,7 +210,7 @@ impl<G: Game> Agent<G> {
             let net = Net::load_for::<G>(path, spec).unwrap_or_else(|e| die(&e.to_string()));
             Agent::Search(net, cfg)
         } else if let Some(name) = s.strip_prefix("bot:") {
-            Agent::Bot(G::bot(name).unwrap_or_else(|| die(&format!("no bot {name:?} in {}", spec.game))))
+            Agent::Bot(G::bot(name).unwrap_or_else(|| die(&format!("no bot {name:?} in {}", spec.game))), G::bot_mode(name))
         } else if s == "random" {
             Agent::Random
         } else {
@@ -220,14 +221,15 @@ impl<G: Game> Agent<G> {
     pub fn mode(&self) -> u8 {
         match self {
             Agent::Net(n, ..) | Agent::Search(n, _) => n.mode,
-            Agent::Bot(_) | Agent::Random => 0,
+            Agent::Bot(_, m) => *m,
+            Agent::Random => 0,
         }
     }
     pub fn policy(&self) -> Policy<'_, G> {
         match self {
             Agent::Net(n, t, b, k) => Policy::Net { net: n, temp: *t, bias: b.as_deref(), style: *k },
             Agent::Search(n, c) => Policy::Search { net: n, cfg: *c },
-            Agent::Bot(f) => Policy::Bot(*f),
+            Agent::Bot(f, _) => Policy::Bot(*f),
             Agent::Random => Policy::Random,
         }
     }

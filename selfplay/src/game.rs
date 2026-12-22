@@ -276,6 +276,11 @@ pub trait Game: Clone + Send + Sync + 'static {
     fn bot(_name: &str) -> Option<BotFn<Self>> {
         None
     }
+
+    /// How the game asks a seat that bot plays for its decisions (`set_mode`).
+    fn bot_mode(_name: &str) -> u8 {
+        0
+    }
 }
 
 /// A scripted policy: game, legal ids, rng -> index into the legal ids.

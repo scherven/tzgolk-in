@@ -7,6 +7,7 @@
 //! - [`play`]: one game of Magic (`mtg-play`), the game encoder.
 //! - [`combat`]: attackers and blockers declared one creature at a time.
 //! - [`extras`]: coming draws and visible objects for logged games (`mtg-play extras`).
+//! - [`guess`]: the opponent's deck as search imagines it (`MTG_GUESS_DECKS`).
 //! - [`net_agent`]: `net:pick=..,build=..,play=..` agents for `room run`
 //!   (the `mtg` binary is `room` plus these agents).
 //! - [`ctx`]: the format and banks every layer reads (environment variables).
@@ -19,6 +20,7 @@ pub mod deck_model;
 pub mod draft;
 pub mod encoder;
 pub mod extras;
+pub mod guess;
 pub mod human;
 pub mod net_agent;
 pub mod play;

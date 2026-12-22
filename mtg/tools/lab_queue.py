@@ -3,7 +3,7 @@
 at a time, so experiments started by different people or agents never compete
 for the same processor and their timings stay comparable.
 
-usage: python3.12 mtg/tools/lab_queue.py --lane cpu --job RUN_DIR [--dir DIR]
+usage: python3.12 mtg/tools/lab_queue.py --lane cpu --job RUN_DIR [--dir DIR] [--threads N]
        python3.12 mtg/tools/lab_queue.py --lane cpu --add NAME [--prio 50]
               [--env K=V ...] [--timeout SECS] -- CMD ...
        python3.12 mtg/tools/lab_queue.py --lane cpu --list
@@ -25,7 +25,8 @@ lane stopped has no .done and runs again from the start, so long steps should
 resume from their own files. To drop a waiting step, delete its .json.
 
 DIR/lanes.json ({"cpu": {"threads": 6, "nice": 12}, ...}) is read before each
-step, so the thread count can change while the lane runs.
+step, so the thread count can change while the lane runs. A lane it doesn't
+name gets --threads (trainctl fills in {threads}: this computer's own number).
 
 RUN_DIR/STOP: "now" kills the running step's process group; anything else
 stops after it. status.json: iter = steps done, note = the running step.
@@ -91,6 +92,7 @@ def main():
     ap.add_argument("--lane", required=True)
     ap.add_argument("--dir", type=Path, default=DIR)
     ap.add_argument("--job", type=Path)
+    ap.add_argument("--threads", type=int, default=6)
     ap.add_argument("--add")
     ap.add_argument("--prio", type=int, default=50)
     ap.add_argument("--env", action="append", default=[])
@@ -150,7 +152,7 @@ def main():
         lane = (json.loads(lanes.read_text()) if lanes.exists() else {}).get(a.lane, {})
 
         def fill(x):
-            for k, v in (("{threads}", str(lane.get("threads", 6))), ("{repo}", str(REPO)), ("{py}", sys.executable), ("{run}", str(job.resolve()))):
+            for k, v in (("{threads}", str(lane.get("threads", a.threads))), ("{repo}", str(REPO)), ("{py}", sys.executable), ("{run}", str(job.resolve()))):
                 x = str(x).replace(k, v)
             return re.sub(r"\{bin:([\w-]+)\}", lambda m: pinned(m[1], job).replace("\\", "/"), x)
 

@@ -13,6 +13,7 @@
 //! | `MTG_DECK_MODEL` | `deck_strength.py` output; draft/build rewards. Without it, heuristic card values stand in |
 //! | `MTG_BAN_FILE` | extra banned names, one per line |
 //! | `MTG_ALLOW_UNSUPPORTED` | `1` to keep cards phase does not fully support |
+//! | `MTG_GUESS_DECKS` | `N`: search imagines the opponent's cards from a guessed deck, the best of N from the bank (`guess`), not from their real decklist |
 //! | `MTG_CHECK_TARGETS` | `1`: the play layer lists only targets that pass phase's simulated check (slower). Needed to replay logs made before 2026-12-22; without it a bad target is refused when chosen and struck from the list |
 
 use std::path::PathBuf;

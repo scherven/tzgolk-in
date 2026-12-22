@@ -125,7 +125,7 @@ fn choose(agent: &Agent<BrassGame>, g: &BrassGame, rng: &mut SmallRng, sc: &mut 
     bridge_legal(g, &mut legal);
     let spec = BrassGame::spec();
     let j = match agent {
-        Agent::Bot(f) => f(g, &legal, rng),
+        Agent::Bot(f, _) => f(g, &legal, rng),
         Agent::Random => rand::Rng::gen_range(rng, 0..legal.len()),
         Agent::Net(net, ..) => {
             let (mut lg, mut v, mut pr) = (Vec::new(), Vec::new(), Vec::new());

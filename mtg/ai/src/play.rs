@@ -27,8 +27,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use engine::ai_support::{
-    ai_decision_state, apply_ai_action_proposal, candidate_actions, AiDecisionContract, AiProposalApplication, BasicLegalityFilter, CandidateAction,
-    CandidateFilter,
+    ai_decision_state, apply_ai_action_proposal, candidate_actions, ActionMetadata, AiDecisionContract, AiProposalApplication, BasicLegalityFilter,
+    CandidateAction, CandidateFilter, TacticalClass,
 };
 use engine::game::combat::AttackTarget;
 use engine::game::filter_state_for_viewer;
@@ -36,15 +36,18 @@ use engine::game::game_object::GameObject;
 use engine::types::ability::TargetRef;
 use engine::types::actions::{GameAction, MulliganChoice};
 use engine::types::card_type::CoreType;
-use engine::types::game_state::{GameState, WaitingFor};
+use engine::types::game_state::{GameRng, GameState, WaitingFor};
 use engine::types::identifiers::ObjectId;
 use engine::types::player::PlayerId;
 use engine::types::zones::Zone;
 use mtg_room::guard::CastGuard;
 use mtg_room::vocab::{card_scale, BASICS, CARD_F};
 use phase_ai::auto_play::eligible_ai_decision;
+use phase_ai::config::{create_config, AiConfig, AiDifficulty, Platform};
 use phase_ai::contest::settle_headless_contest;
-use rand::SeedableRng;
+use phase_ai::determinize::determinize_opponents;
+use phase_ai::session::AiSession;
+use rand::{Rng, SeedableRng};
 use rand08::rngs::SmallRng;
 use rand_chacha::ChaCha8Rng;
 use selfplay::game::{BotFn, Game, Spec};
@@ -648,6 +651,30 @@ pub struct PlayGame {
     modes: [u8; 2],
     /// The engine refused the declaration made in steps: ask from its list.
     list_next: bool,
+    /// phase's AI, once it has played for a seat (`combat::PHASE`).
+    phase: Option<Arc<PhaseAi>>,
+}
+
+/// phase's own AI as a player: "hard", with the opponent's hidden cards
+/// resampled before every decision, as the room's `phase:hard:play=1`. That
+/// agent stops a search after 1.5 s; here it has a minute, so that a busy
+/// computer doesn't make it weaker.
+struct PhaseAi {
+    config: AiConfig,
+    /// What it reads off both decks at the start of a game.
+    session: Arc<AiSession>,
+}
+
+impl PhaseAi {
+    fn new(state: &GameState) -> PhaseAi {
+        let mut config = create_config(AiDifficulty::Hard, Platform::Native);
+        config.search.determinization_samples = 1;
+        // Not None: without a limit phase also simulates whole turns ahead
+        // (`can_afford_projection`), which it never does under its own 1.5 s.
+        config.search.time_budget_ms = Some(60_000);
+        config.search.projection_min_budget_ms = u128::MAX;
+        PhaseAi { config, session: AiSession::arc_from_game(state) }
+    }
 }
 
 /// One player's combat over a game: creatures sent to attack, creatures
@@ -726,7 +753,7 @@ impl PlayGame {
         let c = ctx();
         let full = mtg_room::game::start(&c.cards, [&decks[0][..], &decks[1][..]], seed);
         let first = full.active_player.0;
-        PlayGame { full, decks, pending: None, steps: 0, host_rng: ChaCha8Rng::seed_from_u64(seed ^ 0x5A5A_0000_0000_0003), over: false, refused: 0, last_refused: false, notes: Vec::new(), seed, guard: Default::default(), busy: 0.0, forced_skips: 0, end: "", first, mulligans: [0; 2], combat: Default::default(), modes: [combat::LISTED; 2], list_next: false }
+        PlayGame { full, decks, pending: None, steps: 0, host_rng: ChaCha8Rng::seed_from_u64(seed ^ 0x5A5A_0000_0000_0003), over: false, refused: 0, last_refused: false, notes: Vec::new(), seed, guard: Default::default(), busy: 0.0, forced_skips: 0, end: "", first, mulligans: [0; 2], combat: Default::default(), modes: [combat::LISTED; 2], list_next: false, phase: None }
     }
 
     /// Stop the game (scored as a draw unless it is over by the rules).
@@ -802,6 +829,9 @@ impl PlayGame {
                 self.stop("stuck"); // scored as a draw
                 return None;
             };
+            if self.modes[actor.0.min(1) as usize] == combat::PHASE && !self.list_next && self.phase_moves(owner, actor) {
+                continue;
+            }
             let t = std::time::Instant::now();
             let mut contract = issue(&self.full, owner, actor);
             if self.modes[actor.0.min(1) as usize] == combat::STEPS && !contract.candidates.is_empty() {
@@ -882,6 +912,32 @@ impl PlayGame {
                 return None;
             }
         }
+    }
+
+    /// Let phase's AI make this decision. False if it has no answer; one the
+    /// engine refuses is asked from the list next (`submit`).
+    fn phase_moves(&mut self, owner: PlayerId, actor: PlayerId) -> bool {
+        let mut contract = AiDecisionContract::issue(&self.full, owner);
+        if contract.candidates.is_empty() {
+            return false;
+        }
+        let t = std::time::Instant::now();
+        let ai = Arc::clone(self.phase.get_or_insert_with(|| Arc::new(PhaseAi::new(&self.full))));
+        let mut rng = ChaCha8Rng::seed_from_u64(self.seed ^ 0xA5A5_0000_0000_0001 ^ (self.steps as u64) << 32);
+        let mut worlds = rand_chacha::ChaCha20Rng::seed_from_u64(rng.random());
+        let seen = determinize_opponents(&self.full, actor, &mut worlds);
+        let action = phase_ai::search::choose_action_with_issued_contract(&seen, &ai.config, &mut rng, &ai.session, &contract);
+        // Its thinking is not the game's own work (`busy`).
+        self.busy -= t.elapsed().as_secs_f64();
+        let Some(action) = action else { return false };
+        if !contract.candidates.iter().any(|c| c.action == action) {
+            // As in the room: a declaration of its own is checked by the engine alone.
+            let metadata = ActionMetadata::for_actor(Some(actor), TacticalClass::Utility);
+            contract.candidates.push(CandidateAction { action: action.clone(), metadata });
+        }
+        let decision = PlayDecision::forced(actor, contract.candidates.clone(), Arc::clone(&self.decks[actor.0 as usize]));
+        self.pending = Some(Pending { decision, contract, actor });
+        self.submit(action, None)
     }
 
     /// Record an engine call that took longer than `SLOW_CALL_SECS` (the
@@ -1127,14 +1183,34 @@ impl Game for PlayGame {
     /// cards (hand, library) resampled by phase's `determinize_opponents`
     /// (CR 400.2: hand and library are hidden zones), and the observer's own
     /// library shuffled, since its order is hidden from its owner too
-    /// (CR 401.2). The pending decision is rebuilt on the copy, with the part
-    /// of a declaration already made.
+    /// (CR 401.2). The opponent's cards come from their real decklist, as if
+    /// both players had shown their decks, or with `MTG_GUESS_DECKS=N` from a
+    /// guess (`crate::guess`). The pending decision is rebuilt on the copy,
+    /// with the part of a declaration already made.
     fn determinize(&self, observer: u8, rng: &mut SmallRng) -> Self {
         use rand08::Rng as _;
         use rand::seq::SliceRandom;
         let me = PlayerId(observer);
         let mut r = rand_chacha::ChaCha20Rng::seed_from_u64(rng.gen::<u64>());
-        let mut full = phase_ai::determinize::determinize_opponents(&self.full, me, &mut r);
+        let mut decks = self.decks.clone();
+        let guess = self.pending.as_ref().filter(|p| p.actor == me).and_then(|p| {
+            let opp = PlayerId(1 - observer.min(1));
+            crate::guess::deck(&p.decision.view, opp, &self.decks[opp.0 as usize], &mut r).map(|d| (opp, d))
+        });
+        let mut full = match guess {
+            None => determinize_opponents(&self.full, me, &mut r),
+            Some((opp, deck)) => {
+                let mut copy = self.full.clone();
+                if let Some(pool) = copy.deck_pools.iter_mut().find(|p| p.player == opp) {
+                    pool.current_main = Arc::new(crate::guess::entries(&deck));
+                }
+                decks[opp.0 as usize] = Arc::new(deck);
+                determinize_opponents(&copy, me, &mut r)
+            }
+        };
+        // The real game's coming coin flips and random picks are hidden too.
+        full.rng_seed = r.random();
+        full.rng = GameRng::seed_from_u64(full.rng_seed);
         if let Some(p) = full.players.iter_mut().find(|p| p.id == me) {
             let mut lib: Vec<_> = p.library.iter().copied().collect();
             lib.shuffle(&mut r);
@@ -1142,12 +1218,13 @@ impl Game for PlayGame {
         }
         let mut g = PlayGame {
             full,
-            decks: self.decks.clone(),
+            decks,
             pending: None,
             host_rng: ChaCha8Rng::seed_from_u64(rng.gen::<u64>()),
             notes: Vec::new(),
             guard: self.guard.clone(),
             list_next: self.pending.as_ref().is_some_and(|p| p.decision.step.is_none()),
+            phase: self.phase.clone(),
             ..*self
         };
         if let Some(p) = &self.pending {
@@ -1215,9 +1292,14 @@ impl Game for PlayGame {
 
     fn bot(name: &str) -> Option<BotFn<Self>> {
         match name {
-            "heuristic" => Some(heuristic_bot),
+            // phase's AI decides inside the game; the list is for what it leaves.
+            "heuristic" | "phase" => Some(heuristic_bot),
             _ => None,
         }
+    }
+
+    fn bot_mode(name: &str) -> u8 {
+        if name == "phase" { combat::PHASE } else { combat::LISTED }
     }
 }
 
@@ -1239,4 +1321,72 @@ fn heuristic_bot(g: &PlayGame, legal: &[u16], _rng: &mut SmallRng) -> usize {
             s(a).total_cmp(&s(b)).then(b.cmp(&a)) // ties: earliest
         })
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rand08::SeedableRng as _;
+
+    /// Names of `p`'s cards in hand and library, or everywhere else.
+    fn cards(state: &GameState, p: PlayerId, hidden: bool) -> Vec<String> {
+        let mut out: Vec<String> = state
+            .objects
+            .values()
+            .filter(|o| o.owner == p && o.is_represented_by_a_card() && matches!(o.zone, Zone::Hand | Zone::Library) == hidden)
+            .map(|o| o.name.clone())
+            .collect();
+        out.sort();
+        out
+    }
+
+    /// Needs the card data and decks:
+    /// `MTG_FORMAT=set:FDN MTG_HUMAN_DECKS=DECKS [MTG_GUESS_DECKS=300] cargo test -p mtg-ai -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn imagined_worlds_keep_what_is_seen_and_deal_the_rest_anew() {
+        let guessing = std::env::var("MTG_GUESS_DECKS").is_ok_and(|v| v != "0");
+        let mut rng = SmallRng::seed_from_u64(7);
+        let (mut worlds, mut right, mut dealt) = (0, 0, 0);
+        for deal in 0..12u64 {
+            let mut g = PlayGame::new(2, deal * 7919 + 1);
+            let mut n = 0;
+            while let Some(seat) = g.to_move() {
+                let (me, opp) = (PlayerId(seat), PlayerId(1 - seat));
+                let mut legal = Vec::new();
+                g.legal(&mut legal);
+                if n % 5 == 4 {
+                    let w = g.determinize(seat, &mut rng);
+                    worlds += 1;
+                    for p in [me, opp] {
+                        assert_eq!(cards(&g.full, p, false), cards(&w.full, p, false), "cards in public zones");
+                        assert_eq!(cards(&g.full, p, true).len(), cards(&w.full, p, true).len(), "hidden cards");
+                    }
+                    assert_eq!(cards(&g.full, me, true), cards(&w.full, me, true), "my own cards");
+                    let mut again = Vec::new();
+                    w.legal(&mut again);
+                    assert_eq!(legal, again, "the same decision");
+                    assert_ne!(g.full.rng_seed, w.full.rng_seed);
+                    let mut real = cards(&g.full, opp, true);
+                    let guess = cards(&w.full, opp, true);
+                    assert!(guess.iter().all(|c| ctx().vocab.id(c) != 0), "every card is a real one");
+                    if !guessing {
+                        assert_eq!(real, guess, "dealt from the real list");
+                    }
+                    dealt += guess.len();
+                    for c in guess {
+                        if let Some(i) = real.iter().position(|r| *r == c) {
+                            real.swap_remove(i);
+                            right += 1;
+                        }
+                    }
+                }
+                let k = heuristic_bot(&g, &legal, &mut rng);
+                g.apply(legal[k]);
+                n += 1;
+            }
+        }
+        println!("{worlds} worlds; {:.0}% of the opponent's hidden cards are the real ones", 100.0 * right as f64 / dealt as f64);
+        assert!(worlds > 100);
+    }
 }
