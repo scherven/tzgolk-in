@@ -1,0 +1,106 @@
+sound: 20 parts, games 100000, decisions 57962953, failed 2, refused 0, repaired 3521, games_unnamed 77 cut off 18
+failed part:
+  sound-04.failed
+  game 1020656: bot:floor_random/bot:floor_random: notes: ["{\"bad_answers\":0,\"decisions\":570,\"kind\":\"unforeseen\",\"last\":\"None\",\"questions\":0,\"seed\":1020656,\"turn\":24}"]
+failed part:
+  sound-13.failed
+  game 1069035: random/random: decision 113, SurveilChoice: ids without a card: {Id(94)}
+
+floor: 4000 games on Antikythera, 4000 on phase; ends [{'game_over': 1000}, {'game_over': 999, 'object_cap': 1}, {'game_over': 1000}, {'game_over': 1000}] [{'game_over': 1000}, {'game_over': 998, 'object_cap': 2}, {'game_over': 999, 'object_cap': 1}, {'game_over': 999, 'time_cap': 1}]
+  a_starts                       0.482     0.754   z -25.8  <--
+  a_wins                         0.815     0.797   z   1.9
+  attackers_a                   10.339    10.123   z   1.6
+  attackers_b                    4.342     4.494   z  -1.4
+  block_choices_a                1.901     1.949   z  -1.0
+  block_choices_b                2.475     2.498   z  -0.5
+  blockers_a                     2.621     2.595   z   0.1
+  blockers_b                     2.205     2.218   z  -0.3
+  decisions                    504.299   496.618   z   1.7
+  flash_opp_a                    0.004     0.002   z   2.2  <--
+  flash_opp_b                    0.015     0.014   z   0.5
+  flash_own_a                    0.475     0.473   z   0.1
+  flash_own_b                    0.418     0.406   z   0.7
+  instant_opp_a                  0.054     0.057   z  -0.5
+  instant_opp_b                  0.119     0.205   z  -8.1  <--
+  instant_own_a                  2.009     2.013   z  -0.1
+  instant_own_b                  1.653     2.069   z  -9.8  <--
+  instant_response_a             0.271     0.266   z   0.3
+  instant_response_b             0.259     0.306   z  -3.4  <--
+  life_a                        15.343    14.947   z   1.5
+  life_b                        -1.054    -0.892   z  -0.7
+  mulligans_a                    0.150     0.145   z   0.6
+  mulligans_b                    0.989     1.001   z  -0.4
+  no_blocks_a                    0.543     0.577   z  -1.6
+  no_blocks_b                    0.729     0.749   z  -1.0
+  quick_not_taken_back_a         2.814     2.811   z   0.1
+  quick_not_taken_back_b         2.465     2.443   z   0.4
+  starter_wins                   0.491     0.655   z -15.0  <--
+  taken_back_a                   0.000     0.000   z   0.0
+  taken_back_b                   0.000     1.099   z -40.7  <--
+  turns                         22.230    22.165   z   0.4
+
+net: 3000 games on Antikythera, 3000 on phase; ends [{'game_over': 500}, {'game_over': 500}, {'game_over': 499, 'object_cap': 1}, {'game_over': 500}, {'game_over': 499, 'object_cap': 1}, {'game_over': 500}] [{'game_over': 500}, {'game_over': 500}, {'game_over': 500}, {'game_over': 500}, {'game_over': 500}, {'game_over': 499, 'object_cap': 1}]
+  a_starts                       0.508     0.430   z   6.2  <--
+  a_wins                         0.729     0.760   z  -2.7  <--
+  attackers_a                    9.435     9.662   z  -1.7
+  attackers_b                    6.029     5.768   z   2.0  <--
+  block_choices_a                2.158     2.089   z   1.4
+  block_choices_b                2.432     2.485   z  -1.1
+  blockers_a                     1.577     1.497   z   1.5
+  blockers_b                     2.680     2.785   z  -0.4
+  decisions                    455.770   445.763   z   2.6  <--
+  flash_opp_a                    0.020     0.017   z   0.6
+  flash_opp_b                    0.002     0.003   z  -1.2
+  flash_own_a                    0.444     0.439   z   0.2
+  flash_own_b                    0.419     0.448   z  -1.5
+  instant_opp_a                  0.104     0.395   z -12.4  <--
+  instant_opp_b                  0.065     0.067   z  -0.3
+  instant_own_a                  1.587     2.460   z -15.0  <--
+  instant_own_b                  1.668     1.685   z  -0.4
+  instant_response_a             0.271     0.434   z  -8.6  <--
+  instant_response_b             0.221     0.212   z   0.6
+  life_a                        11.004    11.957   z  -3.1  <--
+  life_b                         1.484     0.826   z   2.3  <--
+  mulligans_a                    0.149     0.154   z  -0.3
+  mulligans_b                    0.144     0.142   z   0.3
+  no_blocks_a                    0.928     0.922   z   0.2
+  no_blocks_b                    0.799     0.823   z  -0.9
+  quick_not_taken_back_a         2.426     2.352   z   1.5
+  quick_not_taken_back_b         2.374     2.415   z  -0.8
+  starter_wins                   0.504     0.466   z   3.0  <--
+  taken_back_a                   0.000     2.192   z -28.2  <--
+  taken_back_b                   0.000     0.000   z   0.0
+  turns                         19.640    19.326   z   2.1  <--
+
+heur: 2000 games on Antikythera, 2000 on phase; ends [{'game_over': 1000}, {'game_over': 1000}] [{'game_over': 1000}, {'game_over': 999, 'object_cap': 1}]
+  a_starts                       0.498     0.751   z -17.1  <--
+  a_wins                         0.810     0.814   z  -0.3
+  attackers_a                    9.895    10.015   z  -0.6
+  attackers_b                    4.257     4.208   z   0.3
+  block_choices_a                1.788     1.826   z  -0.6
+  block_choices_b                2.404     2.384   z   0.3
+  blockers_a                     2.241     2.577   z  -1.0
+  blockers_b                     2.021     2.014   z   0.1
+  decisions                    483.534   473.437   z   1.6
+  flash_opp_a                    0.002     0.003   z  -0.8
+  flash_opp_b                    0.010     0.015   z  -1.2
+  flash_own_a                    0.460     0.457   z   0.1
+  flash_own_b                    0.438     0.404   z   1.4
+  instant_opp_a                  0.056     0.057   z  -0.1
+  instant_opp_b                  0.129     0.186   z  -3.8  <--
+  instant_own_a                  1.897     1.899   z  -0.1
+  instant_own_b                  1.512     1.904   z  -6.9  <--
+  instant_response_a             0.249     0.238   z   0.6
+  instant_response_b             0.208     0.251   z  -2.4  <--
+  life_a                        15.247    15.321   z  -0.2
+  life_b                        -0.512    -0.501   z  -0.0
+  mulligans_a                    0.153     0.146   z   0.5
+  mulligans_b                    0.994     1.005   z  -0.3
+  no_blocks_a                    0.511     0.515   z  -0.1
+  no_blocks_b                    0.814     0.792   z   0.7
+  quick_not_taken_back_a         2.662     2.653   z   0.1
+  quick_not_taken_back_b         2.297     2.212   z   1.3
+  starter_wins                   0.488     0.655   z -10.8  <--
+  taken_back_a                   0.000     0.000   z   0.0
+  taken_back_b                   0.000     1.006   z -29.6  <--
+  turns                         21.273    21.103   z   0.7

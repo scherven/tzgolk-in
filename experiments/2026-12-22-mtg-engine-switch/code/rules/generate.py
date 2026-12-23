@@ -22,7 +22,7 @@ class Card:
     def __init__(s, n, d):
         c = d.get(n.lower()) or d.get(n.split(' // ')[0].lower())
         s.name, t = n, c['card_type']
-        s.types, s.sub = set(t['core_types']), t['subtypes']
+        s.types, s.sub = set(t['core_types']), set(t['subtypes'])
         s.legendary = 'Legendary' in t['supertypes']
         s.text = c['oracle_text'] or ''
         q = c['toughness']
@@ -33,13 +33,16 @@ class Card:
         s.aura, s.equipment = 'Aura' in s.sub, 'Equipment' in s.sub
         s.instant = 'Instant' in s.types or bool(re.search(r'(^|\n)Flash\b', s.text))
         s.loyal = 'Planeswalker' in s.types
+        s.setup = not s.sub & {'Room', 'Saga'} and not re.search(r'(^|\n)Enchant player|You control enchanted', s.text)
+        s.mine = bool(re.search(r'(^|\n)Enchant [^\n]*you control', s.text))
 
 def position(r, i, cards, by, basics_only=False, focus=None, long=False):
     pool = [c for c in cards if c.name not in BASICS]
     spells = [c for c in pool if 'Land' not in c.types]
     lands = [c for c in pool if 'Land' in c.types]
     board = [c for c in spells if c.permanent and not c.star or c.star]
-    board = [c for c in board if c.permanent]
+    # Set up as they never are in a game: a Room with both doors locked, a Saga without lore counters, an Aura for a player, a creature that an Aura has just taken. They are cast instead.
+    board = [c for c in board if c.permanent and c.setup]
     active = r.randrange(2)
     creatures = [c for c in board if 'Creature' in c.types]
     sides = []
@@ -72,7 +75,7 @@ def position(r, i, cards, by, basics_only=False, focus=None, long=False):
     # Every card gets its turn as the one looked at.
     c = by[focus] if focus else spells[i % len(spells)]
     who = active if r.random() < .75 or not c.instant and not c.permanent else 1 - active
-    if c.permanent and r.random() < .5:
+    if c.permanent and c.setup and r.random() < .5:
         p = {'name': c.name}
         if c.empty: p['counters'] = {'+1/+1': 2}
         if c.loyal: p['counters'] = {'loyalty': r.randint(2, 9)}
@@ -90,7 +93,7 @@ def position(r, i, cards, by, basics_only=False, focus=None, long=False):
             x = by.get(p['name'])
             if x and (x.aura or x.equipment and r.random() < .5):
                 hosts = [(s, j) for s in range(2) for j, h in enumerate(sides[s]['board']) if h is not p and by.get(h['name']) and 'Creature' in by[h['name']].types
-                         and sum(g['name'] == h['name'] for z in sides for g in z['board']) == 1 and (x.aura or s == k) and h['name'] not in ('Progenitus',)]
+                         and sum(g['name'] == h['name'] for z in sides for g in z['board']) == 1 and (x.aura and not x.mine or s == k) and h['name'] not in ('Progenitus',)]
                 if hosts: p['host'] = r.choice(hosts)[0:2]; p['hostname'] = sides[p['host'][0]]['board'][p['host'][1]]['name']
                 elif x.aura: continue
             keep.append(p)
@@ -123,10 +126,10 @@ def position(r, i, cards, by, basics_only=False, focus=None, long=False):
     stages = ([play] if x < .2 else [play, play] if x < .32 else [play, combat] if x < .47 else [combat] if x < .6 else [combat, play] if x < .67 else [{'kind': 'respond'}] if x < .77
               else [turn] if x < .85 else [play, turn] if x < .92 else [turn, combat] if x < .96 else [combat, turn])
     if long:
-        # Three to five stages one after another: what an earlier play leaves behind (until end of turn, this turn, counted) meets later ones.
+        # As many more stages as `long` says (from, to), one after another: what an earlier play leaves behind (until end of turn, this turn, counted) meets later ones.
         fight = lambda: {'kind': 'combat', 'trick': r.choice([None, ['attackers', r.randrange(2)], ['blockers', r.randrange(2)], ['begin', r.randrange(2)]])}
         one = lambda: r.choice([play, play, play, {'kind': 'respond'}, fight(), {'kind': 'pass', 'trick': r.choice([None, ['end', 1 - active], ['upkeep', r.randrange(2)], ['main1', r.randrange(2)]])}])
-        stages = [dict(play)] + [dict(one()) for _ in range(r.randint(2, 4))]
+        stages = [dict(play)] + [dict(one()) for _ in range(r.randint(*long))]
     mana = sorted({p['name'] for s in sides for p in s['board'] if p['name'] in by and by[p['name']].mana} | {n for s in sides for z in ('hand', 'library', 'graveyard') for n in s[z] if n in by and by[n].mana})
     return {'id': i, 'seed': r.getrandbits(40), 'focus': c.name, 'active': active, 'turn': 6 + active, 'players': sides, 'stages': stages, 'mana': mana, 'keep': 2}
 
@@ -138,7 +141,7 @@ def pool(cards_file=CARDS, skip=None):
 
 if __name__ == '__main__':
     a = argparse.ArgumentParser(); a.add_argument('out'); a.add_argument('n', type=int); a.add_argument('seed', type=int)
-    a.add_argument('--cards', default=CARDS); a.add_argument('--skip'); a.add_argument('--focus'); a.add_argument('--long', action='store_true')
+    a.add_argument('--cards', default=CARDS); a.add_argument('--skip'); a.add_argument('--focus'); a.add_argument('--long', nargs='?', const='2,4', type=lambda t: tuple(map(int, t.split(','))))
     a = a.parse_args()
     cards, by = pool(a.cards, a.skip)
     with open(a.out, 'w') as f:

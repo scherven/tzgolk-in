@@ -156,6 +156,13 @@ Started 2026-12-22, about 15:00.
 
 **The PC's games on the Mac:** all 16,000 training games of its two pilots, recorded as deal and actions, replay here with the same result (`results/replay-pc-games.txt`). The long run still waits for the user's yes.
 
+**100,000 games and whole games in both engines** (2026-12-23, 01:40; `code/whole.py`, `results/whole.txt`; program of 585818e, engine a238c266):
+- 100,000 games, 57,962,953 decisions: no crash, no refused move; 18 cut off (all for more than 600 objects), 77 with an option without a name of its own. Two marked failed: Etali's free cast (above), and deal 1069035, where a creature still attacks a planeswalker that has left, which the check took for a card that doesn't exist (mended in the check by eb39dff).
+- floor against floor_random, 4,000 each: A wins 0.815 here, 0.797 on phase (z 1.9). heuristic against random, 2,000 each: 0.810 and 0.814 (z -0.3). Turns, attackers, blocks, mulligans alike.
+- **The old net (play-steps i00080) against the floor, 3,000 each: 0.729 here, 0.760 on phase, z -2.7: condition 4 isn't met.** Who starts isn't the reason: from the shares, A wins as often starting as not, in both engines.
+
+**Why the old net wins less here.** Guess: on phase it takes 2.2 casts a game back, which can't be done here. Test, written before the result: the same 3,000 deals on phase with taking back forbidden (`check games --take-back no`). The guess holds if that win rate is within 2 standard errors of the 0.729 here and more than 2 below the 0.760; if it stays near 0.760, there is a fault to find. In between: more games.
+
 ## Verdict
 
 

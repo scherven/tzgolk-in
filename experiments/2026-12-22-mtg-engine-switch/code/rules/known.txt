@@ -146,3 +146,12 @@ both differ, none shared | at begin cast Broken Wings | Bloom Tender; Elvish Arc
 both differ | cast Goblin Boarders | Involuntary Employment
 # phase 26: no reduction for a Wizard when cast with Tinybones
 option only in A | cast Arcane Epiphany from Exile | Tinybones, Bauble Burglar
+# phase 16: one of Burst Lightning and its copy does nothing
+only in P | cast Burst Lightning | Thousand-Year Storm
+# phase merges two legends that look alike (one is summoning sick)
+only in A | LegendRule
+# phase 4: Inspiring Paladin without abilities still gives first strike
+start differs | | Inspiring Paladin; Witness Protection
+# phase 4 with the other Aura
+both differ, none shared | cast | Inspiring Paladin; Imprisoned in the Moon
+both differ | cast | Inspiring Paladin; Imprisoned in the Moon

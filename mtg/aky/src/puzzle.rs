@@ -288,12 +288,18 @@ fn all_in(d: &Decision, i: usize) -> u8 {
 
 /// The action of a net, as `selfplay::runner` lets it play in an arena.
 pub(crate) fn net<G: selfplay::game::Game>(agent: &Agent<G>, g: &G, rng: &mut ChaCha8Rng) -> u16 {
-    let Agent::Net(net, temp, bias, style) = agent else { unreachable!("parsed as net:") };
-    let (mut legal, mut logits, mut value, mut probs) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut legal = Vec::new();
     g.legal(&mut legal);
-    net.evaluate_style(&[g], &[legal.as_slice()], *style, &mut Default::default(), &mut logits, &mut value);
+    net_among(agent, g, &legal, rng)
+}
+
+/// The net's choice among `legal`, some of what the game offers.
+pub(crate) fn net_among<G: selfplay::game::Game>(agent: &Agent<G>, g: &G, legal: &[u16], rng: &mut ChaCha8Rng) -> u16 {
+    let Agent::Net(net, temp, bias, style) = agent else { unreachable!("parsed as net:") };
+    let (mut logits, mut value, mut probs) = (Vec::new(), Vec::new(), Vec::new());
+    net.evaluate_style(&[g], &[legal], *style, &mut Default::default(), &mut logits, &mut value);
     if let Some(b) = bias {
-        let biased: Vec<f32> = logits.iter().zip(&legal).map(|(x, &a)| x + b[a as usize]).collect();
+        let biased: Vec<f32> = logits.iter().zip(legal).map(|(x, &a)| x + b[a as usize]).collect();
         if biased.iter().any(|x| x.is_finite()) {
             logits = biased;
         }

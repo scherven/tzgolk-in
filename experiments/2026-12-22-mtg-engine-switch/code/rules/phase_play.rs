@@ -222,7 +222,7 @@ fn mana_source(o: &engine::game::game_object::GameObject, mana: &[String]) -> bo
     is(o, CoreType::Land) || o.name == "Treasure" || mana.contains(&o.name)
 }
 
-/// Legendary, the subtypes, prowess and protection from colours, for the end positions only.
+/// Legendary, the subtypes, prowess, protection from colours, ward and whether it is new, for the end positions only.
 fn line(o: &engine::game::game_object::GameObject) -> String {
     let mut v: Vec<String> = o.card_types.subtypes.to_vec();
     if v.len() > 100 {
@@ -235,6 +235,12 @@ fn line(o: &engine::game::game_object::GameObject) -> String {
             if k.contains(d) {
                 v.push(n.into());
             }
+        }
+        if k.iter().any(|k| k.starts_with("Ward")) {
+            v.push("~ward".into());
+        }
+        if o.summoning_sick {
+            v.push("~new".into());
         }
     }
     if v.is_empty() || BASICS.contains(&o.name.as_str()) && v == [o.name.as_str()] { String::new() } else { format!(" <{}>", sorted(v)) }
@@ -262,6 +268,11 @@ fn leaf(s: &GameState, rng0: u128, mana: &[String]) -> String {
     let field: Vec<&_> = s.objects.values().filter(|o| o.zone == Zone::Battlefield && !o.is_emblem).collect();
     for p in 0..2 {
         out += &format!(" | mana{p} {}", field.iter().filter(|o| o.controller.0 == p && !o.tapped && mana_source(o, mana)).count());
+    }
+    // What this turn's effects ask for later: life gained and lost, cards drawn, lands played, spells cast.
+    for (p, x) in s.players.iter().enumerate() {
+        let casts = s.spells_cast_this_turn_by_player.get(&PlayerId(p as u8)).map_or(0, |v| v.len());
+        out += &format!(" | turn{p} gained={} lost={} drew={} lands={} casts={casts}", x.life_gained_this_turn, x.life_lost_this_turn, x.cards_drawn_this_turn, x.lands_played_this_turn);
     }
     let b: Vec<String> = field.iter().map(|o| text(s, o.id, false) + &line(o)).collect();
     out + " | board " + &board(b)
