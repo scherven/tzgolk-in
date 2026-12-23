@@ -2,6 +2,8 @@
 
 Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-engine-switch`. Reading notes with file and line: `mtg/data.nosync/engines/notes/*.md` (not in git).
 
+> **Coming, not to be done now:** the PC has five new pieces of floor advice and `MTG_FLOOR_OFF` in `mtg-ai` that aren't here yet (`mtg/data.nosync/engines/notes/floor-from-pc.md`). They are merged and carried over after the parts of `mtg/aky` are together; then the comparisons with phase run once more. Until then "phase's floor" means the one in this checkout.
+
 ## What stays the same, and what doesn't
 
 **Same meaning, same place.** For the same position, every input byte, sparse id and hidden input is what `mtg/ai/src/play.rs` writes on phase. For the same option, the action id and the option's features are the same. `spec()` is the same apart from
@@ -28,6 +30,7 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | Dividing a spell's damage (Chandra) | not asked, a known fault | asked | the rules |
 | A creature type to name (Banner of Kinship, Secluded Courtyard) | all of them, over 400, of which 63 have a place | those in my deck, then those on the battlefield, mine first, 63 at most; what is left out is counted | the rest can't matter, and which 63 of 400 had a place was the alphabet |
 | Banner of Kinship while its creature type is asked | on the battlefield already | on the stack still (in the library, if Genesis Wave puts it in), as Heraldic Banner in both engines while its colour is asked | it hasn't entered yet; this one card, one question |
+| An Aura that isn't cast, while what it enters attached to is asked | on the battlefield already, attached to nothing | where it comes from still (exile, graveyard, library) | it hasn't entered yet; one question in about 1,000 games |
 | Curator of Destinies' two piles | the opponent picks one of 4 fixed splits | card by card | phase leaves out legal choices |
 | Etali's free casts | one question: none or one of the cards, again after each | yes or no per card, then the order | same choices |
 | "You may pay" when I can't (Flamewake Phoenix) | not asked | asked, and yes does nothing | the engine's fault, not wished: it goes when `engine-requests.md` 4 is in |

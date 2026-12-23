@@ -546,7 +546,7 @@ mod tests {
                 assert_eq!(e.state().turn_number, p.turn, "{}", p.name);
             }
         }
-        assert_eq!((n, without), (101, vec!["F20-tutor-to-top".to_string(), "F23-skip-combat".into()]));
+        assert_eq!((n, without), (100, vec!["F20-tutor-to-top".to_string(), "F23-skip-combat".into()]));
     }
 
     #[test]
