@@ -469,6 +469,14 @@ mod tests {
         // A land with cycling: the other use stays open.
         let cycle = main_phase(vec![land(1, "Forest"), bear], vec![Act::Pass, Act::PlayLand(Id(1)), Act::Activate { source: Id(1), index: 1 }]);
         assert_eq!(told(&cycle, Told::default()).1.leans, [(0, Why::LandFirst)]);
+        // An ability of a land in play is no other use of the one in hand.
+        let mut in_play = cycle.clone();
+        in_play.objs.push(card(4, "Mutavault", Types::LAND, Zone::Battlefield, 0));
+        in_play.options[2] = Act::Activate { source: Id(4), index: 1 };
+        assert_eq!(told(&in_play, Told::default()).1.leans, [(0, Why::Land), (2, Why::Land)]);
+        // Nor is the land on the back of a spell a land drop to be made first.
+        let back = main_phase(vec![card(1, "Boggart Trawler", Types::CREATURE, Zone::Hand, 0)], vec![Act::Pass, Act::PlayLand(Id(1)), Act::Cast(Id(1))]);
+        assert_eq!(told(&back, Told::default()).1.leans, []);
     }
 
     #[test]
@@ -513,6 +521,33 @@ mod tests {
         assert_eq!((o.struck.len(), o.leans.len()), (0, 0));
     }
 
+    /// "You may pay": what it does for mana or a card isn't free, so to refuse isn't to do
+    /// nothing. The same with a target is.
+    #[test]
+    fn an_offer_that_costs_something_may_be_refused() {
+        let mut v = main_phase(vec![], vec![Act::Optional(true), Act::Optional(false)]);
+        let ask = |v: &View, paid| told(v, Told { outs: vec![Some(Outcome { paid, ..PLAIN }), Some(NOTHING)], ..Told::default() }).1.struck;
+        for w in [Waiting::OptionalEffectChoice, Waiting::OptionalCostChoice] {
+            v.ask.waiting = w;
+            assert_eq!((ask(&v, true), ask(&v, false)), (vec![], vec![(1, Why::Nothing)]), "{w:?}");
+        }
+        v.ask.waiting = Waiting::ModeChoice;
+        assert_eq!(ask(&v, true), [(1, Why::Nothing)]);
+    }
+
+    /// Up to twelve modes, values of X or offers are looked at; targets always.
+    #[test]
+    fn many_values_of_x_are_not_looked_at() {
+        let asked = |n: u32, w| {
+            let mut v = main_phase(vec![], (0..n).map(Act::X).collect());
+            v.ask.waiting = w;
+            told(&v, Told::default()).0.asked
+        };
+        assert_eq!([12, 13].map(|n| asked(n, Waiting::ChooseXValue)), [12, 0]);
+        assert_eq!([12, 13].map(|n| asked(n, Waiting::TargetSelection)), [12, 13]);
+        assert_eq!(asked(2, Waiting::SearchChoice), 0);
+    }
+
     #[test]
     fn a_sure_loss_is_struck_but_never_everything() {
         let v = main_phase(vec![], vec![Act::Optional(true), Act::Optional(false), Act::Branch(0)]);
@@ -533,6 +568,8 @@ mod tests {
         assert!(!can_answer(&with(Obj { activates: true, ..card(2, "x", Types::CREATURE, Zone::Battlefield, 0) }), 1));
         assert!(can_answer(&with(Obj { usable_there: true, ..card(2, "x", Types::SORCERY, Zone::Graveyard, 1) }), 1));
         assert!(can_answer(&with(Obj { face_down: true, ..card(2, "x", Types::CREATURE, Zone::Exile, 1) }), 1));
+        assert!(can_answer(&with(Obj { permitted: true, ..card(2, "x", Types::CREATURE, Zone::Exile, 1) }), 1));
+        assert!(!can_answer(&with(card(2, "x", Types::CREATURE, Zone::Exile, 1)), 1) && !can_answer(&with(card(2, "x", Types::SORCERY, Zone::Graveyard, 1)), 1));
         // My own hand: only what is quick. The opponent's: any card.
         assert!(!can_answer(&with(card(2, "x", Types::SORCERY, Zone::Hand, 0)), 0));
         assert!(can_answer(&with(card(2, "x", Types::INSTANT, Zone::Hand, 0)), 0));
