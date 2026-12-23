@@ -298,6 +298,23 @@ fn ward_asks_whether_to_pay() {
     assert_eq!(s.objects[*terror].damage, 2, "Shock has resolved");
 }
 
+/// Flamewake Phoenix comes back for {R}: whoever can't pay isn't asked.
+#[test]
+#[ignore = "waits for the engine (engine-requests.md 4): it offers `you may pay` to who can't"]
+fn what_cannot_be_paid_is_not_asked() {
+    for (land, asked) in [("Mountain", true), ("Forest", false)] {
+        let me = Side { graveyard: vec!["Flamewake Phoenix".into()], ..side(&["Shock", "Giant Growth"], &[land, "Craw Wurm"]) };
+        let mut l = at(me, side(&[], &["Forest"]), vec![]);
+        let mut seen = false;
+        while l.settle(1000) == Status::Ask(0) && matches!(step(&l), Step::PreCombatMain | Step::BeginCombat) {
+            seen |= matches!(l.waiting(), Waiting::OptionalEffectChoice | Waiting::UnlessPayment);
+            let mv = l.options().iter().find(|o| o.act == Act::Pass).unwrap_or(&l.options()[0]).mv.clone();
+            l.take(&mv).expect("taken");
+        }
+        assert_eq!(seen, asked, "{land}");
+    }
+}
+
 /// "Choose two": each two is one option, naming the printed modes.
 #[test]
 fn two_modes_are_one_option() {
@@ -378,6 +395,51 @@ fn crew_and_station_name_the_creature() {
         assert!(l.options().iter().all(|o| matches!(o.act, Act::Crew { with: Some(_), .. } | Act::Station { with: Some(_), .. })), "{:?}", l.options());
         assert!(l.counts.unknown.is_empty(), "{:?}", l.counts.unknown);
     }
+}
+
+/// Liliana's last ability: the opponent keeps one permanent of each type, asked type by
+/// type, and only where there is a choice.
+#[test]
+fn what_to_keep_is_asked_type_by_type() {
+    let lili = "Liliana, Dreadhorde General";
+    let their = side(&[], &["Forest", "Island", "Heraldic Banner", "Runeclaw Bear", "Craw Wurm"]);
+    let mut p = Position::new(side(&[], &["Swamp", lili]), their, vec![Do::ActivateNth(lili.into(), 2), Do::Resolve]);
+    p.more[0].counters = vec![(lili.into(), "loyalty".into(), 9)];
+    let mut l = p.to_aky(None).unwrap_or_else(|e| panic!("{e}"));
+    for (both, kept) in [(["Craw Wurm", "Runeclaw Bear"], "Runeclaw Bear"), (["Forest", "Island"], "Island")] {
+        assert_eq!((mtg_aky::eng::seat(&l.engine), l.waiting()), (Some(1), Waiting::CategoryChoice));
+        assert_eq!(named(&l), both.map(|n| vec![n.to_string()]));
+        select(&mut l, kept);
+    }
+    let s = l.engine.state();
+    let mut left: Vec<_> = s.battlefield.iter().filter(|&&o| s.objects[o].controller.0 == 1).map(|&o| s.name_of(o)).collect();
+    left.sort_unstable();
+    assert_eq!((left, l.counts.unknown.len()), (vec!["Heraldic Banner", "Island", "Runeclaw Bear"], 0));
+}
+
+/// Questions the rules branch adds (engine-api-changes.md 2, 6, 8, 16, 19), made by hand
+/// as it makes them: each has a name, and its options are told apart.
+#[test]
+fn questions_of_the_rules_branch_have_names() {
+    use antikythera_core::decision::{Choice, Decision, DecisionKind};
+    let l = at(side(&["Shock"], &["Mountain", "Runeclaw Bear"]), side(&[], &["Forest"]), vec![]);
+    let card = |n: &str| mtg_aky::cards::cards().pool.lookup(n).unwrap_or_else(|| panic!("no {n}"));
+    let ask = |def: &str, labels: &[&str]| {
+        let d = Decision {
+            player: antikythera_core::ids::PlayerId(0), kind: DecisionKind::ChooseOption { def: card(def) },
+            options: (0..labels.len()).map(Choice::Mode).collect(), labels: labels.iter().map(|l| l.to_string()).collect(),
+        };
+        let w = mtg_aky::layer::waiting(&l, &d);
+        (w, d.options.iter().map(|c| mtg_aky::layer::act(&l, &d, c, w.unwrap_or_else(|w| w))).collect::<Vec<_>>())
+    };
+    assert_eq!(ask("Think Twice", &["flashback given to it", "flashback its own, {2}{U}"]), (Ok(Waiting::CastingVariantChoice), vec![Act::CastVariant(0), Act::CastVariant(1)]));
+    assert_eq!(ask("Quilled Greatwurm", &["remove a stun counter", "remove a +1/+1 counter"]), (Ok(Waiting::RemoveCountersChoice), vec![Act::Branch(0), Act::Branch(1)]));
+    let (w, slots) = ask("Muldrotha, the Gravetide", &["cast it as the artifact", "cast it as the creature"]);
+    assert_eq!(w, Ok(Waiting::ChoosePermanentTypeSlot));
+    let told = |a: &Act| format!("{a:?}");
+    assert!(told(&slots[0]).contains("Artifact") && told(&slots[1]).contains("Creature"), "{slots:?}");
+    // What nobody foresaw is said, not guessed.
+    assert_eq!(ask("Shock", &["this", "that"]).0, Err(Waiting::ChooseOneOfBranch));
 }
 
 /// The cards the layer's table names are in the pool under those names.

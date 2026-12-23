@@ -13,6 +13,7 @@ use smallvec::SmallVec;
 use super::{land_face, Layer, Move, Opt};
 use crate::act::{Act, Other, Tgt, Val};
 use crate::cards::{ability_index, cards};
+use crate::differences::MOST_X;
 use crate::eng;
 use crate::names::text;
 use crate::steps;
@@ -218,13 +219,25 @@ pub fn waiting(layer: &Layer, d: &Decision) -> Result<Waiting, Waiting> {
                 w
             } else if unless(&effects(layer)) {
                 Waiting::UnlessPaymentChooseCost
-            } else if d.labels.first().is_some_and(|l| l.starts_with("cast ")) {
+            } else if labels(d, "cast ") {
                 Waiting::ModalFaceChoice
+            } else if labels(d, "flashback ") {
+                // Its own flashback cost or the one given to it (Think Twice beside Sphinx
+                // of Forgotten Lore).
+                Waiting::CastingVariantChoice
+            } else if labels(d, "remove a ") {
+                // Which kind of counter pays (Quilled Greatwurm).
+                Waiting::RemoveCountersChoice
             } else {
                 return Err(Waiting::ChooseOneOfBranch);
             }
         }
     })
+}
+
+/// Whether every option is labelled so.
+fn labels(d: &Decision, start: &str) -> bool {
+    !d.labels.is_empty() && d.labels.iter().all(|l| l.starts_with(start))
 }
 
 /// Whose question it is, when another decides for them.
@@ -358,6 +371,7 @@ pub fn act(layer: &Layer, d: &Decision, choice: &Choice, w: Waiting) -> Act {
                 other("ChoosePermanentTypeSlot", Vec::new(), vec![Val::Text(text("slot"), text(&slot))])
             }
             (_, Waiting::ModalFaceChoice) => Act::ModalFace(*i > 0),
+            (_, Waiting::CastingVariantChoice) => Act::CastVariant(number(*i)),
             _ => Act::Branch(number(*i)),
         },
         Choice::Accept | Choice::Decline => {
@@ -464,6 +478,11 @@ pub(super) fn splits(layer: &Layer) -> Vec<Opt> {
     };
     let acts = steps::splits(&split, !attacks(state, q.source), q.through.is_some(), q.as_unblocked.is_some());
     acts.into_iter().map(|act| Opt { mv: Move::Damage(mv(&act)), act }).collect()
+}
+
+/// The values of X offered: up to [`MOST_X`], as the design says.
+pub(super) fn numbers(d: &Decision) -> Vec<Move> {
+    (0u32..).zip(&d.options).filter(|(_, c)| !matches!(c, Choice::X(n) if *n > MOST_X)).map(|(k, _)| Move::Engine(k)).collect()
 }
 
 /// So many creature types have a place among the options.

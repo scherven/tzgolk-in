@@ -46,7 +46,7 @@
 //! - **Priority**: mana abilities are left out (`AbilityInfo::mana`). The
 //!   engine lists one `Activate` per card that could pay; the seat gets one per
 //!   (source, ability). Taking it when there are several payments steps nothing:
-//!   the next question is `PayCost` (`StationTarget` for a station) with one `Select` per card ([`Paying`]),
+//!   the next question is `PayCost` with one `Select` per card ([`Paying`]),
 //!   first what to sacrifice, then what to discard, where both are asked.
 //! - **Ways to cast**: one `Cast` per card. A card with several (`Cast`, `CastFree`,
 //!   `CastFace`, `CastEvoke`, ...) is `Move::Way`, which steps nothing either: the
@@ -66,8 +66,9 @@
 //!   Faces that are lands are `PlayLand`, and no way to cast.
 //! - **Crew, saddle** (`ActivatedAbility::cost.crew` above 0; `saddles()`): `Crew`
 //!   and `Saddle` instead of `Activate`; station is `Station`. The creatures are
-//!   asked for one at a time by the engine (`ChooseCard`): CrewVehicle, SaddleMount,
-//!   StationTarget with `Crew { of, with: Some(..) }`; `Done` is `Select([])`.
+//!   asked for one at a time by the engine (`ChooseCard`): CrewVehicle, SaddleMount
+//!   with `Crew { of, with: Some(..) }`; `Done` is `Select([])`. The one creature a
+//!   station taps is a payment as above: StationTarget, `Station { of, with: Some(..) }`.
 //! - **Several cards to pick** (discard 2, bottom, sacrifice 2): the engine asks
 //!   for one at a time, and so do we: `Select([card])`. Every card in hand
 //!   is an option, copies too.
@@ -77,15 +78,16 @@
 //!   top, so WHICH copy tells where in the library the card lies. The act names
 //!   the copy with the lowest number among those of that card in the library instead,
 //!   and the options are sorted by that; the move stays the engine's (the library is
-//!   shuffled afterwards, so the copies are the same). `Decline` is `Select([])`, left
-//!   out where the card says "must" (engine-decisions.md 11.4).
+//!   shuffled afterwards, so the copies are the same). `Decline` is `Select([])`, not
+//!   offered by the engine where the card must be found (from the rules branch on).
 //! - **Creature types** (`ChooseType`): the engine offers all of them, 405, and
 //!   there are 63 places. Offered are the creature types of my deck's cards and of
 //!   the permanents on the battlefield; were they more than 63, my deck's go first,
 //!   then my permanents', then the others', by text within each group. If there is
 //!   none, the first type by text alone (forced). They are listed by text, as phase
 //!   does. How many are left out is counted in [`Counts::cut`].
-//! - **X**: the engine's list, which ends at 30.
+//! - **X**: at most 30 ([`crate::differences::MOST_X`]). The engine's list ends there, too, until the rules
+//!   branch is in; from then on what is left out is counted in [`Counts::cut`].
 //! - **Triggers**: one at a time; `Act::OrderTriggers` holds the order so far.
 //!   The engine's `Trigger(i)` counts among those left, the act among all.
 //! - **Damage**: `steps::splits`, not the engine's list.
@@ -206,7 +208,7 @@ pub struct Counts {
     /// Declarations the rules didn't allow as made (`declare`), which happens in
     /// clean games: a statistic, not a fault.
     pub repaired: u32,
-    /// Options left out because there are too many (creature types): question
+    /// Options left out because there are too many (creature types, X): question
     /// -> how many in all. A statistic too.
     pub cut: BTreeMap<&'static str, u32>,
     /// Questions the tables don't know: "Kind / card" -> times. Expected empty.
@@ -369,7 +371,7 @@ impl Layer {
         let mut opts: Vec<Opt> = if let DecisionKind::AssignCombatDamage { .. } = d.kind {
             asks::splits(self)
         } else {
-            if d.kind == DecisionKind::ChooseType {
+            if matches!(d.kind, DecisionKind::ChooseType | DecisionKind::ChooseX { .. }) {
                 cut = d.options.len() - moves.len();
             }
             moves.into_iter().map(|mv| Opt { act: self.act(d, &mv, waiting), mv }).collect()
@@ -384,7 +386,8 @@ impl Layer {
             *self.counts.unknown.entry(u).or_default() += 1;
         }
         if cut > 0 {
-            *self.counts.cut.entry("ChooseType").or_default() += cut as u32;
+            let kind = if self.decision().kind == DecisionKind::ChooseType { "ChooseType" } else { "ChooseX" };
+            *self.counts.cut.entry(kind).or_default() += cut as u32;
         }
         self.opts = Some((waiting, opts));
     }
@@ -447,6 +450,7 @@ impl Layer {
             DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers => Vec::new(),
             DecisionKind::AssignCombatDamage { .. } => asks::splits(self).into_iter().map(|o| o.mv).collect(),
             DecisionKind::ChooseType => asks::types(self.engine.state(), d),
+            DecisionKind::ChooseX { .. } => asks::numbers(d),
             _ => (0..d.options.len() as u32).map(Move::Engine).collect(),
         }
     }
@@ -824,6 +828,18 @@ impl Ways {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The engine's list may go on; what is left out is counted by whoever lists.
+    #[test]
+    fn no_x_above_30_is_offered() {
+        let of = |most: u32| {
+            let e = eng::tests::bare();
+            let spell = e.state().players[0].hand[0];
+            asks::numbers(&Decision { player: PlayerId(0), kind: DecisionKind::ChooseX { spell }, options: (0..=most).map(Choice::X).collect(), labels: Vec::new() })
+        };
+        assert_eq!((of(3).len(), of(30).len(), of(31).len(), of(1000).len()), (4, 31, 31, 31));
+        assert_eq!(of(1000).last(), Some(&Move::Engine(30)));
+    }
 
     #[test]
     fn numbers_go_both_ways_and_new_cards_come_last() {

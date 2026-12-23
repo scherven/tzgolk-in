@@ -66,7 +66,7 @@ impl Difference {
     }
 }
 
-/// The largest X the engine offers.
+/// The largest X offered.
 pub const MOST_X: u32 = 30;
 
 /// The view our side should have, made from phase's: every difference that applies
