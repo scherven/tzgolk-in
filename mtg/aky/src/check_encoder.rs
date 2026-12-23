@@ -431,6 +431,8 @@ impl Tally {
                 if !wrong.is_empty() {
                     self.fail(&format!("{at}, bent"), wrong);
                 }
+                // Where amounts and card numbers are often the same.
+                self.compare_in_game(&o, &format!("{at}, bent"));
             }
             Err(No::Cant(why)) => *self.bent_cant.entry(why.split(':').take(if why.starts_with("unknown") { 2 } else { 1 }).collect::<String>()).or_default() += 1,
             Err(No::Wrong(why)) => self.fail(&format!("{at}, bent"), vec![why]),

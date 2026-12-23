@@ -347,10 +347,18 @@ pub fn bent(d: &PlayDecision, rng: &mut SmallRng) -> Option<PlayDecision> {
         if another || rng.gen_bool(0.5) {
             let of = |action| CandidateAction { action, metadata: ActionMetadata::for_actor(Some(me), TacticalClass::Utility) };
             let solid: Vec<ObjectId> = near.iter().copied().filter(|x| s.objects.get(x).is_some_and(|o| o.toughness(Reader::Outside).is_some())).collect();
-            candidates = (0..pick(&[2, 3, 8, 20, 70, 260], rng)).map(|_| of(action(&ids, &solid, rng))).collect();
+            candidates = (0..pick(&[2, 3, 8, 20, 70, 260], rng)).map(|_| of(action(&ids, &solid, rng))).collect::<Vec<_>>();
             if matches!(s.waiting_for, WaitingFor::AssignBlockerDamage { .. }) {
                 // An attacker's damage isn't split at that question.
                 candidates.retain(|c| !matches!(c.action, GameAction::AssignCombatDamage { .. }));
+            }
+            if let WaitingFor::AssignCombatDamage { blockers, .. } = &s.waiting_for {
+                // To those that block: enough to kill, or not.
+                candidates.extend((0..4).map(|_| {
+                    let to = blockers.iter().filter(|b| solid.contains(&b.blocker_id));
+                    let assignments = to.map(|b| (b.blocker_id, (b.lethal_minimum + 1).saturating_sub(rng.gen_range(0..3)))).collect();
+                    of(GameAction::AssignCombatDamage { mode: CombatDamageAssignmentMode::Normal, assignments, trample_damage: rng.gen_range(0..3), controller_damage: 0 })
+                }));
             }
         }
     }

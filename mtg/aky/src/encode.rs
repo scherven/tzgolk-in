@@ -510,6 +510,7 @@ mod tests {
         let mut d = decision(2);
         v.strike(1, Why::Loses);
         assert!(d.judged(&v).open && d.ids == [0, 1]);
+        assert_eq!(d.advice, [None, Some(Why::Idle)]);
         // A forced option is the only one left; one already gone forces nothing.
         let mut d = decision(3);
         v.force(2, Why::Wins);
