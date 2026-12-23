@@ -1,0 +1,37 @@
+aky 3000 [0.69, 0.71, 0.749, 0.756, 0.735, 0.736] [0.7293, 0.0081]
+phase 3000 [0.744, 0.742, 0.79, 0.766, 0.78, 0.737] [0.7598, 0.0079]
+phase, no take-back 3000 [0.714, 0.722, 0.752, 0.748, 0.724, 0.7] [0.7267, 0.008]
+
+ phase, no take-back against aky
+  a_starts                      0.430    0.508  z  -6.2
+  a_wins                        0.727    0.729  z  -0.2
+  decisions                   446.957  455.770  z  -2.3
+  flash_own_b                   0.458    0.419  z   2.0
+  starter_wins                  0.477    0.504  z  -2.2
+
+ phase, no take-back against phase
+  a_wins                        0.727    0.760  z  -2.9
+  attackers_a                   9.265    9.662  z  -3.0
+  attackers_b                   6.098    5.768  z   2.5
+  instant_opp_a                 0.109    0.395  z -12.1
+  instant_own_a                 1.596    2.460  z -14.8
+  instant_response_a            0.256    0.434  z  -9.6
+  life_a                       11.045   11.957  z  -3.0
+  life_b                        1.545    0.826  z   2.5
+  taken_back_a                  0.000    2.192  z -28.2
+
+ aky against phase
+  a_starts                      0.508    0.430  z   6.2
+  a_wins                        0.729    0.760  z  -2.7
+  attackers_b                   6.029    5.768  z   2.0
+  decisions                   455.770  445.763  z   2.6
+  instant_opp_a                 0.104    0.395  z -12.4
+  instant_own_a                 1.587    2.460  z -15.0
+  instant_response_a            0.271    0.434  z  -8.6
+  life_a                       11.004   11.957  z  -3.1
+  life_b                        1.484    0.826  z   2.3
+  starter_wins                  0.504    0.466  z   3.0
+  taken_back_a                  0.000    2.192  z -28.2
+  turns                        19.640   19.326  z   2.1
+yes-0 repeats net-phase-0 True [0.744, 0.02] [0.744, 0.02]
+aky-0 repeats net-aky-0 True [0.69, 0.021] [0.69, 0.021]

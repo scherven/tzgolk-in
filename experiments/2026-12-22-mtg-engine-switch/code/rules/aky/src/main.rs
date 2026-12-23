@@ -5,7 +5,7 @@ use antikythera_core::decision::{Choice, Decision, DecisionKind, StepResult};
 use antikythera_core::engine::{Engine, PlayerSetup, Setup, SetupPermanent};
 use antikythera_core::ids::{ObjId, PlayerId};
 use antikythera_core::mana::Color;
-use antikythera_core::state::{Chosen, GameResult, GameState, ObjKind, Target, Zone};
+use antikythera_core::state::{AltCast, Chosen, GameResult, GameState, ObjKind, Target, Zone};
 use antikythera_core::turn::Step;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -255,7 +255,7 @@ fn leaf(s: &GameState, over: Option<GameResult>, rng0: u128, mana: &[String]) ->
     }
     let ex: Vec<ObjId> = p[0].exile.iter().chain(&p[1].exile).copied().collect();
     // "*": someone may play it from there. Its counters (stash).
-    let may = |i: ObjId| s.exile_casts.as_ref().is_some_and(|e| e.playable.iter().any(|p| p.card == i));
+    let may = |i: ObjId| s.exile_casts.as_ref().is_some_and(|e| e.playable.iter().any(|p| p.card == i)) || s.obj(i).is_some_and(|o| o.alt == AltCast::Foretold);
     let ex: Vec<String> = ex.iter().flat_map(|i| names(s, &[*i]).into_iter().map(|n| n + if may(*i) { "*" } else { "" } + &s.obj(*i).map_or(String::new(), |o| o.counters.iter().filter(|(_, n)| *n > 0).map(|(k, n)| format!(" {}={n}", counter(*k))).collect::<String>()))).collect();
     out += &format!(" | exile {}", sorted(ex));
     let source = |id: ObjId| is_land(s, id) || name_of(s, id) == "Treasure" || mana.iter().any(|m| m == name_of(s, id));
@@ -581,7 +581,20 @@ fn walk(p: &Plan, w: &mut Out, mut e: Engine, mut done: bool, kinds: &BTreeSet<S
                 continue;
             }
             DecisionKind::DeclareBlockers => {
-                let pairs = blocks(&d);
+                let mut pairs = blocks(&d);
+                // With many blockers, blocks that must be made ("must be blocked if able") are offered alone first, the others after them.
+                let (mut x, mut now) = (e.clone(), d.clone());
+                while !now.options.iter().any(|c| matches!(c, Choice::Done | Choice::Blocks(_))) {
+                    let Some(i) = now.options.iter().position(|c| matches!(c, Choice::AddBlock { .. })) else { break };
+                    if x.step(i as u32).is_err() { break }
+                    let StepResult::Decision(n) = x.current().clone() else { break };
+                    if n.kind != DecisionKind::DeclareBlockers { break }
+                    pairs.extend(blocks(&n));
+                    now = n;
+                }
+                let mut seen = BTreeSet::new();
+                pairs.retain(|x| seen.insert(*x));
+                pairs.sort();
                 let mut ids: Vec<ObjId> = pairs.iter().map(|x| x.0).collect();
                 ids.dedup();
                 if p.collect == Collect::Block {
@@ -652,10 +665,10 @@ fn branch(p: &Plan, w: &mut Out, e: &Engine, o: u32, done: bool, kinds: &BTreeSe
     }
 }
 
-/// Phase names a split card or Room by its first half; here that half is a definition of its own.
+/// Phase names a split card or Room by its first half; here that half is a definition of its own, and there is a second whole one, the fused spell.
 fn find(pool: &CardPool, n: &str) -> Result<CardRef, String> {
     static WHOLE: std::sync::OnceLock<HashMap<String, CardRef>> = std::sync::OnceLock::new();
-    let whole = WHOLE.get_or_init(|| pool.iter().filter_map(|(r, d)| Some((d.name.split_once(" // ")?.0.to_string(), r))).collect());
+    let whole = WHOLE.get_or_init(|| pool.iter().filter_map(|(_, d)| Some((d.name.split_once(" // ")?.0.to_string(), pool.lookup(&d.name)?))).collect());
     let first = n.split(" // ").next().unwrap_or(n);
     pool.lookup(n).filter(|_| !whole.contains_key(n)).or_else(|| whole.get(first).copied()).or_else(|| pool.lookup(first)).ok_or(format!("no card {n}"))
 }

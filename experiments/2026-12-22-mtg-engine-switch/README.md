@@ -163,6 +163,8 @@ Started 2026-12-22, about 15:00.
 
 **Why the old net wins less here.** Guess: on phase it takes 2.2 casts a game back, which can't be done here. Test, written before the result: the same 3,000 deals on phase with taking back forbidden (`check games --take-back no`). The guess holds if that win rate is within 2 standard errors of the 0.729 here and more than 2 below the 0.760; if it stays near 0.760, there is a fault to find. In between: more games.
 
+**Result (02:08): the guess holds** (`code/notake.sh`, `code/notake.py`, `results/notake.txt`). The old net against the floor, 3,000 games each: phase 0.760; phase without taking back 0.727 (z -2.9 against that); Antikythera 0.729 (z -0.2 against phase without). Attackers, life and quick spells move to the numbers here too. Two parts played again as before gave the same games. So the net had learned to lean on a move that real Magic doesn't have either. For condition 4: met, with this one difference named. When nets of the two engines are compared, phase must be played with `--take-back no`, or its nets have a move more.
+
 ## Verdict
 
 

@@ -33,7 +33,7 @@ class Card:
         s.aura, s.equipment = 'Aura' in s.sub, 'Equipment' in s.sub
         s.instant = 'Instant' in s.types or bool(re.search(r'(^|\n)Flash\b', s.text))
         s.loyal = 'Planeswalker' in s.types
-        s.setup = not s.sub & {'Room', 'Saga'} and not re.search(r'(^|\n)Enchant player|You control enchanted', s.text)
+        s.setup = not s.sub & {'Room', 'Saga'} and not re.search(r'(^|\n)Enchant (player|land)|You control enchanted|can.t enter the battlefield', s.text)
         s.mine = bool(re.search(r'(^|\n)Enchant [^\n]*you control', s.text))
 
 def position(r, i, cards, by, basics_only=False, focus=None, long=False):
@@ -41,7 +41,7 @@ def position(r, i, cards, by, basics_only=False, focus=None, long=False):
     spells = [c for c in pool if 'Land' not in c.types]
     lands = [c for c in pool if 'Land' in c.types]
     board = [c for c in spells if c.permanent and not c.star or c.star]
-    # Set up as they never are in a game: a Room with both doors locked, a Saga without lore counters, an Aura for a player, a creature that an Aura has just taken. They are cast instead.
+    # Set up as they never are in a game: a Room with both doors locked, a Saga without lore counters, an Aura for a player, a creature that an Aura has just taken; or as the setup can't: an Aura on a land, what keeps phase from putting the rest there. They are cast instead.
     board = [c for c in board if c.permanent and c.setup]
     active = r.randrange(2)
     creatures = [c for c in board if 'Creature' in c.types]
