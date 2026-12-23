@@ -477,6 +477,31 @@ fn an_aura_that_enters_asks_for_its_host() {
     assert!(l.counts.unknown.is_empty(), "{:?}", l.counts.unknown);
 }
 
+/// The same when "exile ... until this leaves" ends, whatever ends it: destroyed, or taken
+/// back to the hand. The Aura's owner is asked; another card that comes back asks nothing.
+#[test]
+fn an_aura_that_comes_back_from_exile_asks_for_its_host() {
+    let board = ["Plains", "Plains", "Plains", "Plains", "Plains", "Island", "Island", "Cathar Commando", "Runeclaw Bear", "Craw Wurm"];
+    let ends = [
+        ("Cathar Commando", vec![Do::Activate("Cathar Commando".into())]),
+        ("Boomerang Basics", vec![Do::Cast("Boomerang Basics".into())]),
+    ];
+    for (how, end) in ends {
+        for (exiled, asked) in [("Pacifism", true), ("Serra Angel", false)] {
+            let me = side(&["Banishing Light", "Boomerang Basics"], &board);
+            let mut moves = vec![Do::Cast("Banishing Light".into()), Do::Resolve, Do::Target(exiled.into()), Do::Resolve];
+            moves.extend(end.iter().cloned());
+            moves.extend([Do::Target("Banishing Light".into()), Do::Resolve]);
+            let mut p = Position::new(me, side(&[], &["Forest", "Pacifism", "Serra Angel", "Swiftfoot Boots"]), moves);
+            p.more[1].attached = vec![("Pacifism".into(), "Craw Wurm".into())];
+            let l = p.to_aky(None).expect("a question");
+            assert!(l.counts.unknown.is_empty(), "{how}, {exiled}: {:?}", l.counts.unknown);
+            assert_eq!(l.waiting() == Waiting::ReturnAsAuraTarget, asked, "{how}, {exiled}: {:?}", l.waiting());
+            assert_eq!(mtg_aky::eng::seat(&l.engine), Some(u8::from(asked)), "{how}, {exiled}");
+        }
+    }
+}
+
 /// Every question kind of whole random games is known, every move is accepted, the
 /// options are in order and none twice, a look-ahead copy has the same moves, and the
 /// view can be made. Decks as people build them, and decks of any cards of the format.

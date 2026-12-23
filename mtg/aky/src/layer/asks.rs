@@ -257,12 +257,26 @@ fn arranges(layer: &Layer, d: &Decision) -> bool {
 }
 
 /// What an Aura enters attached to that isn't cast: permanents to choose from while an
-/// effect brings something into play or makes a copy. (What such effects choose to
-/// bring lies elsewhere.)
+/// effect brings something into play or makes a copy (what such effects choose to
+/// bring lies elsewhere), or while an Aura comes back from exile ([`comes_back`]).
 fn hosts(layer: &Layer, d: &Decision) -> bool {
     let state = eng::shown(&layer.engine);
     d.options.iter().all(|c| matches!(c, Choice::Target(Target::Object(id)) if state.objects.get(*id).is_some_and(|o| o.zone == Zone::Battlefield)))
-        && { let e = effects(layer); ["Battlefield", "CreateTokenCopy", "Dig {"].iter().any(|x| e.contains(x)) }
+        && (comes_back(layer, d) || { let e = effects(layer); ["Battlefield", "CreateTokenCopy", "Dig {"].iter().any(|x| e.contains(x)) })
+}
+
+/// Whether an Aura exiled "until this leaves" is on its way back, whatever made the
+/// other leave: in the middle of this action the link between the two has gone, the card
+/// lies in exile still, and the options are just what it can be attached to.
+fn comes_back(layer: &Layer, d: &Decision) -> bool {
+    let (before, now) = (layer.engine.state(), eng::shown(&layer.engine));
+    before.linked_exiles.iter().filter(|l| l.until && !l.to_hand && !now.linked_exiles.iter().any(|n| (n.source, n.card) == (l.source, l.card))).any(|l| {
+        let aura = now.objects.get(l.card).filter(|o| o.zone == Zone::Exile);
+        aura.and_then(|o| now.pool.get(o.def).enchant()).is_some_and(|spec| {
+            let legal = |h: &&ObjId| now.is_legal_attachment(spec, **h);
+            now.battlefield.iter().filter(legal).count() == d.options.len() && d.options.iter().all(|c| matches!(c, Choice::Target(Target::Object(id)) if legal(&id)))
+        })
+    })
 }
 
 /// The colour asked for is one of mana.

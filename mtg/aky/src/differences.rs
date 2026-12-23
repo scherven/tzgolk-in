@@ -36,6 +36,9 @@ pub enum Difference {
     /// stack still, or in the library it is put in from, as whatever else asks as it
     /// enters is in both engines.
     Entering,
+    /// What an Aura that isn't cast enters attached to: phase has it on the battlefield
+    /// already, attached to nothing; here it lies where it comes from still.
+    AuraEntering,
     /// Triggers of both players at once: phase asks each for an order before any is on the
     /// stack; here those of the player whose turn it is are there when the other is asked.
     TriggersBelow,
@@ -45,9 +48,9 @@ pub enum Difference {
 }
 
 impl Difference {
-    pub const ALL: [Difference; 9] = [
+    pub const ALL: [Difference; 10] = [
         Difference::CancelCast, Difference::OneAtATime, Difference::EverySubset, Difference::OneCopy, Difference::XUpTo30, Difference::CreatureTypes,
-        Difference::Entering, Difference::TriggersBelow, Difference::CardByCard,
+        Difference::Entering, Difference::AuraEntering, Difference::TriggersBelow, Difference::CardByCard,
     ];
 
     /// How its row in ENGINE_SWITCH.md begins.
@@ -60,6 +63,7 @@ impl Difference {
             Difference::XUpTo30 => "| X |",
             Difference::CreatureTypes => "| A creature type to name (",
             Difference::Entering => "| Banner of Kinship while its creature type is asked |",
+            Difference::AuraEntering => "| An Aura that isn't cast, while what it enters attached to is asked |",
             Difference::TriggersBelow => "| The other player's triggers while I order mine |",
             Difference::CardByCard => "| Etali's free casts |",
         }
@@ -71,8 +75,9 @@ pub const MOST_X: u32 = 30;
 
 /// The view our side should have, made from phase's: every difference that applies
 /// is applied, and named in the list (in the order of [`Difference::ALL`]). `ours` is
-/// asked for four things only: which of the creature types it offers, which card it offers
-/// to cast for free, what is on the stack or in a library still as it enters, and the
+/// asked for five things only: which of the creature types it offers, which card it offers
+/// to cast for free, what is on the stack or in a library still as it enters, where an
+/// Aura lies that is about to, and the
 /// triggers of the player whose turn it is that came with those to be ordered.
 pub fn agreed(theirs: &View, ours: &View) -> (View, Vec<Difference>) {
     let mut v = theirs.clone();
@@ -143,14 +148,20 @@ pub fn agreed(theirs: &View, ours: &View) -> (View, Vec<Difference>) {
             (o.zone, o.sick, o.rule, o.activates, o.pinned) = (Zone::Stack, false, false, false, false);
             used.push(Difference::Entering);
         }
-        // Put in from a library (Genesis Wave) it is there still, and as hidden as the rest of it.
-        let below = |o: &Obj| o.zone == Zone::Battlefield && !o.token && ours.obj(o.id).is_none() && {
-            let k = usize::from(o.owner);
-            ours.players[k].library == theirs.players[k].library + 1
-        };
-        if let Some(k) = v.objs.iter().position(below) {
-            v.players[usize::from(v.objs.remove(k).owner)].library += 1;
+        if back_to_the_library(&mut v, ours, theirs) {
             used.push(Difference::Entering);
+        }
+    }
+
+    if v.ask.waiting == Waiting::ReturnAsAuraTarget {
+        let comes_from = |o: &Obj| ours.obj(o.id).map(|x| x.zone).filter(|z| o.zone == Zone::Battlefield && matches!(z, Zone::Exile | Zone::Graveyard));
+        if let Some((k, zone)) = v.objs.iter().enumerate().find_map(|(k, o)| Some((k, comes_from(o)?))) {
+            let o = &mut v.objs[k];
+            (o.zone, o.sick, o.rule, o.activates, o.pinned) = (zone, false, false, false, false);
+            v.players[usize::from(o.owner)].graveyard += u32::from(zone == Zone::Graveyard);
+            used.push(Difference::AuraEntering);
+        } else if back_to_the_library(&mut v, ours, theirs) {
+            used.push(Difference::AuraEntering);
         }
     }
 
@@ -169,6 +180,18 @@ pub fn agreed(theirs: &View, ours: &View) -> (View, Vec<Difference>) {
     v.objs.retain(|o| o.zone != Zone::Library || named.contains(&o.id));
     v.order = creature_order(&v.objs);
     (v, used)
+}
+
+/// A card put in from a library (Genesis Wave) that phase has on the battlefield: here it
+/// is in the library still, and as hidden as the rest of it. Whether there was one.
+fn back_to_the_library(v: &mut View, ours: &View, theirs: &View) -> bool {
+    let below = |o: &Obj| o.zone == Zone::Battlefield && !o.token && ours.obj(o.id).is_none() && {
+        let k = usize::from(o.owner);
+        ours.players[k].library == theirs.players[k].library + 1
+    };
+    let Some(k) = v.objs.iter().position(below) else { return false };
+    v.players[usize::from(v.objs.remove(k).owner)].library += 1;
+    true
 }
 
 #[cfg(test)]
