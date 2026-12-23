@@ -7,6 +7,7 @@
 //! - `rules.rs`: [`judge`] and the rules that read a view.
 //! - `lookahead.rs`: playing an option out in a dealt world.
 //! - `doom.rs`: which options are a sure loss.
+//! - `spent.rs`: what a card that did nothing may still be good for.
 //! - `against.rs`: both floors on the same decisions, for the checks.
 //!
 //! Deliberate differences from phase's floor (all of them):
@@ -20,6 +21,7 @@ pub mod against;
 pub mod doom;
 pub mod lookahead;
 pub mod rules;
+pub mod spent;
 
 use std::collections::BTreeMap;
 

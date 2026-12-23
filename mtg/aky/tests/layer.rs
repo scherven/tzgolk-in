@@ -97,7 +97,8 @@ fn a_lone_blocker_and_menace() {
     assert_eq!((l.declare_nothing(), l.counts.repaired), (Ok(Move::Block(vec![])), 0));
 }
 
-/// Omniscience: one option to cast the card, then paying or not.
+/// Omniscience: one option to cast the card, then for free or not, in phase's order
+/// (`tests/reader.rs` compares it).
 #[test]
 fn the_way_to_cast_is_asked_after_the_card() {
     let mut l = at(side(&["Shock"], &["Mountain", "Omniscience"]), side(&[], &["Forest"]), vec![]);
@@ -107,8 +108,16 @@ fn the_way_to_cast_is_asked_after_the_card() {
     l.take(&casts[0].mv).expect("a cast");
     assert_eq!((l.settle(1000), l.waiting()), (Status::Ask(0), Waiting::CastingVariantChoice));
     assert_eq!(acts(&l), [Act::CastVariant(0), Act::CastVariant(1)]);
-    l.take(&l.options()[1].mv.clone()).expect("for free");
-    assert_eq!((l.settle(1000), l.waiting()), (Status::Ask(0), Waiting::TargetSelection));
+    for (way, tapped) in [(0, false), (1, true)] {
+        let mut l = l.clone();
+        l.take(&l.options()[way].mv.clone()).expect("a way");
+        assert_eq!((l.settle(1000), l.waiting()), (Status::Ask(0), Waiting::TargetSelection));
+        let at_me = l.options().iter().find(|o| o.act == Act::Target(Some(Tgt::Player(0)))).expect("me").mv.clone();
+        l.take(&at_me).expect("a target");
+        let s = l.engine.state();
+        let mountain = s.battlefield.iter().find(|o| s.name_of(**o) == "Mountain").expect("the land");
+        assert_eq!(s.objects[*mountain].tapped, tapped, "way {way}");
+    }
 }
 
 /// Two Forests and two Islands in the library: one option each and none, sorted,

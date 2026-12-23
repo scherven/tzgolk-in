@@ -206,3 +206,26 @@ fn no_card_is_beyond_the_reader() {
     }
     assert!(wrong.is_empty(), "{wrong:?}");
 }
+
+/// Which cards of FDN may gain by a card spent for nothing (`floor/spent.rs`), looked
+/// through by eye: they count, fetch or exile what lies in a graveyard, or go by the spells
+/// cast. With one of them about, "does nothing" is no ban. The rule reads the compiled
+/// cards; this list only shows a change of it.
+#[test]
+#[ignore = "needs MTG_FORMAT"]
+fn the_cards_that_use_what_is_spent() {
+    assert_eq!(std::env::var("MTG_FORMAT").as_deref(), Ok("set:FDN"), "the list is FDN's");
+    let mut found: Vec<&str> = mtg_ai::ctx::ctx().vocab.names.iter().filter(|n| cards().named(n).is_some_and(|c| cards().card(c).uses_spent)).map(String::as_str).collect();
+    found.sort_unstable();
+    let known: Vec<&str> = KNOWN_TO_USE.split(';').map(|n| n.trim()).collect();
+    assert_eq!(found, known);
+}
+
+const KNOWN_TO_USE: &str = "
+Abyssal Harvester; Alesha, Who Laughs at Fate; Ambush Wolf; Angel of Finality; Archmage of Runes; Balmor, Battlemage Captain; Billowing Shriekmass;
+Brineborn Cutthroat; Bulk Up; Cephalid Inkmage; Consuming Aberration; Crackling Cyclops; Crypt Feaster; Drake Hatcher; Dreadwing Scavenger;
+Electroduplicate; Elementalist Adept; Elvish Regrower; Fiend Artisan; Fiendish Panda; Firebrand Archer; Firespitter Whelp; Flamewake Phoenix;
+Heartfire Immolator; Inspiration from Beyond; Kaito, Cunning Infiltrator; Kiora, the Rising Tide; Kykar, Zephyr Awakener; Lightshell Duo;
+Macabre Waltz; Muldrotha, the Gravetide; Progenitus; Quilled Greatwurm; Raise the Past; Reassembling Skeleton; Revenge of the Rats; Rise of the Dark Realms;
+Rite of the Dragoncaller; Scavenging Ooze; Self-Reflection; Soul-Shackled Zombie; Sphinx of Forgotten Lore; Sun-Blessed Healer; Think Twice;
+Thousand-Year Storm; Tinybones, Bauble Burglar; Tolarian Terror; Vampire Soulcaller; Zombify; Zul Ashur, Lich Lord";

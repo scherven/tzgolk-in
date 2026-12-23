@@ -12,6 +12,7 @@ use antikythera_core::card::{WATCH_ATTACK, WATCH_DAMAGE};
 use antikythera_core::mana::Mana;
 use antikythera_core::state::Characteristics;
 
+use crate::floor::spent::text_uses_spent;
 use crate::names::{name, Name, HIDDEN};
 
 /// What is asked of one ability (floor.md 8.9).
@@ -76,6 +77,9 @@ pub struct CardInfo {
     pub basics: u8,
     /// `CardDef::mana_cost`'s mana value: X counts 0, a back face has its own.
     pub mana_value: u32,
+    /// It may gain by a card more in a graveyard or a spell more cast
+    /// (`floor::spent`). A card with several faces or levels: if one of them does.
+    pub uses_spent: bool,
     /// Its power and toughness are counted, in every zone (CR 604.3). The engine counts
     /// on the battlefield alone; elsewhere the reader does.
     pub counted: Counted,
@@ -138,15 +142,20 @@ impl Cards {
         self.names[usize::from(n.0.get()) - 1]
     }
 
+    /// The card of that name, no token or emblem. A two-part card is found by its whole
+    /// name or its front.
+    pub fn named(&self, n: &str) -> Option<CardRef> {
+        let card = |n: &str| self.pool.lookup(n).filter(|&r| !self.pool.get(r).token && !self.pool.get(r).emblem);
+        card(n).or_else(|| card(n.split(" // ").next().expect("a first part")))
+    }
+
     /// A deck list as the engine wants it. `Err`: the names it has no card for, or whose
-    /// card the reader can't read (`Counted::Unknown`; none in FDN), each once. A two-part card is found by its whole name or its front.
+    /// card the reader can't read (`Counted::Unknown`; none in FDN), each once.
     pub fn deck(&self, names: &[String]) -> Result<Vec<CardRef>, Vec<String>> {
         let mut missing: Vec<String> = Vec::new();
         let mut out = Vec::with_capacity(names.len());
         for n in names {
-            // A token or an emblem is no card.
-            let card = |n: &str| self.pool.lookup(n).filter(|&r| !self.pool.get(r).token && !self.pool.get(r).emblem && self.card(r).counted != Counted::Unknown);
-            match card(n).or_else(|| card(n.split(" // ").next().expect("a first part"))) {
+            match self.named(n).filter(|&r| self.card(r).counted != Counted::Unknown) {
                 Some(c) => out.push(c),
                 None if missing.contains(n) => {}
                 None => missing.push(n.clone()),
@@ -163,8 +172,10 @@ impl CardInfo {
             (Layout::Split, Some(&half)) => name(&pool.get(half).name),
             _ => full,
         };
+        let parts = d.faces.iter().chain(&d.stages).map(|&r| pool.get(r));
+        let uses_spent = std::iter::once(d).chain(parts).any(|d| text_uses_spent(&d.oracle_text));
         let basics = d.printed.as_ref().map_or(0, |c| basic_types(c)) | full.basic;
-        CardInfo { name: front, full, usable_there: usable_there(d), rule: d.self_cost.is_some() || d.target_cost.is_some() || d.cond_cost.is_some(), basics, mana_value: d.mana_cost.mana_value(), counted: counted(pool, d) }
+        CardInfo { name: front, full, usable_there: usable_there(d), rule: d.self_cost.is_some() || d.target_cost.is_some() || d.cond_cost.is_some(), basics, mana_value: d.mana_cost.mana_value(), uses_spent, counted: counted(pool, d) }
     }
 }
 
