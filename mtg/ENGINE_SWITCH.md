@@ -30,7 +30,7 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | X | up to what can be paid | the same, at most 30 | the engine's list ends there |
 | Dividing a spell's damage (Chandra) | not asked, a known fault | asked | the rules |
 | A creature type to name (Banner of Kinship, Secluded Courtyard) | all of them, over 400, of which 63 have a place | those in my deck, then those on the battlefield, mine first, 63 at most; what is left out is counted | the rest can't matter, and which 63 of 400 had a place was the alphabet |
-| Banner of Kinship while its creature type is asked | on the battlefield already | on the stack still, as Heraldic Banner in both engines while its colour is asked | it hasn't entered yet; this one card, one question |
+| Banner of Kinship while its creature type is asked | on the battlefield already | on the stack still (in the library, if Genesis Wave puts it in), as Heraldic Banner in both engines while its colour is asked | it hasn't entered yet; this one card, one question |
 | Curator of Destinies' two piles | the opponent picks one of 4 fixed splits | card by card | phase leaves out legal choices |
 | Etali's free casts | one question: none or one of the cards, again after each | yes or no per card, then the order | same choices |
 | "Unless" with several costs (Perforating Artist) | "no" first | the engine's order | same choices |

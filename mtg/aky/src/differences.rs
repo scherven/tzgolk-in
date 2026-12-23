@@ -12,7 +12,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::act::Act;
-use crate::view::{creature_order, Entry, Id, View, Zone};
+use crate::view::{creature_order, Entry, Id, Obj, View, Zone};
 use crate::waiting::Waiting;
 
 /// One row of ENGINE_SWITCH.md's table that changes the options of a question.
@@ -33,7 +33,8 @@ pub enum Difference {
     CreatureTypes,
     /// A creature type asked for as something enters, if its counters are counted by
     /// it (Banner of Kinship): phase has it on the battlefield already; here it is on the
-    /// stack still, as whatever else asks as it enters is in both engines.
+    /// stack still, or in the library it is put in from, as whatever else asks as it
+    /// enters is in both engines.
     Entering,
     /// Triggers of both players at once: phase asks each for an order before any is on the
     /// stack; here those of the player whose turn it is are there when the other is asked.
@@ -71,8 +72,8 @@ pub const MOST_X: u32 = 30;
 /// The view our side should have, made from phase's: every difference that applies
 /// is applied, and named in the list (in the order of [`Difference::ALL`]). `ours` is
 /// asked for four things only: which of the creature types it offers, which card it offers
-/// to cast for free, what is on the stack still as it enters, and the triggers of the player whose turn it is that came
-/// with those to be ordered.
+/// to cast for free, what is on the stack or in a library still as it enters, and the
+/// triggers of the player whose turn it is that came with those to be ordered.
 pub fn agreed(theirs: &View, ours: &View) -> (View, Vec<Difference>) {
     let mut v = theirs.clone();
     let mut used = Vec::new();
@@ -142,6 +143,15 @@ pub fn agreed(theirs: &View, ours: &View) -> (View, Vec<Difference>) {
             (o.zone, o.sick, o.rule, o.activates, o.pinned) = (Zone::Stack, false, false, false, false);
             used.push(Difference::Entering);
         }
+        // Put in from a library (Genesis Wave) it is there still, and as hidden as the rest of it.
+        let below = |o: &Obj| o.zone == Zone::Battlefield && !o.token && ours.obj(o.id).is_none() && {
+            let k = usize::from(o.owner);
+            ours.players[k].library == theirs.players[k].library + 1
+        };
+        if let Some(k) = v.objs.iter().position(below) {
+            v.players[usize::from(v.objs.remove(k).owner)].library += 1;
+            used.push(Difference::Entering);
+        }
     }
 
     if v.ask.waiting == Waiting::OrderTriggers && v.active != v.me && ours.stack.len() > v.stack.len() {
@@ -166,7 +176,6 @@ mod tests {
     use super::*;
     use crate::names::tests::plain;
     use crate::view::tests::empty;
-    use crate::view::Obj;
 
     fn view(waiting: Waiting, options: Vec<Act>) -> View {
         let mut v = empty();
