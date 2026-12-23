@@ -65,6 +65,9 @@ Candidate rules:
 All five candidates pass the 0.1-a-game bar. The fact bytes don't see tricks, tapping or triggers, so "against the rule" is
 the net's choice by the numbers, not proof of a mistake.
 
+**Changed 22:10, before the run started:** it uses the program with the four new pieces of combat advice
+(`2026-12-22-mtg-floor-combat-advice`), so the per-reason counts cover them too.
+
 **Floor run** `fl-g85-s1` (questions 3 and 4): queued in job `sets-lab` behind the attack-menu runs; not started when this was
 written.
 

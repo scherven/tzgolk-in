@@ -5,7 +5,7 @@ area: mtg
 kind: test
 status: done
 started: 2026-12-22 22:05
-ended: 2026-12-22 22:25
+ended: 2026-12-22 22:10
 machine: pc
 asked_by: user
 recorded: live
