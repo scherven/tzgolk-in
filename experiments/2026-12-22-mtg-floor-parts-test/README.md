@@ -3,9 +3,9 @@ id: 2026-12-22-mtg-floor-parts-test
 title: Which parts of the floor help a net learn: floor, no floor, facts only, advice only, and groups left out (on phase)
 area: mtg
 kind: test
-status: running
+status: stopped
 started: 2026-12-22 23:10
-ended: 
+ended: 2026-12-23 00:23
 machine: pc
 asked_by: user
 recorded: live
@@ -61,9 +61,15 @@ Set before the start.
 - `Bfloor`, the heuristic matches and the per-reason counts ("taken") are for information.
 
 ## Results
+Stopped at 00:23 on 2026-12-23, before any comparison: the user asked for the test on Antikythera, and the corrected player
+arrived. Played until then: `fp-a1` whole (40 updates, 89 s an update), `fp-b1` to update 35 of 150 (19 s an update). No
+match between arms was played. The job's results folder also holds the two attack-menu matches of
+`2026-12-22-mtg-attack-sets`.
 
 ## Verdict
+None. The question is answered on Antikythera in `2026-12-23-mtg-floor-parts-test-aky`.
 
 ## Next
+Nothing planned on phase. The job is kept and would go on with `trainctl.py start fp-lab`.
 
 ## Sources
