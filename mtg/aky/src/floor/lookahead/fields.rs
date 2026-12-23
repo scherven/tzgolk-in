@@ -68,6 +68,7 @@ fields! { of_state, GameState, "GameState";
         next_serial dealt_cards next_timestamp batch_from batch_kind resolution_number doing_once token_pt
         // Whose turn it is to act, and what is on the stack: a line ends with nothing there.
         active_player starting_player starting_life priority consecutive_passes stack pending_triggers entering entering_chosen watch_chosen
+        entering_is counting_entry held_lifelink lifelink_keep
         held_enters held_keep failed_batches lookback this_way linking lasting effect_controller modular_putting restart restart_return
         // About spells and abilities on the stack, and how they were paid for.
         x_values spell_gains spell_counters spell_bloodthirst spell_colors spell_grants divisions splices ninjutsu harmonized conspire_taps hand_exile_picks
@@ -101,6 +102,7 @@ fields! { of_state, GameState, "GameState";
 
 fields! { of_player, PlayerState, "PlayerState";
     counted energy extra_land_plays max_hand_size no_max_hand_until skip_draw skip_combat skip_creature_untap skip_untap skip_turns skip_combat_this_turn
+        skip_combats_next_turn skip_all_combats
         keep_red_turn lost;
     elsewhere life poison library hand graveyard exile mana_pool;
     book sideboard outside lands_played_this_turn turns_begun began_extra_turn flashback_in_graveyard adventures_in_exile exile_cast_cards first_spell
