@@ -91,6 +91,7 @@ fn phase_asks_what_the_positions_say() {
     assert!(wrong.is_empty(), "{} positions:\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// SHOW=name prints both views of the positions with that in their name.
 /// `both_engines_give_the_same_view` for the reader alone, without the layer: the
 /// name of the question, its options, mulligans and `before` are taken from phase, all
 /// else is read here.
@@ -110,6 +111,9 @@ fn compare_reader(p: &Position) -> Result<Vec<String>, String> {
     let bare = from_aky::read(&layer, theirs.ask.waiting, Vec::new(), &deck);
     let options = walk::named_here(&options, &theirs, &bare, &state, &layer)?;
     let ours = from_aky::read(&layer, theirs.ask.waiting, options, &deck);
+    if std::env::var("SHOW").is_ok_and(|n| p.name.contains(&n)) {
+        println!("{}\nphase {}\nhere  {}", p.name, serde_json::to_string(&theirs).expect("JSON"), serde_json::to_string(&ours).expect("JSON"));
+    }
     // Only the layer knows which creature types to offer: those of phase, all.
     let (wanted, used) = agreed(&theirs, &ours);
     let mut wrong: Vec<String> = ours.faults().into_iter().map(|f| format!("our view: {f}")).collect();

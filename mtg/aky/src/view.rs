@@ -276,7 +276,8 @@ pub struct Player {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Attacker {
     pub id: Id,
-    /// The planeswalker or battle attacked; None: the player.
+    /// The planeswalker or battle attacked; None: the player. The one id that may be of no card
+    /// in `objs`: of a token that has left while it was attacked.
     pub at: Option<Id>,
     pub blocked: bool,
     /// Ascending.
@@ -469,7 +470,9 @@ impl View {
             }
         }
         let mut lost = std::collections::BTreeSet::new();
-        self.clone().each_id(&mut |id| {
+        let mut v = self.clone();
+        v.combat.iter_mut().flat_map(|c| &mut c.attackers).for_each(|a| a.at = None);
+        v.each_id(&mut |id| {
             if self.obj(*id).is_none() {
                 lost.insert(*id);
             }
@@ -493,6 +496,12 @@ impl View {
             // An id no object has is kept recognisable, and equal in no other view.
             *id = ids.binary_search(id).map_or(Id(u32::MAX - id.0), |i| Id(i as u32));
         });
+        // But for a token that was attacked and has left: each engine gave it its own number.
+        for at in v.combat.iter_mut().flat_map(|c| &mut c.attackers).filter_map(|a| a.at.as_mut()) {
+            if at.0 as usize >= ids.len() {
+                *at = Id(u32::MAX);
+            }
+        }
         v
     }
 
@@ -546,6 +555,27 @@ pub(crate) mod tests {
         assert_eq!(v.creatures(1).len(), 1);
         v.options = vec![Act::Cast(Id(9))];
         assert_eq!(v.faults(), ["ids without a card: {Id(9)}"]);
+    }
+
+    /// A token of a planeswalker that was attacked is gone altogether: no fault, and as good
+    /// as any other number of such a token.
+    #[test]
+    fn an_attacked_token_that_left_has_no_card() {
+        let fight = |at| {
+            let mut v = empty();
+            v.objs = vec![Obj { types: Types(Types::CREATURE), ..Obj::plain(Id(4), plain("Bear"), Zone::Battlefield, 0) }];
+            v.order = creature_order(&v.objs);
+            v.combat = Some(Combat { attackers: vec![Attacker { id: Id(4), at, blocked: false, blockers: vec![] }], ..Combat::default() });
+            v
+        };
+        let gone = fight(Some(Id(110)));
+        assert_eq!(gone.faults(), Vec::<String>::new());
+        assert_eq!(gone.ranked(), fight(Some(Id(200))).ranked());
+        assert_ne!(gone.ranked(), fight(None).ranked());
+        assert_ne!(gone.ranked(), fight(Some(Id(4))).ranked());
+        let mut v = gone;
+        v.combat.as_mut().expect("a fight").blockers.push(Id(110));
+        assert_eq!(v.faults(), ["ids without a card: {Id(110)}"]);
     }
 
     fn declare(n: usize) -> Declare {

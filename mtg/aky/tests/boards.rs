@@ -158,7 +158,10 @@ fn cast(cards: &Cards, seed: u64, met: &mut BTreeMap<String, u32>) -> Result<(),
                 Do::Cast(casts.choose(r).expect("one").clone())
             }
         } else {
-            let list: Vec<Do> = v.options.iter().filter_map(|a| words(&b, a)).collect();
+            let mut list: Vec<Do> = v.options.iter().filter_map(|a| words(&b, a)).collect();
+            // A card with another name now (Witness Protection) goes by its own when a move is made.
+            let g = eng::shown(&b.here.engine);
+            list.retain(|m| if let Do::Target(n) | Do::Select(n) = m { g.battlefield.iter().filter(|&&o| g.name_of_or_lki(o) == n).count() < 2 } else { true });
             // Of two with one name each engine might take another.
             let clear: Vec<&Do> = list.iter().filter(|m| list.iter().filter(|n| n == m).count() == 1).collect();
             let Some(m) = clear.choose(r) else { return Err(Stop::Other(format!("no clear answer at {:?}", v.ask.waiting))) };

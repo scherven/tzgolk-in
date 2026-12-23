@@ -236,7 +236,7 @@ impl Both {
             return Err(Stop::Other("a Treasure spent in one of them".into()));
         }
         // What it made may be spent after it has died.
-        let many = ours.objs.iter().any(|o| (o.tapped || o.zone == Zone::Graveyard) && matches!(o.name.text, "Bloom Tender" | "Elvish Archdruid"));
+        let many = wanted.objs.iter().chain(&ours.objs).any(|o| (o.tapped || o.zone == Zone::Graveyard) && matches!(o.name.text, "Bloom Tender" | "Elvish Archdruid"));
         let (mut other, mut which, mut seen) = (0i32, Vec::new(), Vec::new());
         // A token has another number here, but the same place.
         let same = wanted.objs.len() == ours.objs.len();
@@ -287,11 +287,6 @@ impl Both {
             if library.len() != q.library.len() && all.0 == all.1 && s.battlefield.iter().any(|&o| matches!(s.name_of(o), "Sphinx's Tutelage" | "Consuming Aberration")) {
                 return Err(Stop::Other("other cards milled from a library just shuffled".into()));
             }
-        }
-        // A first-strike step for nobody: phase has one for a creature that has left, the engine
-        // none for a blocker whose attacker has left. One of the two has dealt its damage.
-        if ours.step == mtg_aky::view::Step::CombatDamage && s.combat.as_ref().is_some_and(|c| !c.had_first_strike_step) && wrong.iter().all(|w| w.contains(".life: ")) && ours.objs.iter().any(|o| o.name.text == "Embercleave") {
-            return Err(Stop::Other("rules: a first-strike step in which nobody strikes, in one of the two".into()));
         }
         if let Some(why) = known(&wrong, &wanted, &ours) {
             return Err(Stop::Other(format!("rules: {why}")));
@@ -402,7 +397,16 @@ impl Both {
         let there = self.there.stack.iter().map(|e| matches!(e.kind, engine::types::game_state::StackEntryKind::Spell { .. }));
         // What resolves has left phase's.
         let top = eng::resolving(&self.here.engine);
-        there.eq(s.stack.iter().filter(|&&o| Some(o) != top).map(|&o| s.objects[o].ability.is_none()))
+        if !there.eq(s.stack.iter().filter(|&&o| Some(o) != top).map(|&o| s.objects[o].ability.is_none())) {
+            return false;
+        }
+        // Of as many abilities another may be on top: phase gives priority to who chose a
+        // trigger's target, not to the active player, and so has gone on by one.
+        self.there.stack.iter().zip(s.stack.iter().filter(|&&o| Some(o) != top)).all(|(e, &o)| {
+            let Some(a) = &s.objects[o].ability else { return true };
+            let (there, here) = (self.there.objects.get(&e.source_id).map(|o| o.name.as_str()), s.name_of_or_lki(a.source));
+            there.is_none_or(|n| n == here || here == "?" || n == "Legitimate Businessperson")
+        })
     }
 
     /// The engine deals the hidden cards anew: the view stays as it is. Whether the other
@@ -520,14 +524,8 @@ fn known(wrong: &[String], theirs: &View, ours: &View) -> Option<&'static str> {
     if only(&|w| w.contains("more permanents tapped here")) && ours.objs.iter().any(|o| o.name.text == "Soulstone Sanctuary" && o.zone == Zone::Graveyard) {
         return Some("no rule: a land tapped for mana in one of the two has died");
     }
-    if ours.ask.waiting == Waiting::ReplacementChoice && only(&|w| w.contains(").damage: 0 | ")) {
-        return Some("a fight: ours asks how to prevent one's damage when the other's is dealt already");
-    }
-    if has(ours, "Cat Collector") && count(theirs, "Cat") == count(ours, "Cat") + 1 {
+    if has(ours, "Cat Collector") && count(theirs, "Cat") > count(ours, "Cat") {
         return Some("Cat Collector: phase counts from its own arrival whether life was gained for the first time this turn");
-    }
-    if has(ours, "Fishing Pole") && count(ours, "Fish") > count(theirs, "Fish") && cards(ours) - cards(theirs) == count(ours, "Fish") - count(theirs, "Fish") {
-        return Some("Fishing Pole: ours makes a Fish without a bait counter to remove");
     }
     for n in ["Dreadwing Scavenger", "Billowing Shriekmass"] {
         let six = ours.objs.iter().any(|o| o.name.text == n && o.zone == Zone::Battlefield && ours.players[usize::from(o.controller)].graveyard < 7);
@@ -547,20 +545,42 @@ fn known(wrong: &[String], theirs: &View, ours: &View) -> Option<&'static str> {
     if has(ours, "Imprisoned in the Moon") && ours.objs.iter().any(moon) && only(&|w| w.contains(").keys")) {
         return Some("Imprisoned in the Moon: phase goes on giving what Gnarlid Colony or Inspiring Paladin gave");
     }
+    if has(ours, "Bloodthirsty Conqueror") && only(&|w| w.contains("].life: ")) {
+        return Some("Bloodthirsty Conqueror: phase triggers once for each creature that deals damage");
+    }
+    let moon = |o: &Obj| o.name.text == "Dreadwing Scavenger" && o.zone == Zone::Battlefield && !o.is(Types::CREATURE);
+    if has(ours, "Imprisoned in the Moon") && ours.objs.iter().any(moon) && only(&|w| w.contains("(Dreadwing Scavenger).")) {
+        return Some("Imprisoned in the Moon: phase leaves Dreadwing Scavenger what threshold gives it");
+    }
+    if has(ours, "Goblin Boarders") && ours.objs.iter().any(|o| o.name.text == "Rise of the Dark Realms" && o.zone == Zone::Graveyard) && only(&|w| w.contains("(Goblin Boarders).") || w.contains(".order[")) {
+        return Some("Goblin Boarders: phase forgets raid when it comes from the opponent's graveyard");
+    }
+    // Asked for in engine-requests.md; each to go when it is there.
+    if has(ours, "Fishing Pole") && count(ours, "Fish") > count(theirs, "Fish") && cards(ours) - cards(theirs) == count(ours, "Fish") - count(theirs, "Fish") {
+        return Some("Fishing Pole: ours makes a Fish without a bait counter to remove");
+    }
+    if ours.ask.waiting == Waiting::ReplacementChoice && only(&|w| w.contains(").damage: 0 | ")) {
+        return Some("a fight: ours asks how to prevent one's damage when the other's is dealt already");
+    }
+    if count(ours, "Abyssal Harvester") == count(theirs, "Abyssal Harvester") + 1 && cards(ours) == cards(theirs) + 1 {
+        return Some("Abyssal Harvester: a token of itself that made another stays, ours takes only the rest for other Nightmares");
+    }
+    // Several of one name, each its own cost.
+    if count(ours, "Fishing Pole") > 1 && only(&|w| w.contains("(Fishing Pole).tapped: ") || w.contains("(Fishing Pole).counters: ")) {
+        return Some("no rule: which of several Fishing Poles was tapped, and has the counter");
+    }
+    // State-based actions happen at once, so either order of asking and burying will do.
+    let doomed = |o: &Obj| o.is(Types::CREATURE) && o.toughness <= o.damage as i32 || count(ours, o.name.text) > 1;
+    // A token has another number here.
+    let gone = |o: &&Obj| !o.token && o.zone == Zone::Battlefield && theirs.obj(o.id).is_none_or(|t| t.zone != Zone::Battlefield);
+    if ours.ask.waiting == Waiting::ChooseLegend && ours.objs.iter().any(|o| gone(&o)) && ours.objs.iter().filter(gone).all(doomed) && only(&|w| [".objs: ", ".order[", "].graveyard: "].iter().any(|x| w.contains(x))) {
+        return Some("a legend rule: phase has buried what dies with it, or lost to another such choice, before it asks");
+    }
     if has(ours, "Legitimate Businessperson") && only(&|w| w.contains(").keys")) {
         return Some("Witness Protection: phase goes on giving what Gnarlid Colony gave, ours leaves Skyknight Squire the flying it gives itself");
     }
-    if has(ours, "Legitimate Businessperson") && only(&|w| w.contains(".declare.")) {
-        return Some("Witness Protection: ours takes off \"can't block this turn\" with the abilities");
-    }
     if ["Fiendish Panda", "Ajani's Pridemate", "Exemplar of Light"].iter().any(|n| only(&|w| [".counters", ".power", ".toughness"].iter().any(|x| w.contains(&format!("({n}){x}"))))) {
         return Some("lifelink over several creatures: phase gains life once for each, and triggers as often");
-    }
-    if has(ours, "Valkyrie's Call") && theirs.stack.iter().any(|e| e.name.is_some_and(|n| n.text == "Youthful Valkyrie")) && !ours.stack.iter().any(|e| e.name.is_some_and(|n| n.text == "Youthful Valkyrie")) {
-        return Some("Valkyrie's Call: ours makes no Angel of what enters (Youthful Valkyrie)");
-    }
-    if has(ours, "Valkyrie's Call") && only(&|w| [").keys", ").counters", ").power", ").toughness", ".order"].iter().any(|x| w.contains(x))) {
-        return Some("Valkyrie's Call: ours makes no Angel of what enters (Giada, Font of Hope), and gives flying to a card that has gone back by itself");
     }
     if count(theirs, "Soulstone Sanctuary") == count(ours, "Soulstone Sanctuary") + 1 && count(ours, "Legitimate Businessperson") == count(theirs, "Legitimate Businessperson") + 1 {
         return Some("Witness Protection on a land that is a creature this turn: it stays what it was on phase");
