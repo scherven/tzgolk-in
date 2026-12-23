@@ -21,6 +21,7 @@
 //! - Payments and ways to cast: every one is looked at, any that may live makes the
 //!   option live. phase calls such an option alive without looking, so it says "dead"
 //!   less often there.
+//! - The order of my own triggers: every one is looked at; phase calls it alive.
 //! - Damage splits of the opponent: only phase's own and the one with the most
 //!   damage to me; if either lets me live, I may live. (Another one that spares me isn't
 //!   looked for, nor on phase: the opponent would have to choose not to win.)
@@ -76,8 +77,16 @@ fn attacked(s: &GameState, me: u8) -> bool {
 
 /// Per option (of the question, or of `step` of my block) whether it is a sure loss.
 /// `world`: the world of the decision, `more(k)` another one, each made by
-/// `Layer::deal`; if one can't be dealt no option is called dead.
+/// `Layer::deal`; if one can't be dealt no option is called dead. If all are lost, none
+/// is: there is nothing left to choose between.
 pub fn doomed(world: &Layer, more: &mut dyn FnMut(u64, &mut Trouble) -> Option<Layer>, view: &View, step: Option<&Declaration>, trouble: &mut Trouble) -> Vec<bool> {
+    let out = lost(world, more, view, step, BUDGET, trouble);
+    if out.contains(&false) { out } else { vec![false; out.len()] }
+}
+
+/// [`doomed`] before that last word: all true where every option loses. `budget`:
+/// questions per option and world (the tests ask with more, to tell what it hides).
+pub fn lost(world: &Layer, more: &mut dyn FnMut(u64, &mut Trouble) -> Option<Layer>, view: &View, step: Option<&Declaration>, budget: u32, trouble: &mut Trouble) -> Vec<bool> {
     let me = view.me;
     let n = step.map_or(world.options().len(), |d| d.options().len());
     let none = vec![false; n];
@@ -89,7 +98,7 @@ pub fn doomed(world: &Layer, more: &mut dyn FnMut(u64, &mut Trouble) -> Option<L
         return none;
     }
     let dead = |world: &Layer, k: usize, trouble: &mut Trouble| {
-        let (mut w, start) = (Walk { me, left: BUDGET, trouble }, world.look_ahead());
+        let (mut w, start) = (Walk { me, left: budget, trouble }, world.look_ahead());
         let fate = match step {
             Some(d) if blocks_unasked(start.engine.state(), me) || !d.is_block() => Fate::May,
             Some(d) => w.block(&start, d, k, 0),
@@ -107,7 +116,7 @@ pub fn doomed(world: &Layer, more: &mut dyn FnMut(u64, &mut Trouble) -> Option<L
             *x = dead(&world, k, trouble);
         }
     }
-    if out.contains(&false) { out } else { none }
+    out
 }
 
 /// Goes on to the next question. `Err`: the line ends here, with this fate.
@@ -263,6 +272,9 @@ impl Walk<'_> {
                             | Waiting::ChooseXValue
                             | Waiting::OptionalCostChoice
                             | Waiting::OptionalEffectChoice
+                            // Which of my triggers comes first: asked for equal ones too
+                            // (two creatures die together), which phase doesn't.
+                            | Waiting::OrderTriggers
                     ) || l.memory.paying.is_some()
                         || l.memory.casting.is_some();
                     let cut = options.iter().any(|m| choice(&l, m).is_some_and(at_the_end));

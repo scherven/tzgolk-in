@@ -272,8 +272,9 @@ fn sure_losses_are_phases_on_random_boards() {
     let me = PlayerId(0);
     let (mut both, mut only_phase, mut only_here, mut asked, mut with_dead, mut skipped) = (0, 0, Vec::new(), 0, 0, std::collections::BTreeMap::<String, u32>::new());
     let mut troubles = Trouble::default();
-    let (mut played, mut alive) = (0, 0);
-    for seed in from..from + n {
+    let (mut played, mut alive, mut short, mut unseen, mut panics) = (0, 0, 0, Vec::new(), Vec::new());
+    // 103807: four triggers of mine at once. 108146: over 400 questions.
+    for seed in (from..from + n).chain([103_807, 108_146]) {
         let p: Position = serde_json::from_value(danger(seed)).expect("a position");
         let one = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<Vec<(String, bool, bool)>, String> {
             let (state, start) = p.to_phase()?;
@@ -294,7 +295,7 @@ fn sure_losses_are_phases_on_random_boards() {
             let mut trouble = Trouble::default();
             let mut more = |k: u64, t: &mut Trouble| layer.deal(0, 100 + k).map_err(|e| t.add(e.to_string())).ok();
             let ours = doom::doomed(&world, &mut more, &b, step.as_ref(), &mut trouble);
-            trouble.seen.into_iter().for_each(|(k, n)| *troubles.seen.entry(k).or_default() += n);
+            std::mem::take(&mut trouble.seen).into_iter().for_each(|(k, n)| *troubles.seen.entry(k).or_default() += n);
             let mut rng = ChaCha8Rng::seed_from_u64(seed);
             for k in (0..ours.len()).filter(|&k| ours[k]) {
                 played += 200;
@@ -315,9 +316,24 @@ fn sure_losses_are_phases_on_random_boards() {
                 let Some(j) = x.iter().position(|n| n == name) else { return Err(format!("other options: {name} not in {x:?}")) };
                 out.push((name.clone(), theirs[j], ours[k]));
             }
+            // A sure loss on phase alone may have two reasons, both shown and not assumed:
+            // all options are lost, or 400 questions weren't enough here.
+            if out.iter().any(|x| x.1 && !x.2) {
+                let mut lost = |budget| doom::lost(&world, &mut more, &b, step.as_ref(), budget, &mut trouble);
+                if !lost(400).iter().all(|x| *x) {
+                    let enough = lost(100_000);
+                    for (k, x) in out.iter().enumerate().filter(|(_, x)| x.1 && !x.2) {
+                        if enough[k] { short += 1 } else { unseen.push(format!("{}: {}", p.name, x.0)) }
+                    }
+                }
+                assert_eq!(trouble, Trouble::default());
+            }
             Ok(out)
         }))
-        .unwrap_or_else(|_| Err("panic".into()));
+        .unwrap_or_else(|_| {
+            panics.push(p.name.clone());
+            Err("panic".into())
+        });
         match one {
             Err(why) => *skipped.entry(why.split([':', '(', '[']).next().unwrap_or_default().into()).or_default() += 1,
             Ok(list) => {
@@ -337,10 +353,9 @@ fn sure_losses_are_phases_on_random_boards() {
             }
         }
     }
-    println!("{asked} boards, {with_dead} with a sure loss; dead options: {both} on both, {only_phase} on phase alone, {} here alone; {alive} of them lived in {played} games; skipped {skipped:?}; {troubles:?}", only_here.len());
+    println!("{asked} boards, {with_dead} with a sure loss; dead options: {both} on both, {only_phase} on phase alone ({short} for want of questions), {} here alone; {alive} of them lived in {played} games; skipped {skipped:?}; {troubles:?}", only_here.len());
+    assert!(panics.is_empty(), "panics: {panics:?}");
     assert_eq!(alive, 0, "called dead and alive");
     assert!(both > 0 && troubles == Trouble::default());
-    // Where phase calls an option alive without a look (a creature to sacrifice, a kicker)
-    // and it is a loss like the others, here all are lost, and none is called dead.
-    assert!(only_phase * 10 <= both, "phase sees sure losses that aren't seen here");
+    assert!(unseen.is_empty(), "{} sure losses of phase's not seen here: {unseen:#?}", unseen.len());
 }
