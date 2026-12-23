@@ -37,6 +37,10 @@ worse the same way round; otherwise no clear difference. Also reported, no rule:
 Warning signs that void a win: the net always picking one menu slot (certainty near 0 at attack decisions by update 30).
 
 ## Results
+**22:47: both matches failed at once** (the job's `results/` folder did not exist; the queue marked them done). No games
+were played. Folder made and the two matches queued again as `201` and `202`, behind the floor run of
+`2026-12-22-mtg-floor-open-measures`, which had already started.
+
 
 ## Verdict
 
