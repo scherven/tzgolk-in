@@ -153,7 +153,7 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
             s.resolving_modal_instruction = None;
             // phase counts what it notes on the card used: its mode, its leave to come at any time,
             // and the turn a card was discarded in.
-            let noted = |c: &str| c.starts_with("at ") || [".chosen_modes:", ".cast_timing_permission:", ".played_from_zone:", ".discarded_turn:", ".player_actions_this_way:", ".resolving_modal_instruction:", ".pending_trigger_order:", ".pending_trigger_construction_priority_recipient:", ".completed_hidden_search_audiences:"].iter().any(|n| c.contains(n));
+            let noted = |c: &str| c.starts_with("at ") || [".chosen_modes:", ".cast_timing_permission:", ".played_from_zone:", ".discarded_turn:", ".player_actions_this_way:", ".resolving_modal_instruction:", ".departed_stack_spells:", ".pending_trigger_order:", ".pending_trigger_construction_priority_recipient:", ".completed_hidden_search_audiences:"].iter().any(|n| c.contains(n));
             if changes(&clean, q, o).iter().all(|c| noted(c)) {
                 return Some("phase: what it notes on a card counts as changed".into());
             }
@@ -171,12 +171,8 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
                 return Some("here the order of the cards left on top is still to be chosen, and another order counts as something gained".into());
             }
         }
-        // phase keeps the order the same triggers got before, and doesn't ask again.
-        if !b.there.decision_templates.is_empty() {
-            let mut a = Pair { p: b.p.clone(), there: b.there.clone(), here: b.here.clone() };
-            if a.play(o).is_ok() && a.question().is_err_and(|e| e.contains("OrderTriggers here")) {
-                return Some("phase puts triggers in the order they got the last time, here it is asked again".into());
-            }
+        if b.ordered_before(o) {
+            return Some("phase puts triggers in the order they got the last time, here it is asked again".into());
         }
         let mut after = Pair { p: b.p.clone(), there: b.there.clone(), here: b.here.clone() };
         if after.play(o).is_ok() && (after.tapped_lands() || after.question().is_err_and(|e| e.contains("tapped for mana"))) {
@@ -381,6 +377,12 @@ impl Pair {
             return Err(format!("{t:?}"));
         }
         Ok([("does nothing", nothing), ("wins surely", sure), ("wins by luck", here.wins && alone && !sure), ("wins unless answered", here.wins && !alone)].into_iter().filter(|x| x.1).map(|x| x.0).collect())
+    }
+
+    /// phase keeps the order the same triggers got before, and doesn't ask again: we do.
+    pub fn ordered_before(&self, o: &Both) -> bool {
+        let mut a = Pair { p: self.p.clone(), there: self.there.clone(), here: self.here.clone() };
+        !self.there.decision_templates.is_empty() && a.play(o).is_ok() && a.question().is_err_and(|e| e.contains("OrderTriggers here"))
     }
 
     /// How many cards could be cast after this land: phase's number and ours.

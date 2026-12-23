@@ -177,6 +177,74 @@ fn a_lucky_win_is_no_win() {
     assert_eq!(sure(&p, "CastSpell: Erratic Explosion, type=Auto"), (true, true, false));
 }
 
+/// So is one by the toss of a coin, though no card has moved.
+#[test]
+#[ignore = "needs the vocabulary (MTG_FORMAT)"]
+fn a_win_by_a_coin_is_not_certain() {
+    let (p, l) = at(r#"{"name": "coins", "sides": [{"hand": ["Mana Clash"], "battlefield": ["Mountain"]}, {"life": 1, "battlefield": ["Forest"]}]}"#);
+    let view = from_aky::view(&l, &p.deck(0));
+    let k = option(&l, &view, "CastSpell: Mana Clash, type=Auto");
+    let mut t = Trouble::default();
+    let wins = (0..16).map(|seed| l.deal(0, seed).expect("a world")).filter(|w| {
+        let (mv, subject) = (&w.options()[k].mv, view.options[k].subject());
+        assert!(!lookahead::wins_surely(w, 0, mv, subject, &mut t));
+        lookahead::explore(w, 0, mv, subject, &mut t).expect("an outcome").wins
+    });
+    assert!((1..16).contains(&wins.count()));
+    assert_eq!(t, Trouble::default());
+}
+
+/// The opponent loses 3 of 3 life, or gives up a permanent or one of two cards: no win,
+/// however little of it is looked at, and what is left out is told. With nothing to give up
+/// it is one.
+#[test]
+#[ignore = "needs the vocabulary (MTG_FORMAT)"]
+fn what_the_opponent_can_avoid_is_no_win() {
+    // Without the Fog I wouldn't be asked with the trigger on the stack.
+    let raid = |theirs: &str, hand: &str| {
+        let moves = r#"[{"pass_to": "DeclareAttackers"}, {"attack": ["Craw Wurm"]}, {"pass_to": "End"}]"#;
+        at(&format!(r#"{{"name": "raid", "sides": [{{"battlefield": ["Perforating Artist", "Craw Wurm", "Forest"], "hand": ["Fog"]}}, {{"life": 9, "battlefield": ["Forest"{theirs}], "hand": [{hand}]}}], "moves": {moves}}}"#))
+    };
+    let look = |(p, l): &(Position, Layer), limits| {
+        let view = from_aky::view(l, &p.deck(0));
+        assert_eq!((view.step, view.stack.len(), view.players[1].life), (Step::End, 1, 3));
+        let k = option(l, &view, "PassPriority");
+        let mut t = Trouble::default();
+        let out = lookahead::explore_within(l, 0, &l.options()[k].mv, None, limits, &mut t);
+        assert_eq!(t, Trouble::default());
+        out
+    };
+    let full = (lookahead::BUDGET, lookahead::RESPONSES);
+    assert!(look(&raid("", ""), full).expect("an outcome").wins);
+    let mut cut = 0;
+    for (theirs, hand) in [(r#", "Short Bow""#, ""), ("", r#""Craw Wurm", "Shock""#), (r#", "Short Bow", "Craw Wurm""#, r#""Craw Wurm", "Shock""#)] {
+        let there = raid(theirs, hand);
+        let whole = look(&there, full).expect("an outcome");
+        assert!(!whole.wins && whole.complete, "{theirs} {hand}");
+        for budget in 0..8 {
+            let Some(out) = look(&there, (budget, 0)) else { continue };
+            assert!(!out.wins, "{theirs} {hand}, budget {budget}");
+            assert!(!out.complete || say(&out) == say(&whole) && out.best == whole.best, "{theirs} {hand}, budget {budget}: {out:?}, all of it {whole:?}");
+            cut += u32::from(!out.complete);
+        }
+    }
+    assert!(cut > 0);
+    // Their first answer loses them the game, the second saves them, or leads to a question of
+    // its own: a win only once that is read to its end.
+    for (saves, second) in [(true, "Onulet"), (false, "Footlight Fiend")] {
+        let (p, l) = at(&format!(r#"{{"name": "edict", "sides": [{{"battlefield": ["Poison-Tip Archer", "Swamp", "Swamp"], "hand": ["Cruel Edict"]}}, {{"life": 1, "battlefield": ["Runeclaw Bear", "{second}"]}}]}}"#));
+        let view = from_aky::view(&l, &p.deck(0));
+        let k = option(&l, &view, "CastSpell: Cruel Edict, type=Auto");
+        let mut t = Trouble::default();
+        let mut look = |budget| lookahead::explore_within(&l, 0, &l.options()[k].mv, view.options[k].subject(), (budget, 0), &mut t);
+        let whole = look(lookahead::BUDGET).expect("an outcome");
+        assert_eq!((whole.wins, whole.complete), (!saves, true), "{second}");
+        let cut: Vec<_> = (1..8).filter_map(&mut look).filter(|o| !o.complete).collect();
+        assert!(!cut.is_empty() && cut.iter().all(|o| !o.wins), "{second}: {cut:?}");
+        assert_eq!(t, Trouble::default());
+    }
+}
+
 /// Trap 2: at a question in the middle of a resolution a dealt world asks the same, and what
 /// comes out of an answer is what comes out in the game: nothing here hangs on hidden cards.
 #[test]
@@ -241,9 +309,12 @@ fn play_on(seed: u64, tell: bool, count: &mut Count, differ: &mut Vec<String>, s
         for o in &q.options {
             // What the floor asks of a land, and nothing of passing with an empty stack.
             if let Act::PlayLand(_) = o.act {
+                let known = b.ordered_before(o);
                 let (a, b) = b.lands(&q, o);
                 *count.entry(format!("lands, castable after {}", a.is_some())).or_default() += 1;
-                if a != b {
+                if a != b && known {
+                    *count.entry("lands, phase puts triggers in the order they got the last time".into()).or_default() += 1;
+                } else if a != b {
                     *count.entry("DIFFERENT castable after".into()).or_default() += 1;
                     differ.push(format!("board {seed}, {}: castable after it {a:?} on phase, {b:?} here", o.words));
                 }
