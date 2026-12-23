@@ -1,0 +1,1622 @@
+== big-DSK-any-boards
+      168 asked AlternativeCastChoice
+      517 asked AssignCombatDamage
+       26 asked CastOffer
+       42 asked ChooseFromZoneChoice
+       89 asked ChooseLegend
+      138 asked ChooseOneOfBranch
+       92 asked ChooseRoomDoor
+       97 asked ChooseXValue
+       42 asked CopyRetarget
+       62 asked CopyTargetChoice
+     2589 asked CrewVehicle
+     7060 asked DeclareAttackers
+     3827 asked DeclareBlockers
+      384 asked DigBottomOrder
+      152 asked DigChoice
+      936 asked DiscardChoice
+      440 asked DiscardToHandSize
+      604 asked EffectZoneChoice
+       97 asked LibraryTopArrangement
+     1429 asked ManifestDreadChoice
+      748 asked ModalFaceChoice
+      289 asked ModeChoice
+       55 asked NamedChoice
+      268 asked OptionalCostChoice
+     1744 asked OptionalEffectChoice
+     2757 asked OrderTriggers
+     3724 asked PayCost
+       68 asked PhyrexianPayment
+    45772 asked Priority
+       29 asked ReplacementChoice
+        1 asked ReturnAsAuraTarget
+       26 asked RevealChoice
+      114 asked ScryChoice
+      664 asked SearchChoice
+     1052 asked SurveilChoice
+     8315 asked TargetSelection
+       55 asked TopOrBottomChoice
+     3157 asked TriggerTargetSelection
+      111 asked UnlessPayment
+        2 asked WardDiscardChoice
+        9 asked WardSacrificeChoice
+    48517 declarations of the engine's list
+       92 declarations too many to list
+   225780 forced
+      311 forced declaration
+      639 forced split
+     1500 games
+     1500 over
+    87934 questions
+     7018 silent
+    34829 true at once
+    42218 true later
+== big-DSK-any
+      817 asked AlternativeCastChoice
+     1445 asked AssignCombatDamage
+      183 asked CastOffer
+        6 asked CastingVariantChoice
+      257 asked ChooseFromZoneChoice
+      249 asked ChooseLegend
+      868 asked ChooseOneOfBranch
+      260 asked ChooseRoomDoor
+      554 asked ChooseXValue
+      108 asked CopyRetarget
+      348 asked CopyTargetChoice
+     5282 asked CrewVehicle
+    64083 asked DeclareAttackers
+    22722 asked DeclareBlockers
+     1684 asked DigBottomOrder
+     1068 asked DigChoice
+     3917 asked DiscardChoice
+     1904 asked DiscardToHandSize
+     2476 asked EffectZoneChoice
+      401 asked LibraryTopArrangement
+     7094 asked ManifestDreadChoice
+     3802 asked ModalFaceChoice
+     1216 asked ModeChoice
+    29528 asked MulliganDecision
+      674 asked NamedChoice
+      828 asked OptionalCostChoice
+     9639 asked OptionalEffectChoice
+     7444 asked OrderTriggers
+     8268 asked PayCost
+      210 asked PhyrexianPayment
+   307075 asked Priority
+       39 asked ReplacementChoice
+        7 asked ReturnAsAuraTarget
+      129 asked RevealChoice
+      715 asked ScryChoice
+     4539 asked SearchChoice
+     5328 asked SurveilChoice
+    29363 asked TargetSelection
+      354 asked TopOrBottomChoice
+    12138 asked TriggerTargetSelection
+      338 asked UnlessPayment
+        9 asked WardSacrificeChoice
+   297508 declarations of the engine's list
+       36 declarations too many to list
+        2 equal cards found
+  2433250 forced
+     2671 forced declaration
+     1974 forced split
+     5000 games
+     5000 over
+   537954 questions
+   188090 silent
+   187707 true at once
+   263442 true later
+== big-DSK-two
+      741 asked AlternativeCastChoice
+     1530 asked AssignCombatDamage
+      152 asked CastOffer
+        3 asked CastingVariantChoice
+      290 asked ChooseFromZoneChoice
+      246 asked ChooseLegend
+      839 asked ChooseOneOfBranch
+       58 asked ChooseRoomDoor
+      561 asked ChooseXValue
+      178 asked CopyRetarget
+      383 asked CopyTargetChoice
+     9243 asked CrewVehicle
+    60578 asked DeclareAttackers
+    21937 asked DeclareBlockers
+     1502 asked DigBottomOrder
+      993 asked DigChoice
+     3658 asked DiscardChoice
+     1364 asked DiscardToHandSize
+     3121 asked EffectZoneChoice
+      420 asked LibraryTopArrangement
+     9090 asked ManifestDreadChoice
+     3369 asked ModalFaceChoice
+     1623 asked ModeChoice
+    29826 asked MulliganDecision
+      372 asked NamedChoice
+      539 asked OptionalCostChoice
+    11027 asked OptionalEffectChoice
+     9598 asked OrderTriggers
+     9775 asked PayCost
+      254 asked PhyrexianPayment
+   332020 asked Priority
+      131 asked ReplacementChoice
+       11 asked ReturnAsAuraTarget
+      146 asked RevealChoice
+      160 asked ScryChoice
+     5239 asked SearchChoice
+     5893 asked SurveilChoice
+    42629 asked TargetSelection
+      463 asked TopOrBottomChoice
+    12409 asked TriggerTargetSelection
+      215 asked UnlessPayment
+        4 asked WardDiscardChoice
+   286281 declarations of the engine's list
+       45 declarations too many to list
+  2376667 forced
+     2509 forced declaration
+     1943 forced split
+     5000 games
+     5000 over
+   583277 questions
+   174700 silent
+   211450 true at once
+   289312 true later
+FAULT 1 unforeseen: Some(LegendRule), None (game 203691 (two))
+1 faults, 0 unknown questions
+== big-FDN-any-boards
+      674 asked AssignCombatDamage
+       94 asked CastOffer
+      213 asked CastingVariantChoice
+        3 asked CategoryChoice
+       98 asked ChooseFromZoneChoice
+      105 asked ChooseLegend
+        3 asked ChoosePermanentTypeSlot
+      276 asked ChooseXValue
+       23 asked CopyRetarget
+     7109 asked DeclareAttackers
+     4541 asked DeclareBlockers
+      501 asked DigChoice
+     1186 asked DiscardChoice
+      504 asked DiscardToHandSize
+       40 asked DistributeAmong
+      655 asked EffectZoneChoice
+       36 asked LibraryTopArrangement
+      245 asked ModeChoice
+      131 asked NamedChoice
+      252 asked OptionalCostChoice
+      744 asked OptionalEffectChoice
+     1918 asked OrderTriggers
+      638 asked PayCost
+    39796 asked Priority
+       12 asked RemoveCountersChoice
+       21 asked ReplacementChoice
+        4 asked ReturnAsAuraTarget
+       18 asked RevealChoice
+      525 asked SearchChoice
+       30 asked SeparatePilesChoice
+       96 asked SeparatePilesPartition
+      522 asked SurveilChoice
+     9260 asked TargetSelection
+       65 asked TopOrBottomChoice
+     2366 asked TriggerTargetSelection
+      263 asked UnlessPayment
+       82 asked UnlessPaymentChooseCost
+      128 asked WardDiscardChoice
+       26 asked WardSacrificeChoice
+    54496 declarations of the engine's list
+      189 declarations too many to list
+   204532 forced
+      499 forced declaration
+      971 forced split
+     1500 games
+     1500 over
+    73681 questions
+     4596 silent
+    25448 true at once
+    36583 true later
+== big-FDN-any
+     1796 asked AssignCombatDamage
+      301 asked CastOffer
+      100 asked CastingVariantChoice
+        4 asked CategoryChoice
+      227 asked ChooseFromZoneChoice
+      295 asked ChooseLegend
+       42 asked ChoosePermanentTypeSlot
+     1616 asked ChooseXValue
+       10 asked CopyRetarget
+    80384 asked DeclareAttackers
+    30136 asked DeclareBlockers
+     2267 asked DigChoice
+     6415 asked DiscardChoice
+     2630 asked DiscardToHandSize
+       98 asked DistributeAmong
+     1602 asked EffectZoneChoice
+      349 asked LibraryTopArrangement
+     1378 asked ModeChoice
+    35574 asked MulliganDecision
+     1285 asked NamedChoice
+      866 asked OptionalCostChoice
+     4116 asked OptionalEffectChoice
+     5323 asked OrderTriggers
+     1515 asked PayCost
+   357833 asked Priority
+        3 asked RemoveCountersChoice
+       24 asked ReplacementChoice
+       20 asked ReturnAsAuraTarget
+      288 asked RevealChoice
+     3433 asked SearchChoice
+      239 asked SeparatePilesChoice
+      807 asked SeparatePilesPartition
+     3836 asked SurveilChoice
+    41798 asked TargetSelection
+      425 asked TopOrBottomChoice
+    10778 asked TriggerTargetSelection
+      597 asked UnlessPayment
+      467 asked UnlessPaymentChooseCost
+      306 asked WardDiscardChoice
+       66 asked WardSacrificeChoice
+   383636 declarations of the engine's list
+      326 declarations too many to list
+  2879481 forced
+     5365 forced declaration
+     3479 forced split
+     6000 games
+     5997 over
+   600808 questions
+   216686 silent
+        3 too many
+   191901 true at once
+   298387 true later
+== big-FDN-human-boards
+      845 asked AssignCombatDamage
+       36 asked CastOffer
+       23 asked ChooseFromZoneChoice
+       84 asked ChooseLegend
+        1 asked ChoosePermanentTypeSlot
+       64 asked ChooseXValue
+       13 asked CopyRetarget
+     8704 asked DeclareAttackers
+     5498 asked DeclareBlockers
+      524 asked DigChoice
+     1714 asked DiscardChoice
+      390 asked DiscardToHandSize
+        8 asked DistributeAmong
+      401 asked EffectZoneChoice
+       41 asked LibraryTopArrangement
+      422 asked ModeChoice
+       39 asked NamedChoice
+      632 asked OptionalCostChoice
+      704 asked OptionalEffectChoice
+     2518 asked OrderTriggers
+     1504 asked PayCost
+    47838 asked Priority
+        2 asked ReturnAsAuraTarget
+       41 asked RevealChoice
+      547 asked SearchChoice
+       34 asked SeparatePilesChoice
+      121 asked SeparatePilesPartition
+     1063 asked SurveilChoice
+     9675 asked TargetSelection
+      239 asked TopOrBottomChoice
+     2455 asked TriggerTargetSelection
+      101 asked UnlessPayment
+       85 asked UnlessPaymentChooseCost
+       30 asked WardDiscardChoice
+       23 asked WardSacrificeChoice
+    65377 declarations of the engine's list
+      213 declarations too many to list
+   247587 forced
+      525 forced declaration
+     1025 forced split
+     1500 games
+     1500 over
+    86718 questions
+     6172 silent
+    29688 true at once
+    42828 true later
+== big-FDN-human
+     2702 asked AssignCombatDamage
+      188 asked CastOffer
+        4 asked CategoryChoice
+      119 asked ChooseFromZoneChoice
+      189 asked ChooseLegend
+       15 asked ChoosePermanentTypeSlot
+      411 asked ChooseXValue
+        2 asked CopyRetarget
+    89765 asked DeclareAttackers
+    37216 asked DeclareBlockers
+     2509 asked DigChoice
+     9410 asked DiscardChoice
+     2222 asked DiscardToHandSize
+       56 asked DistributeAmong
+     1339 asked EffectZoneChoice
+      386 asked LibraryTopArrangement
+     2069 asked ModeChoice
+    35852 asked MulliganDecision
+      390 asked NamedChoice
+     2074 asked OptionalCostChoice
+     4264 asked OptionalEffectChoice
+     6192 asked OrderTriggers
+     2858 asked PayCost
+   376689 asked Priority
+       51 asked ReturnAsAuraTarget
+      485 asked RevealChoice
+     4661 asked SearchChoice
+      238 asked SeparatePilesChoice
+      765 asked SeparatePilesPartition
+     6140 asked SurveilChoice
+    41679 asked TargetSelection
+     1511 asked TopOrBottomChoice
+    13611 asked TriggerTargetSelection
+      442 asked UnlessPayment
+      501 asked UnlessPaymentChooseCost
+      132 asked WardDiscardChoice
+       70 asked WardSacrificeChoice
+   459769 declarations of the engine's list
+      238 declarations too many to list
+  3005114 forced
+     5780 forced declaration
+     4172 forced split
+     6000 games
+     5999 over
+   648583 questions
+   206684 silent
+        1 too many
+   206700 true at once
+   314902 true later
+== big-FDN-pool
+       80 asked AlternativeCastChoice
+        2 asked AssignBlockerDamage
+      246 asked AssignCombatDamage
+      147 asked CastOffer
+       13 asked CastingVariantChoice
+        3 asked ChooseLegend
+       43 asked ChooseManaColor
+        2 asked ChooseObjectsSelection
+      207 asked ChooseOneOfBranch
+      316 asked ChooseXValue
+       31 asked CopyRetarget
+       24 asked CopyTargetChoice
+      624 asked CrewVehicle
+    13684 asked DeclareAttackers
+     4560 asked DeclareBlockers
+      195 asked DigChoice
+      707 asked DiscardChoice
+      577 asked DiscardToHandSize
+       10 asked DistributeAmong
+     1106 asked EffectZoneChoice
+        4 asked HarmonizeTapChoice
+       72 asked LibraryTopArrangement
+       22 asked ManifestDreadChoice
+       54 asked ModalFaceChoice
+      196 asked ModeChoice
+     5748 asked MulliganDecision
+      452 asked NamedChoice
+      124 asked OptionalCostChoice
+     1975 asked OptionalEffectChoice
+      618 asked OrderTriggers
+     1044 asked PayCost
+       26 asked PhyrexianPayment
+    88015 asked Priority
+       25 asked ReplacementChoice
+        2 asked ReturnAsAuraTarget
+       33 asked RevealChoice
+       87 asked SaddleMount
+      357 asked ScryChoice
+      497 asked SearchChoice
+      134 asked StationTarget
+      298 asked SurveilChoice
+     8209 asked TargetSelection
+       93 asked TopOrBottomChoice
+     1443 asked TriggerTargetSelection
+      126 asked UnlessPayment
+        3 asked UnlessPaymentChooseCost
+        2 asked WardDiscardChoice
+    61125 declarations of the engine's list
+       14 declarations too many to list
+       12 equal cards found
+   513673 forced
+      864 forced declaration
+      466 forced split
+     1000 games
+      990 over
+   132393 questions
+    38028 silent
+       10 too many
+    44716 true at once
+    69377 true later
+UNKNOWN 1 ChooseCard / Abzan Advantage (game 400575)
+UNKNOWN 1 ChooseCard / Agonizing Remorse (game 400791)
+UNKNOWN 1 ChooseCard / Ajani Fells the Godsire (game 400979)
+UNKNOWN 4 ChooseCard / Ajani Unyielding (game 400968)
+UNKNOWN 1 ChooseCard / Alhammarret, High Arbiter (game 400391)
+UNKNOWN 3 ChooseCard / All Good Things... (game 400247)
+UNKNOWN 1 ChooseCard / Anticipate (game 400814)
+UNKNOWN 1 ChooseCard / Aphemia, the Cacophony (game 400548)
+UNKNOWN 1 ChooseCard / Archfiend of Depravity (game 400236)
+UNKNOWN 1 ChooseCard / Arid Archway (game 400408)
+UNKNOWN 1 ChooseCard / Automated Warfare System (game 400398)
+UNKNOWN 1 ChooseCard / Avatar Destiny (game 400561)
+UNKNOWN 1 ChooseCard / Barrin's Spite (game 400110)
+UNKNOWN 2 ChooseCard / Battle Screech (game 400159)
+UNKNOWN 5 ChooseCard / Beacon of Destiny (game 400401)
+UNKNOWN 6 ChooseCard / Bite Down on Crime (game 400042)
+UNKNOWN 3 ChooseCard / Blackmail (game 400598)
+UNKNOWN 1 ChooseCard / Blood Baron of Vizkopa (game 400907)
+UNKNOWN 1 ChooseCard / Blossoming Tortoise (game 400518)
+UNKNOWN 1 ChooseCard / Bog Down (game 400940)
+UNKNOWN 3 ChooseCard / Bond of Flourishing (game 400652)
+UNKNOWN 2 ChooseCard / Bond of Insight (game 400791)
+UNKNOWN 2 ChooseCard / Brainstone (game 400700)
+UNKNOWN 2 ChooseCard / Brainstorm (game 400689)
+UNKNOWN 4 ChooseCard / Brainsurge (game 400522)
+UNKNOWN 12 ChooseCard / Brass Herald (game 400446)
+UNKNOWN 4 ChooseCard / Brass's Tunnel-Grinder (game 400419)
+UNKNOWN 1 ChooseCard / Breaking of the Fellowship (game 400407)
+UNKNOWN 1 ChooseCard / Buster Sword (game 400926)
+UNKNOWN 2 ChooseCard / Cabal Surgeon (game 400652)
+UNKNOWN 1 ChooseCard / Cache Grab (game 400482)
+UNKNOWN 2 ChooseCard / Call of the Ring (game 400473)
+UNKNOWN 1 ChooseCard / Cathartic Reunion (game 400676)
+UNKNOWN 1 ChooseCard / Cavalier of Flame (game 400909)
+UNKNOWN 1 ChooseCard / Cemetery Tampering (game 400913)
+UNKNOWN 1 ChooseCard / Chain of Silence (game 400045)
+UNKNOWN 13 ChooseCard / Chance (game 400220)
+UNKNOWN 1 ChooseCard / Changeling Hero (game 400988)
+UNKNOWN 3 ChooseCard / Charge Across the Araba (game 400233)
+UNKNOWN 1 ChooseCard / Chittering Rats (game 400325)
+UNKNOWN 1 ChooseCard / Cinder Strike (game 400719)
+UNKNOWN 17 ChooseCard / Circle of Protection: Blue (game 400735)
+UNKNOWN 2 ChooseCard / Clive's Hideaway (game 400477)
+UNKNOWN 1 ChooseCard / Close Encounter (game 400683)
+UNKNOWN 2 ChooseCard / Clue (game 400062)
+UNKNOWN 2 ChooseCard / Collector's Cage (game 400379)
+UNKNOWN 4 ChooseCard / Commune with Beavers (game 400091)
+UNKNOWN 3 ChooseCard / Commune with Nature (game 400565)
+UNKNOWN 1 ChooseCard / Contract Hero (game 400456)
+UNKNOWN 1 ChooseCard / Copper Longlegs (game 400079)
+UNKNOWN 2 ChooseCard / Core Prowler (game 400739)
+UNKNOWN 1 ChooseCard / Corpse Lunge (game 400355)
+UNKNOWN 21 ChooseCard / Cream of the Crop (game 400774)
+UNKNOWN 1 ChooseCard / Crypt Lurker (game 400217)
+UNKNOWN 2 ChooseCard / Curse of Oblivion (game 400737)
+UNKNOWN 2 ChooseCard / Dawnhand Dissident (game 400973)
+UNKNOWN 2 ChooseCard / Dead Drop (game 400893)
+UNKNOWN 6 ChooseCard / Deathbonnet Hulk (game 400443)
+UNKNOWN 1 ChooseCard / Deflecting Palm (game 400740)
+UNKNOWN 2 ChooseCard / Descendant of Soramaro (game 400432)
+UNKNOWN 1 ChooseCard / Desecrator Hag (game 400314)
+UNKNOWN 3 ChooseCard / Destined Confrontation (game 400433)
+UNKNOWN 1 ChooseCard / Devout Invocation (game 400078)
+UNKNOWN 8 ChooseCard / Dig Through Time (game 400372)
+UNKNOWN 1 ChooseCard / Dimir Charm (game 400528)
+UNKNOWN 1 ChooseCard / Disaster Radius (game 400532)
+UNKNOWN 1 ChooseCard / Disciple of Bolas (game 400841)
+UNKNOWN 1 ChooseCard / Doomgape (game 400912)
+UNKNOWN 1 ChooseCard / Dreadful as the Storm (game 400092)
+UNKNOWN 2 ChooseCard / Drekavac (game 400353)
+UNKNOWN 29 ChooseCard / Duskwatch Recruiter (game 400041)
+UNKNOWN 2 ChooseCard / Echoes of the Kin Tree (game 400468)
+UNKNOWN 1 ChooseCard / Elgaud Shieldmate (game 400882)
+UNKNOWN 4 ChooseCard / Enshrined Memories (game 400739)
+UNKNOWN 1 ChooseCard / Ensign Pavel Chekov (game 400491)
+UNKNOWN 2 ChooseCard / Entrails Feaster (game 400876)
+UNKNOWN 1 ChooseCard / Epiphany at the Drownyard (game 400958)
+UNKNOWN 1 ChooseCard / Erica Ortegas, Plucky Pilot (game 400614)
+UNKNOWN 1 ChooseCard / Errand-Rider of Gondor (game 400665)
+UNKNOWN 2 ChooseCard / Erratic Explosion (game 400640)
+UNKNOWN 1 ChooseCard / Evershrike's Gift (game 400350)
+UNKNOWN 1 ChooseCard / Exhume (game 400077)
+UNKNOWN 5 ChooseCard / Fact or Fiction (game 400692)
+UNKNOWN 9 ChooseCard / Fall of the First Civilization (game 400913)
+UNKNOWN 2 ChooseCard / Feaster of Fools (game 400937)
+UNKNOWN 3 ChooseCard / Feed the Cycle (game 400802)
+UNKNOWN 4 ChooseCard / Fervent Mastery (game 400366)
+UNKNOWN 1 ChooseCard / Fight Rigging (game 400826)
+UNKNOWN 3 ChooseCard / Fleeting Spirit (game 400533)
+UNKNOWN 8 ChooseCard / Fortune's Favor (game 400113)
+UNKNOWN 1 ChooseCard / Fortune, Loyal Steed (game 400661)
+UNKNOWN 3 ChooseCard / Fossil Find (game 400982)
+UNKNOWN 4 ChooseCard / Galvanic Alchemist (game 400768)
+UNKNOWN 2 ChooseCard / Garruk, the Veil-Cursed (game 400366)
+UNKNOWN 9 ChooseCard / Genesis Device (game 400690)
+UNKNOWN 1 ChooseCard / Ghoulsteed (game 400802)
+UNKNOWN 2 ChooseCard / Gifts Ungiven (game 400951)
+UNKNOWN 1 ChooseCard / Gix's Command (game 400995)
+UNKNOWN 3 ChooseCard / Glint-Nest Crane (game 400491)
+UNKNOWN 8 ChooseCard / Goblin Charbelcher (game 400162)
+UNKNOWN 3 ChooseCard / Goblin Machinist (game 400000)
+UNKNOWN 3 ChooseCard / Goblin Ringleader (game 400967)
+UNKNOWN 5 ChooseCard / God-Eternal Bontu (game 400560)
+UNKNOWN 4 ChooseCard / Gorger Wurm (game 400846)
+UNKNOWN 2 ChooseCard / Graf Harvest (game 400074)
+UNKNOWN 1 ChooseCard / Grave Birthing (game 400701)
+UNKNOWN 1 ChooseCard / Great Hall of Starnheim (game 400624)
+UNKNOWN 3 ChooseCard / Grim Affliction (game 400667)
+UNKNOWN 2 ChooseCard / Grim Lavamancer (game 400107)
+UNKNOWN 3 ChooseCard / Growing Rites of Itlimoc (game 400790)
+UNKNOWN 3 ChooseCard / Guardian of the Great Door (game 400843)
+UNKNOWN 3 ChooseCard / Gutsplitter Gang (game 400327)
+UNKNOWN 1 ChooseCard / Healing Grace (game 400382)
+UNKNOWN 1 ChooseCard / Heated Argument (game 400458)
+UNKNOWN 1 ChooseCard / Hei Bai, Spirit of Balance (game 400881)
+UNKNOWN 1 ChooseCard / Hidden Horror (game 400189)
+UNKNOWN 1 ChooseCard / Hidden Strings (game 400810)
+UNKNOWN 2 ChooseCard / Howltooth Hollow (game 400352)
+UNKNOWN 1 ChooseCard / Ignorant Bliss (game 400744)
+UNKNOWN 1 ChooseCard / Imperial Edict (game 400750)
+UNKNOWN 1 ChooseCard / In the Darkness Bind Them (game 400778)
+UNKNOWN 8 ChooseCard / Index (game 400595)
+UNKNOWN 1 ChooseCard / Induce Despair (game 400261)
+UNKNOWN 5 ChooseCard / Into the Night (game 400072)
+UNKNOWN 1 ChooseCard / Jace (game 400871)
+UNKNOWN 4 ChooseCard / Jacob Hauken, Inspector (game 400589)
+UNKNOWN 1 ChooseCard / Jetsam (game 400967)
+UNKNOWN 1 ChooseCard / Joshua, Phoenix's Dominant (game 400262)
+UNKNOWN 1 ChooseCard / Kardur's Vicious Return (game 400548)
+UNKNOWN 2 ChooseCard / Karn Liberated (game 400763)
+UNKNOWN 7 ChooseCard / Karn's Bastion (game 400676)
+UNKNOWN 4 ChooseCard / Kaya, Spirits' Justice (game 400529)
+UNKNOWN 1 ChooseCard / Killmonger, Scourge of Wakanda (game 400191)
+UNKNOWN 1 ChooseCard / Klaw, Sonic Subjugator (game 400785)
+UNKNOWN 1 ChooseCard / Kor Dirge (game 400565)
+UNKNOWN 1 ChooseCard / Krang & Shredder (game 400076)
+UNKNOWN 1 ChooseCard / Lat-Nam's Legacy (game 400716)
+UNKNOWN 1 ChooseCard / Ledev Champion (game 400306)
+UNKNOWN 1 ChooseCard / Lethal Sting (game 400643)
+UNKNOWN 1 ChooseCard / Lich-Knights' Conquest (game 400242)
+UNKNOWN 4 ChooseCard / Lightning Mauler (game 400301)
+UNKNOWN 3 ChooseCard / Loathsome Chimera (game 400830)
+UNKNOWN 1 ChooseCard / Lord of the Void (game 400404)
+UNKNOWN 1 ChooseCard / Lorehold Command (game 400134)
+UNKNOWN 2 ChooseCard / Lorehold Excavation (game 400837)
+UNKNOWN 2 ChooseCard / Lumbering Battlement (game 400471)
+UNKNOWN 1 ChooseCard / Magma Burst (game 400300)
+UNKNOWN 1 ChooseCard / Magmatic Sinkhole (game 400546)
+UNKNOWN 1 ChooseCard / Makeshift Mauler (game 400528)
+UNKNOWN 1 ChooseCard / Malevolent Witchkite (game 400641)
+UNKNOWN 6 ChooseCard / Mana Seism (game 400253)
+UNKNOWN 2 ChooseCard / Marrow Chomper (game 400671)
+UNKNOWN 1 ChooseCard / Marshaling the Troops (game 400008)
+UNKNOWN 1 ChooseCard / Mica, Reader of Ruins (game 400407)
+UNKNOWN 1 ChooseCard / Midnight Tilling (game 400360)
+UNKNOWN 2 ChooseCard / Mind (game 400062)
+UNKNOWN 2 ChooseCard / Mishra's Research Desk (game 400534)
+UNKNOWN 6 ChooseCard / Mitotic Manipulation (game 400207)
+UNKNOWN 1 ChooseCard / Molten Man, Inferno Incarnate (game 400827)
+UNKNOWN 2 ChooseCard / Mourner's Shield (game 400597)
+UNKNOWN 2 ChooseCard / Mukotai Soulripper (game 400026)
+UNKNOWN 4 ChooseCard / Murderous Cut (game 400659)
+UNKNOWN 4 ChooseCard / Murktide Regent (game 400192)
+UNKNOWN 3 ChooseCard / Murmurs from Beyond (game 400403)
+UNKNOWN 1 ChooseCard / Muse Vessel (game 400132)
+UNKNOWN 25 ChooseCard / Nahiri's Resolve (game 400029)
+UNKNOWN 1 ChooseCard / Nazgûl (game 400145)
+UNKNOWN 4 ChooseCard / Necropolis Fiend (game 400991)
+UNKNOWN 1 ChooseCard / Nessian Game Warden (game 400179)
+UNKNOWN 2 ChooseCard / Never Happened (game 400004)
+UNKNOWN 3 ChooseCard / Noggin Whack (game 400958)
+UNKNOWN 1 ChooseCard / Null Caller (game 400648)
+UNKNOWN 5 ChooseCard / Nulltread Gargantuan (game 400223)
+UNKNOWN 1 ChooseCard / Oath of Nissa (game 400883)
+UNKNOWN 2 ChooseCard / Omen (game 400052)
+UNKNOWN 5 ChooseCard / Patron of the Moon (game 400438)
+UNKNOWN 1 ChooseCard / Pay No Heed (game 400926)
+UNKNOWN 4 ChooseCard / Perfect Intimidation (game 400785)
+UNKNOWN 1 ChooseCard / Phosphorescent Feast (game 400684)
+UNKNOWN 8 ChooseCard / Pitiless Carnage (game 400130)
+UNKNOWN 2 ChooseCard / Plaguemaw Beast (game 400399)
+UNKNOWN 6 ChooseCard / Planar Engineering (game 400312)
+UNKNOWN 1 ChooseCard / Port of Karfell (game 400243)
+UNKNOWN 2 ChooseCard / Prahv, Spires of Order (game 400195)
+UNKNOWN 6 ChooseCard / Psychic Frog (game 400248)
+UNKNOWN 1 ChooseCard / Public Thoroughfare (game 400655)
+UNKNOWN 1 ChooseCard / Puppet Conjurer (game 400231)
+UNKNOWN 1 ChooseCard / Rabble Rousing (game 400496)
+UNKNOWN 1 ChooseCard / Ravenous Gigamole (game 400701)
+UNKNOWN 1 ChooseCard / Ravenous Necrotitan (game 400278)
+UNKNOWN 6 ChooseCard / Razia's Purification (game 400687)
+UNKNOWN 1 ChooseCard / Reactor Raid (game 400284)
+UNKNOWN 5 ChooseCard / Recross the Paths (game 400165)
+UNKNOWN 2 ChooseCard / Rediscover the Way (game 400645)
+UNKNOWN 1 ChooseCard / Relentless Rohirrim (game 400600)
+UNKNOWN 4 ChooseCard / Ripples of Undeath (game 400825)
+UNKNOWN 4 ChooseCard / Rite of Undoing (game 400769)
+UNKNOWN 5 ChooseCard / Rites of Refusal (game 400551)
+UNKNOWN 1 ChooseCard / Riverwheel Sweep (game 400471)
+UNKNOWN 1 ChooseCard / Rofellos's Gift (game 400676)
+UNKNOWN 3 ChooseCard / Roiling Regrowth (game 400223)
+UNKNOWN 5 ChooseCard / Rune of Protection: White (game 400324)
+UNKNOWN 1 ChooseCard / Sacred Rites (game 400518)
+UNKNOWN 12 ChooseCard / Sage Aven (game 400869)
+UNKNOWN 3 ChooseCard / Sage Owl (game 400894)
+UNKNOWN 1 ChooseCard / Sage of Epityr (game 400529)
+UNKNOWN 1 ChooseCard / Sandsteppe Scavenger (game 400486)
+UNKNOWN 4 ChooseCard / Satyr's Cunning (game 400396)
+UNKNOWN 4 ChooseCard / Sawtooth Loon (game 400273)
+UNKNOWN 1 ChooseCard / Scale Blessing (game 400047)
+UNKNOWN 1 ChooseCard / Scent of Nightshade (game 400491)
+UNKNOWN 1 ChooseCard / Scout the City (game 400811)
+UNKNOWN 1 ChooseCard / Scroll of Isildur (game 400604)
+UNKNOWN 1 ChooseCard / Scuzzback Scrounger (game 400321)
+UNKNOWN 8 ChooseCard / Second Sight (game 400130)
+UNKNOWN 2 ChooseCard / Seed of Hope (game 400358)
+UNKNOWN 1 ChooseCard / Sephiroth, Fabled SOLDIER (game 400632)
+UNKNOWN 2 ChooseCard / Sephiroth, One-Winged Angel (game 400888)
+UNKNOWN 2 ChooseCard / Shieldmage Advocate (game 400008)
+UNKNOWN 6 ChooseCard / Shimatsu the Bloodcloaked (game 400348)
+UNKNOWN 1 ChooseCard / Silvan Rally (game 400313)
+UNKNOWN 1 ChooseCard / Silvan Reveler (game 400995)
+UNKNOWN 1 ChooseCard / Skullcap Snail (game 400287)
+UNKNOWN 1 ChooseCard / Snap (game 400273)
+UNKNOWN 1 ChooseCard / Sokka, Bold Boomeranger (game 400184)
+UNKNOWN 1 ChooseCard / Soothing of Sméagol (game 400473)
+UNKNOWN 8 ChooseCard / Soulcipher Board (game 400204)
+UNKNOWN 1 ChooseCard / Specter's Shriek (game 400803)
+UNKNOWN 1 ChooseCard / Sphinx of Uthuun (game 400969)
+UNKNOWN 1 ChooseCard / Spiral into Solitude (game 400216)
+UNKNOWN 12 ChooseCard / Spire Owl (game 400253)
+UNKNOWN 2 ChooseCard / Spock, Always Your Friend (game 400653)
+UNKNOWN 3 ChooseCard / Spy Network (game 400273)
+UNKNOWN 1 ChooseCard / Stalwarts of Osgiliath (game 400957)
+UNKNOWN 4 ChooseCard / Steam Augury (game 400145)
+UNKNOWN 1 ChooseCard / Stitched Drake (game 400685)
+UNKNOWN 2 ChooseCard / Stitchwing Skaab (game 400454)
+UNKNOWN 4 ChooseCard / Stock Up (game 400467)
+UNKNOWN 1 ChooseCard / Stonewright (game 400035)
+UNKNOWN 2 ChooseCard / Stream of Thought (game 400169)
+UNKNOWN 1 ChooseCard / Summoner's Egg (game 400463)
+UNKNOWN 2 ChooseCard / Supreme Will (game 400053)
+UNKNOWN 1 ChooseCard / Survivor of the Unseen (game 400777)
+UNKNOWN 1 ChooseCard / Swarm Culler (game 400534)
+UNKNOWN 2 ChooseCard / Sylvia Tilly, Joy of Discovery (game 400957)
+UNKNOWN 1 ChooseCard / Tamiyo Meets the Story Circle (game 400111)
+UNKNOWN 2 ChooseCard / Tar Fiend (game 400443)
+UNKNOWN 40 ChooseCard / Teferi's Puzzle Box (game 400582)
+UNKNOWN 2 ChooseCard / Telling Time (game 400618)
+UNKNOWN 1 ChooseCard / Temporal Conqueror (game 400838)
+UNKNOWN 1 ChooseCard / Tenured Tethermage (game 400534)
+UNKNOWN 1 ChooseCard / Thalia and The Gitrog Monster (game 400181)
+UNKNOWN 10 ChooseCard / The Grand Evolution (game 400316)
+UNKNOWN 1 ChooseCard / The World Spell (game 400231)
+UNKNOWN 1 ChooseCard / Thieving Sprite (game 400406)
+UNKNOWN 2 ChooseCard / Thoughtpicker Witch (game 400593)
+UNKNOWN 2 ChooseCard / Thrummingbird (game 400387)
+UNKNOWN 5 ChooseCard / Tizerus Charger (game 400945)
+UNKNOWN 2 ChooseCard / Tragic Arrogance (game 400891)
+UNKNOWN 2 ChooseCard / Tragic Lesson (game 400472)
+UNKNOWN 1 ChooseCard / Trail of Crumbs (game 400862)
+UNKNOWN 1 ChooseCard / Treacherous Vampire (game 400741)
+UNKNOWN 7 ChooseCard / Treasure Cruise (game 400423)
+UNKNOWN 3 ChooseCard / Trickery Charm (game 400774)
+UNKNOWN 13 ChooseCard / Truth or Tale (game 400408)
+UNKNOWN 4 ChooseCard / Unesh, Criosphinx Sovereign (game 400989)
+UNKNOWN 2 ChooseCard / Unnatural Restoration (game 400145)
+UNKNOWN 1 ChooseCard / Unstable Glyphbridge (game 400836)
+UNKNOWN 1 ChooseCard / Uruk-hai Berserker (game 400153)
+UNKNOWN 1 ChooseCard / Vengeful Villagers (game 400858)
+UNKNOWN 2 ChooseCard / Vessel of Malignity (game 400662)
+UNKNOWN 2 ChooseCard / Villainous Wealth (game 400797)
+UNKNOWN 3 ChooseCard / Visage of Dread (game 400630)
+UNKNOWN 4 ChooseCard / Voracious Typhon (game 400293)
+UNKNOWN 1 ChooseCard / Wanderer's Strike (game 400196)
+UNKNOWN 1 ChooseCard / Warlord's Elite (game 400654)
+UNKNOWN 1 ChooseCard / Warren Torchmaster (game 400134)
+UNKNOWN 1 ChooseCard / Wasteful Harvest (game 400025)
+UNKNOWN 1 ChooseCard / Watcher for Tomorrow (game 400183)
+UNKNOWN 10 ChooseCard / Wingcrafter (game 400279)
+UNKNOWN 2 ChooseCard / Witness the End (game 400613)
+UNKNOWN 2 ChooseCard / Wolfir Silverheart (game 400053)
+UNKNOWN 3 ChooseCard / Woodwraith Strangler (game 400116)
+UNKNOWN 1 ChooseCard / Write into Being (game 400062)
+UNKNOWN 1 ChooseCard / Yotia Declares War (game 400413)
+UNKNOWN 2 ChooseCard / Young Necromancer (game 400191)
+UNKNOWN 1 ChooseCard / Zero Point Ballad (game 400086)
+UNKNOWN 51 ChooseCard / no card (game 400062)
+UNKNOWN 1 ChooseOption / Angelic Intervention (game 400169)
+UNKNOWN 2 ChooseOption / Ant-Man's Army (game 400364)
+UNKNOWN 2 ChooseOption / Apostle's Blessing (game 400378)
+UNKNOWN 2 ChooseOption / Ashling's Prerogative (game 400019)
+UNKNOWN 34 ChooseOption / Assassin Initiate (game 400947)
+UNKNOWN 7 ChooseOption / Atraxa's Skitterfang (game 400200)
+UNKNOWN 1 ChooseOption / Blood Oath (game 400084)
+UNKNOWN 1 ChooseOption / Boot Nipper (game 400568)
+UNKNOWN 3 ChooseOption / Cloud Key (game 400324)
+UNKNOWN 3 ChooseOption / Contract Hero (game 400456)
+UNKNOWN 2 ChooseOption / Creeping Renaissance (game 400802)
+UNKNOWN 1 ChooseOption / Crypt Lurker (game 400217)
+UNKNOWN 1 ChooseOption / Epiphany at the Drownyard (game 400958)
+UNKNOWN 1 ChooseOption / Expel the Interlopers (game 400928)
+UNKNOWN 4 ChooseOption / Ezrim, Agency Chief (game 400342)
+UNKNOWN 1 ChooseOption / Fact or Fiction (game 400692)
+UNKNOWN 1 ChooseOption / Fertile Imagination (game 400745)
+UNKNOWN 1 ChooseOption / Flycatcher Giraffid (game 400689)
+UNKNOWN 2 ChooseOption / Fortune's Favor (game 400113)
+UNKNOWN 1 ChooseOption / Frostcliff Siege (game 400063)
+UNKNOWN 7 ChooseOption / Giver of Runes (game 400442)
+UNKNOWN 2 ChooseOption / Golem Artisan (game 400160)
+UNKNOWN 1 ChooseOption / Gollum, Riddle Master (game 400874)
+UNKNOWN 2 ChooseOption / Grimdancer (game 400574)
+UNKNOWN 1 ChooseOption / Helica Glider (game 400789)
+UNKNOWN 2 ChooseOption / Hollowmurk Siege (game 400547)
+UNKNOWN 6 ChooseOption / Hostile Negotiations (game 400086)
+UNKNOWN 1 ChooseOption / Hungering Puppetbeast (game 400489)
+UNKNOWN 3 ChooseOption / Inspirited Vanguard (game 400610)
+UNKNOWN 3 ChooseOption / Jeweled Spirit (game 400750)
+UNKNOWN 19 ChooseOption / Jodah's Avenger (game 400631)
+UNKNOWN 1 ChooseOption / Lava Storm (game 400355)
+UNKNOWN 4 ChooseOption / Lieutenants of the Guard (game 400705)
+UNKNOWN 12 ChooseOption / Lost Mine of Phandelver (game 400021)
+UNKNOWN 1 ChooseOption / Love Song of Night and Day (game 400929)
+UNKNOWN 4 ChooseOption / Lunar Avenger (game 400038)
+UNKNOWN 1 ChooseOption / Monastery Siege (game 400157)
+UNKNOWN 3 ChooseOption / Multiform Wonder (game 400441)
+UNKNOWN 1 ChooseOption / Nyota Uhura, Communications (game 400547)
+UNKNOWN 1 ChooseOption / Outpost Siege (game 400489)
+UNKNOWN 5 ChooseOption / Practiced Offense (game 400476)
+UNKNOWN 4 ChooseOption / Primal Clay (game 400395)
+UNKNOWN 2 ChooseOption / Sanctum Prelate (game 400234)
+UNKNOWN 1 ChooseOption / Sandskitter Outrider (game 400541)
+UNKNOWN 1 ChooseOption / Sphinx of Uthuun (game 400969)
+UNKNOWN 1 ChooseOption / Steam Augury (game 400145)
+UNKNOWN 12 ChooseOption / Steel Seraph (game 400035)
+UNKNOWN 2 ChooseOption / The Cruelty of Gix (game 400663)
+UNKNOWN 1 ChooseOption / The Weatherseed Treaty (game 400660)
+UNKNOWN 1 ChooseOption / The World Spell (game 400231)
+UNKNOWN 8 ChooseOption / Tireless Provisioner (game 400628)
+UNKNOWN 1 ChooseOption / Tizerus Charger (game 400945)
+UNKNOWN 7 ChooseOption / Transmutation Font (game 400050)
+UNKNOWN 2 ChooseOption / Truth or Tale (game 400408)
+UNKNOWN 2 ChooseOption / Tyrant's Choice (game 400196)
+UNKNOWN 3 ChooseOption / Undercity (game 400862)
+UNKNOWN 1 ChooseOption / Unesh, Criosphinx Sovereign (game 400989)
+UNKNOWN 1 ChooseOption / Vigean Intuition (game 400765)
+UNKNOWN 1 ChooseOption / Vision of Love (game 400192)
+UNKNOWN 1 ChooseOption / Wingfold Pteron (game 400417)
+UNKNOWN 1 ChooseOption / Wingnut, Bat on the Belfry (game 400159)
+UNKNOWN 1 ChooseOption / Yotia Declares War (game 400413)
+UNKNOWN 1 ChooseOption / Éowyn, Lady of Rohan (game 400168)
+UNKNOWN 2 FormBand / no card (game 400440)
+UNKNOWN 1 Mulligan / no card (game 400410)
+UNKNOWN 1 Scry / Mesmeric Sliver: two options look the same (game 400152)
+UNKNOWN 1 Scry / Spin into Myth: two options look the same (game 400929)
+UNKNOWN 1 SearchLibrary / no card (game 400199)
+FAULT 2 ChooseObjectsSelection Select, : not so in the end (game 400440 (pool), question 120, turn 33)
+FAULT 2 ChooseXValue X, Harnessed Lightning: another X (game 400468 (pool), question 22, turn 9)
+FAULT 1 ChooseXValue X, Hawkeye, Master Marksman: another X (game 400787 (pool), question 47, turn 17)
+FAULT 1 ChooseXValue X, Plunge into Darkness: another X (game 400020 (pool), question 51, turn 20)
+FAULT 1 ChooseXValue X, Vigil for the Lost: another X (game 400733 (pool), question 83, turn 28)
+FAULT 1 DeclareBlockers: something else is declared (game 400440 (pool), question 121, turn 33)
+FAULT 1 EffectZoneChoice Select, (paying) Close Encounter: not so in the end (game 400683 (pool), question 53, turn 16)
+FAULT 2 EffectZoneChoice Select, (paying) Dawnhand Dissident: not so in the end (game 400973 (pool), question 37, turn 17)
+FAULT 1 EffectZoneChoice Select, (paying) Disaster Radius: not so in the end (game 400532 (pool), question 48, turn 18)
+FAULT 1 EffectZoneChoice Select, (paying) Induce Despair: not so in the end (game 400261 (pool), question 31, turn 13)
+FAULT 1 EffectZoneChoice Select, (paying) Lethal Sting: not so in the end (game 400643 (pool), question 17, turn 9)
+FAULT 1 EffectZoneChoice Select, : not so in the end (game 400497 (pool), question 72, turn 22)
+FAULT 1 EffectZoneChoice Select, Abzan Advantage: not so in the end (game 400575 (pool), question 35, turn 13)
+FAULT 1 EffectZoneChoice Select, Ajani Fells the Godsire: not so in the end (game 400979 (pool), question 37, turn 15)
+FAULT 1 EffectZoneChoice Select, Alhammarret, High Arbiter: not so in the end (game 400391 (pool), question 308, turn 32)
+FAULT 1 EffectZoneChoice Select, Archfiend of Depravity: not so in the end (game 400236 (pool), question 52, turn 16)
+FAULT 5 EffectZoneChoice Select, Beacon of Destiny: not so in the end (game 400401 (pool), question 109, turn 25)
+FAULT 2 EffectZoneChoice Select, Blackmail: not so in the end (game 400598 (pool), question 51, turn 13)
+FAULT 1 EffectZoneChoice Select, Breaking of the Fellowship: not so in the end (game 400407 (pool), question 28, turn 11)
+FAULT 2 EffectZoneChoice Select, Call of the Ring: not so in the end (game 400473 (pool), question 123, turn 31)
+FAULT 17 EffectZoneChoice Select, Circle of Protection: Blue: not so in the end (game 400735 (pool), question 515, turn 51)
+FAULT 1 EffectZoneChoice Select, Copper Longlegs: not so in the end (game 400079 (pool), question 39, turn 13)
+FAULT 1 EffectZoneChoice Select, Deflecting Palm: not so in the end (game 400740 (pool), question 62, turn 17)
+FAULT 2 EffectZoneChoice Select, Descendant of Soramaro: not so in the end (game 400432 (pool), question 137, turn 43)
+FAULT 2 EffectZoneChoice Select, Destined Confrontation: not so in the end (game 400433 (pool), question 145, turn 31)
+FAULT 1 EffectZoneChoice Select, Dimir Charm: not so in the end (game 400528 (pool), question 34, turn 14)
+FAULT 1 EffectZoneChoice Select, Dreadful as the Storm: not so in the end (game 400092 (pool), question 60, turn 26)
+FAULT 2 EffectZoneChoice Select, Echoes of the Kin Tree: not so in the end (game 400468 (pool), question 52, turn 19)
+FAULT 1 EffectZoneChoice Select, Ensign Pavel Chekov: not so in the end (game 400491 (pool), question 135, turn 30)
+FAULT 2 EffectZoneChoice Select, Erratic Explosion: not so in the end (game 400640 (pool), question 28, turn 10)
+FAULT 8 EffectZoneChoice Select, Fall of the First Civilization: not so in the end (game 400913 (pool), question 88, turn 23)
+FAULT 3 EffectZoneChoice Select, Fossil Find: not so in the end (game 400982 (pool), question 72, turn 19)
+FAULT 1 EffectZoneChoice Select, Galvanic Alchemist: not so in the end (game 400768 (pool), question 39, turn 16)
+FAULT 8 EffectZoneChoice Select, Goblin Charbelcher: not so in the end (game 400162 (pool), question 50, turn 18)
+FAULT 3 EffectZoneChoice Select, Goblin Machinist: not so in the end (game 400000 (pool), question 66, turn 17)
+FAULT 1 EffectZoneChoice Select, Grim Affliction: not so in the end (game 400985 (pool), question 30, turn 10)
+FAULT 2 EffectZoneChoice Select, Gutsplitter Gang: not so in the end (game 400327 (pool), question 40, turn 14)
+FAULT 1 EffectZoneChoice Select, Healing Grace: not so in the end (game 400382 (pool), question 57, turn 21)
+FAULT 1 EffectZoneChoice Select, Hidden Strings: not so in the end (game 400810 (pool), question 37, turn 11)
+FAULT 1 EffectZoneChoice Select, In the Darkness Bind Them: not so in the end (game 400778 (pool), question 74, turn 25)
+FAULT 8 EffectZoneChoice Select, Index: not so in the end (game 400595 (pool), question 51, turn 17)
+FAULT 2 EffectZoneChoice Select, Karn's Bastion: not so in the end (game 400676 (pool), question 141, turn 26)
+FAULT 1 EffectZoneChoice Select, Kor Dirge: not so in the end (game 400565 (pool), question 87, turn 20)
+FAULT 2 EffectZoneChoice Select, Lightning Mauler: not so in the end (game 400301 (pool), question 65, turn 19)
+FAULT 2 EffectZoneChoice Select, Mourner's Shield: not so in the end (game 400597 (pool), question 55, turn 18)
+FAULT 1 EffectZoneChoice Select, Nazgûl: not so in the end (game 400145 (pool), question 48, turn 17)
+FAULT 1 EffectZoneChoice Select, Noggin Whack: not so in the end (game 400958 (pool), question 16, turn 7)
+FAULT 2 EffectZoneChoice Select, Omen: not so in the end (game 400052 (pool), question 95, turn 19)
+FAULT 1 EffectZoneChoice Select, Pay No Heed: not so in the end (game 400926 (pool), question 17, turn 8)
+FAULT 1 EffectZoneChoice Select, Plaguemaw Beast: not so in the end (game 400399 (pool), question 107, turn 29)
+FAULT 2 EffectZoneChoice Select, Prahv, Spires of Order: not so in the end (game 400195 (pool), question 201, turn 42)
+FAULT 6 EffectZoneChoice Select, Razia's Purification: not so in the end (game 400687 (pool), question 122, turn 26)
+FAULT 5 EffectZoneChoice Select, Recross the Paths: not so in the end (game 400165 (pool), question 39, turn 14)
+FAULT 1 EffectZoneChoice Select, Relentless Rohirrim: not so in the end (game 400600 (pool), question 60, turn 20)
+FAULT 5 EffectZoneChoice Select, Rune of Protection: White: not so in the end (game 400324 (pool), question 32, turn 12)
+FAULT 12 EffectZoneChoice Select, Sage Aven: not so in the end (game 400869 (pool), question 68, turn 18)
+FAULT 3 EffectZoneChoice Select, Sage Owl: not so in the end (game 400894 (pool), question 11, turn 6)
+FAULT 1 EffectZoneChoice Select, Sage of Epityr: not so in the end (game 400529 (pool), question 144, turn 37)
+FAULT 1 EffectZoneChoice Select, Sandsteppe Scavenger: not so in the end (game 400486 (pool), question 53, turn 18)
+FAULT 1 EffectZoneChoice Select, Scale Blessing: not so in the end (game 400047 (pool), question 121, turn 25)
+FAULT 1 EffectZoneChoice Select, Scroll of Isildur: not so in the end (game 400604 (pool), question 60, turn 22)
+FAULT 1 EffectZoneChoice Select, Scuzzback Scrounger: not so in the end (game 400321 (pool), question 52, turn 17)
+FAULT 8 EffectZoneChoice Select, Second Sight: not so in the end (game 400130 (pool), question 59, turn 16)
+FAULT 2 EffectZoneChoice Select, Shieldmage Advocate: not so in the end (game 400008 (pool), question 61, turn 16)
+FAULT 1 EffectZoneChoice Select, Soothing of Sméagol: not so in the end (game 400473 (pool), question 57, turn 18)
+FAULT 12 EffectZoneChoice Select, Spire Owl: not so in the end (game 400253 (pool), question 129, turn 37)
+FAULT 3 EffectZoneChoice Select, Spy Network: not so in the end (game 400273 (pool), question 73, turn 28)
+FAULT 1 EffectZoneChoice Select, Stalwarts of Osgiliath: not so in the end (game 400957 (pool), question 151, turn 44)
+FAULT 1 EffectZoneChoice Select, Telling Time: not so in the end (game 400618 (pool), question 18, turn 9)
+FAULT 2 EffectZoneChoice Select, Tragic Arrogance: not so in the end (game 400891 (pool), question 41, turn 16)
+FAULT 3 EffectZoneChoice Select, Trickery Charm: not so in the end (game 400774 (pool), question 41, turn 15)
+FAULT 1 EffectZoneChoice Select, Unnatural Restoration: not so in the end (game 400145 (pool), question 71, turn 19)
+FAULT 1 EffectZoneChoice Select, Unstable Glyphbridge: not so in the end (game 400836 (pool), question 47, turn 13)
+FAULT 1 EffectZoneChoice Select, Uruk-hai Berserker: not so in the end (game 400153 (pool), question 61, turn 18)
+FAULT 1 EffectZoneChoice Select, Warren Torchmaster: not so in the end (game 400134 (pool), question 92, turn 25)
+FAULT 2 EffectZoneChoice Select, Wingcrafter: not so in the end (game 400279 (pool), question 57, turn 16)
+FAULT 1 EffectZoneChoice Target, Core Prowler: a target at ChooseCard (game 400739 (pool), question 64, turn 21)
+FAULT 1 HarmonizeTapChoice Select, : paid by Some(CastHarmonize { card: ObjId(14v7), tap: Some(ObjId(1v7)) }) (game 400755 (pool), question 46, turn 14)
+FAULT 1 HarmonizeTapChoice Select, : paid by Some(CastHarmonize { card: ObjId(54v7), tap: Some(ObjId(60v7)) }) (game 400066 (pool), question 130, turn 23)
+FAULT 1 HarmonizeTapChoice Select, : paid by Some(CastHarmonize { card: ObjId(8v7), tap: Some(ObjId(89v5)) }) (game 400140 (pool), question 36, turn 13)
+FAULT 1 NamedChoice Named, (paying) Betrothed of Fire: not so in the end (game 400988 (pool), question 173, turn 31)
+FAULT 1 NamedChoice Named, (paying) Bladegraft Aspirant: not so in the end (game 400988 (pool), question 143, turn 27)
+FAULT 1 NamedChoice Named, (paying) Bring to Trial: not so in the end (game 400519 (pool), question 125, turn 29)
+FAULT 1 NamedChoice Named, (paying) Goblin-town: not so in the end (game 400988 (pool), question 44, turn 15)
+FAULT 1 NamedChoice Named, (paying) Manabarbs: not so in the end (game 400519 (pool), question 133, turn 31)
+FAULT 7 NamedChoice Named, Alchor's Tomb: not so in the end (game 400597 (pool), question 68, turn 20)
+FAULT 1 NamedChoice Named, Ancient Vendetta: not so in the end (game 400726 (pool), question 37, turn 17)
+FAULT 3 NamedChoice Named, And They Shall Know No Fear: not so in the end (game 400182 (pool), question 18, turn 4)
+FAULT 1 NamedChoice Named, Avacyn, Guardian Angel: not so in the end (game 400815 (pool), question 100, turn 31)
+FAULT 1 NamedChoice Named, Bloodline Bidding: not so in the end (game 400604 (pool), question 78, turn 25)
+FAULT 9 NamedChoice Named, Bloodline Shaman: not so in the end (game 400844 (pool), question 45, turn 16)
+FAULT 2 NamedChoice Named, Brave the Elements: not so in the end (game 400554 (pool), question 37, turn 12)
+FAULT 7 NamedChoice Named, Caldera Kavu: not so in the end (game 400005 (pool), question 40, turn 9)
+FAULT 1 NamedChoice Named, Cranial Extraction: not so in the end (game 400328 (pool), question 144, turn 23)
+FAULT 1 NamedChoice Named, Disruptor Flute: not so in the end (game 400633 (pool), question 26, turn 11)
+FAULT 1 NamedChoice Named, Distant Melody: not so in the end (game 400350 (pool), question 14, turn 9)
+FAULT 1 NamedChoice Named, Emerge Unscathed: not so in the end (game 400572 (pool), question 99, turn 31)
+FAULT 1 NamedChoice Named, Feat of Resistance: not so in the end (game 400889 (pool), question 15, turn 5)
+FAULT 4 NamedChoice Named, Giver of Runes: not so in the end (game 400442 (pool), question 20, turn 8)
+FAULT 1 NamedChoice Named, Gods Willing: not so in the end (game 400255 (pool), question 26, turn 10)
+FAULT 8 NamedChoice Named, Grand Warlord Radha: not so in the end (game 400580 (pool), question 42, turn 13)
+FAULT 1 NamedChoice Named, Harmonized Crescendo: not so in the end (game 400802 (pool), question 99, turn 33)
+FAULT 10 NamedChoice Named, Imagecrafter: not so in the end (game 400504 (pool), question 7, turn 4)
+FAULT 2 NamedChoice Named, Jeweled Spirit: not so in the end (game 400750 (pool), question 51, turn 14)
+FAULT 2 NamedChoice Named, Jinx: not so in the end (game 400237 (pool), question 57, turn 25)
+FAULT 1 NamedChoice Named, Kindred Charge: not so in the end (game 400469 (pool), question 114, turn 20)
+FAULT 1 NamedChoice Named, Kindred Dominance: not so in the end (game 400583 (pool), question 90, turn 22)
+FAULT 1 NamedChoice Named, Kindred Judgment: not so in the end (game 400332 (pool), question 52, turn 18)
+FAULT 3 NamedChoice Named, Knight of Dawn: not so in the end (game 400882 (pool), question 30, turn 14)
+FAULT 1 NamedChoice Named, Lammastide Weave: not so in the end (game 400254 (pool), question 22, turn 8)
+FAULT 1 NamedChoice Named, Lost Legacy: not so in the end (game 400902 (pool), question 101, turn 30)
+FAULT 1 NamedChoice Named, Luminescent Rain: not so in the end (game 400450 (pool), question 168, turn 38)
+FAULT 8 NamedChoice Named, Magus of the Scroll: not so in the end (game 400372 (pool), question 43, turn 18)
+FAULT 2 NamedChoice Named, Meddling Mage: not so in the end (game 400254 (pool), question 41, turn 16)
+FAULT 2 NamedChoice Named, Medomai's Prophecy: not so in the end (game 400052 (pool), question 33, turn 9)
+FAULT 111 NamedChoice Named, Mistform Dreamer: not so in the end (game 400854 (pool), question 66, turn 23)
+FAULT 2 NamedChoice Named, Mistform Wakecaster: not so in the end (game 400413 (pool), question 111, turn 27)
+FAULT 43 NamedChoice Named, Mistform Wall: not so in the end (game 400556 (pool), question 22, turn 8)
+FAULT 6 NamedChoice Named, Moonbow Illusionist: not so in the end (game 400382 (pool), question 181, turn 52)
+FAULT 16 NamedChoice Named, Mother of Runes: not so in the end (game 400653 (pool), question 109, turn 29)
+FAULT 1 NamedChoice Named, Necromentia: not so in the end (game 400382 (pool), question 144, turn 40)
+FAULT 6 NamedChoice Named, Oona, Queen of the Fae: not so in the end (game 400624 (pool), question 49, turn 16)
+FAULT 2 NamedChoice Named, Orcrist, Goblin-cleaver: not so in the end (game 400851 (pool), question 100, turn 29)
+FAULT 1 NamedChoice Named, Pack's Disdain: not so in the end (game 400901 (pool), question 44, turn 16)
+FAULT 1 NamedChoice Named, Petrified Hamlet: not so in the end (game 400733 (pool), question 78, turn 27)
+FAULT 1 NamedChoice Named, Phyrexian Revoker: not so in the end (game 400078 (pool), question 18, turn 8)
+FAULT 2 NamedChoice Named, Pithing Needle: not so in the end (game 400233 (pool), question 201, turn 38)
+FAULT 2 NamedChoice Named, Prismatic Strands: not so in the end (game 400641 (pool), question 28, turn 10)
+FAULT 2 NamedChoice Named, Prismwake Merrow: not so in the end (game 400312 (pool), question 91, turn 19)
+FAULT 1 NamedChoice Named, Raise the Palisade: not so in the end (game 400072 (pool), question 72, turn 18)
+FAULT 5 NamedChoice Named, Rappelling Scouts: not so in the end (game 400842 (pool), question 137, turn 42)
+FAULT 21 NamedChoice Named, Reef Shaman: not so in the end (game 400459 (pool), question 15, turn 4)
+FAULT 1 NamedChoice Named, Roar of the Crowd: not so in the end (game 400322 (pool), question 78, turn 24)
+FAULT 1 NamedChoice Named, Root Greevil: not so in the end (game 400160 (pool), question 36, turn 13)
+FAULT 7 NamedChoice Named, Sea Snidd: not so in the end (game 400051 (pool), question 112, turn 26)
+FAULT 1 NamedChoice Named, Seht's Tiger: not so in the end (game 400932 (pool), question 258, turn 45)
+FAULT 1 NamedChoice Named, Sejiri Steppe: not so in the end (game 400977 (pool), question 144, turn 20)
+FAULT 1 NamedChoice Named, Selfless Safewright: not so in the end (game 400989 (pool), question 36, turn 14)
+FAULT 1 NamedChoice Named, Shelter: not so in the end (game 400416 (pool), question 52, turn 19)
+FAULT 1 NamedChoice Named, Sorcerous Spyglass: not so in the end (game 400269 (pool), question 7, turn 3)
+FAULT 1 NamedChoice Named, Stain the Mind: not so in the end (game 400316 (pool), question 26, turn 8)
+FAULT 1 NamedChoice Named, Standardize: not so in the end (game 400255 (pool), question 66, turn 22)
+FAULT 1 NamedChoice Named, Stormscape Master: not so in the end (game 400958 (pool), question 306, turn 51)
+FAULT 1 NamedChoice Named, Sudden Demise: not so in the end (game 400485 (pool), question 70, turn 19)
+FAULT 3 NamedChoice Named, Sygg, River Guide: not so in the end (game 400253 (pool), question 90, turn 31)
+FAULT 1 NamedChoice Named, Terraformer: not so in the end (game 400008 (pool), question 154, turn 40)
+FAULT 1 NamedChoice Named, The Clone Saga: not so in the end (game 400426 (pool), question 59, turn 18)
+FAULT 10 NamedChoice Named, Tidal Visionary: not so in the end (game 400115 (pool), question 70, turn 15)
+FAULT 1 NamedChoice Named, Tideshaper Mystic: not so in the end (game 400381 (pool), question 210, turn 39)
+FAULT 1 NamedChoice Named, Trickery Charm: not so in the end (game 400854 (pool), question 112, turn 27)
+FAULT 1 NamedChoice Named, Unmoored Ego: not so in the end (game 400033 (pool), question 28, turn 12)
+FAULT 5 NamedChoice Named, Unstable Frontier: not so in the end (game 400607 (pool), question 46, turn 17)
+FAULT 6 NamedChoice Named, Walking Desecration: not so in the end (game 400633 (pool), question 36, turn 16)
+FAULT 9 NamedChoice Named, Wild Mongrel: not so in the end (game 400136 (pool), question 157, turn 27)
+FAULT 1 PayCost Select, Acceptable Losses: not so in the end (game 400403 (pool), question 107, turn 26)
+FAULT 2 PayCost Select, Sonic Burst: not so in the end (game 400496 (pool), question 18, turn 10)
+FAULT 255 Priority Activate, Lazav, the Multifarious: not so in the end (game 400084 (pool), question 61, turn 18)
+FAULT 4 Priority Cast, Abigale, Poet Laureate: not so in the end (game 400740 (pool), question 82, turn 23)
+FAULT 1 Priority Cast, Adventurous Eater: not so in the end (game 400267 (pool), question 51, turn 18)
+FAULT 1 Priority Cast, Blossom-Blessed Angel: not so in the end (game 400970 (pool), question 115, turn 27)
+FAULT 1 Priority Cast, Elite Interceptor: not so in the end (game 400162 (pool), question 130, turn 30)
+FAULT 2 Priority Cast, Emergency Phytomedic: not so in the end (game 400180 (pool), question 72, turn 12)
+FAULT 1 Priority Cast, Fatehold Chronologist: not so in the end (game 400040 (pool), question 18, turn 7)
+FAULT 1 Priority Cast, Honorbound Page: not so in the end (game 400640 (pool), question 105, turn 26)
+FAULT 1 Priority Cast, Infirmary Healer: not so in the end (game 400870 (pool), question 23, turn 10)
+FAULT 1 Priority Cast, Konstrari Improviser: not so in the end (game 400969 (pool), question 108, turn 29)
+FAULT 1 Priority Cast, Landscape Painter: not so in the end (game 400980 (pool), question 152, turn 25)
+FAULT 1 Priority Cast, Lluwen, Exchange Student: not so in the end (game 400471 (pool), question 83, turn 27)
+FAULT 1 Priority Cast, Maelstrom Artisan: not so in the end (game 400849 (pool), question 132, turn 33)
+FAULT 1 Priority Cast, Prudent Fateseer: not so in the end (game 400584 (pool), question 35, turn 10)
+FAULT 1 Priority Cast, Quill-Blade Laureate: not so in the end (game 400096 (pool), question 55, turn 17)
+FAULT 1 Priority Cast, Semester Foreseer: not so in the end (game 400215 (pool), question 40, turn 15)
+FAULT 1 Priority Cast, Skycoach Conductor: not so in the end (game 400432 (pool), question 91, turn 31)
+FAULT 1 Priority Cast, Studious First-Year: not so in the end (game 400580 (pool), question 53, turn 15)
+FAULT 2 Priority Cast, Theorix Metamage: not so in the end (game 400397 (pool), question 59, turn 17)
+FAULT 1 Priority Cast, Void Extrapolator: not so in the end (game 400874 (pool), question 50, turn 14)
+FAULT 5 Priority TurnFaceUp, : not so in the end (game 400214 (pool), question 127, turn 31)
+FAULT 1 ScryChoice Select, Cryptic Annelid: not so in the end (game 400644 (pool), question 71, turn 18)
+FAULT 1 ScryChoice Select, Spin into Myth: not so in the end (game 400929 (pool), question 42, turn 13)
+FAULT 1 ScryChoice, Mesmeric Sliver: options out of order or too few (game 400152 (pool), question 148, turn 38)
+FAULT 1 ScryChoice, Spin into Myth: options out of order or too few (game 400929 (pool), question 42, turn 13)
+FAULT 1 TopOrBottomChoice TopOrBottom, Boneyard Lurker: nothing new at that end of a library (game 400250 (pool), question 89, turn 20)
+FAULT 1 TopOrBottomChoice TopOrBottom, Brokkos, Apex of Forever: nothing new at that end of a library (game 400248 (pool), question 149, turn 29)
+FAULT 1 TopOrBottomChoice TopOrBottom, Captain Janeway, Endgame: nothing new at that end of a library (game 400585 (pool), question 26, turn 10)
+FAULT 1 TopOrBottomChoice TopOrBottom, Chant of the Skifsang: nothing new at that end of a library (game 400137 (pool), question 23, turn 11)
+FAULT 1 TopOrBottomChoice TopOrBottom, Cloudpiercer: nothing new at that end of a library (game 400842 (pool), question 54, turn 19)
+FAULT 1 TopOrBottomChoice TopOrBottom, Conduit Pylons: nothing new at that end of a library (game 400222 (pool), question 38, turn 15)
+FAULT 1 TopOrBottomChoice TopOrBottom, Dreamtail Heron: nothing new at that end of a library (game 400071 (pool), question 29, turn 10)
+FAULT 1 TopOrBottomChoice TopOrBottom, Flayer of the Hatebound: nothing new at that end of a library (game 400585 (pool), question 25, turn 10)
+FAULT 1 TopOrBottomChoice TopOrBottom, Forest: nothing new at that end of a library (game 400204 (pool), question 17, turn 6)
+FAULT 1 TopOrBottomChoice TopOrBottom, Give // Take: nothing new at that end of a library (game 400222 (pool), question 39, turn 15)
+FAULT 1 TopOrBottomChoice TopOrBottom, Glimmerpost: nothing new at that end of a library (game 400018 (pool), question 23, turn 8)
+FAULT 1 TopOrBottomChoice TopOrBottom, Glistening Goremonger: nothing new at that end of a library (game 400999 (pool), question 51, turn 17)
+FAULT 1 TopOrBottomChoice TopOrBottom, Glowstone Recluse: nothing new at that end of a library (game 400720 (pool), question 39, turn 12)
+FAULT 1 TopOrBottomChoice TopOrBottom, Huntmaster Liger: nothing new at that end of a library (game 400059 (pool), question 67, turn 21)
+FAULT 8 TopOrBottomChoice TopOrBottom, Island: nothing new at that end of a library (game 400137 (pool), question 22, turn 11)
+FAULT 1 TopOrBottomChoice TopOrBottom, Killmonger, Scourge of Wakanda: nothing new at that end of a library (game 400418 (pool), question 30, turn 15)
+FAULT 1 TopOrBottomChoice TopOrBottom, Majestic Auricorn: nothing new at that end of a library (game 400046 (pool), question 44, turn 13)
+FAULT 1 TopOrBottomChoice TopOrBottom, Meanders Guide: nothing new at that end of a library (game 400147 (pool), question 36, turn 14)
+FAULT 2 TopOrBottomChoice TopOrBottom, Mountain: nothing new at that end of a library (game 400165 (pool), question 45, turn 14)
+FAULT 1 TopOrBottomChoice TopOrBottom, Necropanther: nothing new at that end of a library (game 400857 (pool), question 64, turn 20)
+FAULT 2 TopOrBottomChoice TopOrBottom, Plains: nothing new at that end of a library (game 400175 (pool), question 99, turn 22)
+FAULT 1 TopOrBottomChoice TopOrBottom, Porcuparrot: nothing new at that end of a library (game 400584 (pool), question 186, turn 37)
+FAULT 1 TopOrBottomChoice TopOrBottom, Red Sun's Zenith: nothing new at that end of a library (game 400419 (pool), question 102, turn 28)
+FAULT 1 TopOrBottomChoice TopOrBottom, Regal Leosaur: nothing new at that end of a library (game 400802 (pool), question 37, turn 17)
+FAULT 1 TopOrBottomChoice TopOrBottom, Saproling: nothing new at that end of a library (game 400988 (pool), question 31, turn 12)
+FAULT 1 TopOrBottomChoice TopOrBottom, Scrabbling Claws: nothing new at that end of a library (game 400423 (pool), question 48, turn 16)
+FAULT 2 TopOrBottomChoice TopOrBottom, Snake: nothing new at that end of a library (game 400451 (pool), question 72, turn 19)
+FAULT 6 TopOrBottomChoice TopOrBottom, Swamp: nothing new at that end of a library (game 400259 (pool), question 93, turn 28)
+FAULT 1 TopOrBottomChoice TopOrBottom, Teach by Example: nothing new at that end of a library (game 400786 (pool), question 161, turn 29)
+FAULT 1 TopOrBottomChoice TopOrBottom, Traxos, Academy Guardian: nothing new at that end of a library (game 400499 (pool), question 21, turn 8)
+FAULT 1 TopOrBottomChoice TopOrBottom, Vadrok, Apex of Thunder: nothing new at that end of a library (game 400845 (pool), question 94, turn 22)
+FAULT 1 TopOrBottomChoice TopOrBottom, Wizard Mentor: nothing new at that end of a library (game 400972 (pool), question 45, turn 13)
+FAULT 7 UnlessPayment PayUnless, Carnophage: not so in the end (game 400429 (pool), question 75, turn 21)
+FAULT 2 UnlessPayment PayUnless, Electrozoa: not so in the end (game 400890 (pool), question 45, turn 16)
+FAULT 5 UnlessPayment PayUnless, Heavyweight Demolisher: not so in the end (game 400864 (pool), question 65, turn 21)
+FAULT 2 UnlessPayment PayUnless, Sangrophage: not so in the end (game 400281 (pool), question 32, turn 11)
+FAULT 1 unforeseen: None, Some("Festering Newt") (game 400084 (pool))
+218 faults, 356 unknown questions
+== big-FDN-two-boards
+      542 asked AssignCombatDamage
+       68 asked CastOffer
+      324 asked CastingVariantChoice
+       70 asked ChooseFromZoneChoice
+      140 asked ChooseLegend
+      186 asked ChooseXValue
+        8 asked CopyRetarget
+     6882 asked DeclareAttackers
+     4404 asked DeclareBlockers
+      641 asked DigChoice
+      971 asked DiscardChoice
+      361 asked DiscardToHandSize
+       32 asked DistributeAmong
+      587 asked EffectZoneChoice
+       27 asked LibraryTopArrangement
+      278 asked ModeChoice
+      255 asked NamedChoice
+      259 asked OptionalCostChoice
+      937 asked OptionalEffectChoice
+     2074 asked OrderTriggers
+      628 asked PayCost
+    46949 asked Priority
+       17 asked ReplacementChoice
+        4 asked ReturnAsAuraTarget
+       33 asked RevealChoice
+      873 asked SearchChoice
+       39 asked SeparatePilesChoice
+      123 asked SeparatePilesPartition
+      527 asked SurveilChoice
+    13281 asked TargetSelection
+       66 asked TopOrBottomChoice
+     1806 asked TriggerTargetSelection
+      332 asked UnlessPayment
+        6 asked UnlessPaymentChooseCost
+      116 asked WardDiscardChoice
+        2 asked WardSacrificeChoice
+    52128 declarations of the engine's list
+      162 declarations too many to list
+        1 equal cards found
+   214495 forced
+      596 forced declaration
+      883 forced split
+     1500 games
+     1500 over
+    84104 questions
+     4432 silent
+    30355 true at once
+    42463 true later
+== big-FDN-two
+     2240 asked AssignCombatDamage
+      309 asked CastOffer
+      103 asked CastingVariantChoice
+        7 asked CategoryChoice
+      209 asked ChooseFromZoneChoice
+      421 asked ChooseLegend
+     1243 asked ChooseXValue
+        5 asked CopyRetarget
+    75331 asked DeclareAttackers
+    31156 asked DeclareBlockers
+     2711 asked DigChoice
+     5662 asked DiscardChoice
+     2171 asked DiscardToHandSize
+       90 asked DistributeAmong
+     1867 asked EffectZoneChoice
+      319 asked LibraryTopArrangement
+     1563 asked ModeChoice
+    35650 asked MulliganDecision
+     2153 asked NamedChoice
+     1004 asked OptionalCostChoice
+     6377 asked OptionalEffectChoice
+     7220 asked OrderTriggers
+     1597 asked PayCost
+   377870 asked Priority
+       12 asked RemoveCountersChoice
+       54 asked ReplacementChoice
+       26 asked ReturnAsAuraTarget
+      305 asked RevealChoice
+     4389 asked SearchChoice
+      281 asked SeparatePilesChoice
+      916 asked SeparatePilesPartition
+     3765 asked SurveilChoice
+    55776 asked TargetSelection
+      423 asked TopOrBottomChoice
+     9769 asked TriggerTargetSelection
+      841 asked UnlessPayment
+      107 asked UnlessPaymentChooseCost
+      268 asked WardDiscardChoice
+       27 asked WardSacrificeChoice
+   378267 declarations of the engine's list
+      406 declarations too many to list
+        1 equal cards found
+  2769796 forced
+     5468 forced declaration
+     3847 forced split
+     6000 games
+     5996 over
+   635994 questions
+   191992 silent
+        4 too many
+   211596 true at once
+   317911 true later
+== debug-DSK
+      177 asked AlternativeCastChoice
+      274 asked AssignCombatDamage
+       23 asked CastOffer
+        5 asked CastingVariantChoice
+       54 asked ChooseFromZoneChoice
+       48 asked ChooseLegend
+      220 asked ChooseOneOfBranch
+       52 asked ChooseRoomDoor
+      111 asked ChooseXValue
+       15 asked CopyRetarget
+       56 asked CopyTargetChoice
+     1106 asked CrewVehicle
+    12642 asked DeclareAttackers
+     4339 asked DeclareBlockers
+      322 asked DigBottomOrder
+      206 asked DigChoice
+      804 asked DiscardChoice
+      418 asked DiscardToHandSize
+      517 asked EffectZoneChoice
+       83 asked LibraryTopArrangement
+     1348 asked ManifestDreadChoice
+      749 asked ModalFaceChoice
+      258 asked ModeChoice
+     5916 asked MulliganDecision
+      122 asked NamedChoice
+      130 asked OptionalCostChoice
+     1844 asked OptionalEffectChoice
+     1652 asked OrderTriggers
+     1519 asked PayCost
+       30 asked PhyrexianPayment
+    61294 asked Priority
+        2 asked ReplacementChoice
+        1 asked ReturnAsAuraTarget
+       44 asked RevealChoice
+      157 asked ScryChoice
+      866 asked SearchChoice
+     1040 asked SurveilChoice
+     6319 asked TargetSelection
+       57 asked TopOrBottomChoice
+     2361 asked TriggerTargetSelection
+       60 asked UnlessPayment
+        5 asked WardSacrificeChoice
+    58377 declarations of the engine's list
+        9 declarations too many to list
+   482009 forced
+      571 forced declaration
+      400 forced split
+     1000 games
+     1000 over
+   107361 questions
+    37504 silent
+    37953 true at once
+    52427 true later
+== debug-FDN
+      569 asked AssignCombatDamage
+       46 asked CastOffer
+       20 asked CastingVariantChoice
+       44 asked ChooseFromZoneChoice
+       68 asked ChooseLegend
+        7 asked ChoosePermanentTypeSlot
+      251 asked ChooseXValue
+        6 asked CopyRetarget
+    20522 asked DeclareAttackers
+     8162 asked DeclareBlockers
+      665 asked DigChoice
+     1858 asked DiscardChoice
+      594 asked DiscardToHandSize
+       30 asked DistributeAmong
+      440 asked EffectZoneChoice
+       85 asked LibraryTopArrangement
+      403 asked ModeChoice
+     9074 asked MulliganDecision
+      318 asked NamedChoice
+      316 asked OptionalCostChoice
+     1290 asked OptionalEffectChoice
+     1240 asked OrderTriggers
+      544 asked PayCost
+    93083 asked Priority
+        6 asked RemoveCountersChoice
+        8 asked ReplacementChoice
+        3 asked ReturnAsAuraTarget
+       82 asked RevealChoice
+     1036 asked SearchChoice
+       66 asked SeparatePilesChoice
+      210 asked SeparatePilesPartition
+     1160 asked SurveilChoice
+    11666 asked TargetSelection
+      188 asked TopOrBottomChoice
+     2931 asked TriggerTargetSelection
+      153 asked UnlessPayment
+       62 asked UnlessPaymentChooseCost
+       51 asked WardDiscardChoice
+       10 asked WardSacrificeChoice
+   102285 declarations of the engine's list
+       74 declarations too many to list
+   723910 forced
+     1324 forced declaration
+      911 forced split
+     1500 games
+     1500 over
+   157692 questions
+    52004 silent
+    51262 true at once
+    77746 true later
+== debug-pool
+       90 asked AbilityModeChoice
+       41 asked AlternativeCastChoice
+        1 asked AssignBlockerDamage
+      124 asked AssignCombatDamage
+       55 asked CastOffer
+        1 asked CastingVariantChoice
+        2 asked ChooseLegend
+       22 asked ChooseManaColor
+        2 asked ChooseObjectsSelection
+      110 asked ChooseOneOfBranch
+      192 asked ChooseXValue
+       18 asked CopyRetarget
+        8 asked CopyTargetChoice
+      612 asked CrewVehicle
+     6688 asked DeclareAttackers
+     2245 asked DeclareBlockers
+       98 asked DigChoice
+      289 asked DiscardChoice
+      305 asked DiscardToHandSize
+        2 asked DistributeAmong
+      610 asked EffectZoneChoice
+        1 asked HarmonizeTapChoice
+       36 asked LibraryTopArrangement
+        8 asked ManifestDreadChoice
+       30 asked ModalFaceChoice
+      102 asked ModeChoice
+     3034 asked MulliganDecision
+      335 asked NamedChoice
+       57 asked OptionalCostChoice
+      929 asked OptionalEffectChoice
+      331 asked OrderTriggers
+      484 asked PayCost
+       18 asked PhyrexianPayment
+    38262 asked Priority
+       11 asked ReplacementChoice
+       10 asked RevealChoice
+        5 asked SaddleMount
+      151 asked ScryChoice
+      243 asked SearchChoice
+        1 asked SeparatePilesChoice
+        5 asked SeparatePilesPartition
+       65 asked StationTarget
+      162 asked SurveilChoice
+     3859 asked TargetSelection
+       29 asked TopOrBottomChoice
+      705 asked TriggerTargetSelection
+       81 asked UnlessPayment
+       18 asked UnlessPaymentChooseCost
+        1 asked WardDiscardChoice
+        9 asked WardSacrificeChoice
+    29959 declarations of the engine's list
+        3 declarations too many to list
+        6 equal cards found
+   251407 forced
+      399 forced declaration
+      205 forced split
+      498 games
+      494 over
+    60497 questions
+    18946 silent
+        4 too many
+    19654 true at once
+    31886 true later
+UNKNOWN 1 ChooseCard / Abzan Advantage (game 500463)
+UNKNOWN 1 ChooseCard / Acolyte of Affliction (game 500401)
+UNKNOWN 5 ChooseCard / Aethermage's Touch (game 500040)
+UNKNOWN 1 ChooseCard / Ajani's Aid (game 500130)
+UNKNOWN 2 ChooseCard / Ajani, Nacatl Avenger (game 500378)
+UNKNOWN 1 ChooseCard / Another Round (game 500168)
+UNKNOWN 3 ChooseCard / Arcane Investigator (game 500072)
+UNKNOWN 1 ChooseCard / Archdemon of Unx (game 500350)
+UNKNOWN 3 ChooseCard / Atris, Oracle of Half-Truths (game 500163)
+UNKNOWN 9 ChooseCard / Augur of Bolas (game 500188)
+UNKNOWN 26 ChooseCard / Avengers Tower (game 500175)
+UNKNOWN 2 ChooseCard / Awaken the Blood Avatar (game 500218)
+UNKNOWN 25 ChooseCard / Azcanta, the Sunken Ruin (game 500483)
+UNKNOWN 2 ChooseCard / Black Cat, Cunning Thief (game 500406)
+UNKNOWN 3 ChooseCard / Blackmail (game 500011)
+UNKNOWN 1 ChooseCard / Boggart Mischief (game 500487)
+UNKNOWN 1 ChooseCard / Bombadil's Song (game 500043)
+UNKNOWN 2 ChooseCard / Brainsurge (game 500028)
+UNKNOWN 1 ChooseCard / Call of the Nightwing (game 500032)
+UNKNOWN 1 ChooseCard / Cannibalize (game 500323)
+UNKNOWN 5 ChooseCard / Celes, Rune Knight (game 500313)
+UNKNOWN 1 ChooseCard / Chance (game 500451)
+UNKNOWN 1 ChooseCard / Changeling Berserker (game 500494)
+UNKNOWN 1 ChooseCard / Chaos Spewer (game 500060)
+UNKNOWN 1 ChooseCard / Close Encounter (game 500215)
+UNKNOWN 1 ChooseCard / Commune with Beavers (game 500407)
+UNKNOWN 7 ChooseCard / Contagion Clasp (game 500019)
+UNKNOWN 2 ChooseCard / Cream of the Crop (game 500237)
+UNKNOWN 3 ChooseCard / Crimestopper Sprite (game 500464)
+UNKNOWN 6 ChooseCard / Curse of the Cabal (game 500104)
+UNKNOWN 1 ChooseCard / Dark Intimations (game 500186)
+UNKNOWN 1 ChooseCard / Dollhouse of Horrors (game 500198)
+UNKNOWN 2 ChooseCard / Dragonscale General (game 500254)
+UNKNOWN 1 ChooseCard / Duneblast (game 500406)
+UNKNOWN 1 ChooseCard / Echo of Death's Wail (game 500424)
+UNKNOWN 8 ChooseCard / Empty the Pits (game 500122)
+UNKNOWN 2 ChooseCard / Entish Restoration (game 500001)
+UNKNOWN 2 ChooseCard / Epiphany at the Drownyard (game 500029)
+UNKNOWN 1 ChooseCard / Errand-Rider of Gondor (game 500162)
+UNKNOWN 1 ChooseCard / Eunuchs' Intrigues (game 500139)
+UNKNOWN 11 ChooseCard / Evolution Sage (game 500493)
+UNKNOWN 5 ChooseCard / Fact or Fiction (game 500150)
+UNKNOWN 2 ChooseCard / Feaster of Fools (game 500009)
+UNKNOWN 1 ChooseCard / Fell Gravship (game 500212)
+UNKNOWN 1 ChooseCard / Fire Prophecy (game 500384)
+UNKNOWN 1 ChooseCard / First Contact (game 500266)
+UNKNOWN 23 ChooseCard / Fossil Find (game 500408)
+UNKNOWN 1 ChooseCard / Frodo Baggins (game 500055)
+UNKNOWN 2 ChooseCard / Fungal Plots (game 500345)
+UNKNOWN 1 ChooseCard / Gallia, Tragic Host (game 500146)
+UNKNOWN 3 ChooseCard / Galvanic Alchemist (game 500163)
+UNKNOWN 6 ChooseCard / Gavony Dawnguard (game 500215)
+UNKNOWN 3 ChooseCard / Geist Trappers (game 500031)
+UNKNOWN 1 ChooseCard / Glamdring (game 500298)
+UNKNOWN 1 ChooseCard / Glimpse the Cosmos (game 500352)
+UNKNOWN 2 ChooseCard / Glint-Nest Crane (game 500428)
+UNKNOWN 1 ChooseCard / Glowspore Shaman (game 500343)
+UNKNOWN 3 ChooseCard / Goblin Ringleader (game 500174)
+UNKNOWN 8 ChooseCard / God-Eternal Bontu (game 500408)
+UNKNOWN 1 ChooseCard / Gollum, Patient Plotter (game 500482)
+UNKNOWN 1 ChooseCard / Grifter's Blade (game 500337)
+UNKNOWN 8 ChooseCard / Grim Lavamancer (game 500273)
+UNKNOWN 2 ChooseCard / Halimar Depths (game 500167)
+UNKNOWN 1 ChooseCard / Harm's Way (game 500263)
+UNKNOWN 1 ChooseCard / Haunted Dead (game 500371)
+UNKNOWN 2 ChooseCard / Healing Grace (game 500420)
+UNKNOWN 5 ChooseCard / Hedge Whisperer (game 500373)
+UNKNOWN 1 ChooseCard / Heritage Reclamation (game 500047)
+UNKNOWN 2 ChooseCard / Hopeful Initiate (game 500052)
+UNKNOWN 1 ChooseCard / Howltooth Hollow (game 500202)
+UNKNOWN 1 ChooseCard / Hunted Nightmare (game 500145)
+UNKNOWN 1 ChooseCard / Imperial Edict (game 500304)
+UNKNOWN 2 ChooseCard / Impulse (game 500350)
+UNKNOWN 4 ChooseCard / In the Darkness Bind Them (game 500204)
+UNKNOWN 4 ChooseCard / Index (game 500148)
+UNKNOWN 1 ChooseCard / Into the Night (game 500028)
+UNKNOWN 2 ChooseCard / Karn's Bastion (game 500400)
+UNKNOWN 4 ChooseCard / Khalni Gem (game 500085)
+UNKNOWN 2 ChooseCard / Klaw, Sonic Subjugator (game 500157)
+UNKNOWN 2 ChooseCard / Kor Dirge (game 500053)
+UNKNOWN 1 ChooseCard / Krang & Shredder (game 500407)
+UNKNOWN 1 ChooseCard / Landslide (game 500228)
+UNKNOWN 1 ChooseCard / Last March of the Ents (game 500432)
+UNKNOWN 6 ChooseCard / Lasting Fayth (game 500230)
+UNKNOWN 2 ChooseCard / Lesser Gargadon (game 500142)
+UNKNOWN 2 ChooseCard / Lethal Sting (game 500033)
+UNKNOWN 1 ChooseCard / Lightstall Inquisitor (game 500433)
+UNKNOWN 1 ChooseCard / Logic Knot (game 500263)
+UNKNOWN 1 ChooseCard / Lorehold Command (game 500167)
+UNKNOWN 7 ChooseCard / Merrow Bonegnawer (game 500215)
+UNKNOWN 5 ChooseCard / Mire's Toll (game 500188)
+UNKNOWN 8 ChooseCard / Mishra's Research Desk (game 500029)
+UNKNOWN 1 ChooseCard / Mistbreath Elder (game 500218)
+UNKNOWN 2 ChooseCard / Mythos of Brokkos (game 500088)
+UNKNOWN 4 ChooseCard / Nahiri's Resolve (game 500313)
+UNKNOWN 4 ChooseCard / Nessian Game Warden (game 500331)
+UNKNOWN 2 ChooseCard / Oko, Shadowmoor Scion (game 500359)
+UNKNOWN 9 ChooseCard / Ovinomancer (game 500373)
+UNKNOWN 16 ChooseCard / Ox of Agonas (game 500399)
+UNKNOWN 1 ChooseCard / Pilgrim of Justice (game 500420)
+UNKNOWN 6 ChooseCard / Polukranos, Unchained (game 500442)
+UNKNOWN 4 ChooseCard / Ponder (game 500224)
+UNKNOWN 2 ChooseCard / Portent (game 500197)
+UNKNOWN 1 ChooseCard / Psychic Intrusion (game 500139)
+UNKNOWN 6 ChooseCard / Puppet Conjurer (game 500116)
+UNKNOWN 1 ChooseCard / Rangers of Ithilien (game 500018)
+UNKNOWN 1 ChooseCard / Recall (game 500425)
+UNKNOWN 1 ChooseCard / Recross the Paths (game 500367)
+UNKNOWN 1 ChooseCard / Relentless Skaabs (game 500093)
+UNKNOWN 1 ChooseCard / Reverse Damage (game 500141)
+UNKNOWN 4 ChooseCard / Rewind (game 500460)
+UNKNOWN 11 ChooseCard / Righteous Aura (game 500152)
+UNKNOWN 1 ChooseCard / Rishkar's Expertise (game 500472)
+UNKNOWN 1 ChooseCard / Riverwheel Sweep (game 500393)
+UNKNOWN 1 ChooseCard / Rogue Elephant (game 500291)
+UNKNOWN 3 ChooseCard / Rotwidow Pack (game 500485)
+UNKNOWN 3 ChooseCard / Sage Aven (game 500207)
+UNKNOWN 1 ChooseCard / Sanctum Guardian (game 500397)
+UNKNOWN 10 ChooseCard / Satyr's Cunning (game 500122)
+UNKNOWN 1 ChooseCard / Scroll of Isildur (game 500438)
+UNKNOWN 2 ChooseCard / Scuzzback Scrounger (game 500456)
+UNKNOWN 3 ChooseCard / Season of Gathering (game 500404)
+UNKNOWN 1 ChooseCard / See the Truth (game 500376)
+UNKNOWN 2 ChooseCard / Sentinel's Eyes (game 500386)
+UNKNOWN 1 ChooseCard / Seraph of New Phyrexia (game 500362)
+UNKNOWN 3 ChooseCard / Shadow Urchin (game 500463)
+UNKNOWN 1 ChooseCard / Shelldock Isle (game 500477)
+UNKNOWN 4 ChooseCard / Shimatsu the Bloodcloaked (game 500063)
+UNKNOWN 1 ChooseCard / Single Combat (game 500323)
+UNKNOWN 1 ChooseCard / Skullcap Snail (game 500066)
+UNKNOWN 1 ChooseCard / Soul Ransom (game 500406)
+UNKNOWN 4 ChooseCard / Spectral Gateguards (game 500206)
+UNKNOWN 1 ChooseCard / Spinerock Knoll (game 500127)
+UNKNOWN 1 ChooseCard / Spread the Sickness (game 500254)
+UNKNOWN 4 ChooseCard / Sting-Slinger (game 500469)
+UNKNOWN 3 ChooseCard / Survivor of the Unseen (game 500285)
+UNKNOWN 8 ChooseCard / Tahngarth's Glare (game 500293)
+UNKNOWN 2 ChooseCard / Tar Fiend (game 500330)
+UNKNOWN 1 ChooseCard / Tectonic Giant (game 500331)
+UNKNOWN 2 ChooseCard / Telling Time (game 500219)
+UNKNOWN 1 ChooseCard / Tenth District Hero (game 500334)
+UNKNOWN 2 ChooseCard / Tersa Lightshatter (game 500197)
+UNKNOWN 4 ChooseCard / Tezzeret, Agent of Bolas (game 500472)
+UNKNOWN 2 ChooseCard / Thrilling Discovery (game 500391)
+UNKNOWN 2 ChooseCard / Tomb of the Dusk Rose (game 500207)
+UNKNOWN 2 ChooseCard / Tragedy Feaster (game 500411)
+UNKNOWN 6 ChooseCard / Treasure Cruise (game 500373)
+UNKNOWN 3 ChooseCard / Trickery Charm (game 500353)
+UNKNOWN 1 ChooseCard / Trusted Forcemage (game 500389)
+UNKNOWN 1 ChooseCard / Undercity (game 500364)
+UNKNOWN 2 ChooseCard / Unnatural Restoration (game 500413)
+UNKNOWN 1 ChooseCard / Unscrupulous Agent (game 500351)
+UNKNOWN 1 ChooseCard / Valakut Awakening (game 500213)
+UNKNOWN 1 ChooseCard / Vanille, Cheerful l'Cie (game 500312)
+UNKNOWN 4 ChooseCard / Vat Emergence (game 500441)
+UNKNOWN 7 ChooseCard / Vitu-Ghazi Guildmage (game 500400)
+UNKNOWN 1 ChooseCard / Volcanic Spite (game 500212)
+UNKNOWN 1 ChooseCard / West Wind Avatar (game 500441)
+UNKNOWN 1 ChooseCard / Winnowing (game 500490)
+UNKNOWN 1 ChooseCard / World Champion, Celestial Weapon (game 500258)
+UNKNOWN 1 ChooseCard / Wormfang Newt (game 500209)
+UNKNOWN 1 ChooseCard / Wormfang Turtle (game 500378)
+UNKNOWN 2 ChooseCard / Wrenn and Realmbreaker (game 500172)
+UNKNOWN 1 ChooseCard / Yggdrasil, Rebirth Engine (game 500438)
+UNKNOWN 1 ChooseCard / Yotia Declares War (game 500295)
+UNKNOWN 1 ChooseCard / Zenos yae Galvus (game 500437)
+UNKNOWN 2 ChooseCard / Zombie Assassin (game 500097)
+UNKNOWN 10 ChooseCard / no card (game 500047)
+UNKNOWN 1 ChooseOption / Alchemist's Gift (game 500272)
+UNKNOWN 1 ChooseOption / Ashling's Prerogative (game 500100)
+UNKNOWN 1 ChooseOption / Atris, Oracle of Half-Truths (game 500163)
+UNKNOWN 2 ChooseOption / Creeping Renaissance (game 500090)
+UNKNOWN 1 ChooseOption / Dungeon of the Mad Mage (game 500174)
+UNKNOWN 1 ChooseOption / Dusyut Earthcarver (game 500047)
+UNKNOWN 2 ChooseOption / Epiphany at the Drownyard (game 500029)
+UNKNOWN 1 ChooseOption / Essence Filter (game 500422)
+UNKNOWN 1 ChooseOption / Fact or Fiction (game 500150)
+UNKNOWN 1 ChooseOption / Fortress Kin-Guard (game 500471)
+UNKNOWN 1 ChooseOption / Founding the Third Path (game 500157)
+UNKNOWN 4 ChooseOption / Gideon Blackblade (game 500305)
+UNKNOWN 2 ChooseOption / Grimdancer (game 500077)
+UNKNOWN 1 ChooseOption / Hungering Puppetbeast (game 500048)
+UNKNOWN 1 ChooseOption / Lavabrink Venturer (game 500101)
+UNKNOWN 1 ChooseOption / Linvala, Shield of Sea Gate (game 500122)
+UNKNOWN 11 ChooseOption / Lost Mine of Phandelver (game 500099)
+UNKNOWN 1 ChooseOption / Love Song of Night and Day (game 500029)
+UNKNOWN 18 ChooseOption / Manifold Mouse (game 500180)
+UNKNOWN 1 ChooseOption / Mirrodin Besieged (game 500298)
+UNKNOWN 1 ChooseOption / Orcish Medicine (game 500046)
+UNKNOWN 1 ChooseOption / Practiced Offense (game 500067)
+UNKNOWN 1 ChooseOption / Primal Clay (game 500056)
+UNKNOWN 1 ChooseOption / Sanctum Prelate (game 500195)
+UNKNOWN 3 ChooseOption / Sandskitter Outrider (game 500353)
+UNKNOWN 25 ChooseOption / Shorecrasher Elemental (game 500262)
+UNKNOWN 3 ChooseOption / Sinkhole Surveyor (game 500167)
+UNKNOWN 1 ChooseOption / The Cruelty of Gix (game 500249)
+UNKNOWN 3 ChooseOption / Tomb of Annihilation (game 500099)
+UNKNOWN 7 ChooseOption / Transmutation Font (game 500379)
+UNKNOWN 3 ChooseOption / Undercity (game 500364)
+UNKNOWN 1 ChooseOption / Urza Assembles the Titans (game 500136)
+UNKNOWN 5 ChooseOption / Warden of the Grove (game 500076)
+UNKNOWN 2 ChooseOption / Yotia Declares War (game 500295)
+UNKNOWN 2 FormBand / no card (game 500237)
+UNKNOWN 3 SearchLibrary / Slimefoot's Survey (game 500354)
+FAULT 1 ChooseObjectsSelection Select, : not so in the end (game 500237 (pool), question 81, turn 20)
+FAULT 1 ChooseXValue X, Empty the Pits: another X (game 500122 (pool), question 118, turn 31)
+FAULT 2 ChooseXValue X, Fire Lord Sozin: another X (game 500023 (pool), question 10, turn 3)
+FAULT 1 ChooseXValue X, Galvanic Discharge: another X (game 500201 (pool), question 25, turn 14)
+FAULT 2 ChooseXValue X, Necrodominance: another X (game 500324 (pool), question 77, turn 18)
+FAULT 2 ChooseXValue X, Vigil for the Lost: another X (game 500231 (pool), question 97, turn 27)
+FAULT 1 DeclareBlockers: something else is declared (game 500237 (pool), question 82, turn 20)
+FAULT 1 EffectZoneChoice Select, (paying) Close Encounter: not so in the end (game 500215 (pool), question 104, turn 25)
+FAULT 1 EffectZoneChoice Select, (paying) Lethal Sting: not so in the end (game 500033 (pool), question 103, turn 26)
+FAULT 2 EffectZoneChoice Select, (paying) Sting-Slinger: not so in the end (game 500469 (pool), question 20, turn 11)
+FAULT 1 EffectZoneChoice Select, Abzan Advantage: not so in the end (game 500463 (pool), question 103, turn 30)
+FAULT 1 EffectZoneChoice Select, Ajani's Aid: not so in the end (game 500130 (pool), question 30, turn 10)
+FAULT 2 EffectZoneChoice Select, Ajani, Nacatl Avenger: not so in the end (game 500378 (pool), question 65, turn 16)
+FAULT 2 EffectZoneChoice Select, Blackmail: not so in the end (game 500011 (pool), question 13, turn 5)
+FAULT 1 EffectZoneChoice Select, Boggart Mischief: not so in the end (game 500487 (pool), question 27, turn 8)
+FAULT 1 EffectZoneChoice Select, Bombadil's Song: not so in the end (game 500043 (pool), question 29, turn 12)
+FAULT 1 EffectZoneChoice Select, Call of the Nightwing: not so in the end (game 500032 (pool), question 62, turn 24)
+FAULT 1 EffectZoneChoice Select, Chaos Spewer: not so in the end (game 500060 (pool), question 33, turn 9)
+FAULT 4 EffectZoneChoice Select, Contagion Clasp: not so in the end (game 500108 (pool), question 78, turn 23)
+FAULT 2 EffectZoneChoice Select, Dragonscale General: not so in the end (game 500254 (pool), question 27, turn 10)
+FAULT 1 EffectZoneChoice Select, Duneblast: not so in the end (game 500406 (pool), question 154, turn 30)
+FAULT 1 EffectZoneChoice Select, Eunuchs' Intrigues: not so in the end (game 500139 (pool), question 67, turn 19)
+FAULT 6 EffectZoneChoice Select, Evolution Sage: not so in the end (game 500493 (pool), question 67, turn 15)
+FAULT 23 EffectZoneChoice Select, Fossil Find: not so in the end (game 500408 (pool), question 119, turn 26)
+FAULT 1 EffectZoneChoice Select, Frodo Baggins: not so in the end (game 500055 (pool), question 20, turn 9)
+FAULT 2 EffectZoneChoice Select, Galvanic Alchemist: not so in the end (game 500163 (pool), question 19, turn 5)
+FAULT 1 EffectZoneChoice Select, Geist Trappers: not so in the end (game 500031 (pool), question 185, turn 40)
+FAULT 1 EffectZoneChoice Select, Gollum, Patient Plotter: not so in the end (game 500482 (pool), question 141, turn 30)
+FAULT 1 EffectZoneChoice Select, Grifter's Blade: not so in the end (game 500337 (pool), question 62, turn 27)
+FAULT 2 EffectZoneChoice Select, Halimar Depths: not so in the end (game 500167 (pool), question 102, turn 22)
+FAULT 1 EffectZoneChoice Select, Harm's Way: not so in the end (game 500263 (pool), question 40, turn 20)
+FAULT 2 EffectZoneChoice Select, Healing Grace: not so in the end (game 500420 (pool), question 16, turn 4)
+FAULT 1 EffectZoneChoice Select, Hunted Nightmare: not so in the end (game 500145 (pool), question 88, turn 25)
+FAULT 4 EffectZoneChoice Select, In the Darkness Bind Them: not so in the end (game 500204 (pool), question 58, turn 22)
+FAULT 4 EffectZoneChoice Select, Index: not so in the end (game 500148 (pool), question 41, turn 15)
+FAULT 1 EffectZoneChoice Select, Karn's Bastion: not so in the end (game 500400 (pool), question 433, turn 41)
+FAULT 1 EffectZoneChoice Select, Klaw, Sonic Subjugator: not so in the end (game 500157 (pool), question 39, turn 14)
+FAULT 2 EffectZoneChoice Select, Kor Dirge: not so in the end (game 500053 (pool), question 148, turn 34)
+FAULT 2 EffectZoneChoice Select, Mire's Toll: not so in the end (game 500188 (pool), question 33, turn 10)
+FAULT 1 EffectZoneChoice Select, Pilgrim of Justice: not so in the end (game 500420 (pool), question 85, turn 21)
+FAULT 3 EffectZoneChoice Select, Ponder: not so in the end (game 500224 (pool), question 41, turn 17)
+FAULT 2 EffectZoneChoice Select, Portent: not so in the end (game 500197 (pool), question 52, turn 16)
+FAULT 1 EffectZoneChoice Select, Rangers of Ithilien: not so in the end (game 500018 (pool), question 51, turn 16)
+FAULT 1 EffectZoneChoice Select, Recross the Paths: not so in the end (game 500367 (pool), question 43, turn 15)
+FAULT 1 EffectZoneChoice Select, Reverse Damage: not so in the end (game 500141 (pool), question 59, turn 20)
+FAULT 4 EffectZoneChoice Select, Rewind: not so in the end (game 500460 (pool), question 26, turn 12)
+FAULT 11 EffectZoneChoice Select, Righteous Aura: not so in the end (game 500152 (pool), question 66, turn 19)
+FAULT 3 EffectZoneChoice Select, Sage Aven: not so in the end (game 500207 (pool), question 63, turn 24)
+FAULT 1 EffectZoneChoice Select, Sanctum Guardian: not so in the end (game 500397 (pool), question 31, turn 14)
+FAULT 1 EffectZoneChoice Select, Scroll of Isildur: not so in the end (game 500438 (pool), question 52, turn 15)
+FAULT 1 EffectZoneChoice Select, Scuzzback Scrounger: not so in the end (game 500456 (pool), question 95, turn 20)
+FAULT 3 EffectZoneChoice Select, Season of Gathering: not so in the end (game 500404 (pool), question 76, turn 19)
+FAULT 2 EffectZoneChoice Select, Shadow Urchin: not so in the end (game 500463 (pool), question 119, turn 32)
+FAULT 1 EffectZoneChoice Select, Single Combat: not so in the end (game 500323 (pool), question 85, turn 21)
+FAULT 2 EffectZoneChoice Select, Spectral Gateguards: not so in the end (game 500206 (pool), question 111, turn 27)
+FAULT 8 EffectZoneChoice Select, Tahngarth's Glare: not so in the end (game 500293 (pool), question 119, turn 33)
+FAULT 1 EffectZoneChoice Select, Telling Time: not so in the end (game 500219 (pool), question 21, turn 6)
+FAULT 3 EffectZoneChoice Select, Trickery Charm: not so in the end (game 500353 (pool), question 28, turn 13)
+FAULT 1 EffectZoneChoice Select, Trusted Forcemage: not so in the end (game 500389 (pool), question 26, turn 11)
+FAULT 1 EffectZoneChoice Select, Unnatural Restoration: not so in the end (game 500413 (pool), question 81, turn 22)
+FAULT 2 EffectZoneChoice Select, Vat Emergence: not so in the end (game 500451 (pool), question 85, turn 22)
+FAULT 7 EffectZoneChoice Select, Vitu-Ghazi Guildmage: not so in the end (game 500400 (pool), question 265, turn 33)
+FAULT 1 EffectZoneChoice Select, Winnowing: not so in the end (game 500490 (pool), question 119, turn 25)
+FAULT 1 EffectZoneChoice Select, World Champion, Celestial Weapon: not so in the end (game 500258 (pool), question 94, turn 21)
+FAULT 1 EffectZoneChoice Select, Zenos yae Galvus: not so in the end (game 500437 (pool), question 139, turn 25)
+FAULT 1 HarmonizeTapChoice Select, : paid by Some(CastHarmonize { card: ObjId(3v7), tap: Some(ObjId(16v7)) }) (game 500491 (pool), question 72, turn 18)
+FAULT 6 NamedChoice Named, Alchor's Tomb: not so in the end (game 500327 (pool), question 31, turn 11)
+FAULT 1 NamedChoice Named, Alpine Moon: not so in the end (game 500147 (pool), question 55, turn 18)
+FAULT 1 NamedChoice Named, Anointed Peacekeeper: not so in the end (game 500225 (pool), question 27, turn 11)
+FAULT 3 NamedChoice Named, Blessed Breath: not so in the end (game 500088 (pool), question 21, turn 11)
+FAULT 1 NamedChoice Named, Brain Pry: not so in the end (game 500359 (pool), question 16, turn 4)
+FAULT 1 NamedChoice Named, Brave the Elements: not so in the end (game 500384 (pool), question 79, turn 21)
+FAULT 6 NamedChoice Named, Caldera Kavu: not so in the end (game 500050 (pool), question 43, turn 11)
+FAULT 2 NamedChoice Named, Center Soul: not so in the end (game 500318 (pool), question 32, turn 11)
+FAULT 1 NamedChoice Named, Comply: not so in the end (game 500123 (pool), question 11, turn 1)
+FAULT 1 NamedChoice Named, Conjurer's Ban: not so in the end (game 500366 (pool), question 16, turn 5)
+FAULT 1 NamedChoice Named, Coordinated Barrage: not so in the end (game 500301 (pool), question 112, turn 25)
+FAULT 1 NamedChoice Named, Cranial Extraction: not so in the end (game 500276 (pool), question 130, turn 27)
+FAULT 1 NamedChoice Named, Disruptor Flute: not so in the end (game 500434 (pool), question 18, turn 9)
+FAULT 1 NamedChoice Named, Distant Melody: not so in the end (game 500270 (pool), question 96, turn 21)
+FAULT 2 NamedChoice Named, Distorting Lens: not so in the end (game 500143 (pool), question 47, turn 15)
+FAULT 1 NamedChoice Named, Elsewhere Flask: not so in the end (game 500046 (pool), question 15, turn 5)
+FAULT 22 NamedChoice Named, Govern the Guildless: not so in the end (game 500044 (pool), question 16, turn 8)
+FAULT 2 NamedChoice Named, Grand Warlord Radha: not so in the end (game 500323 (pool), question 43, turn 14)
+FAULT 1 NamedChoice Named, Kai Winn, Faithless Leader: not so in the end (game 500322 (pool), question 91, turn 28)
+FAULT 1 NamedChoice Named, Lammastide Weave: not so in the end (game 500323 (pool), question 122, turn 31)
+FAULT 1 NamedChoice Named, Lost Legacy: not so in the end (game 500403 (pool), question 63, turn 21)
+FAULT 1 NamedChoice Named, Medomai's Prophecy: not so in the end (game 500186 (pool), question 128, turn 29)
+FAULT 25 NamedChoice Named, Mistform Dreamer: not so in the end (game 500376 (pool), question 38, turn 12)
+FAULT 7 NamedChoice Named, Mistform Seaswift: not so in the end (game 500424 (pool), question 38, turn 10)
+FAULT 26 NamedChoice Named, Mistform Skyreaver: not so in the end (game 500434 (pool), question 42, turn 15)
+FAULT 87 NamedChoice Named, Mistform Wall: not so in the end (game 500078 (pool), question 90, turn 24)
+FAULT 13 NamedChoice Named, Mondo Gecko: not so in the end (game 500037 (pool), question 95, turn 23)
+FAULT 5 NamedChoice Named, Orcrist, Goblin-cleaver: not so in the end (game 500094 (pool), question 30, turn 9)
+FAULT 1 NamedChoice Named, Persecute: not so in the end (game 500207 (pool), question 82, turn 27)
+FAULT 1 NamedChoice Named, Pithing Needle: not so in the end (game 500138 (pool), question 4, turn 2)
+FAULT 1 NamedChoice Named, Pixie Illusionist: not so in the end (game 500239 (pool), question 53, turn 17)
+FAULT 2 NamedChoice Named, Prismatic Strands: not so in the end (game 500279 (pool), question 39, turn 14)
+FAULT 1 NamedChoice Named, Puca's Eye: not so in the end (game 500374 (pool), question 68, turn 22)
+FAULT 21 NamedChoice Named, Rainbow Crow: not so in the end (game 500388 (pool), question 23, turn 9)
+FAULT 1 NamedChoice Named, Raise the Palisade: not so in the end (game 500187 (pool), question 54, turn 17)
+FAULT 7 NamedChoice Named, Reef Shaman: not so in the end (game 500227 (pool), question 12, turn 6)
+FAULT 1 NamedChoice Named, Seht's Tiger: not so in the end (game 500095 (pool), question 105, turn 33)
+FAULT 1 NamedChoice Named, Selfless Safewright: not so in the end (game 500423 (pool), question 33, turn 13)
+FAULT 1 NamedChoice Named, Shelter: not so in the end (game 500061 (pool), question 34, turn 10)
+FAULT 1 NamedChoice Named, Sorcerous Spyglass: not so in the end (game 500364 (pool), question 21, turn 6)
+FAULT 1 NamedChoice Named, Stave Off: not so in the end (game 500113 (pool), question 109, turn 28)
+FAULT 1 NamedChoice Named, Sudden Demise: not so in the end (game 500250 (pool), question 43, turn 15)
+FAULT 4 NamedChoice Named, Tideshaper Mystic: not so in the end (game 500097 (pool), question 45, turn 12)
+FAULT 7 NamedChoice Named, Vexing Arcanix: not so in the end (game 500276 (pool), question 57, turn 18)
+FAULT 1 NamedChoice Named, Vodalian Mystic: not so in the end (game 500489 (pool), question 40, turn 14)
+FAULT 11 NamedChoice Named, Walking Desecration: not so in the end (game 500384 (pool), question 57, turn 16)
+FAULT 1 OptionalCostChoice OptionalCost, Crimestopper Sprite: paid or not is the other way round (game 500464 (pool), question 264, turn 41)
+FAULT 2 PayCost Select, : not so in the end (game 500295 (pool), question 194, turn 41)
+FAULT 2 Priority Cast, Carnivorous Cultivator: not so in the end (game 500136 (pool), question 70, turn 26)
+FAULT 1 Priority Cast, Elite Interceptor: not so in the end (game 500395 (pool), question 33, turn 10)
+FAULT 1 Priority Cast, Emeritus of Abundance: not so in the end (game 500098 (pool), question 52, turn 16)
+FAULT 1 Priority Cast, Emeritus of Woe: not so in the end (game 500445 (pool), question 67, turn 20)
+FAULT 2 Priority Cast, Hallway Heckler: not so in the end (game 500104 (pool), question 50, turn 16)
+FAULT 1 Priority Cast, Jadzi, Steward of Fate: not so in the end (game 500018 (pool), question 36, turn 11)
+FAULT 1 Priority Cast, Landscape Painter: not so in the end (game 500170 (pool), question 83, turn 25)
+FAULT 1 Priority Cast, Lorehold Archivist: not so in the end (game 500401 (pool), question 131, turn 30)
+FAULT 1 Priority Cast, Maelstrom Artisan: not so in the end (game 500198 (pool), question 70, turn 21)
+FAULT 1 Priority Cast, Pyre Rhymer: not so in the end (game 500195 (pool), question 77, turn 23)
+FAULT 1 Priority Cast, Quill-Blade Laureate: not so in the end (game 500309 (pool), question 63, turn 18)
+FAULT 1 Priority Cast, Scheming Silvertongue: not so in the end (game 500139 (pool), question 48, turn 15)
+FAULT 1 Priority Cast, Semester Foreseer: not so in the end (game 500262 (pool), question 145, turn 27)
+FAULT 1 Priority Cast, Studious First-Year: not so in the end (game 500456 (pool), question 28, turn 8)
+FAULT 1 Priority Cast, Vigorbloom Vanguard: not so in the end (game 500442 (pool), question 50, turn 14)
+FAULT 1 TopOrBottomChoice TopOrBottom, Awaken the Bear: nothing new at that end of a library (game 500155 (pool), question 32, turn 10)
+FAULT 1 TopOrBottomChoice TopOrBottom, Cavern Whisperer: nothing new at that end of a library (game 500008 (pool), question 31, turn 11)
+FAULT 1 TopOrBottomChoice TopOrBottom, Devil: nothing new at that end of a library (game 500057 (pool), question 88, turn 29)
+FAULT 2 TopOrBottomChoice TopOrBottom, Forest: nothing new at that end of a library (game 500323 (pool), question 47, turn 15)
+FAULT 1 TopOrBottomChoice TopOrBottom, Hammerhead Shark: nothing new at that end of a library (game 500203 (pool), question 70, turn 22)
+FAULT 1 TopOrBottomChoice TopOrBottom, Instant Ramen: nothing new at that end of a library (game 500367 (pool), question 44, turn 15)
+FAULT 1 TopOrBottomChoice TopOrBottom, Island: nothing new at that end of a library (game 500472 (pool), question 86, turn 16)
+FAULT 1 TopOrBottomChoice TopOrBottom, Knight of Sorrows: nothing new at that end of a library (game 500106 (pool), question 36, turn 14)
+FAULT 1 TopOrBottomChoice TopOrBottom, Majestic Auricorn: nothing new at that end of a library (game 500445 (pool), question 35, turn 10)
+FAULT 1 TopOrBottomChoice TopOrBottom, Migratory Greathorn: nothing new at that end of a library (game 500218 (pool), question 27, turn 8)
+FAULT 1 TopOrBottomChoice TopOrBottom, Nahiri's Sacrifice: nothing new at that end of a library (game 500367 (pool), question 45, turn 15)
+FAULT 1 TopOrBottomChoice TopOrBottom, Swamp: nothing new at that end of a library (game 500323 (pool), question 48, turn 15)
+FAULT 1 TopOrBottomChoice TopOrBottom, Vadrok, Apex of Thunder: nothing new at that end of a library (game 500047 (pool), question 36, turn 12)
+FAULT 2 UnlessPayment PayUnless, Heavyweight Demolisher: not so in the end (game 500352 (pool), question 87, turn 27)
+FAULT 6 UnlessPayment PayUnless, Sangrophage: not so in the end (game 500069 (pool), question 82, turn 23)
+FAULT 2 panic: the cards that are there fit (game 500240)
+145 faults, 204 unknown questions

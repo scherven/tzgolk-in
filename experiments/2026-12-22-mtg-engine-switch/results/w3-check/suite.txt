@@ -1,0 +1,47 @@
+test result: ok. 80 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.36s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.70s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.94s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.19s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 29.06s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.54s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 111.50s
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.81s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 80.23s
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.52s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.96s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.16s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.68s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 383.86s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.64s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.11s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+{"asked":26566,"cut":{"ChooseType":1567},"cut_off":[],"decisions":121805,"ends":{"game_over":200},"engine_steps":128628,"failed":0,"games":200,"games_unnamed":2,"hash":"cbc7736f4eacbf20","notes":{"unnamed":2},"refused":0,"repaired":4,"turns":5321,"unnamed":{"TargetSelection":5}}
+ok
+50 games, 0 failed: {"changed":5046,"decisions":6827,"limits":0,"played":334,"played_decisions":6191,"undealt":0,"worlds":6827}
+{"failed":0,"games":60,"seen":{"changed":5986,"decisions":8177,"limits":2,"played":405,"played_decisions":7566,"undealt":0,"worlds":8177}}
+ok
+{"decisions":7435,"failed":0,"games":60,"limits":0}
+ok
+== declarations against phase, 1,500 boards
+
+running 1 test
+test a_declaration_is_put_right_as_on_phase ...      19 asked here alone: two that can do nothing alone
+     98 asked here alone: who may join those that must block
+  35550 attack as wished
+   9894 attack put right
+  14327 block as wished
+   1045 block put right
+     56 nothing to declare
+     45 parted: Priority on phase, EffectZoneChoice here (EffectZoneChoice here)
+     68 parted: Priority on phase, OrderTriggers here (OrderTriggers here)
+      1 parted: one is over: Ask(0), phase true (DeclareBlockers here)
+     11 parted: one is over: Ask(0), phase true (EffectZoneChoice here)
+      7 parted: one is over: Ask(1), phase true (EffectZoneChoice here)
+     71 parted: phase: unknown (EffectZoneChoice here)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.40s
+
