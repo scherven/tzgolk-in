@@ -1,0 +1,20 @@
+{"name": "r-landname", "unit": true, "rules": false, "which": ["the_rules_say_what_phases_floor_says", "the_rules_say_what_phases_floor_says_when_little_is_left", "result:"], "failed": []}
+{"name": "r-other-use", "unit": true, "rules": false, "which": ["the_rules_say_what_phases_floor_says", "the_rules_say_what_phases_floor_says_when_little_is_left", "result:"], "failed": []}
+{"name": "r-offer", "unit": true, "rules": false, "which": ["the_rules_say_what_phases_floor_says", "the_rules_say_what_phases_floor_says_when_little_is_left", "result:"], "failed": []}
+{"name": "r-answer-exile2", "unit": true, "rules": false, "which": ["the_rules_say_what_phases_floor_says", "the_rules_say_what_phases_floor_says_when_little_is_left", "result:"], "failed": []}
+{"name": "r-n12", "unit": true, "rules": false, "which": ["the_rules_say_what_phases_floor_says", "the_rules_say_what_phases_floor_says_when_little_is_left", "result:"], "failed": []}
+{"name": "d-costly", "unit": false, "doom": true, "failed": ["sure_losses_are_seen"], "line": []}
+{"name": "d-worlds", "unit": false, "doom": true, "failed": [], "line": []}
+{"name": "d-unasked", "unit": false, "doom": true, "failed": ["sure_losses_are_seen"], "line": []}
+{"name": "p-kill", "unit": true, "puzzles": false}
+{"name": "p-fault", "unit": true, "puzzles": false}
+{"name": "p-tapped", "unit": false, "puzzles": true}
+{"name": "p-life", "unit": false, "puzzles": true}
+{"name": "p-active", "unit": true, "puzzles": true}
+{"name": "p-turn", "unit": true, "puzzles": true}
+{"name": "p-open2", "unit": true, "puzzles": false}
+{"name": "p-openchosen", "unit": true, "puzzles": false}
+{"name": "p-survive", "unit": true, "puzzles": false}
+{"name": "p-land", "unit": true, "puzzles": false}
+{"name": "r-step-survive", "unit": false, "rules": true, "which": ["the_rules_say_what_phases_floor_says", "the_rules_say_what_phases_floor_says_when_little_is_left", "result:"], "failed": ["the_rules_say_what_phases_floor_says_when_little_is_left"]}
+{"name": "r-step-survive2", "unit": false, "rules": true, "which": ["the_rules_say_what_phases_floor_says", "the_rules_say_what_phases_floor_says_when_little_is_left", "result:"], "failed": ["the_rules_say_what_phases_floor_says", "the_rules_say_what_phases_floor_says_when_little_is_left"]}

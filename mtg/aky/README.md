@@ -154,6 +154,9 @@ BOARDS=4000 cargo test --release -p mtg-aky -j 5 --test boards -- --include-igno
 target.nosync/release/aky-play check golden --games 400         # makes tests/golden/encoder.jsonl, which isn't in git
 cargo test --release -p mtg-aky -j 5 --test encoder -- --include-ignored
 target.nosync/release/aky-play check encoder --games 2000      # the large runs: see check.rs
+cargo test --release -p mtg-aky -j 5 --test rules --test puzzles -- --ignored --skip solves --test-threads 1   # "solves" needs the layer
+cargo test --release -p mtg-aky -j 5 --test doom -- --ignored phase_calls    # the other three need the layer
+target.nosync/release/aky-play check rules --games 1000        # --boards 6000: crowded boards; --net net:PATH^4: a net plays
 ```
 
 After a change in `mtg-ai`, `mtg-room` or `selfplay`, show that `mtg-play` plays the same games: run `experiments/2026-12-22-mtg-engine-switch/code/architect/arenas.sh PROGRAM DIR 1` with the program from before and after. Spec (but for its `sources`), entities, results and logs must be equal byte for byte. The `stats` files may differ in the order of the floor's reasons.
@@ -177,6 +180,7 @@ For whoever read it before 2026-12-22, 17:00:
 - `support.rs`: `Position` and `Do` can say much more; `Inputs`, `Golden` with advice, strikes, kind and the critic's sparse ids.
 - `layer.rs`: a look-ahead copy (`look_ahead`) stops at every priority, silent ones too: doom and the look-ahead end at the first one with an empty stack. `Layer::listing` makes a copy of it that lists its options, for a view of a block met on the way.
 - `floor/rules.rs`: `decide(view, step, &mut dyn Ahead)` holds the rules, `Ahead` is what they ask of the future; `floor/against.rs` runs them on phase's games with phase's own look-aheads. `doom::doomed` deals its other worlds itself, only when it needs them.
+- `floor/rules.rs`: a panic in one look-ahead costs that answer alone (`caught`), as on phase; it is counted in `Trouble` as before. `check rules` plays without a floor in the game, or the plays it forces would go by unseen. `check floors`: options that one side has alone are a difference.
 - `game.rs`: `verdict_noting`, the verdict and what went wrong. `from_phase.rs`: `asked`, the decision behind `position`.
 - `from_aky::read(layer, waiting, options, deck)`: the reader without the layer's question, for tests. `view` calls it.
 - `cards.rs`: `AbilityInfo` has `listed`, `color`, `exiles_first`, `rule_not_on_token`; `CardInfo` has `rule`, `mana_value`, `counted`. `Cards::deck` refuses a deck with a card whose power is counted in a way the reader doesn't know (none in FDN: `no_card_is_beyond_the_reader`).
