@@ -30,7 +30,7 @@ game = all of it as selfplay::Game;  puzzle, check and bin/aky-play use game
 | `encode.rs`, `answers.rs`, `heuristic.rs`, `steps.rs` | `View` to bytes, ids, rows; combat one creature at a time | done |
 | `check_encoder.rs` | `check encoder` and `check golden`: phase's games, its inputs against ours | done, checked |
 | `bend.rs` | for `check encoder`: phase's decisions with their position changed at random | done |
-| `layer.rs`, `layer/asks.rs`, `layer/declare.rs` | which engine questions reach the seat, options and moves, silent and forced ones; phase's names for them; attacks and blocks made whole | done; run and compared with phase by another agent when all was put together, not read line by line |
+| `layer.rs`, `layer/asks.rs`, `layer/declare.rs` | which engine questions reach the seat, options and moves, silent and forced ones; phase's names for them; attacks and blocks made whole | done; read line by line, played and mended by another agent (W3, below) |
 | `game.rs`, `check.rs`, `bin/aky-play.rs` | the game, large checks, the program | done; run and compared with phase by another agent when all was put together, not read line by line |
 | `floor/lookahead.rs` | playing an option out in dealt worlds | done; run and compared with phase by another agent when all was put together, not read line by line |
 | `floor/mod.rs`, `floor/rules.rs`, `floor/spent.rs`, `floor/doom.rs`, `floor/against.rs`, `puzzle.rs`, `words.rs` | the floor's rules, what a spent card may still be good for (`spent.rs`), sure losses, puzzles, options in words | done, checked |
@@ -105,6 +105,8 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
 - Found by `check sound` and mended (W4, 23:20): an Aura that comes back when "exile ... until this leaves" ends (Cathar Commando destroys Banishing Light) is recognised by the link between the two (`asks::comes_back`), whatever ends it. phase asks the same with the Aura on the battlefield already: difference `AuraEntering`, three positions.
 - The same way: a cost of several permanents of an ability ("tap ten untapped Elves", Lathril) is `PayCost` for each of them, not only the first (`asks::pays_several`; twice in 20,000 games).
 - `Memory::doing` is new: the play last made, until the next priority; it says whose cost a question in the middle of paying is for.
+- **Checked by a second agent, 2026-12-23.** `tests/deeds.rs` is an oracle of its own: at every question of random games it holds the options against the engine's full list, takes one of them and compares the state before and after with what `act` said, looks at everything answered in silence, and asks the same in a dealt world. It fails with what it finds; `KNOWN` lists the three sentences of cards it can't see in the state. FDN and DSK decks are clean but for one question the engine doesn't foresee (engine request 15, one DSK card). With `DECKS=pool` (any of the 27,000 cards) it still reports questions without a name in the table and effects it can't follow itself: a place to look for faults, not a test to pass.
+- What changed by it, each with a test in `tests/layer.rs`: an attack whose creatures have all died is no empty one; types left out are counted also where nothing is asked; a face-down creature keeps its number in a dealt world (`Layer::dealt`); two creatures that can do nothing alone are asked for; a copy that keeps a target that is no more says `Target(None)`; a creature type is chosen among those of the player it is chosen for; DSK's cards are in the table. For decks of any cards: card names, two land faces, abilities given to a card in the hand, equal cards found.
 
 **W4 Game and program**: `game.rs`, `check.rs`, `bin/aky-play.rs`
 - Read: play.md; engine-state 5 to 7; tooling 1.
@@ -177,6 +179,7 @@ export MTG_DECK_MODEL=$PWD/data.nosync/human/fdn-deck-model.json
 cargo test --release -p mtg-aky --no-fail-fast -- --include-ignored    # everything, about 6 minutes with three threads; first `check golden`, below
 
 # one by one, with more games:
+GAMES=3000 FROM=0 DECKS=human cargo test --release -p mtg-aky --test deeds -- options --nocapture   # DECKS=two, any, pool; BOARDS=1; GAME=number STEPS=1: one of them, told
 cargo test --release -p mtg-aky --test reader -- --include-ignored
 cargo test --release -p mtg-aky --test tables --test reading -- --include-ignored
 cargo test --release -p mtg-aky --test layer                 # 1,000 random games; MTG_GAMES, MTG_HUMAN_ONLY
