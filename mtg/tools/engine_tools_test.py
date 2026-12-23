@@ -263,7 +263,7 @@ class ModelTests(Case):
         self.assertEqual(model_tests.cut_off(rd), 0.05)
         # Both programs' ends that aren't by the rules are among them.
         text = "".join((REPO / f).read_text(encoding="utf-8") for f in ("mtg/ai/src/play.rs", "mtg/aky/src/game.rs"))
-        ends = set(re.findall(r'\.stop\("(\w+)"\)', text))
+        ends = set(re.findall(r'\.stop\("(\w+)"[,)]', text))
         self.assertLessEqual({"stuck", "rejected", "panic"}, ends)
         self.assertEqual({e for e in ends if not e.endswith("_cap") and e not in model_tests.CUT}, set())
 
