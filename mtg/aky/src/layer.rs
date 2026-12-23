@@ -457,8 +457,8 @@ impl Layer {
     }
 
     /// The moves of [`Layer::options`] without saying what they are, for looking
-    /// ahead: the same moves, in the engine's order. Needs no `shown` state, so it is
-    /// cheap at questions in the middle of an action, too.
+    /// ahead: the same moves, in the engine's order. Needs no `shown` state but for a creature
+    /// type, so it is cheap at questions in the middle of an action, too.
     pub fn moves(&self) -> Vec<Move> {
         let StepResult::Decision(d) = self.engine.current() else { return Vec::new() };
         if let Some(p) = &self.memory.paying {
@@ -471,7 +471,7 @@ impl Layer {
             DecisionKind::PriorityAction => plays(self.engine.state(), d),
             DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers => Vec::new(),
             DecisionKind::AssignCombatDamage { .. } => asks::splits(self).into_iter().map(|o| o.mv).collect(),
-            DecisionKind::ChooseType => asks::types(self.engine.state(), d),
+            DecisionKind::ChooseType => asks::types(self, d),
             DecisionKind::ChooseX { .. } => asks::numbers(d),
             _ => (0..d.options.len() as u32).map(Move::Engine).collect(),
         }

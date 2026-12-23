@@ -291,6 +291,11 @@ fn says(b: &Layer, o: &Opt, w: Waiting, a: &Layer) -> Claim {
                         let t = *t2;
                         later(Box::new(move |l| eng::shown(&l.engine).objects.get(spell).is_none_or(|x| x.targets.get(index) == Some(&t))))
                     }
+                    // A token that is no more can be kept, not named.
+                    (None, Some(Choice::Target(t2 @ Target::Object(o)))) if b.id(sb, *o).is_none_or(|id| b.object(sb, id).is_none()) => {
+                        let t = *t2;
+                        later(Box::new(move |l| eng::shown(&l.engine).objects.get(spell).is_none_or(|x| x.targets.get(index) == Some(&t))))
+                    }
                     _ => Err("a copy with another target, or without one".into()),
                 },
                 // The legend rule may take it at once.
@@ -951,6 +956,17 @@ fn play(seed: u64) -> Seen {
         let wherever = format!("game {seed} ({how}), question {n}, turn {}", l.engine.state().turn_number);
         seen.count("questions");
         seen.count(&format!("asked {w:?}"));
+        if var("STEPS").is_some() {
+            println!("AT {n}: {w:?} [{by}] {:?}", l.options());
+            let s = eng::shown(&l.engine);
+            for id in l.options().iter().flat_map(|o| o.act.named()) {
+                println!("AT    {id:?} {:?}", l.object(s, id).map(|o| (o, s.objects[o].zone, s.battlefield.contains(&o))));
+            }
+        }
+        let s = eng::shown(&l.engine);
+        if l.options().iter().flat_map(|o| o.act.named()).any(|id| l.object(s, id).is_none()) {
+            seen.fault(format!("an option names what is no more: {w:?}, {by}"), wherever.clone());
+        }
         // The same in a dealt world.
         match l.deal(seat, seed ^ u64::from(n)) {
             Ok(world) => {

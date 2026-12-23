@@ -429,6 +429,9 @@ pub fn act(layer: &Layer, d: &Decision, choice: &Choice, w: Waiting) -> Act {
         Choice::CastFace { card: o, .. } if land_face(layer.engine.state(), choice) => Act::PlayLand(card(o)),
         c if super::cast_of(c).is_some() => Act::Cast(card(&super::cast_of(c).expect("just seen"))),
         Choice::Target(Target::Object(o)) if d.kind == DecisionKind::SearchLibrary && w == Waiting::SearchChoice => Act::Select(vec![lowest_copy(layer, whose(layer, d), *o)]),
+        // To keep a copied spell's target that is no more, a token that has died: there is
+        // nothing to name, and phase says None whenever a target is kept.
+        Choice::Target(Target::Object(o)) if w == Waiting::CopyRetarget && layer.object(eng::shown(&layer.engine), card(o)).is_none() => pick(None),
         Choice::Target(Target::Object(o)) | Choice::CopyOf { obj: o, .. } | Choice::Sacrifice(o) | Choice::Discard { card: o, .. } => pick(Some(*o)),
         Choice::Target(t) | Choice::AttackTarget(t) => Act::Target(Some(tgt(layer, *t))),
         Choice::Done | Choice::NoCopy => pick(None),
@@ -599,21 +602,23 @@ pub(super) fn numbers(d: &Decision) -> Vec<Move> {
 const MOST_TYPES: usize = 63;
 
 /// The creature types offered (`layer.rs`, "The options").
-pub(super) fn types(state: &GameState, d: &Decision) -> Vec<Move> {
+pub(super) fn types(layer: &Layer, d: &Decision) -> Vec<Move> {
     let of = |k: u32| if let Choice::Subtype(t) = &d.options[k as usize] { *t } else { unreachable!("{:?} is no type", d.options[k as usize]) };
     let all = 0..d.options.len() as u32;
     if d.options.len() <= MOST_TYPES {
         return all.map(Move::Engine).collect();
     }
+    // Those of the player it is chosen for, with what this action has made so far.
+    let (state, me) = (eng::shown(&layer.engine), whose(layer, d));
     let name = |k: &u32| state.pool.subtype_name(of(*k));
     let mut groups: [Vec<Subtype>; 3] = Default::default();
     for (_, o) in state.objects.iter() {
-        if o.owner == d.player && o.kind == ObjKind::Card {
+        if o.owner == me && o.kind == ObjKind::Card {
             groups[0].extend(state.pool.get(o.card).printed.iter().flat_map(|c| c.subtypes.iter().copied()));
         }
     }
     for id in &state.battlefield {
-        let mine = state.objects[*id].controller == d.player;
+        let mine = state.objects[*id].controller == me;
         groups[if mine { 1 } else { 2 }].extend(state.characteristics(*id).iter().flat_map(|c| c.subtypes.iter().copied()));
     }
     let mut out: Vec<u32> = Vec::new();

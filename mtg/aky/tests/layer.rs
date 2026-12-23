@@ -108,9 +108,12 @@ fn who_must_attack_is_added() {
 fn two_ways_to_crew_the_same_thing_are_told_apart() {
     let l = at(side(&[], &["Marvin, Murderous Mimic", "March of the Machines", "Smuggler's Copter", "Ballista Charger", "Craw Wurm"]), side(&[], &[]), vec![]);
     assert_eq!(l.waiting(), Waiting::Priority);
-    let marvin: Vec<Act> = acts(&l).into_iter().filter(|a| a.primary().is_some_and(|x| name(&l, x).starts_with("Marvin"))).collect();
-    assert!(matches!(marvin[..], [Act::Activate { index: 1, .. } | Act::Crew { with: None, .. }, Act::Activate { .. } | Act::Crew { with: None, .. }]), "{marvin:?}");
-    assert_ne!(marvin[0], marvin[1]);
+    let of = |a: &Act| match a {
+        Act::Activate { source, .. } | Act::Crew { of: source, with: None } => name(&l, *source),
+        _ => String::new(),
+    };
+    let marvin: Vec<Act> = acts(&l).into_iter().filter(|a| of(a).starts_with("Marvin")).collect();
+    assert!(matches!(marvin[..], [Act::Activate { .. }, Act::Crew { with: None, .. }] | [Act::Crew { with: None, .. }, Act::Activate { .. }]), "{marvin:?}");
     assert!(l.counts.unknown.is_empty(), "{:?}", l.counts.unknown);
 }
 
@@ -252,6 +255,41 @@ fn creature_types_that_matter_are_offered() {
     let names: Vec<_> = acts(&l).into_iter().map(|a| if let Act::Named(t) = a { t.0 } else { panic!("{a:?}") }).collect();
     assert_eq!(names, ["Bird", "Druid", "Elf"], "by text, as every list");
     assert!(l.counts.cut.values().sum::<u32>() > 300);
+}
+
+/// The first of two copies kills the token that the second copy, too, is aimed at: its
+/// target may be kept, but there is nothing left to name. The view must do without.
+#[test]
+fn a_copy_may_keep_a_target_that_is_no_more() {
+    let field = ["Mountain", "Mountain", "Mountain", "Thousand-Year Storm", "Thousand-Year Storm", "Runeclaw Bear"];
+    let mut l = at(side(&["Dragon Fodder", "Shock"], &field), side(&[], &[]), vec![Do::Cast("Dragon Fodder".into()), Do::Number(0), Do::Resolve, Do::Cast("Shock".into()), Do::Target("Goblin".into())]);
+    let mut asked = Vec::new();
+    while !l.engine.state().stack.is_empty() {
+        let (w, options) = (l.waiting(), l.options().to_vec());
+        if w == Waiting::CopyRetarget {
+            asked.push(options.iter().filter(|o| o.act == Act::Target(None)).count());
+            let view = mtg_aky::from_aky::view(&l, &std::sync::Arc::new(Vec::new()));
+            assert_eq!(view.options.len(), options.len());
+        }
+        // The first option of the engine keeps the target.
+        let keep = options.iter().find(|o| o.mv == Move::Engine(0)).unwrap_or(&options[0]);
+        l.take(&keep.mv).expect("it was offered");
+        assert!(matches!(l.settle(1000), Status::Ask(_)));
+    }
+    assert_eq!(asked, [0, 1], "the first copy has its Goblin, the second none");
+}
+
+/// Who chooses for another chooses from the other's types: "my deck" is the deck of the
+/// player whose card it is.
+#[test]
+fn creature_types_of_a_player_who_is_controlled() {
+    let forests = ["Forest"; 5];
+    let opp = Side { library: vec!["Llanowar Elves".into(); 9], ..side(&["Banner of Kinship"], &forests) };
+    let l = at(Side { library: vec!["Runeclaw Bear".into(); 7], ..side(&[], &["Mindslaver", "Plains", "Plains", "Plains", "Plains"]) }, opp,
+        vec![Do::Activate("Mindslaver".into()), Do::Target("opp".into()), Do::Resolve, Do::Cast("Banner of Kinship".into()), Do::Resolve]);
+    assert_eq!((l.waiting(), mtg_aky::eng::seat(&l.engine)), (Waiting::NamedChoice, Some(0)));
+    let names: Vec<_> = acts(&l).into_iter().map(|a| if let Act::Named(t) = a { t.0 } else { panic!("{a:?}") }).collect();
+    assert_eq!(names, ["Druid", "Elf"]);
 }
 
 /// With one type to choose from, or none that matters, nothing is asked; what is left out
