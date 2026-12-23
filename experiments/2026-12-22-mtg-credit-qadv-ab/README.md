@@ -47,6 +47,19 @@ training and the idea goes back on the shelf. In between: no clear difference; o
 before deciding. Warning signs that void an arm: parity above 1e-3, always or never passing, entropy collapsing in one kind.
 
 ## Results
+`../2026-12-22-mtg-credit-lambda-ab/results/report-1910.txt`. Same recipe and base runs as the lambda test.
+
+| | seed 1 | seed 2 | pooled |
+|---|---|---|---|
+| `--qadv 0.3` against base | 0.444 +- 0.012 | 0.432 +- 0.012 | **0.438 +- 0.009** |
+| against the heuristic bot, base / qadv (200 deals) | 0.765 / 0.778 | 0.794 / 0.766 | |
+| entropy at the end, base | 0.36 / 0.28 | 0.38 / 0.28 | |
+| entropy at the end, qadv | 0.23 / 0.20 | 0.22 / 0.21 | |
+| action critic's correlation with the one-step change, last 20 updates | 0.009 | 0.015 | |
+
+Inside the runs the correlation started near 0.06 and fell to 0.01 by update 40; KL per update was 0.03 to 0.04 against base's
+0.02. The same class fed a fixed policy's games (`code/qadv_stream.py`, `results/stream-p2.txt`) reaches 0.134, the offline
+figure, within ten updates: the class learns; inside training what it knows is gone.
 
 ## Verdict
 

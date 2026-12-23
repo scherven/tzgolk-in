@@ -40,6 +40,17 @@ errors pooled over the two seeds and is ahead in both. If 0.85 wins by the same 
 and lower lambdas are dropped. In between: no clear difference, keep 0.85. The matches against phase's AI are for information.
 
 ## Results
+`results/report-1910.txt` (from `code/report.py`). 100 updates of 1,000 games from random weights; matches of 2,000 deals
+between the averaged nets at update 100.
+
+| | seed 1 | seed 2 | pooled |
+|---|---|---|---|
+| lambda 0.5 against 0.85 | 0.496 +- 0.012 | 0.472 +- 0.012 | **0.484 +- 0.008** |
+| against the heuristic bot, 0.85 / 0.5 (200 deals) | 0.765 / 0.828 | 0.794 / 0.789 | |
+| entropy at the end (action / sub-action), 0.85 | 0.36 / 0.28 | 0.38 / 0.28 | |
+| entropy at the end, 0.5 | 0.30 / 0.27 | 0.28 / 0.24 | |
+
+No warning signs in either arm: parity under 1e-4, critic EV 0.37 to 0.39, decisions a game alike.
 
 ## Verdict
 
