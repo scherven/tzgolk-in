@@ -1,0 +1,30 @@
+Engine patches 1 to 8 (branch tzgolk/layer, 84ec2a51, base 55367f25), 2026-12-22.
+Code: code/engine-patches (the scripts' paths are of the scratchpad they ran in; the bench is
+experiments/2026-12-22-infra-antikythera-test/code/bench with these files added).
+
+Engine tests and scenario corpus (cargo test --release --workspace --exclude antikythera-py)
+  patch 4 cf62304d: 181 passed, 0 failed
+  patch 3 bbda32e0: 190 passed, 0 failed (clone of the commit)
+  patch 6 84ec2a51: 196 passed, 0 failed (clone of the commit)
+    First run of 6: 6 of 32,413 scenarios failed. One was a fault of the patch (Cavern of Souls with a Wastes), mended.
+    Five counted on the old tapping order; their boards, or a card in them, were changed, not what they assert:
+    agents/herd-heirloom, agents/uncontrolled-infestation, agents/vile-redeemer, m5/wording25-a, modern/amulet-titan.
+
+Whole games with random moves (aky-check); the hash is over all questions, options and moves
+  1 to 5, 7, 8 change no game: FDN decks 2,000 games seed 1 21e2bec2f3a34b5b, random decks 3,000 seed 2 e02c40d63527d26e,
+    both as before the patches.
+  6 changes games (other lands tapped): FDN 2,000 seed 1 83741e133fba42ce; random decks 8,000 seed 2 1ff2b76403ccbcef.
+  Panics in 8,000 random-deck games: 3 before 6 ("cast was offered only when payable", Isolinear Processor), 0 after.
+  Deal (with patch 3), FDN 2,000 + random 3,000 games: 904,324 deals at ordinary questions, 103,676 in the middle of an
+    action. Same question, options and knowledge each time, none refused, no zone fault, no answer that didn't fit later.
+    Ordinary questions: dealt again from the dealt world with the same seed, the same world.
+    47 times upstream's determinize lists other options than the deal: it takes a known top card for unknown
+    (0 with a plain relisting).
+  Shown state: 9 options on Boneyard Parley and 5 on Undying Flames (2,000 random-deck games) name an object by an id
+    that is gone. None in 1,000 FDN games.
+
+Speed against 55367f25 (other work on the computer: load 17 to 30)
+  instructions: random games -0.8%, greedy -0.1%, look -0.3%
+  lowest time of 9 rounds: random -0.5%, greedy -1.9%, copy -0.6%, deal (determinize) -2.7%, look -0.7%, option +0.4%
+
+Not done: tapping order compared with phase game by game; a run on Windows; the time Engine::deal itself takes.
