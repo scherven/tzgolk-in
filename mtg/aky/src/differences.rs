@@ -12,7 +12,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::act::Act;
-use crate::view::{creature_order, Id, View, Zone};
+use crate::view::{creature_order, Entry, Id, View, Zone};
 use crate::waiting::Waiting;
 
 /// One row of ENGINE_SWITCH.md's table that changes the options of a question.
@@ -35,12 +35,15 @@ pub enum Difference {
     /// it (Banner of Kinship): phase has it on the battlefield already; here it is on the
     /// stack still, as whatever else asks as it enters is in both engines.
     Entering,
+    /// Triggers of both players at once: phase asks each for an order before any is on the
+    /// stack; here those of the player whose turn it is are there when the other is asked.
+    TriggersBelow,
 }
 
 impl Difference {
-    pub const ALL: [Difference; 7] = [
+    pub const ALL: [Difference; 8] = [
         Difference::CancelCast, Difference::OneAtATime, Difference::EverySubset, Difference::OneCopy, Difference::XUpTo30, Difference::CreatureTypes,
-        Difference::Entering,
+        Difference::Entering, Difference::TriggersBelow,
     ];
 
     /// How its row in ENGINE_SWITCH.md begins.
@@ -53,6 +56,7 @@ impl Difference {
             Difference::XUpTo30 => "| X |",
             Difference::CreatureTypes => "| A creature type to name (",
             Difference::Entering => "| Banner of Kinship while its creature type is asked |",
+            Difference::TriggersBelow => "| The other player's triggers while I order mine |",
         }
     }
 }
@@ -62,8 +66,9 @@ pub const MOST_X: u32 = 30;
 
 /// The view our side should have, made from phase's: every difference that applies
 /// is applied, and named in the list (in the order of [`Difference::ALL`]). `ours` is
-/// asked for two things only: which of the creature types it offers, and what is on the
-/// stack still as it enters.
+/// asked for three things only: which of the creature types it offers, what is on the
+/// stack still as it enters, and the triggers of the player whose turn it is that came
+/// with those to be ordered.
 pub fn agreed(theirs: &View, ours: &View) -> (View, Vec<Difference>) {
     let mut v = theirs.clone();
     let mut used = Vec::new();
@@ -125,6 +130,16 @@ pub fn agreed(theirs: &View, ours: &View) -> (View, Vec<Difference>) {
             // What is said of permanents alone.
             (o.zone, o.sick, o.rule, o.activates, o.pinned) = (Zone::Stack, false, false, false, false);
             used.push(Difference::Entering);
+        }
+    }
+
+    if v.ask.waiting == Waiting::OrderTriggers && v.active != v.me && ours.stack.len() > v.stack.len() {
+        let (old, new) = ours.stack.split_at(v.stack.len());
+        // Abilities of theirs alone, and above what was there: anything else stays a difference.
+        let ability = |e: &Entry| e.controller == v.active && e.source.is_none_or(|id| ours.obj(id).is_none_or(|o| o.zone != Zone::Stack));
+        if old == v.stack && new.iter().all(ability) {
+            v.stack.clone_from(&ours.stack);
+            used.push(Difference::TriggersBelow);
         }
     }
 
@@ -207,6 +222,22 @@ mod tests {
         let (w, used) = agreed(&v, &v);
         assert_eq!((w.options, used), (vec![pick(&[]), pick(&[1]), pick(&[2])], vec![Difference::OneCopy]));
         assert_eq!(w.objs.iter().map(|o| o.id.0).collect::<Vec<_>>(), [1, 2]);
+    }
+
+    #[test]
+    fn only_the_other_players_triggers_may_be_there_already() {
+        let entry = |who: u8, source: u32| Entry { controller: who, source: Some(Id(source)), name: Some(plain("Elf")) };
+        let mut theirs = view(Waiting::OrderTriggers, vec![]);
+        (theirs.me, theirs.active, theirs.stack) = (1, 0, vec![entry(1, 5)]);
+        let mut ours = theirs.clone();
+        ours.stack.push(entry(0, 7));
+        assert_eq!(agreed(&theirs, &ours), (ours.clone(), vec![Difference::TriggersBelow]));
+        let mut mine = theirs.clone();
+        mine.stack.push(entry(1, 7));
+        assert_eq!(agreed(&theirs, &mine), (theirs.clone(), vec![]));
+        let mut below = theirs.clone();
+        below.stack.insert(0, entry(0, 7));
+        assert_eq!(agreed(&theirs, &below), (theirs, vec![]));
     }
 
     /// What isn't in the table stays different.

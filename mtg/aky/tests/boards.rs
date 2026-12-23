@@ -481,11 +481,6 @@ fn cast(cards: &Cards, seed: u64, met: &mut BTreeMap<String, u32>) -> Result<(),
         if b.shuffled() {
             *met.entry("(a library put in the same order)".into()).or_default() += 1;
         }
-        if b.asked() == Some(Waiting::OrderTriggers) && b.there.stack.len() != eng::shown(&b.here.engine).stack.len() {
-            // phase asks before any trigger is on the stack, the engine with those of the
-            // active player there.
-            return Err(Stop::Other("the other player's triggers are on the stack already".into()));
-        }
         if b.asked() == Some(Waiting::Priority) && b.there.stack.len() != eng::shown(&b.here.engine).stack.len() {
             // Other lands untapped, so another player can respond: one of them is asked
             // while the other engine has gone on.

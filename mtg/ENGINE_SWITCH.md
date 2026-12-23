@@ -20,6 +20,7 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | How many cards are still to be picked | in the sets | not in the inputs, unless the hand's size says it | the engine doesn't tell, and no byte of phase's holds it |
 | Copies of a card in a library search | every copy | one of them, the one with the lowest number | the library is shuffled afterwards; naming the first from the top would say where it lies |
 | Triggers to order | the whole order at once | the next one, until one is left | the same choices; for two triggers the same two options |
+| The other player's triggers while I order mine | not on the stack yet | on the stack, if it is their turn | theirs go there first (CR 603.3b); phase asks both before it puts any; rare |
 | Targets, kicker, extra costs, X | targets first | the engine's order | same choices |
 | Counters to remove as a cost (Quilled Greatwurm from the graveyard) | phase's own question, not compared yet | one counter at a time, six in all | the engine's way |
 | X | up to what can be paid | the same, at most 30 | the engine's list ends there |
