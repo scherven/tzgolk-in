@@ -189,7 +189,8 @@ fn canon(s: &GameState, c: &Choice) -> String {
             // What it wears, by who controls each.
             let mut worn: Vec<u8> = s.battlefield.iter().filter_map(|o| s.obj(*o)).filter(|o| o.attached_to == Some(x)).map(|o| o.controller.0).collect();
             worn.sort_unstable();
-            format!("{}{role} worn{worn:?}{}", text(s, x, true), if aimed > 0 { format!(" aimed{aimed}") } else { String::new() })
+            let by = s.stack.iter().filter(|o| s.obj(**o).is_some_and(|o| o.ability.is_some_and(|a| a.source == x))).count();
+            format!("{}{role} worn{worn:?}{}", text(s, x, true), if aimed > 0 { format!(" aimed{aimed} by{by}") } else { String::new() })
         });
         rest = &tail[(end + 1).min(tail.len())..];
     }
@@ -803,7 +804,7 @@ fn compare_edge(lead: &Edge, w: &Out, mana: &[String], uniform: bool, base: &ser
         push(if w.cut { "search cut short in A" } else { "aky problem" }, serde_json::json!({"a": w.problems, "kinds": []}));
         return;
     }
-    let random = lead.leaves.keys().chain(w.leaves.keys()).any(|l| l.contains('~'));
+    let random = lead.leaves.keys().chain(w.leaves.keys()).any(|l| l.contains(" ~ "));
     let side = |m: &BTreeMap<String, BTreeSet<String>>| -> BTreeMap<String, BTreeSet<String>> { m.iter().map(|(l, k)| (if random { blur(l) } else { l.clone() }, k.clone())).collect() };
     let (mut a, mut p) = (side(&w.leaves), side(&lead.leaves));
     // Which mana sources were tapped, and what a shuffle put on top, are not rulings: without them if they differ.
@@ -817,7 +818,7 @@ fn compare_edge(lead: &Edge, w: &Out, mana: &[String], uniform: bool, base: &ser
             (a, p) = (x, y);
             aside = Some("payment only");
         }
-        if random && !same(&a, &p) {
+        if random && !uniform && !same(&a, &p) {
             let (x, y) = (blurred(&a, &undrawn), blurred(&p, &undrawn));
             if same(&x, &y) || lead.cut && y.keys().all(|l| x.contains_key(l)) || w.cut && x.keys().all(|l| y.contains_key(l)) {
                 push("random cards only", serde_json::json!({"kinds": []}));

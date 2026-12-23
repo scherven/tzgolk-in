@@ -70,3 +70,9 @@ An end position is one line: step, life, hands, graveyards, libraries (count, ha
 - "Can't block alone" (Craven Hulk) shows as "block refused" in phase.
 - Two permanents that look the same are one choice, unless a spell aims at one, one is in combat, or they wear Auras or Equipment of different players or in different number.
 - Setup: phase counts what the setup did as done this turn, so `phase_play` clears those histories; Auras keep their place's timestamp; creatures sized by graveyards get graveyards.
+
+## Mended on 2026-12-23, about 05:10
+
+From 4f5c94d on, a play whose end position held a `~new`, `~ward` or `~prowess` mark was taken for one with a shuffled library: differences in libraries, hands and graveyards were blurred and no later stage started from it (26 positions followed instead of 1,628 in one run). **Seeds run with that version, round 3 among them, say less than their reports claim.** Now only ` ~ ` (the mark of a shuffled library) counts. Also: libraries of one kind of card are compared in full after a shuffle, and a creature a spell aims at is told from the source of an ability.
+
+`strict/main.rs` is a second version of `aky/src/main.rs` that writes also what the first only counts (payment, chance), with the two most alike end positions of each: run it on the `pos.jsonl` and `lead.jsonl` of a finished run (`strict/run.sh`), and read with `strict/rest.py`.

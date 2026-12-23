@@ -213,3 +213,19 @@ Started 2026-12-22, about 15:00.
 - **Rules round 3 wasn't clean:** 72,000 positions, 10 new faults, 1 of them with FDN cards (the count of lands played by the player whose turn it isn't; only shown, no play was wrong). The last 12 FDN seeds showed none. The other 9 need Duskmourn or Kaldheim cards.
 - **Condition 1 is about FDN boards**, but the rounds had come to count faults of the two later sets too. From here the FDN rounds run apart, on the engine that will be trained on: branch `tzgolk/merge` (0991b55f: the layer, the mended requests, tzgolk/base at 7b29f6ea). Two testers at once with different seeds, a review of all engine changes and one of the comparison's blind spots; repeated until both testers find nothing that FDN cards can meet. Duskmourn and Kaldheim go on by themselves on `tzgolk/base` and don't hold up the first training.
 - `tzgolk/layer` stays at a238c266, which the PC's floor test uses, until the merge is proven.
+
+**Result of the first look (07:10): not clean, and worth it.** The merge itself is sound (corpus 32,408 passed, all tests, 5,000 whole games; it had broken two things, both mended) and our player passes its tests on it, but for puzzles F13 and F21 whose goals are out of date. Since 07:15 `tzgolk/layer` is at 1948e838 and main's player is built on it; the hash of 200 games is still 5edfaab2b8663cab.
+
+The two testers (98,500 positions) and two reviewers (831 scenarios) found, that FDN cards can meet:
+
+| Fault | Found by | Harm |
+|---|---|---|
+| Genesis Wave leaves an Aura without a host on top of the library, not in the graveyard | scenarios | certain, rare |
+| An Aura put in without being cast may go on a creature with protection from it | comparison | certain, rare |
+| Herald of Eternal Dawn: a game won is scored as a draw when the Herald dies at the same moment | comparison | certain, rare |
+| A copy of an Abyssal Harvester token by Electroduplicate or Chandra loses its exception (request 12) | comparison | certain, rare |
+| 1,000 finite triggers in a turn are taken for an endless loop: a draw | reading | certain, rare; new in our branch |
+| A returned card seen by the opponent stays known after its owner plays another copy | reading | a small leak of hidden cards; new in our branch |
+| Chandra, Flameshaper's -4 can't be used with zero targets | both | hardly any |
+
+**The comparison program had a fault of its own** since 4f5c94d (`code/rules/README.md`, last section): it left most follow-up plays out. Round 3 ran with it. Mended; tester 1 ran its 57,000 positions again with the mended one, tester 2 (41,500) had the faulty one. Fixes of the engine and a second round with both testers are running.

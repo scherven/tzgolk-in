@@ -957,7 +957,7 @@ impl Work<'_> {
                 let run = self.runs.len() - 1;
                 if stage + 1 < self.p.stages.len() {
                     // Not from a shuffled library: the two engines' orders differ.
-                    ends.extend(got.into_iter().filter(|(_, l, _)| !l.contains('~')).map(|(e, l, x)| (hash(self.p.seed + stage as u64, &l), run, e, l, x)));
+                    ends.extend(got.into_iter().filter(|(_, l, _)| !l.contains(" ~ ")).map(|(e, l, x)| (hash(self.p.seed + stage as u64, &l), run, e, l, x)));
                 }
             }
             ends.sort_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)));
