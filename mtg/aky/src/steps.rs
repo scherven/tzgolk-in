@@ -142,6 +142,38 @@ pub fn splits(split: &Split, blocker: bool, tramples: bool, may_ignore_blockers:
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::names::tests::plain;
+    use crate::view::tests::empty;
+    use crate::view::{creature_order, Attacker, Combat, Declare, Zone};
+
+    fn creature(id: u32, owner: u8, power: i32) -> Obj {
+        Obj { types: Types(Types::CREATURE), power, toughness: 2, ..Obj::plain(Id(id), plain("Bear"), Zone::Battlefield, owner) }
+    }
+
+    /// What no FDN game shows, or seldom: a creature kept from attacking, a battle,
+    /// loyalty, an attacker that takes two blockers, one that goes for a planeswalker.
+    #[test]
+    fn a_declaration_has_all_the_view_says() {
+        let walker = |types| Obj { types: Types(types), loyalty: 4, ..Obj::plain(Id(5), plain("Walker"), Zone::Battlefield, 1) };
+        let mut v = View { objs: vec![creature(1, 0, 2), Obj { pinned: true, ..creature(2, 1, 3) }, creature(3, 1, 1), walker(Types::PLANESWALKER)], ..empty() };
+        v.order = creature_order(&v.objs);
+        v.declare = Some(Declare { blocking: false, asks: vec![(Id(1), vec![None, Some(Id(5))])], stops_mine: vec![3], stops_theirs: vec![1, 1], needs: vec![(Id(1), 2)] });
+        let d = start(&v).expect("a creature to ask about");
+        let p = d.prompt();
+        assert_eq!((&p.pinned, p.loyalty.get(&ObjectId(5)), p.needs.get(&ObjectId(1))), (&vec![ObjectId(2)], Some(&4), Some(&2)));
+        assert_eq!(p.asks, [(ObjectId(1), vec![To::Attack(AttackTarget::Player(PlayerId(1))), To::Attack(AttackTarget::Planeswalker(ObjectId(5)))])]);
+        assert!(p.at_me.is_empty() && p.attackers.is_empty());
+        v.objs[3] = walker(Types::BATTLE);
+        assert_eq!(start(&v).expect("the same").prompt().asks[0].1[1], To::Attack(AttackTarget::Battle(ObjectId(5))));
+
+        let attacker = |id, at: Option<u32>| Attacker { id: Id(id), at: at.map(Id), blocked: false, blockers: vec![] };
+        v.combat = Some(Combat { attackers: vec![attacker(2, None), attacker(3, Some(9))], blockers: vec![], blocks_declared: false });
+        v.declare = Some(Declare { blocking: true, asks: vec![(Id(1), vec![Some(Id(2)), Some(Id(3))])], stops_mine: vec![0], stops_theirs: vec![1, 1], needs: vec![] });
+        let mut d = start(&v).expect("a creature to ask about");
+        assert_eq!((&d.prompt().at_me, &d.prompt().attackers), (&vec![ObjectId(2)], &vec![ObjectId(2), ObjectId(3)]));
+        d.choose(2);
+        assert_eq!(finished(&d), (vec![], vec![(Id(1), Id(3))]));
+    }
 
     fn split(power: u32, lethal: &[u32]) -> Split {
         Split { source: Id(99), power, slots: lethal.iter().enumerate().map(|(i, n)| (Id(i as u32), *n)).collect() }
