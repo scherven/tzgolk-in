@@ -496,7 +496,7 @@ impl View {
     }
 
     /// Every id in the view, by hand: a new field with an id goes here.
-    fn each_id(&mut self, f: &mut dyn FnMut(&mut Id)) {
+    pub(crate) fn each_id(&mut self, f: &mut dyn FnMut(&mut Id)) {
         self.objs.iter_mut().for_each(|o| f(&mut o.id));
         self.stack.iter_mut().filter_map(|e| e.source.as_mut()).for_each(&mut *f);
         for a in self.combat.iter_mut().flat_map(|c| &mut c.attackers) {

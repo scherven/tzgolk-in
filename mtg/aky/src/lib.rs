@@ -14,6 +14,7 @@
 
 pub mod act;
 pub mod answers;
+pub mod bend;
 pub mod cards;
 pub mod check;
 pub mod check_encoder;

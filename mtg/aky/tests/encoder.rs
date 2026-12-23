@@ -1,6 +1,7 @@
 //! W2's acceptance: the encoder gives phase's bytes. The large run is
 //! `aky-play check encoder --games 2000`, once as it is and once with
-//! MTG_COMBAT_OBS=1 (a run reads the variable once, so it needs two).
+//! MTG_COMBAT_OBS=1 (a run reads the variable once, so it needs two), and the same
+//! with `--styles 1 --any-deck 1 --bend 1` for other players, decks and positions.
 #![recursion_limit = "1024"]
 
 use mtg_ai::encoder::Encoder;
@@ -34,6 +35,29 @@ fn golden_decisions_encode_to_phases_bytes() {
     }
     assert!(wrong.is_empty(), "{} of {n} differ\n{}", wrong.len(), wrong.join("\n"));
     assert!(n >= 200 && steps >= 20 && advised >= 20 && struck >= 10 && numbers >= 3 && kinds.len() >= 15, "{n} {steps} {advised} {struck} {numbers} {kinds:?}");
+}
+
+/// Forty new games of players who do what the usual ones don't, with decks of any cards,
+/// every decision changed at random and compared as well: what the golden games don't
+/// show (`bend.rs`). With and without the bytes of MTG_COMBAT_OBS.
+#[test]
+#[ignore = "needs MTG_FORMAT and the card data"]
+fn changed_positions_encode_to_phases_bytes() {
+    for combat_obs in [false, true] {
+        let mut run = std::process::Command::new(env!("CARGO_BIN_EXE_aky-play"));
+        run.args(["check", "encoder", "--games", "40", "--seed", "300000", "--styles", "1", "--any-deck", "1", "--bend", "1"]);
+        run.env_remove("MTG_COMBAT_OBS").envs(combat_obs.then_some(("MTG_COMBAT_OBS", "1")));
+        let out = run.output().expect("aky-play runs");
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "{text}\n{}", String::from_utf8_lossy(&out.stderr));
+        let counts: serde_json::Value = serde_json::from_str(text.lines().next().expect("counts")).expect("JSON");
+        let n = |name: &str| counts[name].as_u64().expect("a count");
+        assert_eq!(counts["combat_obs"], combat_obs);
+        assert!(n("bent") > 2000 && n("as_in_game") > 500 && n("judged") > 100, "{} {} {}", n("bent"), n("as_in_game"), n("judged"));
+        // Byte 2 is always 1; those of the fights at rest are 0 in a small run.
+        let still = counts["seen_bent"]["never_varied"]["obs"].as_str().expect("places").split(' ').count();
+        assert!(still < 120, "{still} bytes of the observation had one value only");
+    }
 }
 
 /// The network's shape is `mtg-play`'s, so its nets load.

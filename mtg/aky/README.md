@@ -28,7 +28,8 @@ game = all of it as selfplay::Game;  puzzle, check and bin/aky-play use game
 | `support.rs` | positions for tests in both engines, the pairing of card numbers, moves in words; all inputs of a decision to compare (`Inputs`); golden lines | done; `support/there.rs` is phase's side |
 | `from_phase.rs` | phase to `View`, for tests only | done |
 | `encode.rs`, `answers.rs`, `heuristic.rs`, `steps.rs` | `View` to bytes, ids, rows; combat one creature at a time | done |
-| `check_encoder.rs` | `check encoder` and `check golden`: phase's games, its inputs against ours | done |
+| `check_encoder.rs` | `check encoder` and `check golden`: phase's games, its inputs against ours | done, checked |
+| `bend.rs` | for `check encoder`: phase's decisions with their position changed at random | done |
 | `layer.rs` | which engine questions reach the seat, options and moves, silent and forced ones | W3 |
 | `game.rs`, `check.rs`, `bin/aky-play.rs` | the game, large checks, the program | loop, worlds, `leaks`, `replay` written; the rest W4 |
 | `floor/lookahead.rs` | playing an option out in dealt worlds | W5 |
