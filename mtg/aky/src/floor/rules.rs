@@ -325,7 +325,7 @@ fn caught<T>(trouble: &mut Trouble, f: impl FnOnce(&mut Trouble) -> T) -> Option
 }
 
 /// A world that asks the same question with as many options. None is counted.
-fn deal(scene: &Scene, seed: u64, trouble: &mut Trouble) -> Option<Layer> {
+pub(super) fn deal(scene: &Scene, seed: u64, trouble: &mut Trouble) -> Option<Layer> {
     match scene.layer.deal(scene.view.me, seed) {
         Ok(w) if scene.step.is_none() && w.options().len() != scene.view.options.len() => {
             trouble.add(format!("deal: other options at {}", scene.view.ask.waiting.name()));

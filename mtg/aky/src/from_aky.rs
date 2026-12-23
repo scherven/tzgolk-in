@@ -193,15 +193,15 @@ pub fn read(layer: &Layer, waiting: Waiting, options: Vec<Act>, deck: &Arc<Vec<(
 /// What is being announced (cast or activated) at the open question, targets, modes
 /// or costs still to choose.
 #[derive(Default)]
-struct Announced {
+pub(crate) struct Announced {
     /// A card being cast, and the zone it comes from, where phase still has it.
-    spell: Option<(ObjId, Zone)>,
+    pub spell: Option<(ObjId, Zone)>,
     /// An activated ability, which phase puts on the stack only when it is paid.
-    ability: Option<ObjId>,
+    pub ability: Option<ObjId>,
 }
 
 impl Announced {
-    fn of(state: &GameState) -> Announced {
+    pub(crate) fn of(state: &GameState) -> Announced {
         let id = match state.flow {
             Flow::Casting { spell, .. }
             | Flow::ChoosingMode { spell, .. }

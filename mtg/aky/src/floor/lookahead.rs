@@ -18,18 +18,43 @@
 //!   block none; the split is phase's own, the first of `steps::splits`.
 //! - "Is the stack empty" and "before" leave out an activated ability being
 //!   announced and what is resolving (floor.md 8.3).
+//! - Steps the engine refuses and lines without an end can't happen; if they do they are
+//!   counted in `Trouble`, and the option is unknown.
 //! - Playing past the end of the turn isn't expected; ids that are gone then
 //!   count as gone.
 
-use mtg_ai::floor::Outcome;
+mod fields;
+mod start;
 
-use crate::layer::{Layer, Move};
+use antikythera_core::card::{AbilityDef, CardType, Keyword};
+use antikythera_core::decision::{Choice, StepResult};
+use antikythera_core::ids::ObjId;
+use antikythera_core::state::{GameResult, GameState};
+use mtg_ai::floor::{Effect, Outcome};
+
+use self::start::{After, Start};
+use super::{rules, Scene, Trouble};
+use crate::layer::{Layer, Move, Status};
 use crate::view::{Id, View};
+use crate::waiting::Waiting;
+use crate::{cards, eng};
 
 /// Options tried per option looked at.
 pub const BUDGET: u32 = 48;
 /// Responses along one line, of both players together.
 pub const RESPONSES: u32 = 2;
+/// Choices one after the other along one line.
+const DEPTH: u32 = 6;
+/// Passes in a row.
+const ROUNDS: u32 = 48;
+/// Passes until a land's triggers have resolved.
+const LAND_ROUNDS: u32 = 16;
+/// Steps of the engine along one line: never met, there to end a runaway.
+const STEPS: u32 = 20_000;
+/// Worlds a win must come in besides the first, and what their seeds are mixed with:
+/// others than doom's.
+const WORLDS: u64 = 3;
+const SALT: u64 = 0x3A1D;
 
 /// How well `me` stands on this board, in rough points (`mtg_ai::floor::value`):
 /// creatures' power plus toughness left (each held above 0), 2 per other nonland
@@ -37,38 +62,330 @@ pub const RESPONSES: u32 = 2;
 /// is 1e6, a lost one -1e6, a draw 0.
 /// Read from `eng::shown`: at the question judged, or at the end of a line.
 pub fn value(world: &Layer, me: u8) -> f32 {
-    let _ = (world, me);
-    todo!("W5")
+    match world.engine.current() {
+        StepResult::Over(GameResult::Win { winner }) => start::won(Some(winner.0), me),
+        StepResult::Over(GameResult::Draw) => start::won(None, me),
+        StepResult::Decision(_) => start::worth(eng::shown(&world.engine), me),
+    }
 }
 
 /// The ways one option can play out, on a copy of `world`. `subject` as
 /// `Act::subject`: the card cast, or the ability's source. None: nothing could be
 /// resolved. Steps the engine refuses go to `trouble`.
-pub fn explore(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, trouble: &mut super::Trouble) -> Option<Outcome> {
-    let _ = (world, me, mv, subject, trouble);
-    todo!("W5")
+pub fn explore(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, trouble: &mut Trouble) -> Option<Outcome> {
+    let start = Start::new(world, me, subject.map(|s| s.0));
+    let cast = subject.is_some_and(|s| s.1);
+    let mut first = world.look_ahead();
+    if !take(&mut first, mv, trouble) {
+        return None;
+    }
+    let mut e = Explorer { me, start: &start, cast, budget: BUDGET, effect: Effect::None, gains: false, unknown: false, trouble };
+    let end = e.node(first, 0, 0, true)?;
+    Some(Outcome {
+        wins: end.wins,
+        nothing: e.effect <= Effect::Shield && !e.unknown && !end.wins && start.alone(),
+        effect: e.effect,
+        best: end.score,
+        board: end.board,
+        gains: e.gains,
+        paid: end.paid,
+        complete: !e.unknown,
+    })
 }
 
 /// The score (`Start::score`) of passing at a stack that isn't empty: what a
 /// spell must not fall below. None when it can't be played out.
-pub fn passing(world: &Layer, me: u8, trouble: &mut super::Trouble) -> Option<f32> {
-    let _ = (world, me, trouble);
-    todo!("W5")
+pub fn passing(world: &Layer, me: u8, trouble: &mut Trouble) -> Option<f32> {
+    let pass = (0..).zip(options(world)).find(|(_, c)| **c == Choice::Pass)?.0;
+    explore(world, me, &Move::Engine(pass), None, trouble).map(|o| o.best)
 }
 
 /// Whether the option also wins in three more worlds dealt from the game
 /// (seeds from `scene.seed`; `mtg_ai::floor::wins_anyway`).
-pub fn wins_anyway(scene: &super::Scene, option: usize, trouble: &mut super::Trouble) -> bool {
-    let _ = (scene, option, trouble);
-    todo!("W5")
+pub fn wins_anyway(scene: &Scene, option: usize, trouble: &mut Trouble) -> bool {
+    let subject = scene.view.options[option].subject();
+    (0..WORLDS).all(|k| {
+        let Some(world) = rules::deal(scene, crate::speed::mix(scene.seed ^ SALT ^ k), trouble) else { return false };
+        explore(&world, scene.view.me, &world.options()[option].mv, subject, trouble).is_some_and(|o| o.wins)
+    })
 }
 
 /// How many different cards `me` could cast after playing this land, its enters
 /// triggers resolved; None when that needs a choice (`castable_after`). Two copies
 /// of a card count twice, as on phase.
-pub fn castable_after(world: &Layer, me: u8, land: &Move, trouble: &mut super::Trouble) -> Option<usize> {
-    let _ = (world, me, land, trouble);
-    todo!("W5")
+pub fn castable_after(world: &Layer, me: u8, land: &Move, trouble: &mut Trouble) -> Option<usize> {
+    let mut l = world.look_ahead();
+    if !take(&mut l, land, trouble) {
+        return None;
+    }
+    for _ in 0..=LAND_ROUNDS {
+        let seat = match settle(&mut l, trouble) {
+            Some(Status::Ask(seat)) if l.waiting() == Waiting::Priority => seat,
+            _ => return None,
+        };
+        if l.engine.state().stack.is_empty() {
+            if seat != me {
+                return None;
+            }
+            let mut cards: Vec<ObjId> = l.moves().iter().filter_map(|m| casts(&l, m)).collect();
+            cards.sort_unstable();
+            cards.dedup();
+            return Some(cards.len());
+        }
+        let pass = pass(&l, trouble)?;
+        if !take(&mut l, &pass, trouble) {
+            return None;
+        }
+    }
+    None
+}
+
+/// The engine's options at the open question.
+fn options(l: &Layer) -> &[Choice] {
+    match l.engine.current() {
+        StepResult::Decision(d) => &d.options,
+        StepResult::Over(_) => &[],
+    }
+}
+
+/// The engine's option a move stands for; of several that differ in the payment or the
+/// way, the first.
+fn choice<'a>(l: &'a Layer, mv: &Move) -> Option<&'a Choice> {
+    let k = match mv {
+        Move::Engine(k) => *k,
+        Move::Pay(all) | Move::Way(all) => *all.first()?,
+        _ => return None,
+    };
+    options(l).get(k as usize)
+}
+
+fn pass(l: &Layer, trouble: &mut Trouble) -> Option<Move> {
+    let k = options(l).iter().position(|c| *c == Choice::Pass);
+    if k.is_none() {
+        trouble.add("look-ahead: priority without a pass");
+    }
+    k.map(|k| Move::Engine(k as u32))
+}
+
+/// Options are legal: a refusal is a fault of ours.
+fn take(l: &mut Layer, mv: &Move, trouble: &mut Trouble) -> bool {
+    l.take(mv).map_err(|why| trouble.add(format!("step refused: {why}"))).is_ok()
+}
+
+/// None: a line without end.
+fn settle(l: &mut Layer, trouble: &mut Trouble) -> Option<Status> {
+    match l.settle(STEPS) {
+        Status::TooLong => {
+            trouble.add("look-ahead: a line without end");
+            None
+        }
+        s => Some(s),
+    }
+}
+
+/// The card a move casts, if it is phase's `CastSpell`: in whatever way and from
+/// wherever, but not face down, and a land's face is played, not cast.
+fn casts(l: &Layer, mv: &Move) -> Option<ObjId> {
+    use Choice::*;
+    let s = l.engine.state();
+    match choice(l, mv)? {
+        CastFace { card, face } => {
+            let pool = &s.pool;
+            let face = pool.get(pool.get(s.objects[*card].def).faces[usize::from(*face)]);
+            (!face.types.contains(CardType::Land)).then_some(*card)
+        }
+        Cast(card) | CastEvoke(card) | CastDash(card) | CastWarp(card) | CastPermitted(card) | CastFree(card) | CastSneak(card) | CastImpending(card) | CastWebSlinging(card)
+        | CastAlt(card) | CastBestow(card) | CastMutate(card) | CastOverload(card) | CastAwaken(card) | CastDisturb(card) | CastHarmonize { card, .. } => Some(*card),
+        _ => None,
+    }
+}
+
+/// phase's `ActivateAbility`, no mana ability: plotting and suspending are such there,
+/// crewing and saddling aren't. (Nor is stationing, which never comes with something on
+/// the stack.)
+fn activates(l: &Layer, mv: &Move) -> bool {
+    match choice(l, mv) {
+        Some(Choice::Activate { ability, .. }) => !matches!(cards::cards().pool.ability(*ability), AbilityDef::Activated(a) if a.cost.crew > 0 || a.saddles()),
+        Some(Choice::Plot(_) | Choice::Suspend(_)) => true,
+        _ => false,
+    }
+}
+
+/// What the player with priority could do with something on the stack besides letting it
+/// resolve (`respond_options`): passing first, then casts, then abilities. Empty when
+/// there is nothing but passing. Like phase's it doesn't look at all where the player
+/// holds nothing quick and controls no ability: a card castable from elsewhere is
+/// missed then.
+fn responses(l: &Layer, seat: u8, trouble: &mut Trouble) -> Option<Vec<Move>> {
+    let s = l.engine.state();
+    if !quick(s, seat) && !able(s, seat) {
+        return Some(Vec::new());
+    }
+    let mut all = l.moves();
+    // phase lists casts before abilities.
+    let (mut out, mut rest) = (vec![pass(l, trouble)?], Vec::new());
+    for m in all.drain(..) {
+        if casts(l, &m).is_some() {
+            out.push(m);
+        } else if activates(l, &m) {
+            rest.push(m);
+        }
+    }
+    out.append(&mut rest);
+    if out.len() == 1 {
+        out.clear();
+    }
+    Some(out)
+}
+
+/// An instant or a card with flash in hand.
+fn quick(s: &GameState, seat: u8) -> bool {
+    s.players[usize::from(seat)].hand.iter().any(|&id| s.characteristics(id).is_some_and(|c| c.types.contains(CardType::Instant) || c.keywords.contains(Keyword::Flash)))
+}
+
+/// A permanent with an activated ability that isn't for mana.
+fn able(s: &GameState, seat: u8) -> bool {
+    let chars = s.battlefield_chars();
+    let table = cards::cards();
+    s.battlefield.iter().map(|&id| (id, &s.objects[id])).filter(|(_, o)| o.controller.0 == seat).any(|(id, o)| {
+        chars.get(id, o).is_some_and(|c| c.abilities.iter().map(|a| table.ability(*a)).any(|a| a.activates && !a.mana))
+    })
+}
+
+/// Where a line of play ends up.
+#[derive(Clone, Copy)]
+struct End {
+    score: f32,
+    board: f32,
+    wins: bool,
+    paid: bool,
+}
+
+struct Explorer<'a, 'w> {
+    me: u8,
+    start: &'a Start<'w>,
+    /// A cast: the card becoming a permanent is its effect (CR 608.3).
+    cast: bool,
+    budget: u32,
+    effect: Effect,
+    gains: bool,
+    unknown: bool,
+    trouble: &'a mut Trouble,
+}
+
+impl Explorer<'_, '_> {
+    fn lost(&mut self) -> Option<End> {
+        self.unknown = true;
+        None
+    }
+
+    fn end(&mut self, l: &Layer, over: Option<Option<u8>>, clean: bool) -> End {
+        let after = After::new(l.engine.state(), over);
+        // Only a line without a response of the seat's own says what the option did.
+        if clean && self.effect < Effect::Seen {
+            let seen = over.is_some() || self.cast && after.entered(self.start.skip());
+            self.effect = if seen { Effect::Seen } else { self.effect.max(self.start.effect(&after)) };
+        }
+        self.gains |= self.start.gains(&after);
+        End { score: self.start.score(&after), board: after.value(self.me), wins: over == Some(Some(self.me)), paid: self.start.paid(&after) }
+    }
+
+    /// Plays `l` on until the stack is empty, everyone passing priority; at each choice
+    /// along the way, every option (within the budget). None when nothing could be
+    /// resolved. `clean`: no response of the seat's own on this line.
+    fn node(&mut self, mut l: Layer, depth: u32, responded: u32, clean: bool) -> Option<End> {
+        for _ in 0..ROUNDS {
+            let seat = match settle(&mut l, self.trouble) {
+                None | Some(Status::TooLong) => return self.lost(),
+                Some(Status::Over(winner)) => return Some(self.end(&l, Some(winner), clean)),
+                Some(Status::Ask(seat)) => seat,
+            };
+            let next = match l.waiting() {
+                Waiting::Priority => {
+                    if l.engine.state().stack.is_empty() {
+                        return Some(self.end(&l, None, clean));
+                    }
+                    if responded < RESPONSES && self.budget > 0 {
+                        let Some(quick) = responses(&l, seat, self.trouble) else { return self.lost() };
+                        if !quick.is_empty() {
+                            return self.choose(&l, seat, depth, responded, clean, &quick, true);
+                        }
+                    }
+                    pass(&l, self.trouble)
+                }
+                // Fights aren't looked into: nobody is sent, damage is split as phase does.
+                Waiting::DeclareAttackers | Waiting::DeclareBlockers => l.complete(&[], &[]).map_err(|why| self.trouble.add(format!("step refused: {why}"))).ok(),
+                Waiting::AssignCombatDamage => l.moves().into_iter().next(),
+                _ => {
+                    if depth > DEPTH {
+                        return self.lost();
+                    }
+                    let moves = l.moves();
+                    if moves.is_empty() {
+                        self.trouble.add(format!("look-ahead: no answer at {}", l.waiting().name()));
+                        return self.lost();
+                    }
+                    let end = self.choose(&l, seat, depth, responded, clean, &moves, false);
+                    return end.or_else(|| self.lost());
+                }
+            };
+            if !next.is_some_and(|m| take(&mut l, &m, self.trouble)) {
+                return self.lost();
+            }
+        }
+        self.lost()
+    }
+
+    /// A choice among `moves`: the seat's own at its best for the seat, the opponent's at
+    /// its worst. At priority they are responses (`moves[0]` is passing): each but
+    /// passing counts toward [`RESPONSES`].
+    #[allow(clippy::too_many_arguments)]
+    fn choose(&mut self, l: &Layer, seat: u8, depth: u32, responded: u32, clean: bool, moves: &[Move], at_priority: bool) -> Option<End> {
+        let mine = seat == self.me;
+        let mut got: Option<End> = None;
+        let mut seen = 0;
+        for (k, m) in moves.iter().enumerate() {
+            let respond = at_priority && k > 0;
+            // Passing on a stack costs no budget: it is the line explored anyway.
+            if respond || !at_priority {
+                if self.budget == 0 {
+                    // Out of budget among responses the line read so far stands, but no win is
+                    // certified; among answers the best may be missed.
+                    self.unknown |= !at_priority;
+                    break;
+                }
+                self.budget -= 1;
+            }
+            seen += 1;
+            let mut branch = l.clone();
+            let end = if take(&mut branch, m, self.trouble) {
+                self.node(branch, depth + 1, responded + u32::from(respond), clean && !(respond && mine))
+            } else {
+                self.lost()
+            };
+            let Some(e) = end else {
+                // The opponent may take the option we couldn't read.
+                self.unknown |= !mine && !at_priority;
+                continue;
+            };
+            got = Some(match got {
+                None => e,
+                Some(b) => {
+                    let wins = if mine { b.wins || e.wins } else { b.wins && e.wins };
+                    let better = if mine { e.score > b.score } else { e.score < b.score };
+                    End { wins, ..if better { e } else { b } }
+                }
+            });
+            if mine && e.wins {
+                break;
+            }
+        }
+        // A win the opponent could still avoid on an option not looked at isn't one.
+        if !mine && seen < moves.len() {
+            got = got.map(|e| End { wins: false, ..e });
+        }
+        got
+    }
 }
 
 /// `Outcome::harmful`: clearly worse than `base`, a plain loss (more than 0.5) or,
