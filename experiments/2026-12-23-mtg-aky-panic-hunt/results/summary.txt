@@ -1,0 +1,3 @@
+300 rounds; failed rc: [] ; stood still: []
+secs a round: mean 5.3 max 33.4
+notes by kind: {'unnamed': 15, 'unforeseen': 16, 'decision_cap': 1, 'object_cap': 5}

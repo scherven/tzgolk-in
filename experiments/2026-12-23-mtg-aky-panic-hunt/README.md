@@ -3,9 +3,9 @@ id: 2026-12-23-mtg-aky-panic-hunt
 title: Games with trained nets on the fixed Antikythera program, to find panics that can be replayed
 area: mtg
 kind: probe
-status: running
+status: done
 started: 2026-12-23 11:45
-ended: 
+ended: 2026-12-23 11:58
 machine: pc
 asked_by: engine-switch session
 recorded: live
@@ -34,12 +34,19 @@ env. More than 1 failed game in 1,000 would stop any plan to train on this progr
 
 
 ## Results
+300 rounds, 300,000 games, 5.3 s a round on average (longest 33 s). `results/summary.txt`.
+- No panic. No round stood still. No round failed.
+- Notes by kind: unnamed 15, unforeseen 16 (none with questions or bad answers), object_cap 5, decision_cap 1.
 
 
 ## Verdict
+Nothing found. Finished nets on the fixed program do not meet either panic in 300,000 games; both panics of the parts
+test came in early rounds of training (updates 21 and 43), where nets still play far from sensibly.
 
 
 ## Next
+If the panics are to be caught, games with early nets are the place to look: a training run that keeps its nets of the
+first 60 updates. That is the engine-switch session's call.
 
 
 ## Sources
