@@ -142,3 +142,7 @@ only in P | cast Fiery Annihilation | Crystal Barricade
 # Payment: an Elf tapped for the trick's mana can't attack or block
 both differ, none shared | at begin activate Spectral Sailor | Bloom Tender; Elvish Archdruid
 both differ, none shared | at begin cast Broken Wings | Bloom Tender; Elvish Archdruid
+# phase 25: raid forgets an attacker that was another player's card and left
+both differ | cast Goblin Boarders | Involuntary Employment
+# phase 26: no reduction for a Wizard when cast with Tinybones
+option only in A | cast Arcane Epiphany from Exile | Tinybones, Bauble Burglar
