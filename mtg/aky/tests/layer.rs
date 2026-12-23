@@ -388,10 +388,38 @@ fn the_table_names_real_cards() {
     }
 }
 
+/// An Aura put into play without being cast: what it enters attached to, whatever card
+/// brought it (a token's copy, a card from the graveyard, one from the library).
+#[test]
+fn an_aura_that_enters_asks_for_its_host() {
+    let swamps = ["Plains"; 6];
+    let board: Vec<&str> = swamps.iter().copied().chain(["Runeclaw Bear"]).collect();
+    let me = Side { graveyard: vec!["Pacifism".into()], ..side(&["Sun-Blessed Healer"], &board) };
+    let mut l = at(me, side(&[], &["Forest", "Craw Wurm"]), vec![Do::Cast("Sun-Blessed Healer".into()), Do::Yes, Do::Resolve]);
+    if l.waiting() == Waiting::TriggerTargetSelection {
+        l.take(&l.options()[0].mv.clone()).expect("a target");
+        while l.settle(1000) == Status::Ask(0) && l.waiting() == Waiting::Priority && !l.engine.state().stack.is_empty() {
+            l.take(&l.options().iter().find(|o| o.act == Act::Pass).expect("a pass").mv.clone()).expect("passed");
+        }
+    }
+    assert_eq!(l.waiting(), Waiting::ReturnAsAuraTarget);
+    assert!(l.options().iter().all(|o| matches!(o.act, Act::Target(Some(Tgt::Card(_))))) && l.options().len() == 3, "{:?}", l.options());
+    assert!(l.counts.unknown.is_empty(), "{:?}", l.counts.unknown);
+    let me = Side { library: vec!["Pacifism".into(), "Pacifism".into(), "Pacifism".into()], ..side(&["Genesis Wave"], &["Forest", "Forest", "Forest", "Forest", "Forest", "Runeclaw Bear"]) };
+    let mut l = at(me, side(&[], &["Forest", "Craw Wurm"]), vec![Do::Cast("Genesis Wave".into())]);
+    while l.waiting() != Waiting::ReturnAsAuraTarget {
+        l.take(&l.options().last().expect("options").mv.clone()).expect("taken");
+        assert_eq!(l.settle(1000), Status::Ask(0));
+    }
+    assert_eq!(l.options().len(), 2);
+    assert!(l.counts.unknown.is_empty(), "{:?}", l.counts.unknown);
+}
+
 /// Every question kind of whole random games is known, every move is accepted, the
 /// options are in order and none twice, a look-ahead copy has the same moves, and the
 /// view can be made. Decks as people build them, and decks of any cards of the format.
-/// MTG_GAMES: how many (1,000).
+/// MTG_GAMES: how many (1,000). MTG_GAME: this one alone. MTG_HUMAN_ONLY: only decks as
+/// people build them, for the counts of engine-decisions.md 12.
 #[test]
 fn random_games_ask_only_what_is_known() {
     if let Ok(seed) = std::env::var("MTG_GAME") {
@@ -401,8 +429,9 @@ fn random_games_ask_only_what_is_known() {
     }
     let games: u64 = std::env::var("MTG_GAMES").map_or(1000, |n| n.parse().expect("a number"));
     let threads = 2;
+    let any = std::env::var("MTG_HUMAN_ONLY").is_err();
     let all = std::thread::scope(|s| {
-        let runs: Vec<_> = (0..threads).map(|t| s.spawn(move || (t..games).step_by(threads as usize).map(|seed| games::play(seed, seed % 2 == 1)).fold(games::Seen::default(), games::Seen::and))).collect();
+        let runs: Vec<_> = (0..threads).map(|t| s.spawn(move || (t..games).step_by(threads as usize).map(|seed| games::play(seed, any && seed % 2 == 1)).fold(games::Seen::default(), games::Seen::and))).collect();
         runs.into_iter().map(|r| r.join().expect("a game panicked")).fold(games::Seen::default(), games::Seen::and)
     });
     println!("{all}");

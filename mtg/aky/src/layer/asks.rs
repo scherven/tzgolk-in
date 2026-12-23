@@ -96,8 +96,6 @@ const BY_CARD: &[(&str, bool, Waiting)] = &[
     ("Curator of Destinies", false, Waiting::SeparatePilesPartition),
     ("Curator of Destinies", true, Waiting::SeparatePilesChoice),
     ("Etali, Primal Storm", false, Waiting::CastOffer),
-    // A token that is a copy of an Aura: what it enters attached to.
-    ("Extravagant Replication", false, Waiting::ReturnAsAuraTarget),
     ("Quilled Greatwurm", false, Waiting::RemoveCountersChoice),
     ("Muldrotha, the Gravetide", true, Waiting::ChoosePermanentTypeSlot),
 ];
@@ -209,6 +207,7 @@ pub fn waiting(layer: &Layer, d: &Decision) -> Result<Waiting, Waiting> {
                 }
             }
             match by_card(layer, d, false) {
+                _ if hosts(layer, d) => Waiting::ReturnAsAuraTarget,
                 Some(w) => w,
                 None if arranges(layer, d) => Waiting::LibraryTopArrangement,
                 None => return Err(Waiting::EffectZoneChoice),
@@ -242,6 +241,15 @@ fn arranges(layer: &Layer, d: &Decision) -> bool {
     let (state, e) = (eng::shown(&layer.engine), effects(layer));
     (e.contains("Scry") || e.contains("Surveil"))
         && d.options.iter().all(|c| matches!(c, Choice::Target(Target::Object(id)) if state.objects.get(*id).is_some_and(|o| o.zone == Zone::Library && o.owner == whose(layer, d))))
+}
+
+/// What an Aura enters attached to that isn't cast: permanents to choose from while an
+/// effect brings something into play or makes a copy. (What such effects choose to
+/// bring lies elsewhere.)
+fn hosts(layer: &Layer, d: &Decision) -> bool {
+    let state = eng::shown(&layer.engine);
+    d.options.iter().all(|c| matches!(c, Choice::Target(Target::Object(id)) if state.objects.get(*id).is_some_and(|o| o.zone == Zone::Battlefield)))
+        && { let e = effects(layer); ["Battlefield", "CreateTokenCopy", "Dig {"].iter().any(|x| e.contains(x)) }
 }
 
 /// The colour asked for is one of mana.
