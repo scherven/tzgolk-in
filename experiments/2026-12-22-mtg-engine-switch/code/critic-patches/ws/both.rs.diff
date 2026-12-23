@@ -1,0 +1,112 @@
+--- /Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/aky/tests/walk/both.rs	2026-12-22 20:59:01
++++ /private/tmp/claude-501/s/891920145250/scratchpad/critic-patches/ws/mtg/aky/tests/walk/both.rs	2026-12-22 20:59:30
+@@ -232,6 +232,7 @@
+         };
+         let treasures = |v: &View| v.objs.iter().filter(|o| o.name.text == "Treasure" && o.zone == Zone::Battlefield).count();
+         if treasures(&wanted) != treasures(&ours) {
++            if std::env::var("WHICH").is_ok() { let st: Vec<String> = s.stack.iter().map(|i| { let o = &s.objects[*i]; format!("{} {}", s.pool.get(o.card).name, s.pool.get(o.card).mana_cost) }).collect(); let field: Vec<String> = wanted.objs.iter().filter(|o| o.zone == Zone::Battlefield && o.types.has(Types::LAND)).map(|o| format!("{}{}", o.name.text, if o.tapped { "(T)" } else { "" })).collect(); eprintln!("WHICH treasures {} | {} | stack {st:?} | lands after, here {field:?}", self.p.name, format!("phase has {}, we {}", treasures(&wanted), treasures(&ours))); }
+             return Err(Stop::Other("a Treasure spent in one of them".into()));
+         }
+         let many = ours.objs.iter().any(|o| o.tapped && matches!(o.name.text, "Bloom Tender" | "Elvish Archdruid"));
+@@ -248,6 +249,7 @@
+                 o.tapped = q.tapped;
+             }
+         }
++        if !which.is_empty() && std::env::var("WHICH").is_ok() { let st: Vec<String> = s.stack.iter().map(|i| { let o = &s.objects[*i]; format!("{} {}", s.pool.get(o.card).name, s.pool.get(o.card).mana_cost) }).collect(); let field: Vec<String> = wanted.objs.iter().filter(|o| o.zone == Zone::Battlefield && o.types.has(Types::LAND)).map(|o| format!("{}{}", o.name.text, if o.tapped { "(T)" } else { "" })).collect(); eprintln!("WHICH tapped {} | {} | stack {st:?} | lands after, here {field:?}", self.p.name, which.join(", ")); }
+         self.tapped.extend(seen.iter().copied());
+         if !seen.is_empty() && (other == 0 || many) {
+             // phase goes on with ours, and is read again: a land may be a creature too.
+@@ -276,19 +278,8 @@
+             }
+             if library.len() != q.library.len() && q.library.iter().chain(&q.graveyard).any(|&o| s.name_of(o) == "Progenitus") {
+                 return Err(Stop::Other("rules: Progenitus milled by Sphinx's Tutelage: phase counts it, and goes on".into()));
+-            }
+-            // Sphinx's Tutelage goes on while the two cards have a color in common.
+-            let grave = |l: &mut dyn Iterator<Item = u32>| ascending(l);
+-            let all = (grave(&mut p.library.iter().chain(&p.graveyard).map(|o| o.0 as u32)), grave(&mut own(&q.library).into_iter().chain(own(&q.graveyard))));
+-            if library.len() != q.library.len() && all.0 == all.1 && s.battlefield.iter().any(|&o| s.name_of(o) == "Sphinx's Tutelage") {
+-                return Err(Stop::Other("other cards milled from a library just shuffled".into()));
+             }
+         }
+-        // A first-strike step for nobody: phase has one for a creature that has left, the engine
+-        // none for a blocker whose attacker has left. One of the two has dealt its damage.
+-        if ours.step == mtg_aky::view::Step::CombatDamage && s.combat.as_ref().is_some_and(|c| !c.had_first_strike_step) && wrong.iter().all(|w| w.contains(".life: ")) && ours.objs.iter().any(|o| o.name.text == "Embercleave") {
+-            return Err(Stop::Other("rules: a first-strike step in which nobody strikes, in one of the two".into()));
+-        }
+         if let Some(why) = known(&wrong, &wanted, &ours) {
+             return Err(Stop::Other(format!("rules: {why}")));
+         }
+@@ -380,27 +371,10 @@
+             if there != here || spells(self.there.stack.len()) {
+                 return false;
+             }
+-        }
+-        // Asked by the same card, where a resolution asks: ours also asks whether to discard with
+-        // nothing in hand, and the two may be at different things of one kind.
+-        let named = mtg_room::game::short_debug(&self.there.waiting_for);
+-        let source = named.split_once("source_id: ObjectId(").and_then(|(_, r)| r.split(')').next()?.parse().ok()).and_then(|n| self.there.objects.get(&ObjectId(n)));
+-        let top = eng::resolving(&self.here.engine).map(|top| s.name_of_or_lki(s.objects[top].ability.as_ref().map_or(top, |a| a.source)));
+-        if source.zip(top).is_some_and(|(a, b)| a.name != b) {
+-            return false;
+         }
+         self.there.turn_number == s.turn_number && format!("{:?}", self.there.phase) == format!("{:?}", from_aky::step(s.step)) && eng::seat(&self.here.engine) == owner && self.asked().is_some_and(|w| same.contains(&w))
+     }
+ 
+-    /// Spells and abilities lie alike on both stacks.
+-    pub fn stacked(&self) -> bool {
+-        let s = eng::shown(&self.here.engine);
+-        let there = self.there.stack.iter().map(|e| matches!(e.kind, engine::types::game_state::StackEntryKind::Spell { .. }));
+-        // What resolves has left phase's.
+-        let top = eng::resolving(&self.here.engine);
+-        there.eq(s.stack.iter().filter(|&&o| Some(o) != top).map(|&o| s.objects[o].ability.is_none()))
+-    }
+-
+     /// The engine deals the hidden cards anew: the view stays as it is. Whether the other
+     /// hand is another one.
+     pub fn hides(&self, seen: &View, seed: u64) -> Result<bool, String> {
+@@ -492,34 +466,10 @@
+     if has(ours, "Authority of the Consuls") && only(&|w| w.contains(").tapped: true | false") || w.contains("more permanents tapped here")) {
+         return Some("Authority of the Consuls: phase taps what the opponent has enter under my control");
+     }
+-    if has(ours, "Authority of the Consuls") && only(&|w| w.contains(").tapped: false | true") || w.contains("more permanents tapped here")) {
+-        return Some("Authority of the Consuls: phase lets creatures from its player's own graveyard enter untapped");
+-    }
+-    // As many of each name are tapped.
+-    let tapped = |v: &View| {
+-        let mut l: Vec<_> = v.objs.iter().filter(|o| o.tapped).map(|o| (o.name.text, o.controller)).collect();
+-        l.sort_unstable();
+-        l
+-    };
+-    if only(&|w| w.contains(").tapped: ")) && tapped(theirs) == tapped(ours) {
+-        return Some("no rule: which of several of one name was tapped as a cost");
+-    }
+-    if has(ours, "Legitimate Businessperson") && only(&|w| w.contains("(Legitimate Businessperson).rule: false | true")) {
+-        return Some("Witness Protection: phase forgets \"can't block this turn\" when the next static ability comes");
+-    }
+-    if has(ours, "Giada, Font of Hope") && count(ours, "Giada, Font of Hope") > 1 && only(&|w| [".counters", ".power", ".toughness"].iter().any(|x| w.contains(&format!("(Giada, Font of Hope){x}")))) {
+-        return Some("Giada, Font of Hope: two tokens of it at once, how many counters each");
+-    }
+-    if ours.objs.iter().any(|o| o.name.text == "Arcane Epiphany" && o.zone == Zone::Stack && o.owner != o.controller) && only(&|w| w.contains("more permanents tapped here")) {
+-        return Some("Arcane Epiphany cast by another than its owner: phase asks whether the owner has a Wizard");
+-    }
+     if only(&|w| w.contains("more permanents tapped here")) && ours.objs.iter().any(|o| o.name.text == "Soulstone Sanctuary" && o.zone == Zone::Graveyard) {
+         return Some("no rule: a land tapped for mana in one of the two has died");
+     }
+-    if ours.ask.waiting == Waiting::ReplacementChoice && only(&|w| w.contains(").damage: 0 | ")) {
+-        return Some("a fight: ours asks how to prevent one's damage when the other's is dealt already");
+-    }
+-    if has(ours, "Cat Collector") && count(theirs, "Cat") == count(ours, "Cat") + 1 {
++    if has(ours, "Cat Collector") && cards(theirs) == cards(ours) + 1 && count(theirs, "Cat") == count(ours, "Cat") + 1 {
+         return Some("Cat Collector: phase counts from its own arrival whether life was gained for the first time this turn");
+     }
+     if has(ours, "Fishing Pole") && count(ours, "Fish") > count(theirs, "Fish") && cards(ours) - cards(theirs) == count(ours, "Fish") - count(theirs, "Fish") {
+@@ -540,9 +490,6 @@
+     if ["Fiendish Panda", "Ajani's Pridemate", "Exemplar of Light"].iter().any(|n| only(&|w| [".counters", ".power", ".toughness"].iter().any(|x| w.contains(&format!("({n}){x}"))))) {
+         return Some("lifelink over several creatures: phase gains life once for each, and triggers as often");
+     }
+-    if has(ours, "Valkyrie's Call") && theirs.stack.iter().any(|e| e.name.is_some_and(|n| n.text == "Youthful Valkyrie")) && !ours.stack.iter().any(|e| e.name.is_some_and(|n| n.text == "Youthful Valkyrie")) {
+-        return Some("Valkyrie's Call: ours makes no Angel of what enters (Youthful Valkyrie)");
+-    }
+     if has(ours, "Valkyrie's Call") && only(&|w| [").keys", ").counters", ").power", ").toughness", ".order"].iter().any(|x| w.contains(x))) {
+         return Some("Valkyrie's Call: ours makes no Angel of what enters (Giada, Font of Hope), and gives flying to a card that has gone back by itself");
+     }
