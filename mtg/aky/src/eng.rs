@@ -4,9 +4,6 @@
 //! unpatched engine (`Engine::step`, `current`, `GameState`'s fields) are used
 //! directly, and so are the types of the patches, passed on here by name.
 //!
-//! Everything is in the checkout but [`deal`]: it ends in [`missing`], which names
-//! the patch. Nothing falls back to something else in its place.
-//!
 //! What a look-ahead copy is: a plain `engine.clone()`. It never carries the
 //! state at the question, which `shown_state` makes only when asked for it.
 
@@ -21,10 +18,6 @@ use antikythera_core::state::{GameState, Target};
 pub use antikythera_core::engine::{AttackBars, BlockDemands, DamageQuestion, DeclareError};
 pub use antikythera_core::ids::Serial;
 pub use antikythera_core::state::Unforeseen;
-
-fn missing(patch: &str) -> ! {
-    unimplemented!("this checkout of Antikythera has no {patch} yet (notes/patches.md)")
-}
 
 /// An engine as this crate always starts them: `starter` takes the first turn;
 /// attacks, blocks and damage aren't listed (`lazy_combat`). `config.logging`
@@ -89,8 +82,7 @@ pub fn by_serial(state: &GameState, serial: Serial) -> Option<ObjId> {
 /// `a_world_tells_nothing_of_the_true_one` in `tests/layer.rs`). Else the floor,
 /// which looks ahead in these worlds, would judge by the true cards.
 pub fn deal(engine: &Engine, viewer: PlayerId, seed: u64) -> Result<Engine, String> {
-    let _ = (engine, viewer, seed);
-    missing("Engine::deal")
+    engine.deal(viewer, seed).map_err(|e| e.to_string())
 }
 
 /// Why a creature can't attack; `rule` is `Obj::pinned`.

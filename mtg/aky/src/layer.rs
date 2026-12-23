@@ -106,15 +106,24 @@
 
 use std::collections::BTreeMap;
 
-use antikythera_core::decision::{Choice, Decision};
+use antikythera_core::card::{AbilityId, Layout};
+use antikythera_core::decision::{Choice, Decision, DecisionKind, StepResult};
 use antikythera_core::engine::Engine;
-use antikythera_core::ids::ObjId;
-use antikythera_core::state::{GameState, Target};
+use antikythera_core::ids::{ObjId, PlayerId};
+use antikythera_core::state::{GameResult, GameState, Target};
+use antikythera_core::turn::Step;
+use smallvec::SmallVec;
 
 use crate::act::Act;
+use crate::cards::cards;
 use crate::eng::{self, Serial};
 use crate::view::Id;
 use crate::waiting::Waiting;
+
+mod asks;
+mod declare;
+
+pub use asks::{act, waiting};
 
 /// How an option is taken. Valid at the question it was listed for, and at the
 /// same question of every world dealt from it.
@@ -175,6 +184,10 @@ pub struct Memory {
     pub triggers: u32,
     pub paying: Option<Paying>,
     pub casting: Option<Casting>,
+    /// What the last play was, up to the next priority: the card cast or the source of
+    /// the ability activated. It says whose cost a question in the middle of paying is
+    /// (crew, counters to remove).
+    pub doing: Option<(ObjId, Option<AbilityId>)>,
 }
 
 /// Counted over a game, for its notes and statistics.
@@ -248,8 +261,9 @@ pub struct Layer {
     pub engine: Engine,
     pub memory: Memory,
     pub counts: Counts,
-    /// The options of the open question; None before `settle` has listed them.
-    opts: Option<Vec<Opt>>,
+    /// The name and the options of the open question; None before `settle` has listed
+    /// them.
+    opts: Option<(Waiting, Vec<Opt>)>,
     /// Looking ahead: `settle` goes by [`Layer::moves`] and leaves `opts` alone.
     ahead: bool,
     /// Tests only; see "Numbers of cards" above.
@@ -292,54 +306,262 @@ impl Layer {
     /// it must be seen, and a mana ability that costs a creature is an answer for doom
     /// though `moves` leaves it out. Everything else with one answer is taken there as
     /// in the game.
+    ///
+    /// Panics if the engine refuses what it offered, which no position can bring about.
     pub fn settle(&mut self, most: u32) -> Status {
-        let _ = (most, self.ahead);
-        todo!("W3")
+        loop {
+            let d = match self.engine.current() {
+                StepResult::Over(GameResult::Win { winner }) => return Status::Over(Some(winner.0)),
+                StepResult::Over(GameResult::Draw) => return Status::Over(None),
+                StepResult::Decision(d) => d,
+            };
+            let ask = Status::Ask(d.player.0);
+            if self.opts.is_some() {
+                return ask;
+            }
+            let priority = d.kind == DecisionKind::PriorityAction && self.memory.paying.is_none() && self.memory.casting.is_none();
+            if priority && self.ahead {
+                return ask;
+            }
+            let silent = priority && silent(self.engine.state());
+            let mv = if silent {
+                let pass = d.options.iter().rposition(|c| *c == Choice::Pass).expect("priority can be passed");
+                Some(Move::Engine(pass as u32))
+            } else if matches!(d.kind, DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers) {
+                self.forced_declaration()
+            } else {
+                self.start_order();
+                self.only_move()
+            };
+            let Some(mv) = mv else {
+                if !self.ahead {
+                    self.list();
+                }
+                return ask;
+            };
+            if self.counts.steps >= most {
+                return Status::TooLong;
+            }
+            *if silent { &mut self.counts.silent } else { &mut self.counts.forced } += 1;
+            self.take(&mv).unwrap_or_else(|e| panic!("the only answer was refused: {e}"));
+        }
+    }
+
+    /// The open question of the engine.
+    fn decision(&self) -> &Decision {
+        self.engine.current().decision().expect("the game goes on")
+    }
+
+    /// The answer, if there is only one.
+    fn only_move(&self) -> Option<Move> {
+        let mut moves = self.moves();
+        assert!(!moves.is_empty(), "no answer to {:?}", self.decision().kind);
+        if moves.len() == 1 { moves.pop() } else { None }
+    }
+
+    /// Lists the open question.
+    fn list(&mut self) {
+        let d = self.decision();
+        let (waiting, known) = self.named();
+        let mut unknown = (!known).then(|| asks::unknown(self, d, "")).into_iter().collect::<Vec<_>>();
+        let moves = self.moves();
+        let mut cut = 0;
+        let mut opts: Vec<Opt> = if let DecisionKind::AssignCombatDamage { .. } = d.kind {
+            asks::splits(self)
+        } else {
+            if d.kind == DecisionKind::ChooseType {
+                cut = d.options.len() - moves.len();
+            }
+            moves.into_iter().map(|mv| Opt { act: self.act(d, &mv, waiting), mv }).collect()
+        };
+        if !matches!(d.kind, DecisionKind::AssignCombatDamage { .. }) {
+            opts.sort_by(|a, b| a.act.cmp(&b.act));
+        }
+        if opts.windows(2).any(|w| w[0].act == w[1].act) {
+            unknown.push(asks::unknown(self, d, ": two options look the same"));
+        }
+        for u in unknown {
+            *self.counts.unknown.entry(u).or_default() += 1;
+        }
+        if cut > 0 {
+            *self.counts.cut.entry("ChooseType").or_default() += cut as u32;
+        }
+        self.opts = Some((waiting, opts));
+    }
+
+    /// What a move of the open question is.
+    fn act(&self, d: &Decision, mv: &Move, w: Waiting) -> Act {
+        let k = match mv {
+            Move::Engine(k) => *k,
+            // All of them are the same ability, or the same card; or the same payment or way.
+            Move::Pay(left) | Move::Way(left) => left[0],
+            Move::Damage(_) | Move::Attack(_) | Move::Block(_) => unreachable!("{mv:?} is not listed here"),
+        };
+        if let Some(p) = &self.memory.paying {
+            return asks::paid_with(self, &d.options[k as usize], p.discard);
+        }
+        if let Some(c) = &self.memory.casting {
+            return ways(self.engine.state(), d, c).acts(self, d, k);
+        }
+        act(self, d, &d.options[k as usize], w)
+    }
+
+    /// The name of the open question, and whether it is sure.
+    fn named(&self) -> (Waiting, bool) {
+        if self.memory.paying.is_some() {
+            return (Waiting::PayCost, true);
+        }
+        if let Some(c) = &self.memory.casting {
+            return (ways(self.engine.state(), self.decision(), c).name(), true);
+        }
+        match waiting(self, self.decision()) {
+            Ok(w) => (w, true),
+            Err(w) => (w, false),
+        }
     }
 
     /// phase's name of the open question.
     pub fn waiting(&self) -> Waiting {
-        todo!("W3: `waiting` of the decision, PayCost while paying, the way's name while casting")
+        self.opts.as_ref().map_or_else(|| self.named().0, |o| o.0)
     }
 
     /// The options of the open question; empty at an attack or block. Listed once,
     /// by `settle`.
     pub fn options(&self) -> &[Opt] {
-        self.opts.as_deref().expect("`settle` comes before `options`, and a look-ahead copy has only `moves`")
+        &self.opts.as_ref().expect("`settle` comes before `options`, and a look-ahead copy has only `moves`").1
     }
 
     /// The moves of [`Layer::options`] without saying what they are, for looking
     /// ahead: the same moves, in the engine's order. Needs no `shown` state, so it is
     /// cheap at questions in the middle of an action, too.
     pub fn moves(&self) -> Vec<Move> {
-        todo!("W3")
+        let StepResult::Decision(d) = self.engine.current() else { return Vec::new() };
+        if let Some(p) = &self.memory.paying {
+            return payments(d, p);
+        }
+        if let Some(c) = &self.memory.casting {
+            return ways(self.engine.state(), d, c).moves();
+        }
+        match d.kind {
+            DecisionKind::PriorityAction => plays(self.engine.state(), d),
+            DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers => Vec::new(),
+            DecisionKind::AssignCombatDamage { .. } => asks::splits(self).into_iter().map(|o| o.mv).collect(),
+            DecisionKind::ChooseType => asks::types(self.engine.state(), d),
+            _ => (0..d.options.len() as u32).map(Move::Engine).collect(),
+        }
     }
 
     /// Takes an option. The next question is there only after `settle`.
     /// `Err`: the engine refused (a fault of ours: options are legal); nothing
     /// has changed, and the game stops with a note.
     pub fn take(&mut self, mv: &Move) -> Result<(), String> {
-        let _ = mv;
-        todo!("W3: and `opts` is None again")
+        let StepResult::Decision(d) = self.engine.current() else { return Err("the game is over".into()) };
+        match mv {
+            Move::Pay(left) => {
+                let first = |c: &Choice| if let Choice::Activate { source, sacrifice, .. } = c { Some((*source, *sacrifice)) } else { None };
+                let all = left.iter().map(|k| d.options.get(*k as usize).and_then(first)).collect::<Option<Vec<_>>>().filter(|a| a.len() > 1).ok_or("no payments to choose from")?;
+                self.memory.paying = Some(Paying { source: all[0].0, left: left.clone(), discard: all.iter().all(|x| *x == all[0]) });
+            }
+            Move::Way(left) => {
+                let cards = left.iter().map(|k| d.options.get(*k as usize).and_then(cast_of)).collect::<Option<Vec<_>>>().filter(|a| a.len() > 1).ok_or("no ways to choose from")?;
+                self.memory.casting = Some(Casting { card: cards[0], left: left.clone() });
+            }
+            Move::Engine(k) => {
+                let before = self.memory.clone();
+                if let Err(e) = self.remember(*k).and_then(|()| self.engine.step(*k).map(|_| ()).map_err(|e| e.to_string())) {
+                    self.memory = before;
+                    return Err(e);
+                }
+                (self.memory.paying, self.memory.casting) = (None, None);
+                self.counts.steps += 1;
+            }
+            Move::Damage(split) => {
+                eng::assign_damage(&mut self.engine, split).map_err(|e| e.to_string())?;
+                self.counts.steps += 1;
+            }
+            Move::Attack(attacks) => {
+                let seat = usize::from(self.engine.state().active_player.0);
+                eng::declare_attackers(&mut self.engine, attacks).map_err(|e| e.to_string())?;
+                self.counts.attackers[seat] += attacks.len() as u32;
+                self.counts.steps += 1;
+            }
+            Move::Block(blocks) => {
+                let state = self.engine.state();
+                let seat = usize::from(state.opponent(state.active_player).0);
+                eng::declare_blockers(&mut self.engine, blocks).map_err(|e| e.to_string())?;
+                let mut blockers: SmallVec<[ObjId; 16]> = blocks.iter().map(|b| b.0).collect();
+                blockers.sort_unstable();
+                blockers.dedup();
+                self.counts.blockers[seat] += blockers.len() as u32;
+                self.counts.steps += 1;
+            }
+        }
+        self.opts = None;
+        self.forget();
+        Ok(())
     }
 
-    /// The declaration phase makes of the one given (combat.md 4.5), as a move;
-    /// nothing happens. It is the one given, if that is legal, obeys as many demands
-    /// (`eng::must_attack`, `block_demands`) as can be obeyed, and costs no mana
-    /// (`eng::attack_tax`, `block_tax`: phase never pays in steps). Else the smallest
-    /// declaration that is all this, to which each attacker of the one given (each
-    /// attacker's blockers together) is added in turn if the whole stays so. Blockers
-    /// of an attacker with too few of them stay out from the start.
-    pub fn complete(&self, attacks: &[(Id, Option<Id>)], blocks: &[(Id, Id)]) -> Result<Move, String> {
-        let _ = (attacks, blocks);
-        todo!("W3")
+    /// What of option `k` later questions need, before it is taken.
+    fn remember(&mut self, k: u32) -> Result<(), String> {
+        let d = self.decision();
+        let choice = d.options.get(k as usize).ok_or_else(|| format!("option {k} of {}", d.options.len()))?;
+        match (d.kind, choice) {
+            (DecisionKind::PriorityAction, c) => {
+                self.memory.doing = match c {
+                    Choice::Activate { source, ability, .. } => Some((*source, Some(*ability))),
+                    c => cast_of(c).map(|card| (card, None)),
+                };
+            }
+            (DecisionKind::Mulligan, Choice::Mulligan) => {
+                let seat = usize::from(d.player.0);
+                self.memory.mulligans[seat] += 1;
+            }
+            (DecisionKind::ChooseTarget { spell, .. }, c) => {
+                let state = eng::shown(&self.engine);
+                let creature = |id: ObjId| state.characteristics(id).is_some_and(|c| c.is_creature());
+                let target = match c {
+                    Choice::Target(Target::Object(id)) if !asks::is_trigger(state, spell) && creature(*id) => self.id(state, *id),
+                    _ => None,
+                };
+                self.memory.announcing = Some(spell);
+                self.memory.before = target.or(self.memory.before);
+            }
+            (DecisionKind::OrderTriggers, _) => {
+                let place = self.unordered().nth(k as usize).ok_or("no such trigger")?;
+                self.memory.order.push(place);
+                if self.memory.order.len() as u32 + 1 >= self.memory.triggers {
+                    (self.memory.order, self.memory.triggers) = (Vec::new(), 0);
+                }
+            }
+            _ => {}
+        }
+        Ok(())
     }
 
-    /// Hands in a finished attack or block: `complete`, then `take`. Counted in
-    /// `counts.repaired` when it isn't the one given. Returns what was declared.
-    pub fn declare(&mut self, attacks: &[(Id, Option<Id>)], blocks: &[(Id, Id)]) -> Result<Move, String> {
-        let _ = (attacks, blocks);
-        todo!("W3")
+    /// Lets go of what belonged to questions that are over.
+    fn forget(&mut self) {
+        let kind = self.engine.current().decision().map(|d| d.kind);
+        if self.memory.announcing.is_some() && !matches!(kind, Some(DecisionKind::ChooseTarget { spell, .. }) if Some(spell) == self.memory.announcing) {
+            (self.memory.announcing, self.memory.before) = (None, None);
+        }
+        if kind == Some(DecisionKind::PriorityAction) && self.memory.paying.is_none() && self.memory.casting.is_none() {
+            self.memory.doing = None;
+        }
+    }
+
+    /// The places of the triggers not yet ordered.
+    fn unordered(&self) -> impl Iterator<Item = u32> + '_ {
+        (0..self.memory.triggers).filter(|n| !self.memory.order.contains(n))
+    }
+
+    /// At a first question of an order, or when others have triggered since the last one
+    /// (each trigger's targets are chosen before the next is asked for): begins anew.
+    fn start_order(&mut self) {
+        let d = self.decision();
+        let left = d.options.len() as u32;
+        if d.kind == DecisionKind::OrderTriggers && self.memory.triggers != self.memory.order.len() as u32 + left {
+            (self.memory.order, self.memory.triggers) = (Vec::new(), left);
+        }
     }
 
     /// The empty declaration (completed), counted as forced: for a question at which
@@ -354,8 +576,10 @@ impl Layer {
     /// options are listed from the world, never copied from here: that they are the
     /// same is what `check leaks` finds out. `counts` start at 0.
     pub fn deal(&self, viewer: u8, seed: u64) -> Result<Layer, String> {
-        let _ = (viewer, seed);
-        todo!("W3")
+        let engine = eng::deal(&self.engine, PlayerId(viewer), seed)?;
+        let mut world = Layer { engine, memory: self.memory.clone(), counts: Counts::default(), opts: None, ahead: false, numbers: self.numbers.clone() };
+        world.list();
+        Ok(world)
     }
 
     /// A copy to play on in: a plain copy of the engine, whose `settle` lists no
@@ -371,17 +595,220 @@ impl Layer {
     }
 }
 
-/// phase's name for the engine's question. `source`: the card that asks, for
-/// the kinds that need it. `Err`: the nearest name; the caller counts it.
-pub fn waiting(layer: &Layer, d: &Decision) -> Result<Waiting, Waiting> {
-    let _ = (layer, d);
-    todo!("W3: table of engine-decisions.md 10.1 to 10.3, inputs.md 3.2")
+/// Priority that is passed without a word: after an empty attack, and in turn 1's draw
+/// step.
+fn silent(s: &GameState) -> bool {
+    s.stack.is_empty()
+        && match s.step {
+            Step::DeclareAttackers => s.combat.as_ref().is_none_or(|c| c.attackers.is_empty()),
+            Step::Draw => s.turn_number == 1,
+            _ => false,
+        }
 }
 
-/// phase's action for one of the engine's options at a question named `w`.
-pub fn act(layer: &Layer, d: &Decision, choice: &Choice, w: Waiting) -> Act {
-    let _ = (layer, d, choice, w);
-    todo!("W3: tables of inputs.md 6.4 and 8")
+/// The card an option casts, whatever way.
+fn cast_of(c: &Choice) -> Option<ObjId> {
+    match *c {
+        Choice::Cast(id) | Choice::CastEvoke(id) | Choice::CastDash(id) | Choice::CastWarp(id) | Choice::CastPermitted(id) | Choice::CastFree(id) | Choice::CastSneak(id)
+        | Choice::CastImpending(id) | Choice::CastWebSlinging(id) | Choice::CastAlt(id) | Choice::CastBestow(id) | Choice::CastMutate(id) | Choice::CastOverload(id)
+        | Choice::CastAwaken(id) | Choice::CastDisturb(id) => Some(id),
+        Choice::CastFace { card, .. } | Choice::CastHarmonize { card, .. } => Some(card),
+        _ => None,
+    }
+}
+
+/// The face, if it is a land: then it is played, not cast.
+fn land_face(s: &GameState, c: &Choice) -> bool {
+    matches!(c, Choice::CastFace { card, face } if s.pool.get(s.objects[*card].def).faces.get(usize::from(*face)).is_some_and(|f| s.pool.get(*f).is_land()))
+}
+
+/// What belongs together at priority.
+#[derive(Clone, Copy, PartialEq)]
+enum Play {
+    Ability(ObjId, AbilityId),
+    Cast(ObjId),
+    Land(ObjId),
+    Alone,
+}
+
+/// The options at priority, those that differ only in payment or way put together.
+fn plays(s: &GameState, d: &Decision) -> Vec<Move> {
+    let table = cards();
+    let mut out: Vec<Move> = Vec::with_capacity(d.options.len());
+    let mut keys: SmallVec<[Play; 32]> = SmallVec::new();
+    for (k, c) in (0u32..).zip(&d.options) {
+        let key = match c {
+            Choice::Activate { ability, .. } if table.ability(*ability).mana => continue,
+            Choice::Activate { source, ability, .. } => Play::Ability(*source, *ability),
+            Choice::PlayLand(id) => Play::Land(*id),
+            Choice::CastFace { card, .. } if land_face(s, c) => Play::Land(*card),
+            c => cast_of(c).map_or(Play::Alone, Play::Cast),
+        };
+        let with = if key == Play::Alone { None } else { keys.iter().position(|x| *x == key) };
+        let Some(i) = with else {
+            keys.push(key);
+            out.push(Move::Engine(k));
+            continue;
+        };
+        match &mut out[i] {
+            Move::Engine(first) => {
+                // The very same twice is one.
+                if d.options[*first as usize] != *c {
+                    let both = vec![*first, k];
+                    out[i] = if matches!(key, Play::Ability(..)) { Move::Pay(both) } else { Move::Way(both) };
+                }
+            }
+            Move::Pay(left) | Move::Way(left) => {
+                if left.iter().all(|x| d.options[*x as usize] != *c) {
+                    left.push(k);
+                }
+            }
+            _ => unreachable!("made above"),
+        }
+    }
+    out
+}
+
+/// One move for each card that pays, first what is sacrificed, then what is discarded.
+fn payments(d: &Decision, p: &Paying) -> Vec<Move> {
+    let what = |k: u32| match &d.options[k as usize] {
+        Choice::Activate { sacrifice, discard, .. } => if p.discard { *discard } else { *sacrifice },
+        c => unreachable!("{c:?} is no payment"),
+    };
+    together(&p.left, what, Move::Pay)
+}
+
+/// Options that are the same by `key`, in their order: alone or as one move.
+fn together<K: PartialEq>(left: &[u32], key: impl Fn(u32) -> K, several: impl Fn(Vec<u32>) -> Move) -> Vec<Move> {
+    let mut groups: Vec<(K, Vec<u32>)> = Vec::new();
+    for &k in left {
+        let x = key(k);
+        match groups.iter_mut().find(|g| g.0 == x) {
+            Some(g) => g.1.push(k),
+            None => groups.push((x, vec![k])),
+        }
+    }
+    groups.into_iter().map(|(_, g)| if let [k] = g[..] { Move::Engine(k) } else { several(g) }).collect()
+}
+
+/// A way to cast a card, its face and the creature tapped for it left aside.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Way {
+    Printed,
+    /// By a keyword: evoke, dash, ...
+    Keyword(&'static str),
+    /// For the cost its text offers.
+    Offered,
+    /// By a permission, or for free.
+    Permitted(&'static str),
+}
+
+fn way(c: &Choice) -> Way {
+    match c {
+        Choice::CastAlt(_) => Way::Offered,
+        Choice::CastFree(_) => Way::Permitted("free"),
+        Choice::CastPermitted(_) => Way::Permitted("permitted"),
+        Choice::CastEvoke(_) => Way::Keyword("evoke"),
+        Choice::CastDash(_) => Way::Keyword("dash"),
+        Choice::CastWarp(_) => Way::Keyword("warp"),
+        Choice::CastSneak(_) => Way::Keyword("sneak"),
+        Choice::CastImpending(_) => Way::Keyword("impending"),
+        Choice::CastWebSlinging(_) => Way::Keyword("web-slinging"),
+        Choice::CastHarmonize { .. } => Way::Keyword("harmonize"),
+        Choice::CastBestow(_) => Way::Keyword("bestow"),
+        Choice::CastMutate(_) => Way::Keyword("mutate"),
+        Choice::CastOverload(_) => Way::Keyword("overload"),
+        Choice::CastAwaken(_) => Way::Keyword("awaken"),
+        Choice::CastDisturb(_) => Way::Keyword("disturb"),
+        // Its faces are told apart before.
+        _ => Way::Printed,
+    }
+}
+
+/// The question that comes next while a way to cast is chosen ("Ways to cast" above).
+enum Ways {
+    /// Two faces: an adventurer's halves, or others.
+    Face { adventure: bool, front: Vec<u32>, back: Vec<u32> },
+    /// The printed cost or a keyword's.
+    Alternative { printed: Vec<u32>, keyword: Vec<u32> },
+    /// The cost offered or the printed one.
+    Offer { offered: Vec<u32>, printed: Vec<u32> },
+    /// Any other mix, in the engine's order.
+    Variant(Vec<Vec<u32>>),
+    /// The creature tapped.
+    Tap(Vec<u32>),
+}
+
+fn ways(s: &GameState, d: &Decision, c: &Casting) -> Ways {
+    let option = |k: u32| &d.options[k as usize];
+    let split = |key: &dyn Fn(u32) -> (Option<u8>, Option<Way>)| {
+        let mut groups: Vec<((Option<u8>, Option<Way>), Vec<u32>)> = Vec::new();
+        for &k in &c.left {
+            let x = key(k);
+            match groups.iter_mut().find(|g| g.0 == x) {
+                Some(g) => g.1.push(k),
+                None => groups.push((x, vec![k])),
+            }
+        }
+        groups
+    };
+    let face = |k: u32| if let Choice::CastFace { face, .. } = option(k) { Some(*face) } else { None };
+    let faces = split(&|k| (face(k), None));
+    if let [_, _] = faces[..] {
+        let layout = s.pool.get(s.objects[c.card].def).layout;
+        let mut faces: Vec<_> = faces.into_iter().map(|g| (g.0 .0, g.1)).collect();
+        // The card itself first, then its other faces.
+        faces.sort_by_key(|f| f.0);
+        let back = faces.pop().expect("two").1;
+        return Ways::Face { adventure: matches!(layout, Layout::Adventure | Layout::Omen), front: faces.pop().expect("two").1, back };
+    }
+    let mut kinds = split(&|k| (face(k), Some(way(option(k)))));
+    let (n, place) = (kinds.len(), |w: fn(&Way) -> bool| kinds.iter().position(|g| g.0 .1.as_ref().is_some_and(w)));
+    let (printed, keyword, offered) = (place(|w| *w == Way::Printed), place(|w| matches!(w, Way::Keyword(_))), place(|w| *w == Way::Offered));
+    let mut group = |i: usize| std::mem::take(&mut kinds[i].1);
+    match (n, printed, keyword, offered) {
+        (1, ..) => Ways::Tap(c.left.clone()),
+        (2, Some(p), Some(k), None) => Ways::Alternative { printed: group(p), keyword: group(k) },
+        (2, Some(p), None, Some(o)) => Ways::Offer { offered: group(o), printed: group(p) },
+        _ => Ways::Variant(kinds.into_iter().map(|g| g.1).collect()),
+    }
+}
+
+impl Ways {
+    fn name(&self) -> Waiting {
+        match self {
+            Ways::Face { adventure: true, .. } => Waiting::CastOffer,
+            Ways::Face { .. } => Waiting::ModalFaceChoice,
+            Ways::Alternative { .. } => Waiting::AlternativeCastChoice,
+            Ways::Offer { .. } => Waiting::OptionalCostChoice,
+            Ways::Variant(_) => Waiting::CastingVariantChoice,
+            Ways::Tap(_) => Waiting::HarmonizeTapChoice,
+        }
+    }
+
+    fn moves(self) -> Vec<Move> {
+        let one = |g: Vec<u32>| if let [k] = g[..] { Move::Engine(k) } else { Move::Way(g) };
+        match self {
+            Ways::Face { front: a, back: b, .. } | Ways::Alternative { printed: a, keyword: b } | Ways::Offer { offered: a, printed: b } => vec![one(a), one(b)],
+            Ways::Variant(all) => all.into_iter().map(one).collect(),
+            Ways::Tap(all) => all.into_iter().map(Move::Engine).collect(),
+        }
+    }
+
+    /// The answer option `k` of the engine belongs to.
+    fn acts(&self, layer: &Layer, d: &Decision, k: u32) -> Act {
+        match self {
+            Ways::Face { adventure: true, front, .. } => Act::AdventureFace(front.contains(&k)),
+            Ways::Face { back, .. } => Act::ModalFace(back.contains(&k)),
+            Ways::Alternative { keyword, .. } => Act::AlternativeCast(keyword.contains(&k)),
+            Ways::Offer { printed, .. } => Act::OptionalCost(printed.contains(&k).into()),
+            Ways::Variant(all) => Act::CastVariant(all.iter().position(|g| g.contains(&k)).expect("one of them") as u32),
+            Ways::Tap(_) => {
+                let Choice::CastHarmonize { tap, .. } = &d.options[k as usize] else { unreachable!("one way, and several options: only harmonize has a creature to choose") };
+                Act::Select(tap.iter().map(|id| asks::id(layer, *id)).collect())
+            }
+        }
+    }
 }
 
 #[cfg(test)]

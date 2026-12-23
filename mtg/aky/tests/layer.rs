@@ -39,7 +39,6 @@ fn attack() -> Do {
 /// Shock can't be taken back, and every target is there: both creatures by
 /// number, then the players.
 #[test]
-#[ignore = "W3"]
 fn targets_are_sorted_and_there_is_no_way_back() {
     let l = at(side(&["Shock"], &["Mountain", "Llanowar Elves"]), side(&[], &["Runeclaw Bear"]), vec![Do::Cast("Shock".into())]);
     assert_eq!(l.waiting(), Waiting::TargetSelection);
@@ -52,7 +51,6 @@ fn targets_are_sorted_and_there_is_no_way_back() {
 /// After an empty attack nobody is asked anything before the second main phase,
 /// though both hold an instant and could cast it at each step.
 #[test]
-#[ignore = "W3"]
 fn an_empty_attack_asks_nothing_more() {
     let mut l = at(side(&["Shock"], &["Mountain", "Llanowar Elves"]), side(&["Shock"], &["Mountain", "Runeclaw Bear"]), vec![attack()]);
     assert_eq!(l.waiting(), Waiting::DeclareAttackers);
@@ -67,7 +65,6 @@ fn an_empty_attack_asks_nothing_more() {
 /// A single creature that must attack, with one thing to attack: phase asks
 /// nothing, and neither do we. The attack is counted.
 #[test]
-#[ignore = "W3"]
 fn a_lone_juggernaut_attacks_without_a_question() {
     let mut l = at(side(&["Shock"], &["Mountain", "Juggernaut"]), side(&["Shock"], &["Mountain"]), vec![Do::PassTo("BeginCombat".into())]);
     while l.settle(1000) != Status::Over(None) && step(&l) == Step::BeginCombat {
@@ -80,7 +77,6 @@ fn a_lone_juggernaut_attacks_without_a_question() {
 /// With another creature beside it there is a choice; one that leaves the
 /// Juggernaut at home is put right, and counted, and that is all.
 #[test]
-#[ignore = "W3"]
 fn who_must_attack_is_added() {
     let mut l = at(side(&[], &["Mountain", "Juggernaut", "Runeclaw Bear"]), side(&[], &["Mountain"]), vec![attack()]);
     assert_eq!(l.waiting(), Waiting::DeclareAttackers);
@@ -91,7 +87,6 @@ fn who_must_attack_is_added() {
 /// One creature can't block a menace attacker alone. The layer asks (the question
 /// of steps is `Declaration`'s), and the caller declares nothing.
 #[test]
-#[ignore = "W3"]
 fn a_lone_blocker_and_menace() {
     let mut l = at(side(&[], &["Swamp", "Crypt Feaster"]), side(&["Shock"], &["Mountain", "Runeclaw Bear"]), vec![attack(), Do::Attack(vec!["Crypt Feaster".into()])]);
     while l.waiting() == Waiting::Priority {
@@ -104,7 +99,6 @@ fn a_lone_blocker_and_menace() {
 
 /// Omniscience: one option to cast the card, then paying or not.
 #[test]
-#[ignore = "W3"]
 fn the_way_to_cast_is_asked_after_the_card() {
     let mut l = at(side(&["Shock"], &["Mountain", "Omniscience"]), side(&[], &["Forest"]), vec![]);
     let casts: Vec<_> = l.options().iter().filter(|o| matches!(o.act, Act::Cast(_))).cloned().collect();
@@ -120,7 +114,6 @@ fn the_way_to_cast_is_asked_after_the_card() {
 /// Two Forests and two Islands in the library: one option each and none, sorted,
 /// naming the copy with the lowest number wherever it lies.
 #[test]
-#[ignore = "W3"]
 fn a_search_does_not_tell_where_a_card_lies() {
     let search = |library: &[&str]| {
         let me = Side { library: library.iter().map(|x| x.to_string()).collect(), ..side(&["Campus Guide"], &["Forest", "Forest"]) };
@@ -144,7 +137,6 @@ fn a_search_does_not_tell_where_a_card_lies() {
 
 /// The types of my deck and of the board, no others; the rest are counted.
 #[test]
-#[ignore = "W3"]
 fn creature_types_that_matter_are_offered() {
     let l = at(side(&["Banner of Kinship"], &["Forest", "Forest", "Forest", "Forest", "Forest", "Llanowar Elves"]), side(&[], &["Healer's Hawk"]),
         vec![Do::Cast("Banner of Kinship".into()), Do::Pass, Do::Pass]);
@@ -156,7 +148,6 @@ fn creature_types_that_matter_are_offered() {
 
 /// A dealt world asks the same: the options are listed from the world itself.
 #[test]
-#[ignore = "W3: needs `Engine::deal`"]
 fn a_world_asks_the_same_question() {
     for p in positions() {
         let l = p.to_aky(None).unwrap_or_else(|e| panic!("{}: {e}", p.name));
@@ -172,7 +163,6 @@ fn a_world_asks_the_same_question() {
 /// of one game know the same, so dealing either with a seed gives one world: were
 /// the unknown cards shuffled from where they really lie, it would not.
 #[test]
-#[ignore = "W3: needs `Engine::deal`"]
 fn a_world_tells_nothing_of_the_true_one() {
     let hidden = |l: &Layer| {
         let s = mtg_aky::eng::shown(&l.engine);
@@ -193,7 +183,6 @@ fn a_world_tells_nothing_of_the_true_one() {
 
 /// A look-ahead copy lists no options, but its moves are the same ones.
 #[test]
-#[ignore = "W3"]
 fn looking_ahead_sees_the_same_moves() {
     for p in positions() {
         let l = p.to_aky(None).unwrap_or_else(|e| panic!("{}: {e}", p.name));
