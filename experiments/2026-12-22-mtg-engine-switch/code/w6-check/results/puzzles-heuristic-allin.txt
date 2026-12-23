@@ -1,0 +1,19 @@
+floor heuristic F08-fog here 3 [['open:Fog|PassPriority', 3]] None None None phase 0 [['open:Fog|PassPriority', 0]]
+floor heuristic F20-tutor-to-top here 0 [['open:Cruel Tutor|PassPriority', 0]] ['Cruel Tutor'] None None phase 3 [['open:Cruel Tutor|PassPriority', 3]]
+floor heuristic F23-skip-combat here 0 [['open:Empty City Ruse|PassPriority', 0]] ['Empty City Ruse'] None None phase 3 [['open:Empty City Ruse|PassPriority', 3]]
+floor heuristic F26-fog-can-wait here 3 [['open:Fog|PassPriority', 3]] None None None phase 0 [['open:Fog|PassPriority', 0]]
+floor heuristic here 27 phase 27 31
+floor allin F20-tutor-to-top here 0 [['open:Cruel Tutor|PassPriority', 0]] ['Cruel Tutor'] None None phase 3 [['open:Cruel Tutor|PassPriority', 3]]
+floor allin F23-skip-combat here 0 [['open:Empty City Ruse|PassPriority', 0]] ['Empty City Ruse'] None None phase 3 [['open:Empty City Ruse|PassPriority', 3]]
+floor allin here 24 phase 26 31
+flash heuristic here 4 phase 4 4
+flash allin here 0 phase 0 4
+easy heuristic here 11 phase 11 20
+easy allin here 8 phase 8 20
+medium heuristic here 15 phase 15 20
+medium allin here 1 phase 1 20
+hard heuristic H17-reanimate-the-best here 3 [['alive:Quakestrider Ceratops', 3]] None None None phase 1 [['alive:Quakestrider Ceratops', 1]]
+hard heuristic here 14 phase 13 20
+hard allin here 2 phase 2 20
+open heuristic here 6 phase 6 6
+open allin here 4 phase 4 6

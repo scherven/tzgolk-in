@@ -1,0 +1,1221 @@
+=== walk-fdn1
+-- counts
+      9454  deals mid
+    100330  deals ordinary
+      1500  games
+    215773  groups dealt (about as many should have kept)
+   5648844  hidden places
+    216063  hidden places that kept their card
+        46  mid questions CastFromExile
+       387  mid questions ChooseCard
+        59  mid questions ChooseColor
+       187  mid questions ChooseOption
+         1  mid questions ChooseReplacement
+        20  mid questions ChooseType
+      3314  mid questions Discard
+       451  mid questions Edict
+        41  mid questions LegendRule
+        98  mid questions PayOrCounter
+      1751  mid questions SearchLibrary
+      1626  mid questions Surveil
+       396  mid questions TopOrBottom
+      1077  mid questions YouMay
+      1914  ordinary questions AssignCombatDamage
+      2914  ordinary questions Bottom
+       132  ordinary questions ChooseAdditionalCost
+       315  ordinary questions ChooseAttackTarget
+       202  ordinary questions ChooseDiscardCost
+      1294  ordinary questions ChooseMode
+       525  ordinary questions ChooseSacrifice
+     19255  ordinary questions ChooseTarget
+       145  ordinary questions ChooseX
+     23928  ordinary questions DeclareAttackers
+     11185  ordinary questions DeclareBlockers
+       823  ordinary questions Discard
+        14  ordinary questions Divide
+       412  ordinary questions Kicker
+      5914  ordinary questions Mulligan
+      1642  ordinary questions OrderTriggers
+    933558  ordinary questions PriorityAction
+        24  ordinary questions YouMay
+    209394  serials followed through a move
+     40259  serials new
+   1013650  steps
+-- faults: 18 kinds
+     584  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Hand
+     748  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Library
+     227  deal: what is remembered (lki) of a hidden object is the true card: Graveyard to Hand
+    2530  deal: what is remembered (lki) of a hidden object is the true card: Hand to Hand
+   47299  deal: what is remembered (lki) of a hidden object is the true card: Hand to Library
+   50443  deal: what is remembered (lki) of a hidden object is the true card: Library to Hand
+   55323  deal: what is remembered (lki) of a hidden object is the true card: Library to Library
+     312  deal: what is remembered (lki) of a hidden object is the true card: Stack to Hand
+       6  deal: what is remembered (lki) of a hidden object is the true card: Stack to Library
+       4  field empty in shown, not before nor after: stack at LegendRule no stack
+      54  relist differs from the question itself at PriorityAction (the test's own trust)
+      14  shown stack lacks another entry of before: Discard now Some(Exile)
+     303  shown stack lacks another entry of before: Discard now Some(Graveyard)
+      59  shown stack lacks the top entry of before: ChooseColor now Some(Stack)
+       8  shown stack lacks the top entry of before: LegendRule now None
+      28  shown stack lacks the top entry of before: LegendRule now Some(Battlefield)
+       3  shown stack lacks the top entry of before: LegendRule now Some(Exile)
+       2  shown stack lacks the top entry of before: LegendRule now Some(Graveyard)
+=== walk-fdn2
+-- counts
+       357  attackers: asked one at a time
+    978452  attackers: declarations judged
+      4284  attackers: one by one compared
+       433  attackers: one by one, same game after
+     23594  attackers: questions compared
+     47188  attackers: same game after
+       178  blockers: asked one at a time
+    605911  blockers: declarations judged
+      2136  blockers: one by one compared
+       225  blockers: one by one, same game after
+     11076  blockers: questions compared
+     22152  blockers: same game after
+    284966  damage: divisions judged
+       108  damage: list of one
+      2026  damage: questions compared
+      2026  damage: same game after
+      9509  deals mid
+     25131  deals ordinary
+      1500  games
+     65710  groups dealt (about as many should have kept)
+   1683369  hidden places
+     65475  hidden places that kept their card
+     36753  lazy: lists left out
+        40  mid questions CastFromExile
+       370  mid questions ChooseCard
+        84  mid questions ChooseColor
+       180  mid questions ChooseOption
+        19  mid questions ChooseType
+         1  mid questions CopyTarget
+      3434  mid questions Discard
+       452  mid questions Edict
+        50  mid questions LegendRule
+        95  mid questions PayOrCounter
+      1730  mid questions SearchLibrary
+      1632  mid questions Surveil
+       390  mid questions TopOrBottom
+      1032  mid questions YouMay
+      2026  ordinary questions AssignCombatDamage
+      2887  ordinary questions Bottom
+       132  ordinary questions ChooseAdditionalCost
+       251  ordinary questions ChooseAttackTarget
+       195  ordinary questions ChooseDiscardCost
+      1388  ordinary questions ChooseMode
+       496  ordinary questions ChooseSacrifice
+     19581  ordinary questions ChooseTarget
+       120  ordinary questions ChooseX
+     23951  ordinary questions DeclareAttackers
+     11254  ordinary questions DeclareBlockers
+       728  ordinary questions Discard
+         8  ordinary questions Divide
+       393  ordinary questions Kicker
+      5887  ordinary questions Mulligan
+      1664  ordinary questions OrderTriggers
+    932988  ordinary questions PriorityAction
+        25  ordinary questions YouMay
+    208230  serials followed through a move
+     40812  serials new
+      3946  shuffles seen
+   1013483  steps
+-- faults: 24 kinds
+      14  attack: another game than one by one
+     137  can_block_pair and now true but in no listed block (min 2 max None tax false)
+     163  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Hand
+     356  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Library
+      69  deal: what is remembered (lki) of a hidden object is the true card: Graveyard to Hand
+       3  deal: what is remembered (lki) of a hidden object is the true card: Graveyard to Library
+     633  deal: what is remembered (lki) of a hidden object is the true card: Hand to Hand
+   10832  deal: what is remembered (lki) of a hidden object is the true card: Hand to Library
+   13254  deal: what is remembered (lki) of a hidden object is the true card: Library to Hand
+   13124  deal: what is remembered (lki) of a hidden object is the true card: Library to Library
+      87  deal: what is remembered (lki) of a hidden object is the true card: Stack to Hand
+       9  deal: what is remembered (lki) of a hidden object is the true card: Stack to Library
+       6  field empty in shown, not before nor after: stack at LegendRule no stack
+       2  known in a library just shuffled: 3 card(s)
+       2  known in a library just shuffled: 4 card(s)
+      17  relist differs from the question itself at PriorityAction (the test's own trust)
+       5  serials: gone object's old id doesn't tell it
+      13  shown stack lacks another entry of before: Discard now Some(Exile)
+     277  shown stack lacks another entry of before: Discard now Some(Graveyard)
+      78  shown stack lacks the top entry of before: ChooseColor now Some(Stack)
+      13  shown stack lacks the top entry of before: LegendRule now None
+      32  shown stack lacks the top entry of before: LegendRule now Some(Battlefield)
+       2  shown stack lacks the top entry of before: LegendRule now Some(Exile)
+       3  shown stack lacks the top entry of before: LegendRule now Some(Graveyard)
+=== walk-fdn3
+-- counts
+       438  attackers: asked one at a time
+    956796  attackers: declarations judged
+      5256  attackers: one by one compared
+       444  attackers: one by one, same game after
+     23138  attackers: questions compared
+     46276  attackers: same game after
+       182  blockers: asked one at a time
+    621852  blockers: declarations judged
+      2184  blockers: one by one compared
+       321  blockers: one by one, same game after
+     10928  blockers: questions compared
+     21856  blockers: same game after
+    261790  damage: divisions judged
+       106  damage: list of one
+      1985  damage: questions compared
+      1985  damage: same game after
+      9544  deals mid
+    164827  deals ordinary
+      1500  games
+    344932  groups dealt (about as many should have kept)
+   9069901  hidden places
+    345190  hidden places that kept their card
+     36115  lazy: lists left out
+        46  mid questions CastFromExile
+       413  mid questions ChooseCard
+        69  mid questions ChooseColor
+       207  mid questions ChooseOption
+        20  mid questions ChooseType
+      3469  mid questions Discard
+       379  mid questions Edict
+        44  mid questions LegendRule
+       100  mid questions PayOrCounter
+      1688  mid questions SearchLibrary
+      1614  mid questions Surveil
+       393  mid questions TopOrBottom
+      1102  mid questions YouMay
+      1985  ordinary questions AssignCombatDamage
+      3065  ordinary questions Bottom
+       130  ordinary questions ChooseAdditionalCost
+       308  ordinary questions ChooseAttackTarget
+       182  ordinary questions ChooseDiscardCost
+      1466  ordinary questions ChooseMode
+       477  ordinary questions ChooseSacrifice
+     19059  ordinary questions ChooseTarget
+       133  ordinary questions ChooseX
+     23576  ordinary questions DeclareAttackers
+     11110  ordinary questions DeclareBlockers
+       827  ordinary questions Discard
+        10  ordinary questions Divide
+       387  ordinary questions Kicker
+      6065  ordinary questions Mulligan
+      1574  ordinary questions OrderTriggers
+    924257  ordinary questions PriorityAction
+        24  ordinary questions YouMay
+    208857  serials followed through a move
+     39914  serials new
+      4135  shuffles seen
+   1004179  steps
+-- faults: 20 kinds
+     125  can_block_pair and now true but in no listed block (min 2 max None tax false)
+     792  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Hand
+    1026  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Library
+     366  deal: what is remembered (lki) of a hidden object is the true card: Graveyard to Hand
+    4181  deal: what is remembered (lki) of a hidden object is the true card: Hand to Hand
+   81286  deal: what is remembered (lki) of a hidden object is the true card: Hand to Library
+   83124  deal: what is remembered (lki) of a hidden object is the true card: Library to Hand
+   92935  deal: what is remembered (lki) of a hidden object is the true card: Library to Library
+     485  deal: what is remembered (lki) of a hidden object is the true card: Stack to Hand
+      14  deal: what is remembered (lki) of a hidden object is the true card: Stack to Library
+       5  field empty in shown, not before nor after: stack at LegendRule no stack
+       4  known in a library just shuffled: 4 card(s)
+      96  relist differs from the question itself at PriorityAction (the test's own trust)
+       6  shown stack lacks another entry of before: Discard now Some(Exile)
+     306  shown stack lacks another entry of before: Discard now Some(Graveyard)
+      67  shown stack lacks the top entry of before: ChooseColor now Some(Stack)
+      10  shown stack lacks the top entry of before: LegendRule now None
+      29  shown stack lacks the top entry of before: LegendRule now Some(Battlefield)
+       1  shown stack lacks the top entry of before: LegendRule now Some(Exile)
+       4  shown stack lacks the top entry of before: LegendRule now Some(Graveyard)
+=== walk-rnd1
+-- counts
+     16819  deals mid
+    107989  deals ordinary
+      1500  games
+        10  games cut at 3000 questions
+    246504  groups dealt (about as many should have kept)
+   6382007  hidden places
+    246728  hidden places that kept their card
+       194  mid questions CastFromExile
+      4518  mid questions ChooseCard
+      2825  mid questions ChooseColor
+        33  mid questions ChooseCopy
+       340  mid questions ChooseOption
+        66  mid questions ChooseReplacement
+       351  mid questions ChooseType
+        23  mid questions ChooseX
+        33  mid questions CopyTarget
+      1371  mid questions Discard
+       420  mid questions Edict
+       136  mid questions LegendRule
+       296  mid questions PayOrCounter
+        64  mid questions PutFromHand
+       729  mid questions Scry
+      1258  mid questions SearchLibrary
+       487  mid questions Surveil
+       162  mid questions TopOrBottom
+      3513  mid questions YouMay
+      1152  ordinary questions AssignCombatDamage
+        22  ordinary questions Bargain
+      2917  ordinary questions Bottom
+        15  ordinary questions Buyback
+         3  ordinary questions Casualty
+        22  ordinary questions ChooseAdditionalCost
+       337  ordinary questions ChooseAttackTarget
+        11  ordinary questions ChooseCard
+        80  ordinary questions ChooseDiscardCost
+       800  ordinary questions ChooseMode
+       184  ordinary questions ChooseSacrifice
+     25119  ordinary questions ChooseTarget
+      2800  ordinary questions ChooseX
+         3  ordinary questions Conspire
+     21799  ordinary questions DeclareAttackers
+      8260  ordinary questions DeclareBlockers
+      1553  ordinary questions Discard
+        37  ordinary questions Divide
+         2  ordinary questions FormBand
+        25  ordinary questions Gift
+        79  ordinary questions Kicker
+      5919  ordinary questions Mulligan
+         6  ordinary questions Multikicker
+         6  ordinary questions Offspring
+        12  ordinary questions OptionalCost
+      1429  ordinary questions OrderTriggers
+        30  ordinary questions PhyrexianLife
+   1010021  ordinary questions PriorityAction
+         3  ordinary questions Replicate
+        12  ordinary questions Teamwork
+       115  ordinary questions YouMay
+    196412  serials followed through a move
+     63434  serials new
+   1099592  steps
+-- faults: 176 kinds
+       1  deal at mid ChooseCard: played on in the dealt world: unforeseen after 0: Unforeseen { questions: 1, las
+       7  deal at mid ChooseColor: played on in the dealt world: unforeseen after 0: Unforeseen { questions: 1, las
+       3  deal at mid Discard: played on in the dealt world: unforeseen after 0: Unforeseen { questions: 1, las
+       1  deal at ordinary ChooseSacrifice: played on in the dealt world: unforeseen after 0: Unforeseen { questions: 1, las
+       1  deal at ordinary ChooseTarget: played on in the dealt world: unforeseen after 0: Unforeseen { questions: 1, las
+       1  deal at ordinary DeclareAttackers: played on in the dealt world: unforeseen after 0: Unforeseen { questions: 1, las
+       2  deal at ordinary DeclareBlockers: played on in the dealt world: unforeseen after 0: Unforeseen { questions: 1, las
+      86  deal at ordinary PriorityAction: played on in the dealt world: unforeseen after 0: Unforeseen { questions: 1, las
+       2  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Battlefield
+     719  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Hand
+     511  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Library
+       5  deal: what is remembered (lki) of a hidden object is the true card: Exile to Battlefield
+      32  deal: what is remembered (lki) of a hidden object is the true card: Exile to Hand
+     280  deal: what is remembered (lki) of a hidden object is the true card: Exile to Library
+       2  deal: what is remembered (lki) of a hidden object is the true card: Graveyard to Exile
+     329  deal: what is remembered (lki) of a hidden object is the true card: Graveyard to Hand
+     816  deal: what is remembered (lki) of a hidden object is the true card: Graveyard to Library
+      15  deal: what is remembered (lki) of a hidden object is the true card: Hand to Battlefield
+     200  deal: what is remembered (lki) of a hidden object is the true card: Hand to Exile
+    2402  deal: what is remembered (lki) of a hidden object is the true card: Hand to Hand
+   48239  deal: what is remembered (lki) of a hidden object is the true card: Hand to Library
+       1  deal: what is remembered (lki) of a hidden object is the true card: Hand to Stack
+      52  deal: what is remembered (lki) of a hidden object is the true card: Library to Battlefield
+     295  deal: what is remembered (lki) of a hidden object is the true card: Library to Exile
+   52447  deal: what is remembered (lki) of a hidden object is the true card: Library to Hand
+   50129  deal: what is remembered (lki) of a hidden object is the true card: Library to Library
+      14  deal: what is remembered (lki) of a hidden object is the true card: Stack to Battlefield
+     123  deal: what is remembered (lki) of a hidden object is the true card: Stack to Hand
+     137  deal: what is remembered (lki) of a hidden object is the true card: Stack to Library
+       1  field empty in shown, not before nor after: granters at YouMay ability of Aerie Bowmasters
+       1  field empty in shown, not before nor after: granters at YouMay ability of Barret Wallace
+       1  field empty in shown, not before nor after: granters at YouMay ability of Merfolk
+       1  field empty in shown, not before nor after: mark_sources at SearchLibrary ability of Industrial Advancement
+      10  field empty in shown, not before nor after: restricted_pool at ChooseColor ability of Guildmages' Forum
+      27  field empty in shown, not before nor after: stack at LegendRule no stack
+       1  field empty in shown, not before nor after: x_values at LegendRule no stack
+      19  option names a card the seat doesn't know: AssignCombatDamage Battlefield no stack
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Agility
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Ancestors' Aid
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Aphotic Wisps
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Band Together
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Bitter Chill
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Callous Dismissal
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Cannibalize
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Canopy Cover
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Claws of Valakut
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Compel Brutality
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Containment Membrane
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Dig Deep
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Disturbing Conversion
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Engulfing Eruption
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Everflame Eidolon
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Fire Prophecy
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Fleeting Reflection
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Fly
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Flying Kick
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Gauntlets of Light
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Graceful Takedown
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Hammerhand
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Kindled Fury
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Lash of the Whip
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Magmatic Sinkhole
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Mutual Destruction
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Open Fire
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Power of Persuasion
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Provoke
+       2  option names a card the seat doesn't know: ChooseTarget Battlefield Pure Energy
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Pyrrhic Blast
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Reduce in Stature
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Resize
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Return to Action
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Rush of Adrenaline
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Ruthless Instincts
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Silk Net
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Slimebind
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Slow Motion
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Stroke of Midnight
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Sudden Death
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Supplant Form
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Tribute to Urborg
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Unchecked Growth
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Unholy Strength
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Unnatural Aggression
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Unstable Mutation
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield Ureni's Rebuff
+       3  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Amulet of Kroog
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Angler Drake
+       2  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Archangel Elspeth
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Basalt Ravager
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Brinebarrow Intruder
+       3  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Chupacabra Echo
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Demonic Junker
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Downwind Ambusher
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Dragon Blood
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Elven Lyre
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Fifty Feet of Rope
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Gornog, the Red Reaper
+       3  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Hagra Sharpshooter
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Hangar Scrounger
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Harrier Strix
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of House Guildmage
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Iridescent Vinelasher
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Lion Heart
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Lux Cannon
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Mage-Ring Responder
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Master Decoy
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Mountain
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Murk Strider
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Nebelgast Intruder
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Overlord of the Boilerbilges
+       3  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Plains
+       2  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Ral, Caller of Storms
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Silent Dart
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Star-Crowned Stag
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Stormplain Detainment
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Subcommander T'Pol
+       5  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Sunflare Shaman
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Tenured Inkcaster
+       8  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Thassa's Ire
+       2  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Tooth of Chiss-Goria
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Trigon of Corruption
+       8  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Trip Noose
+       3  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Triskelavite
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Trumpeting Carnosaur
+       1  option names a card the seat doesn't know: ChooseTarget Battlefield ability of Vitaspore Thallid
+       4  option names a card the seat doesn't know: ChooseTarget Battlefield ability of War Barge
+      59  option names a card the seat doesn't know: DeclareBlockers Battlefield no stack
+      11  option names a card the seat doesn't know: PriorityAction Hand no stack
+       1  option names an object not in shown: ChooseCard Academic Probation
+       2  option names an object not in shown: ChooseCard Ancient Vendetta
+       1  option names an object not in shown: ChooseCard Anointed Peacekeeper
+       3  option names an object not in shown: ChooseCard Boneyard Parley
+       4  option names an object not in shown: ChooseCard Brain Pry
+       2  option names an object not in shown: ChooseCard Declaration of Naught
+       2  option names an object not in shown: ChooseCard Dispossess
+       3  option names an object not in shown: ChooseCard Disruptor Flute
+       2  option names an object not in shown: ChooseCard Kai Winn, Faithless Leader
+       1  option names an object not in shown: ChooseCard Lammastide Weave
+       1  option names an object not in shown: ChooseCard Lost Legacy
+       1  option names an object not in shown: ChooseCard Memoricide
+       3  option names an object not in shown: ChooseCard Necromentia
+       2  option names an object not in shown: ChooseCard Nevermore
+       4  option names an object not in shown: ChooseCard Phyrexian Revoker
+       2  option names an object not in shown: ChooseCard Pithing Needle
+       1  option names an object not in shown: ChooseCard Skyseer's Chariot
+       7  option names an object not in shown: ChooseCard Sorcerous Spyglass
+       1  option names an object not in shown: ChooseCard Spoils of the Vault
+       2  option names an object not in shown: ChooseCard Unmoored Ego
+       2  option names an object not in shown: ChooseCard Voidstone Gargoyle
+       4  option names an object not in shown: ChooseCard ability of (gone) The Stone Brain
+      12  option names an object not in shown: ChooseCard ability of Diviner's Lockbox
+       2  option names an object not in shown: ChooseCard ability of Isperia the Inscrutable
+       4  option names an object not in shown: ChooseCard ability of Medomai's Prophecy
+       3  option names an object not in shown: ChooseCard ability of Petrified Hamlet
+       1  option names an object not in shown: ChooseCard ability of The Clone Saga
+       3  option names an object not in shown: ChooseCard ability of Vexing Arcanix
+       9  relist differs from the question itself at PriorityAction (the test's own trust)
+      26  serials: a live object's number changed
+      18  serials: a token's or ability's number lives on in another object
+      87  serials: gone object's old id doesn't tell it
+       1  shown stack lacks another entry of before: CastFromExile now Some(Graveyard)
+       2  shown stack lacks another entry of before: ChooseCard now Some(Graveyard)
+       4  shown stack lacks another entry of before: Discard now Some(Graveyard)
+       7  shown stack lacks another entry of before: Scry now Some(Graveyard)
+       1  shown stack lacks another entry of before: Surveil now Some(Graveyard)
+       4  shown stack lacks another entry of before: TopOrBottom now Some(Graveyard)
+       2  shown stack lacks another entry of before: YouMay now Some(Exile)
+      33  shown stack lacks the top entry of before: ChooseCard now Some(Stack)
+      67  shown stack lacks the top entry of before: ChooseColor now Some(Stack)
+      39  shown stack lacks the top entry of before: ChooseOption now Some(Stack)
+       1  shown stack lacks the top entry of before: ChooseReplacement now Some(Graveyard)
+      83  shown stack lacks the top entry of before: ChooseType now Some(Stack)
+      11  shown stack lacks the top entry of before: LegendRule now None
+     118  shown stack lacks the top entry of before: LegendRule now Some(Battlefield)
+       2  shown stack lacks the top entry of before: LegendRule now Some(Graveyard)
+       1  unforeseen isn't zero
+=== walk-fdn-dbg
+-- counts
+      7418  deals mid
+     99462  deals ordinary
+      1200  games
+    210734  groups dealt (about as many should have kept)
+   5557521  hidden places
+    210331  hidden places that kept their card
+        37  mid questions CastFromExile
+       279  mid questions ChooseCard
+        57  mid questions ChooseColor
+       139  mid questions ChooseOption
+        17  mid questions ChooseType
+      2639  mid questions Discard
+       277  mid questions Edict
+        49  mid questions LegendRule
+        86  mid questions PayOrCounter
+      1384  mid questions SearchLibrary
+      1318  mid questions Surveil
+       292  mid questions TopOrBottom
+       844  mid questions YouMay
+      1584  ordinary questions AssignCombatDamage
+      2313  ordinary questions Bottom
+       105  ordinary questions ChooseAdditionalCost
+       192  ordinary questions ChooseAttackTarget
+       163  ordinary questions ChooseDiscardCost
+      1025  ordinary questions ChooseMode
+       391  ordinary questions ChooseSacrifice
+     15343  ordinary questions ChooseTarget
+       130  ordinary questions ChooseX
+     18628  ordinary questions DeclareAttackers
+      8703  ordinary questions DeclareBlockers
+       655  ordinary questions Discard
+         7  ordinary questions Divide
+       302  ordinary questions Kicker
+      4713  ordinary questions Mulligan
+      1355  ordinary questions OrderTriggers
+    736489  ordinary questions PriorityAction
+        13  ordinary questions YouMay
+    164561  serials followed through a move
+     31430  serials new
+    799529  steps
+-- faults: 20 kinds
+     511  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Hand
+     632  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Library
+     197  deal: what is remembered (lki) of a hidden object is the true card: Graveyard to Hand
+       1  deal: what is remembered (lki) of a hidden object is the true card: Graveyard to Library
+    2616  deal: what is remembered (lki) of a hidden object is the true card: Hand to Hand
+   46600  deal: what is remembered (lki) of a hidden object is the true card: Hand to Library
+   50255  deal: what is remembered (lki) of a hidden object is the true card: Library to Hand
+   54357  deal: what is remembered (lki) of a hidden object is the true card: Library to Library
+     454  deal: what is remembered (lki) of a hidden object is the true card: Stack to Hand
+      16  deal: what is remembered (lki) of a hidden object is the true card: Stack to Library
+       9  field empty in shown, not before nor after: stack at LegendRule no stack
+      73  relist differs from the question itself at PriorityAction (the test's own trust)
+       1  serials: gone object's old id doesn't tell it
+      10  shown stack lacks another entry of before: Discard now Some(Exile)
+     230  shown stack lacks another entry of before: Discard now Some(Graveyard)
+      56  shown stack lacks the top entry of before: ChooseColor now Some(Stack)
+      14  shown stack lacks the top entry of before: LegendRule now None
+      30  shown stack lacks the top entry of before: LegendRule now Some(Battlefield)
+       2  shown stack lacks the top entry of before: LegendRule now Some(Exile)
+       3  shown stack lacks the top entry of before: LegendRule now Some(Graveyard)
+=== walk-rnd-dbg
+-- counts
+     13220  deals mid
+     71087  deals ordinary
+      1200  games
+        13  games cut at 3000 questions or 260 objects
+    166348  groups dealt (about as many should have kept)
+   4313799  hidden places
+    167194  hidden places that kept their card
+       172  mid questions CastFromExile
+      3519  mid questions ChooseCard
+      2134  mid questions ChooseColor
+        23  mid questions ChooseCopy
+       348  mid questions ChooseOption
+        61  mid questions ChooseReplacement
+       249  mid questions ChooseType
+        18  mid questions ChooseX
+        26  mid questions CopyTarget
+      1066  mid questions Discard
+       392  mid questions Edict
+       129  mid questions LegendRule
+       245  mid questions PayOrCounter
+        34  mid questions PutFromHand
+       565  mid questions Scry
+       920  mid questions SearchLibrary
+       374  mid questions Surveil
+       136  mid questions TopOrBottom
+      2809  mid questions YouMay
+       902  ordinary questions AssignCombatDamage
+        13  ordinary questions Bargain
+      2246  ordinary questions Bottom
+         8  ordinary questions Buyback
+         4  ordinary questions Casualty
+        20  ordinary questions ChooseAdditionalCost
+       268  ordinary questions ChooseAttackTarget
+         2  ordinary questions ChooseCard
+        82  ordinary questions ChooseDiscardCost
+       607  ordinary questions ChooseMode
+       138  ordinary questions ChooseSacrifice
+     18896  ordinary questions ChooseTarget
+      3319  ordinary questions ChooseX
+         1  ordinary questions Conspire
+     17019  ordinary questions DeclareAttackers
+      6525  ordinary questions DeclareBlockers
+      1020  ordinary questions Discard
+        36  ordinary questions Divide
+         4  ordinary questions FormBand
+        29  ordinary questions Gift
+        58  ordinary questions Kicker
+      4646  ordinary questions Mulligan
+         8  ordinary questions Multikicker
+         5  ordinary questions Offspring
+         6  ordinary questions OptionalCost
+      1234  ordinary questions OrderTriggers
+        25  ordinary questions PhyrexianLife
+    801117  ordinary questions PriorityAction
+         5  ordinary questions Replicate
+         5  ordinary questions Teamwork
+       100  ordinary questions YouMay
+    153335  serials followed through a move
+     52709  serials new
+      3228  shuffles seen
+    871568  steps
+-- faults: 83 kinds
+       2  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Battlefield
+     503  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Hand
+     163  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Library
+       9  deal: what is remembered (lki) of a hidden object is the true card: Exile to Battlefield
+      58  deal: what is remembered (lki) of a hidden object is the true card: Exile to Hand
+     281  deal: what is remembered (lki) of a hidden object is the true card: Exile to Library
+     198  deal: what is remembered (lki) of a hidden object is the true card: Graveyard to Hand
+     650  deal: what is remembered (lki) of a hidden object is the true card: Graveyard to Library
+       5  deal: what is remembered (lki) of a hidden object is the true card: Hand to Battlefield
+     148  deal: what is remembered (lki) of a hidden object is the true card: Hand to Exile
+    1538  deal: what is remembered (lki) of a hidden object is the true card: Hand to Hand
+   32056  deal: what is remembered (lki) of a hidden object is the true card: Hand to Library
+       1  deal: what is remembered (lki) of a hidden object is the true card: Hand to Stack
+      46  deal: what is remembered (lki) of a hidden object is the true card: Library to Battlefield
+     264  deal: what is remembered (lki) of a hidden object is the true card: Library to Exile
+   34570  deal: what is remembered (lki) of a hidden object is the true card: Library to Hand
+   33090  deal: what is remembered (lki) of a hidden object is the true card: Library to Library
+       1  deal: what is remembered (lki) of a hidden object is the true card: PhasedOut to Hand
+       6  deal: what is remembered (lki) of a hidden object is the true card: Stack to Battlefield
+     121  deal: what is remembered (lki) of a hidden object is the true card: Stack to Hand
+      67  deal: what is remembered (lki) of a hidden object is the true card: Stack to Library
+       1  field empty in shown, not before nor after: cost_change_sources at ChooseCard Starfall Invocation
+       1  field empty in shown, not before nor after: granters at YouMay ability of Defiler of Instinct
+       1  field empty in shown, not before nor after: granters at YouMay ability of Merfolk
+       1  field empty in shown, not before nor after: granters at YouMay ability of Shrine
+       1  field empty in shown, not before nor after: granters at YouMay ability of Talarian Hook Spider
+       1  field empty in shown, not before nor after: granters at YouMay ability of Tireless Missionaries
+       1  field empty in shown, not before nor after: granters at YouMay ability of Voracious Typhon
+       1  field empty in shown, not before nor after: granters at YouMay ability of Vulshok Heartstoker
+       6  field empty in shown, not before nor after: restricted_pool at ChooseColor ability of Guildmages' Forum
+       1  field empty in shown, not before nor after: stack at ChooseReplacement no stack
+      35  field empty in shown, not before nor after: stack at LegendRule no stack
+      11  known in a library just shuffled: 1 card(s)
+       3  known in a library just shuffled: 3 card(s)
+      26  known in a library just shuffled: 4 card(s)
+       1  option names a card the seat doesn't know: ChooseDiscardCost Hand Waves of Aggression
+      10  option names a card the seat doesn't know: PriorityAction Hand no stack
+       1  option names an object not in shown: ChooseCard Academic Probation
+       3  option names an object not in shown: ChooseCard Ancient Vendetta
+       1  option names an object not in shown: ChooseCard Anointed Peacekeeper
+       4  option names an object not in shown: ChooseCard Boneyard Parley
+       2  option names an object not in shown: ChooseCard Brain Pry
+       1  option names an object not in shown: ChooseCard Declaration of Naught
+       1  option names an object not in shown: ChooseCard Dispossess
+       2  option names an object not in shown: ChooseCard Disruptor Flute
+       2  option names an object not in shown: ChooseCard Kai Winn, Faithless Leader
+       1  option names an object not in shown: ChooseCard Lammastide Weave
+       1  option names an object not in shown: ChooseCard Lost Legacy
+       4  option names an object not in shown: ChooseCard Necromentia
+       2  option names an object not in shown: ChooseCard Nevermore
+       3  option names an object not in shown: ChooseCard Phyrexian Revoker
+       4  option names an object not in shown: ChooseCard Pithing Needle
+       5  option names an object not in shown: ChooseCard Sorcerous Spyglass
+       2  option names an object not in shown: ChooseCard Unmoored Ego
+       1  option names an object not in shown: ChooseCard Voidstone Gargoyle
+       6  option names an object not in shown: ChooseCard ability of (gone) The Stone Brain
+      19  option names an object not in shown: ChooseCard ability of Diviner's Lockbox
+       4  option names an object not in shown: ChooseCard ability of Isperia the Inscrutable
+       3  option names an object not in shown: ChooseCard ability of Medomai's Prophecy
+       3  option names an object not in shown: ChooseCard ability of Petrified Hamlet
+       1  option names an object not in shown: ChooseCard ability of The Clone Saga
+      11  option names an object not in shown: ChooseCard ability of Vexing Arcanix
+       1  option names an object not in shown: CopyTarget ability of (gone) Coretapper
+       9  relist differs from the question itself at PriorityAction (the test's own trust)
+      26  serials: a live object's number changed
+      16  serials: a token's or ability's number lives on in another object
+      72  serials: gone object's old id doesn't tell it
+       2  shown stack lacks another entry of before: CastFromExile now Some(Graveyard)
+       8  shown stack lacks another entry of before: ChooseCard now Some(Graveyard)
+       3  shown stack lacks another entry of before: Discard now Some(Graveyard)
+       7  shown stack lacks another entry of before: Scry now Some(Graveyard)
+       1  shown stack lacks another entry of before: Surveil now Some(Graveyard)
+       2  shown stack lacks another entry of before: TopOrBottom now Some(Graveyard)
+       1  shown stack lacks another entry of before: YouMay now Some(Exile)
+      25  shown stack lacks the top entry of before: ChooseCard now Some(Stack)
+      42  shown stack lacks the top entry of before: ChooseColor now Some(Stack)
+      25  shown stack lacks the top entry of before: ChooseOption now Some(Stack)
+       3  shown stack lacks the top entry of before: ChooseReplacement now Some(Graveyard)
+      76  shown stack lacks the top entry of before: ChooseType now Some(Stack)
+      11  shown stack lacks the top entry of before: LegendRule now None
+     106  shown stack lacks the top entry of before: LegendRule now Some(Battlefield)
+       2  shown stack lacks the top entry of before: LegendRule now Some(Exile)
+       4  shown stack lacks the top entry of before: LegendRule now Some(Graveyard)
+=== after-fdn
+3702 decks, 13 with a card not in the pool
+25476 cards for random decks
+-- counts
+     26201  answers compared mid
+     44064  answers compared ordinary
+      9655  deals mid
+     33318  deals ordinary
+      1500  games
+     82312  groups dealt (about as many should have kept)
+   2120541  hidden places
+     82250  hidden places that kept their card
+        40  mid questions CastFromExile
+       406  mid questions ChooseCard
+        62  mid questions ChooseColor
+       190  mid questions ChooseOption
+        36  mid questions ChooseType
+      3584  mid questions Discard
+       337  mid questions Edict
+        64  mid questions LegendRule
+       103  mid questions PayOrCounter
+      1729  mid questions SearchLibrary
+      1660  mid questions Surveil
+       394  mid questions TopOrBottom
+      1050  mid questions YouMay
+      2025  ordinary questions AssignCombatDamage
+      3044  ordinary questions Bottom
+       137  ordinary questions ChooseAdditionalCost
+       300  ordinary questions ChooseAttackTarget
+       205  ordinary questions ChooseDiscardCost
+      1314  ordinary questions ChooseMode
+       515  ordinary questions ChooseSacrifice
+     18992  ordinary questions ChooseTarget
+       129  ordinary questions ChooseX
+     23988  ordinary questions DeclareAttackers
+     11129  ordinary questions DeclareBlockers
+       775  ordinary questions Discard
+        14  ordinary questions Divide
+       389  ordinary questions Kicker
+      6044  ordinary questions Mulligan
+      1570  ordinary questions OrderTriggers
+    931927  ordinary questions PriorityAction
+        28  ordinary questions YouMay
+    210440  serials followed through a move
+     40602  serials new
+      4111  shuffles seen
+   1012180  steps
+-- faults: 20 kinds
+     120  after the answer a known card is elsewhere in the dealt world: ordinary Mulligan no stack
+     179  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Hand
+     413  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Library
+      84  deal: what is remembered (lki) of a hidden object is the true card: Graveyard to Hand
+     990  deal: what is remembered (lki) of a hidden object is the true card: Hand to Hand
+   17146  deal: what is remembered (lki) of a hidden object is the true card: Hand to Library
+   17796  deal: what is remembered (lki) of a hidden object is the true card: Library to Hand
+   20130  deal: what is remembered (lki) of a hidden object is the true card: Library to Library
+     105  deal: what is remembered (lki) of a hidden object is the true card: Stack to Hand
+       2  deal: what is remembered (lki) of a hidden object is the true card: Stack to Library
+      10  field empty in shown, not before nor after: stack at LegendRule no stack
+       2  known in a library just shuffled: 4 card(s)
+      14  relist differs from the question itself at PriorityAction (the test's own trust)
+      13  shown stack lacks another entry of before: Discard now Some(Exile)
+     309  shown stack lacks another entry of before: Discard now Some(Graveyard)
+      62  shown stack lacks the top entry of before: ChooseColor now Some(Stack)
+      18  shown stack lacks the top entry of before: LegendRule now None
+      39  shown stack lacks the top entry of before: LegendRule now Some(Battlefield)
+       4  shown stack lacks the top entry of before: LegendRule now Some(Exile)
+       3  shown stack lacks the top entry of before: LegendRule now Some(Graveyard)
+
+real	0m17.729s
+user	0m38.992s
+sys	0m0.291s
+=== after-rnd
+25476 cards for random decks
+-- counts
+     31376  answers compared mid
+     33511  answers compared ordinary
+       141  attackers: asked one at a time
+   1243280  attackers: declarations judged
+      1692  attackers: one by one compared
+       144  attackers: one by one, same game after
+     14553  attackers: questions compared
+     29106  attackers: same game after
+         1  attackers: too many or not told
+        23  blockers: asked one at a time
+    211859  blockers: declarations judged
+       276  blockers: one by one compared
+        48  blockers: one by one, same game after
+      5462  blockers: questions compared
+     10922  blockers: same game after
+    104470  damage: divisions judged
+        44  damage: list of one
+       763  damage: questions compared
+       763  damage: same game after
+     11443  deals mid
+     24387  deals ordinary
+      1000  games
+         7  games cut at 3000 questions or 260 objects
+     69862  groups dealt (about as many should have kept)
+   1762935  hidden places
+     70406  hidden places that kept their card
+     20795  lazy: lists left out
+       121  mid questions CastFromExile
+      2638  mid questions ChooseCard
+      2090  mid questions ChooseColor
+        19  mid questions ChooseCopy
+       294  mid questions ChooseOption
+        26  mid questions ChooseReplacement
+       189  mid questions ChooseType
+        16  mid questions ChooseX
+        33  mid questions CopyTarget
+      1004  mid questions Discard
+       328  mid questions Edict
+        96  mid questions LegendRule
+       213  mid questions PayOrCounter
+        42  mid questions PutFromHand
+         1  mid questions RevealHandOrTop
+       461  mid questions Scry
+       810  mid questions SearchLibrary
+       369  mid questions Surveil
+        80  mid questions TopOrBottom
+      2613  mid questions YouMay
+       763  ordinary questions AssignCombatDamage
+        14  ordinary questions Bargain
+      2012  ordinary questions Bottom
+         2  ordinary questions Buyback
+         3  ordinary questions Casualty
+        10  ordinary questions ChooseAdditionalCost
+       288  ordinary questions ChooseAttackTarget
+         1  ordinary questions ChooseCard
+        47  ordinary questions ChooseDiscardCost
+       560  ordinary questions ChooseMode
+       135  ordinary questions ChooseSacrifice
+     17202  ordinary questions ChooseTarget
+       980  ordinary questions ChooseX
+     14695  ordinary questions DeclareAttackers
+      5485  ordinary questions DeclareBlockers
+       959  ordinary questions Discard
+        20  ordinary questions Divide
+         7  ordinary questions FormBand
+        29  ordinary questions Gift
+        53  ordinary questions Kicker
+      4012  ordinary questions Mulligan
+         4  ordinary questions Multikicker
+         1  ordinary questions Offspring
+         4  ordinary questions OptionalCost
+       973  ordinary questions OrderTriggers
+        34  ordinary questions PhyrexianLife
+    678208  ordinary questions PriorityAction
+         2  ordinary questions Replicate
+         4  ordinary questions Teamwork
+       123  ordinary questions YouMay
+    133214  serials followed through a move
+     43012  serials new
+      2837  shuffles seen
+    738073  steps
+-- faults: 83 kinds
+       1  after the answer a known card is elsewhere in the dealt world: mid PayOrCounter Flay
+       1  after the answer a known card is elsewhere in the dealt world: mid SearchLibrary Cleansing Wildfire
+       1  after the answer a known card is elsewhere in the dealt world: mid SearchLibrary Fervent Mastery
+       1  after the answer a known card is elsewhere in the dealt world: mid SearchLibrary Reckless Handling
+       1  after the answer a known card is elsewhere in the dealt world: mid YouMay Omen
+       1  after the answer a known card is elsewhere in the dealt world: mid YouMay Ponder
+       2  after the answer a known card is elsewhere in the dealt world: mid YouMay ability of Counterbalance
+       1  after the answer a known card is elsewhere in the dealt world: ordinary ChooseTarget ability of Orc Sureshot
+       1  after the answer a known card is elsewhere in the dealt world: ordinary DeclareBlockers no stack
+      75  after the answer a known card is elsewhere in the dealt world: ordinary Mulligan no stack
+       1  after the answer a known card is elsewhere in the dealt world: ordinary PriorityAction Forging the Anchor
+       1  after the answer a known card is elsewhere in the dealt world: ordinary PriorityAction ability of Deepfathom Echo
+       3  block in the list, refused: NotTogether
+      61  can_attack_now true but in no listed attack
+       5  can_block_pair and now true but in no listed block (min 1 max None tax false)
+     106  can_block_pair and now true but in no listed block (min 2 max None tax false)
+       1  can_block_pair and now true but in no listed block (min 3 max None tax false)
+       1  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Battlefield
+     227  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Hand
+     127  deal: what is remembered (lki) of a hidden object is the true card: Battlefield to Library
+       3  deal: what is remembered (lki) of a hidden object is the true card: Exile to Battlefield
+      12  deal: what is remembered (lki) of a hidden object is the true card: Exile to Hand
+      61  deal: what is remembered (lki) of a hidden object is the true card: Exile to Library
+      95  deal: what is remembered (lki) of a hidden object is the true card: Graveyard to Hand
+     401  deal: what is remembered (lki) of a hidden object is the true card: Graveyard to Library
+       4  deal: what is remembered (lki) of a hidden object is the true card: Hand to Battlefield
+      15  deal: what is remembered (lki) of a hidden object is the true card: Hand to Exile
+     595  deal: what is remembered (lki) of a hidden object is the true card: Hand to Hand
+   11407  deal: what is remembered (lki) of a hidden object is the true card: Hand to Library
+      17  deal: what is remembered (lki) of a hidden object is the true card: Library to Battlefield
+     109  deal: what is remembered (lki) of a hidden object is the true card: Library to Exile
+   12467  deal: what is remembered (lki) of a hidden object is the true card: Library to Hand
+   11676  deal: what is remembered (lki) of a hidden object is the true card: Library to Library
+       4  deal: what is remembered (lki) of a hidden object is the true card: Stack to Battlefield
+      15  deal: what is remembered (lki) of a hidden object is the true card: Stack to Hand
+      28  deal: what is remembered (lki) of a hidden object is the true card: Stack to Library
+       1  field empty in shown, not before nor after: activated_sources at ChooseCard ability of Scavenger's Talent
+       1  field empty in shown, not before nor after: granters at YouMay ability of Pseudodragon Familiar
+      25  field empty in shown, not before nor after: stack at LegendRule no stack
+       7  known in a library just shuffled: 1 card(s)
+       2  known in a library just shuffled: 2 card(s)
+       3  known in a library just shuffled: 4 card(s)
+       1  option names a card the seat doesn't know: PriorityAction Hand Infuse
+       2  option names a card the seat doesn't know: PriorityAction Hand no stack
+       1  option names a card the seat doesn't know: Scry Library ability of Planetarium of Wan Shi Tong
+       1  option names an object not in shown: ChooseCard Academic Probation
+       1  option names an object not in shown: ChooseCard Ancient Vendetta
+       3  option names an object not in shown: ChooseCard Anointed Peacekeeper
+       1  option names an object not in shown: ChooseCard Declaration of Naught
+       8  option names an object not in shown: ChooseCard Disruptor Flute
+       1  option names an object not in shown: ChooseCard Jetsam
+       2  option names an object not in shown: ChooseCard Kai Winn, Faithless Leader
+       2  option names an object not in shown: ChooseCard Lammastide Weave
+       1  option names an object not in shown: ChooseCard Lost Legacy
+       1  option names an object not in shown: ChooseCard Necromentia
+       4  option names an object not in shown: ChooseCard Phyrexian Revoker
+       1  option names an object not in shown: ChooseCard Pithing Needle
+       1  option names an object not in shown: ChooseCard Skyseer's Chariot
+       1  option names an object not in shown: ChooseCard Sorcerous Spyglass
+       1  option names an object not in shown: ChooseCard Spoils of the Vault
+       4  option names an object not in shown: ChooseCard ability of Diviner's Lockbox
+       3  option names an object not in shown: ChooseCard ability of Vexing Arcanix
+       2  relist differs from the question itself at PriorityAction (the test's own trust)
+      26  serials: a live object's number changed
+       9  serials: a token's or ability's number lives on in another object
+      68  serials: gone object's old id doesn't tell it
+       1  shown stack lacks another entry of before: CastFromExile now Some(Graveyard)
+       6  shown stack lacks another entry of before: ChooseCard now Some(Graveyard)
+       1  shown stack lacks another entry of before: CopyTarget now Some(Graveyard)
+       1  shown stack lacks another entry of before: Discard now Some(Graveyard)
+       1  shown stack lacks another entry of before: Scry now Some(Exile)
+       2  shown stack lacks another entry of before: Scry now Some(Graveyard)
+       1  shown stack lacks another entry of before: Surveil now Some(Graveyard)
+       2  shown stack lacks another entry of before: TopOrBottom now Some(Graveyard)
+       3  shown stack lacks another entry of before: YouMay now Some(Graveyard)
+      21  shown stack lacks the top entry of before: ChooseCard now Some(Stack)
+      32  shown stack lacks the top entry of before: ChooseColor now Some(Stack)
+      18  shown stack lacks the top entry of before: ChooseOption now Some(Stack)
+       1  shown stack lacks the top entry of before: ChooseReplacement now None
+      49  shown stack lacks the top entry of before: ChooseType now Some(Stack)
+       6  shown stack lacks the top entry of before: LegendRule now None
+      87  shown stack lacks the top entry of before: LegendRule now Some(Battlefield)
+       2  shown stack lacks the top entry of before: LegendRule now Some(Graveyard)
+
+real	0m57.113s
+user	2m3.815s
+sys	0m0.624s
+=== boards1
+-- counts
+   2968637  attackers: declarations judged
+     27685  attackers: questions compared
+     55316  attackers: same game after
+        16  attackers: too many or not told
+      1023  blockers: asked one at a time
+  11001431  blockers: declarations judged
+     25517  blockers: questions compared
+     51010  blockers: same game after
+     41963  board questions BeginningOfCombat
+        10  board questions Cleanup
+     87317  board questions CombatDamage
+    145743  board questions DeclareAttackers
+     91884  board questions DeclareBlockers
+     68540  board questions End
+     64583  board questions EndOfCombat
+      7660  board questions FirstStrikeDamage
+     67123  board questions PostcombatMain
+        40  board questions Upkeep
+     30000  boards
+     29987  boards to the end of the turn
+   1969188  damage: divisions judged
+     17431  damage: questions compared
+     17431  damage: same game after
+     70843  lazy: lists left out
+-- faults: 11 kinds
+    2549  attack in the list, refused: CantPay
+     222  block in the list, refused: NotTogether
+     392  can_attack_now true but in no listed attack
+     375  can_block_pair and now true but in no listed block (min 1 max None tax false)
+       9  can_block_pair and now true but in no listed block (min 1 max None tax true)
+       8  can_block_pair and now true but in no listed block (min 1 max Some(1) tax false)
+     796  can_block_pair and now true but in no listed block (min 2 max None tax false)
+       2  can_block_pair and now true but in no listed block (min 2 max None tax true)
+      13  can_block_pair and now true but in no listed block (min 2 max Some(1) tax false)
+      83  can_block_pair and now true but in no listed block (min 3 max None tax false)
+    2658  damage accepted, not in the list
+=== boards2
+-- counts
+   3027651  attackers: declarations judged
+     27661  attackers: questions compared
+     55264  attackers: same game after
+      5432  attackers: too dear, and the lists left some at home
+        21  attackers: too many or not told
+      1063  blockers: asked one at a time
+  11113372  blockers: declarations judged
+     25503  blockers: questions compared
+     50965  blockers: same game after
+     42182  board questions BeginningOfCombat
+         5  board questions Cleanup
+     88009  board questions CombatDamage
+    145670  board questions DeclareAttackers
+     91890  board questions DeclareBlockers
+     68429  board questions End
+     64723  board questions EndOfCombat
+      7446  board questions FirstStrikeDamage
+     67120  board questions PostcombatMain
+        34  board questions Upkeep
+     30000  boards
+     29985  boards to the end of the turn
+   2152330  damage: divisions judged
+      1072  damage: list of one
+     17414  damage: questions compared
+     17414  damage: same game after
+     70800  lazy: lists left out
+-- faults: 10 kinds
+    5594  attack in the list, refused: CantPay
+     241  block in the list, refused: NotTogether
+     366  can_attack_now true but in no listed attack
+     456  can_block_pair and now true but in no listed block (min 1 max None tax false)
+       8  can_block_pair and now true but in no listed block (min 1 max None tax true)
+      17  can_block_pair and now true but in no listed block (min 1 max Some(1) tax false)
+     826  can_block_pair and now true but in no listed block (min 2 max None tax false)
+       9  can_block_pair and now true but in no listed block (min 2 max Some(1) tax false)
+      82  can_block_pair and now true but in no listed block (min 3 max None tax false)
+       2  damage accepted, not in the list
+=== boards3
+-- counts
+      8119  attackers: asked one at a time
+   2832433  attackers: declarations judged
+     97428  attackers: one by one compared
+     10995  attackers: one by one, same game after
+      4220  attackers: questions compared
+      8429  attackers: same game after
+      1629  attackers: too dear, and the lists left some at home
+       442  attackers: too many or not told
+     25615  blockers: asked one at a time
+   1845604  blockers: declarations judged
+    307380  blockers: one by one compared
+     32847  blockers: one by one, same game after
+      2359  blockers: questions compared
+      4716  blockers: same game after
+     12748  board questions BeginningOfCombat
+         1  board questions Cleanup
+     31521  board questions CombatDamage
+     57289  board questions DeclareAttackers
+     47353  board questions DeclareBlockers
+     15789  board questions End
+     13945  board questions EndOfCombat
+      4180  board questions FirstStrikeDamage
+     13715  board questions PostcombatMain
+         8  board questions Upkeep
+      6000  boards
+      5501  boards to the end of the turn
+   2998812  damage: divisions judged
+       489  damage: list of one
+      8019  damage: questions compared
+      8019  damage: same game after
+     19295  lazy: lists left out
+-- faults: 17 kinds
+    1739  attack in the list, refused: CantPay
+       2  attack one by one: not possible (no Done or target) but direct accepted
+       1  attack one by one: possible but direct Begun
+    1081  attack: another game than one by one
+      45  block in the list, refused: NotTogether
+      82  block one by one: not possible () but direct accepted
+       7  block one by one: not possible (not offered) but direct accepted
+       1  block one by one: possible but direct Begun
+     248  block: another game than one by one
+     202  can_attack_now true but in no listed attack
+       3  can_block_pair and now false but in a listed block (min 1 max None tax false)
+     136  can_block_pair and now true but in no listed block (min 1 max None tax false)
+       3  can_block_pair and now true but in no listed block (min 1 max None tax true)
+     141  can_block_pair and now true but in no listed block (min 2 max None tax false)
+       4  can_block_pair and now true but in no listed block (min 2 max Some(1) tax false)
+      10  can_block_pair and now true but in no listed block (min 3 max None tax false)
+     108  damage accepted, not in the list
+=== boards-dbg
+-- counts
+    757482  attackers: declarations judged
+      7424  attackers: questions compared
+     14835  attackers: same game after
+       898  attackers: too dear, and the lists left some at home
+         4  attackers: too many or not told
+       335  blockers: asked one at a time
+   2982845  blockers: declarations judged
+      4020  blockers: one by one compared
+       658  blockers: one by one, same game after
+      6825  blockers: questions compared
+     13644  blockers: same game after
+     11225  board questions BeginningOfCombat
+     23505  board questions CombatDamage
+     38726  board questions DeclareAttackers
+     24770  board questions DeclareBlockers
+     18349  board questions End
+     17192  board questions EndOfCombat
+      1944  board questions FirstStrikeDamage
+     17844  board questions PostcombatMain
+        24  board questions Upkeep
+      8000  boards
+      7997  boards to the end of the turn
+    659582  damage: divisions judged
+       306  damage: list of one
+      4816  damage: questions compared
+      4816  damage: same game after
+     19132  lazy: lists left out
+-- faults: 11 kinds
+     898  attack in the list, refused: CantPay
+      79  block in the list, refused: NotTogether
+       1  block: another game than one by one
+      93  can_attack_now true but in no listed attack
+     115  can_block_pair and now true but in no listed block (min 1 max None tax false)
+       5  can_block_pair and now true but in no listed block (min 1 max None tax true)
+     207  can_block_pair and now true but in no listed block (min 2 max None tax false)
+       1  can_block_pair and now true but in no listed block (min 2 max None tax true)
+       2  can_block_pair and now true but in no listed block (min 2 max Some(1) tax false)
+      18  can_block_pair and now true but in no listed block (min 3 max None tax false)
+     100  damage accepted, not in the list
+=== pay-all
+-- counts
+   1500000  casts judged
+    719996  casts paid
+     19688  generic payments held against the order
+-- faults: 38 kinds
+       1  generic mana: another order than the rule's: tapped ["Birds of Paradise", "Drossforge Bridge"] in place of ["Mana Confluence", "Restless Anchorage"]
+      40  generic mana: another order than the rule's: tapped ["Birds of Paradise"] in place of ["Mana Confluence"]
+      35  generic mana: another order than the rule's: tapped ["Birds of Paradise"] in place of ["Restless Anchorage"]
+       6  generic mana: another order than the rule's: tapped ["City of Brass"] in place of ["Mana Confluence"]
+      15  generic mana: another order than the rule's: tapped ["City of Brass"] in place of ["Restless Anchorage"]
+       1  generic mana: another order than the rule's: tapped ["Copper Myr", "Thornwood Falls"] in place of ["Mana Confluence", "Restless Anchorage"]
+      23  generic mana: another order than the rule's: tapped ["Copper Myr"] in place of ["Mana Confluence"]
+      21  generic mana: another order than the rule's: tapped ["Copper Myr"] in place of ["Restless Anchorage"]
+      16  generic mana: another order than the rule's: tapped ["Darksteel Ingot"] in place of ["Mana Confluence"]
+      15  generic mana: another order than the rule's: tapped ["Darksteel Ingot"] in place of ["Restless Anchorage"]
+       1  generic mana: another order than the rule's: tapped ["Dimir Guildgate", "Llanowar Elves"] in place of ["Mana Confluence", "Restless Anchorage"]
+      27  generic mana: another order than the rule's: tapped ["Dimir Guildgate"] in place of ["Mana Confluence"]
+      21  generic mana: another order than the rule's: tapped ["Dimir Guildgate"] in place of ["Restless Anchorage"]
+      11  generic mana: another order than the rule's: tapped ["Drossforge Bridge"] in place of ["Mana Confluence"]
+      15  generic mana: another order than the rule's: tapped ["Drossforge Bridge"] in place of ["Restless Anchorage"]
+       1  generic mana: another order than the rule's: tapped ["Dryad Arbor", "Manalith"] in place of ["Mana Confluence", "Mana Confluence"]
+      20  generic mana: another order than the rule's: tapped ["Dryad Arbor"] in place of ["Mana Confluence"]
+      16  generic mana: another order than the rule's: tapped ["Dryad Arbor"] in place of ["Restless Anchorage"]
+       1  generic mana: another order than the rule's: tapped ["Llanowar Elves", "Manalith"] in place of ["Mana Confluence", "Restless Anchorage"]
+       1  generic mana: another order than the rule's: tapped ["Llanowar Elves", "Thornwood Falls"] in place of ["Restless Anchorage", "Restless Anchorage"]
+      71  generic mana: another order than the rule's: tapped ["Llanowar Elves"] in place of ["Mana Confluence"]
+      60  generic mana: another order than the rule's: tapped ["Llanowar Elves"] in place of ["Restless Anchorage"]
+       8  generic mana: another order than the rule's: tapped ["Lotus Petal"] in place of ["Mana Confluence"]
+       3  generic mana: another order than the rule's: tapped ["Lotus Petal"] in place of ["Restless Anchorage"]
+       1  generic mana: another order than the rule's: tapped ["Manalith", "Savai Triome"] in place of ["Mana Confluence", "Restless Anchorage"]
+      31  generic mana: another order than the rule's: tapped ["Manalith"] in place of ["Mana Confluence"]
+      30  generic mana: another order than the rule's: tapped ["Manalith"] in place of ["Restless Anchorage"]
+       7  generic mana: another order than the rule's: tapped ["Restless Anchorage"] in place of ["Mana Confluence"]
+       8  generic mana: another order than the rule's: tapped ["Savai Triome"] in place of ["Mana Confluence"]
+      11  generic mana: another order than the rule's: tapped ["Savai Triome"] in place of ["Restless Anchorage"]
+      33  generic mana: another order than the rule's: tapped ["Thornwood Falls"] in place of ["Mana Confluence"]
+      24  generic mana: another order than the rule's: tapped ["Thornwood Falls"] in place of ["Restless Anchorage"]
+       7  generic mana: another order than the rule's: tapped ["Treasure"] in place of ["Mana Confluence"]
+       9  generic mana: another order than the rule's: tapped ["Treasure"] in place of ["Restless Anchorage"]
+      15  generic mana: another order than the rule's: tapped ["Underground Sea"] in place of ["Mana Confluence"]
+      14  generic mana: another order than the rule's: tapped ["Underground Sea"] in place of ["Restless Anchorage"]
+    1883  more sacrificed than needed
+       3  more tapped than needed
+=== pay-fdn
+-- counts
+   1500000  casts judged
+    560164  casts paid
+     32926  generic payments held against the order
+-- faults: 4 kinds
+      79  generic mana: another order than the rule's: tapped ["Llanowar Elves"] in place of ["Bloom Tender"]
+      12  generic mana: another order than the rule's: tapped ["Treasure"] in place of ["Bloom Tender"]
+      24  generic mana: another order than the rule's: tapped ["Treasure"] in place of ["Elvish Archdruid"]
+    1061  more sacrificed than needed
+=== pay-all-dbg
+-- counts
+    200000  casts judged
+     96466  casts paid
+      2646  generic payments held against the order
+-- faults: 26 kinds
+       6  generic mana: another order than the rule's: tapped ["Birds of Paradise"] in place of ["Mana Confluence"]
+       8  generic mana: another order than the rule's: tapped ["Birds of Paradise"] in place of ["Restless Anchorage"]
+       1  generic mana: another order than the rule's: tapped ["City of Brass"] in place of ["Restless Anchorage"]
+       3  generic mana: another order than the rule's: tapped ["Copper Myr"] in place of ["Mana Confluence"]
+       5  generic mana: another order than the rule's: tapped ["Copper Myr"] in place of ["Restless Anchorage"]
+       1  generic mana: another order than the rule's: tapped ["Darksteel Ingot"] in place of ["Mana Confluence"]
+       3  generic mana: another order than the rule's: tapped ["Darksteel Ingot"] in place of ["Restless Anchorage"]
+       4  generic mana: another order than the rule's: tapped ["Dimir Guildgate"] in place of ["Mana Confluence"]
+       3  generic mana: another order than the rule's: tapped ["Dimir Guildgate"] in place of ["Restless Anchorage"]
+       2  generic mana: another order than the rule's: tapped ["Drossforge Bridge"] in place of ["Mana Confluence"]
+       3  generic mana: another order than the rule's: tapped ["Dryad Arbor"] in place of ["Mana Confluence"]
+       1  generic mana: another order than the rule's: tapped ["Dryad Arbor"] in place of ["Restless Anchorage"]
+      10  generic mana: another order than the rule's: tapped ["Llanowar Elves"] in place of ["Mana Confluence"]
+      10  generic mana: another order than the rule's: tapped ["Llanowar Elves"] in place of ["Restless Anchorage"]
+       7  generic mana: another order than the rule's: tapped ["Manalith"] in place of ["Mana Confluence"]
+       9  generic mana: another order than the rule's: tapped ["Manalith"] in place of ["Restless Anchorage"]
+       1  generic mana: another order than the rule's: tapped ["Restless Anchorage"] in place of ["Mana Confluence"]
+       4  generic mana: another order than the rule's: tapped ["Savai Triome"] in place of ["Mana Confluence"]
+       1  generic mana: another order than the rule's: tapped ["Savai Triome"] in place of ["Restless Anchorage"]
+       6  generic mana: another order than the rule's: tapped ["Thornwood Falls"] in place of ["Mana Confluence"]
+       4  generic mana: another order than the rule's: tapped ["Thornwood Falls"] in place of ["Restless Anchorage"]
+       1  generic mana: another order than the rule's: tapped ["Treasure"] in place of ["Mana Confluence"]
+       1  generic mana: another order than the rule's: tapped ["Treasure"] in place of ["Restless Anchorage"]
+       1  generic mana: another order than the rule's: tapped ["Underground Sea"] in place of ["Mana Confluence"]
+       2  generic mana: another order than the rule's: tapped ["Underground Sea"] in place of ["Restless Anchorage"]
+     265  more sacrificed than needed
+
+real	0m3.773s
+user	0m3.081s
+sys	0m0.121s
+=== pay-fdn-dbg
+-- counts
+    200000  casts judged
+     74667  casts paid
+      4398  generic payments held against the order
+-- faults: 4 kinds
+       6  generic mana: another order than the rule's: tapped ["Llanowar Elves"] in place of ["Bloom Tender"]
+       2  generic mana: another order than the rule's: tapped ["Treasure"] in place of ["Bloom Tender"]
+       9  generic mana: another order than the rule's: tapped ["Treasure"] in place of ["Elvish Archdruid"]
+     181  more sacrificed than needed
+
+real	0m2.560s
+user	0m2.207s
+sys	0m0.114s
+=== det-fdn-dbg
+3702 decks, 13 with a card not in the pool
+hash of all games 234cd57ed10fb3d8
+-- counts
+       585  clones moved between threads
+       600  games
+       600  games to the end
+    407126  questions
+-- faults: 0 kinds
+
+real	0m15.823s
+user	0m15.082s
+sys	0m0.261s
+=== det-rnd-dbg
+hash of all games 4c7203e0598035de
+-- counts
+       577  clones moved between threads
+       599  games
+       595  games to the end
+    429193  questions
+-- faults: 1 kinds
+       1  PANIC mid-event decision without a snapshot: ChooseCard at replace.rs:3845
+
+real	4m30.867s
+user	3m34.515s
+sys	0m0.791s

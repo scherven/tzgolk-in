@@ -1,0 +1,13 @@
+deck of 40, 19 different cards, 20000 seeds; deviations in standard deviations of chi square, |x| under 4 is chance
+serial -> card: worst 1.77, median -0.18
+serial -> place (hand, then library): worst 2.81, median 0.33
+serial -> in the opening hand: 0.23
+neighbours in the deck with neighbouring serials: 1.9552 a game, by chance 1.9500
+place in hand -> card: worst 2.16
+object ids of player 1's hidden cards: 40 seen, 40 always the same card (so an id TELLS its card)
+id -> card: worst 129997.0, median 41108.1
+deals: place -> card over 1,500 deals each: 7236 places, worst 4.93 sd, 45 above 3 sd (chance: about 36)
+searches: 16 with 3 or more options, in 16 the options stand in the library's order
+-- counts
+-- faults: 0 kinds
+starting player: 4000 seeds, 2004 drawn for player 0, 0 with other shuffles or another starter than given

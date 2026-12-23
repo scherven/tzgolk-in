@@ -40,6 +40,85 @@ When they hold, the small tests (`2026-12-22-mtg-model-small-tests`, arms and ru
 ## Results
 Started 2026-12-22, about 15:00.
 
+**Tools** (commits ca892e7, adc6d54). Runs, matches, reports and code sync work with both programs, and none mixes them silently.
+- `selfplay/tools/trainctl_test.py`: 26 tests pass, with two computers played on the Mac: first set-up of Antikythera on the second one, cut-off attempts, own commits and edits kept, PC update with a stand-in for cargo, runs changing hands. Six deliberate faults in the sync were each caught.
+- `mtg/tools/engine_tools_test.py`: 14 tests pass. For phase, `model_tests.py` writes the same arms and matches as before, plus one check of the programs.
+- The real Antikythera checkout (33,496 files) came over in 3 s between two folders on the Mac, with no file different.
+- Not tested: anything on Windows, and a real `aky-play`, which didn't exist yet. A two-iteration trial used phase's `mtg-play` under that name.
+- Found on the way: sampled games that hit phase's clock were shown as "unknown" on the dashboard; now as `time_cap`.
+
+**Tools, after an outside check** (18:00, commits c642ea5 and 22f0b65). The check found 16 faults: the tools told the engines apart by program name only, so an old build or another engine commit could play unnoticed. All are fixed, each with a test.
+- Programs now say what they were built from (`aky-play built`), and `start`, `switch`, helpers and the PC update compare that with the checkouts. The tools follow the engine folder that `mtg/Cargo.toml` names.
+- `trainctl_test.py`: 45 tests pass; `engine_tools_test.py`: 23. Putting 24 of the old faults back one at a time, each was caught (`code/tools/mutate.py`).
+- `mtg-play` plays as before: the arenas of `arenas.sh` (one thread) are equal byte for byte, the spec but for the new `sources`.
+- Tried for real on the Mac: the layer checkout came over to a second folder and server in 4 s with the same content; the trainer ran 4 iterations of 30 games with `mtg-play` and wrote down a change of program.
+- Not tested: anything on Windows, an iteration with `aky-play` (its games aren't written yet), and phase's new notes for games that end stuck, rejected or at the decision cap (none came up). No server was restarted; what to restart is in `mtg/ENGINE_SWITCH.md`.
+
+**Layer, skeleton** (`mtg/aky`, 16:10; module map, contracts and six work packages in `mtg/aky/README.md`). It compiles; the bodies are still to be written.
+- `mtg-play` is unchanged by it: with the shared maths of `mtg-ai` opened up, 120 games with fixed seeds (heuristic against random, floor against floor_random; one thread) give logs and results equal byte for byte, and the same spec and entities. Script: `code/architect/arenas.sh`.
+- Speed of the bare engine in our workspace, 4,000 random FDN games on one thread, median of three: 0.70 ms a game in its own workspace (`code/architect/standalone`), 0.79 with our release profile, 0.73 with one codegen unit for the engine alone (chosen). Same games in all three.
+- The engine has no Cruel Tutor and no Empty City Ruse, so floor puzzles F20 and F23 can't be played yet; F15 asks to take back a cast. Without the two cards at most 28 of the 31 floor puzzles can pass, not the 31 of decision rule 3.
+- 475 of 137,444 human decks name a card the engine lacks.
+
+**Layer, skeleton, after an outside check** (18:30, commits 95912c8 to 2a314ac). The check found 24 problems in the contracts and tests; none is left open in them, but what they check is still mostly unwritten.
+- `mtg-play` is unchanged by the skeleton: 60 arena games in five setups equal byte for byte; in 24 recorded games with 2,986 decisions every input equal but for the order of the sparse ids (it differs between two runs of one program too), log probabilities within 6e-5. Scripts: `code/critic-skeleton`.
+- The worst: the leak check compared a copy of the game's own decision with itself, so it couldn't fail. It now reads options, inputs and floor verdict anew from the dealt world's engine, and fails if hidden cards don't change.
+- 73 positions reach every kind of question FDN's cards ask, 28 of the engine's 48; the other 20 no FDN card asks; shown on the bare engine (`mtg/aky/tests/positions.rs`). Not yet shown on phase.
+- Puzzles on phase again, agent `floor`, three runs each: floor 31/31, flash 4/4, easy 20/20, medium 16/20 (not M05, M12, M16, M18), hard 16/20 (not H05, H06, H09; H17 in one run of three), open 6/6. By name in `mtg/aky/tests/puzzles-phase.json`; the test goes by name, not by number.
+- F15 can't pass on the new engine whatever is built (casts can't be taken back), so decision rule 3's 31/31 can't be met to the letter: at most 30. The user had it taken out of the set (2026-12-22, about 21:00: "get rid of the puzzle that doesn't work anymore"), so the floor set is now 30 puzzles, and rule 3 asks for 30/30. Phase solved it 3 times of 3; its other results are unchanged.
+
+**Floor: rules, sure losses, puzzles** (W6, 19:00, commits 4a48791 to the one with this text). The rules are shown to be phase's; sure losses and puzzles are written but have never run, since the layer isn't there yet.
+- Rules: 1,500 of phase's games (heuristic, random and floor players, seeds 1001 to 2500), 171,425 decisions with a choice, judged by phase's floor and by ours on the view of the same decision: **0 differences** in bans, forced plays, advice, their reasons and their order. The board's count, "idle", "can answer" and "by the numbers" are equal at each of them too. Ours used phase's look-aheads, so this proves the rules and the view, not our look-ahead (W5) or our doom.
+- Every reason of the floor came up (rarest: `loses_now` 11 times, `lethal_attack` as a forced play 14) but `play_first`, which is never asked here. 545 decisions a view can't hold (phase's payment questions, both kinds expected) weren't judged. Six games hit phase's clock.
+- The comparison can fail: eight small faults put into the view are each noticed within 12 games.
+- Sure losses: 14 positions with what must be called lost; phase's doom says exactly that. Ours is waiting to be run on them (`mtg/aky/tests/doom.rs`).
+- Puzzles: all 101 but F20 and F23 (cards missing) can be set up on the bare engine; goals are tested by hand-made ends. None has been played.
+- `mtg-play` is unchanged by opening five more functions of the floor: arenas equal byte for byte, the spec but for `sources`. Script and counts: `code/w6-floor`.
+
+**Check of W6** (floor rules, sure losses, puzzles; by an agent that hadn't written them, 20:45, commits be6822e to the one with this text). No error was found in what the rules say. The sure losses missed some (never a false one), now mended. Holes were found in how all that was shown, and are closed. Scripts and counts: `code/w6-check`.
+- The builder's comparison never saw the plays the floor forces, nor most bans that leave one option: its floor players had the floor in the game, which plays those by itself. Now no seat has. Steps are made from our view instead of taken from phase; decisions with a Treasure to pay with are judged too; phase's AI, mixed pairs and nets play as well; and there are crowded boards of random cards with 1 to 8 life, where the rare rules speak.
+- Rules again, new seeds: 6,000 boards, 1,000 games of five pairs, 150 games with an old net: 262,623 decisions, 260,779 with a choice judged by both, **0 differences**. Rarest reasons now: `lethal_attack` forced 22 times, `loses_now` 85, `wins_now` forced 104. Not judged: 802 questions about mana, which only phase asks.
+- 17 small faults planted in the view: all noticed. (First strike, counters, mana value and summoning sickness aren't read by the floor.)
+- Sure losses had never run. With a rough stand-in for the layer in a private copy they do: the 14 positions come out right, 5 new ones too (a creature sacrificed for mana, one that blocks two, a counterspell to be drawn). 30,000 random boards with an attack or a burn spell, 10,096 of them the same question on both (two named boards counted once per run): 2,359 options dead on both, 168 on phase alone, 62 here alone. Phase alone: in 160 every option is lost here, and then none is called dead; in 8 our 400 questions don't suffice, with 100,000 we say the same. The test proves one of the two for each. Here alone, where looked at (10): true losses behind a payment phase doesn't look through. Each option we call dead was played on 200 times by chance: 485,200 games, none survived.
+- A mistake of the check itself: its random boards test first failed (28 on phase alone, limit a twentieth of what both see), and the limit was raised to a tenth after a look at 7 boards. Put right the same evening by the proof per option above. That showed what the limit had hid: this engine asks for the order of my triggers when several creatures die at once, which counted as "may live". Now every order is looked at.
+- Puzzles, same stand-in, whole program: `heuristic` and `allin` pass the same puzzles as on phase but for F20 and F23 (cards missing), F08 and F26 (need the look-ahead) and H17 (3 of 3 here, 1 of 3 on phase; both targets score the same, so the first in the list is taken, and on phase the order follows the shuffled card numbers). All 99 start from phase's board, field by field.
+- Errors planted in the code: 53, one at a time. The builder's and the first new tests missed 13, of which 8 have a test now. 5 still go unseen: 3 change nothing that can be seen (a second look at the damage step, which split comes first, attacks at planeswalkers), one needs 30 mana for X (only its small function has a test), and one, a drawn game counted as a loss, has no test.
+- `check floors` called a position equal when no option of one side had the other's words, so that nothing was compared: 23 of 74 with the stand-in. It is a difference now.
+- One panic in a look-ahead cost the whole verdict; on phase only that option's. As on phase now, counted as before.
+- **Still open**: all of this about sure losses, puzzles and `check floors` is with a stand-in, not W3's layer, W4's game and W5's look-ahead. The tests are in the repository, ignored until those are there.
+
+**Encoder** (work package W2, 19:30, commits 169a3b7 to dd772d2). The inputs made from a `View` are phase's own on every decision compared.
+- `aky-play check encoder`, 4 x 2,000 phase games (seeds 0 and 10000 as it is, 2000 and 12000 with `MTG_COMBAT_OBS=1`; heuristic with 10% random moves, random, modes STEPS and FLOOR on both seats): 943,936 decisions and 2.78 million rows, no difference in any byte, sparse id, action id, critic input or heuristic score. 284,680 of them steps of an attack or block, 196,924 with the floor's advice, 11,918 with options struck; 469,464 asked without a floor were compared once more with advice made up. 41 kinds of question; two came up once only (`CastingVariantChoice`, `ReplacementChoice`).
+- The last 2 x 2,000 games also compared the fixed parts of each declaration field by field, and at 200,706 decisions the view read anew from a world of the game (`from_phase::position`, which the reader's tests use): all equal.
+- 2,936 decisions (0.3%) can't be put in a view and weren't compared: 1,760 with a payment mode, 1,176 mana payments, both foreseen. In 236 rows phase leaves out a number that equals a card's id; we write it in games, as decided.
+- Can the check fail? 18 errors planted one at a time (`code/encoder/mutants.py`): 14 found by the games, 3 by unit tests. One can't be found: owner or controller of a card in exile, never different in these games.
+- FDN's games never showed a creature kept from attacking, damage "as though unblocked" or a face-down card. The first two have a unit test with a board made by hand, not a comparison with phase; the third has none.
+- Speed with the computer busy (load 23 to 38), one thread: 4.2 to 5.4 us per decision for ids, scores and all inputs, phase 17 to 21. With less load, on three threads, 2.6 to 3.5. The target of 4 us has yet to be measured on a quiet computer.
+- The golden file (299 decisions, 2.7 MB) isn't in git: `*.jsonl` is ignored, and its decks come from the human deck data. `aky-play check golden --games 400` makes the same file again.
+
+**Layer: the reader** (W1, 19:45, commits 3cb021a to the one with this text). The same position in both engines gives equal views, wherever it can be tested without the layer's own part (W3), which isn't written yet.
+- Tables: all 285 FDN cards the engine had read the same in play, hand, graveyard and exile, but for one named field of Quilled Greatwurm; 228 abilities carry phase's number.
+- Positions: 74 with a phase side, all asked as written there, all views equal field by field. The question's name, the options, the mulligans and what was decided before came from phase. The two acceptance tests that go through the layer (`both_engines_give_the_same_view`, `a_view_holds_nothing_hidden`) **don't pass yet**: they stop at W3's `todo!`.
+- 3,000 crowded boards of random cards (main phase, attack, block, after it): no difference. 4,000 boards on which one side casts its hand: 27,600 views at 21 kinds of question, no difference; 2,513 boards came to their end, the rest stopped where the engines ask different things. Lists: `results/reader/`.
+- Casting found two faults of the reader that no still board showed, both mended: a spell's effect waiting on one creature (Fleeting Flight, Fiery Annihilation) counts as a rule of it, "if it was kicked" doesn't on a token.
+- Nothing hidden: the engine dealt a world at each of those 27,600 questions, 20,559 with another hand; no view changed.
+- Left out of the comparison and counted: which of several mana sources a cost taps (14% of the views; the engine doesn't tap in phase's order yet), the order after a shuffle, and three boards where the rules differ (two faults of phase: Authority of the Consuls, Embercleave under protection from red; Progenitus milled, accepted).
+- Speed: 2.9 us a view plus 0.5 us for the state shown, 200 random games, one thread on a busy Mac; the target was 3 us for the view.
+- Two more deliberate differences got a row in `mtg/ENGINE_SWITCH.md`: Banner of Kinship while its type is asked, and the other player's triggers while I order mine.
+- Tests: `mtg/aky/tests/{tables,reader,boards,reading}.rs`.
+
+**Layer: questions and options** (W3, 23:00, commits 0f12b08 to the one with this text). Whole random games run through it, with every question known. Not yet checked by another agent.
+- 1,000 random games (half with people's decks, half with any 24 cards), and 3,000 with people's decks: every move accepted, no unknown question, a look-ahead copy with the same moves at every seventh question. 27.4 turns and 662 engine steps a game (reading notes: 26.3 and 633). Counts by kind, and why some differ: `mtg/aky/README.md`, W3.
+- The 1,000 games found nothing more; the 3,000 found one card outside the table (Sun-Blessed Healer returning an Aura), mended by asking what the effect does, not which card it is.
+- Attacks and blocks that aren't legal as wished: 1,500 boards of awkward creatures on both engines, 9,987 such attacks and 1,045 such blocks, all made into what phase makes of them. The first run differed in 82 declarations of 11,926 (300 boards), three faults of ours, mended. With FDN's cards only one of them can come up: two creatures that must attack (Flamewake Phoenix, Juggernaut) and a planeswalker to attack.
+- **Two tests wait for the engine** and are marked so: a search for "a card" can still find nothing, and Flamewake Phoenix's {R} is offered to a player who can't pay it.
+- Speed: 13.4 us to go on to a question and list it, computer busy, so no valid figure; the target was 3. By the count, 4.6 steps of the engine for each question.
+- Three more deliberate differences got a row in `mtg/ENGINE_SWITCH.md`: the unpayable offer, triggers whose order can't matter, blocks beside a creature that must block.
+
+**Rules, before the first full round** (17:20). Six readers checked all 286 FDN cards against their text; a tester (`code/rules/`) plays random boards in both engines.
+- Fixed on `tzgolk/base` (189b40e7 to 6b1d48ca): "artifact, enchantment, or creature with ..." (13 cards wrong in the whole pool), searches for "a card" that could find nothing (63 searches), Temporal Manipulation added, an adjective said once before a list of subtypes (8 cards, none of ours). Antikythera's tests: same 164 pass; scenarios 32,038 before, 32,081 after, 0 failed. One of its own scenarios relied on the last fault and was corrected. Scripts: `code/rules-known-faults`.
+- Tester, 9,000 positions (seeds 100, 200, 201), about 196,000 end positions: nine more faults of Antikythera, first among them lifelink on several creatures counted as several gains; five of phase. The readers found 34 suspects, some of them the same. None of these counts as fixed until a round says so.
+- A usage limit stopped the work from about 16:25 to 17:20. Five more fixes were committed before it (eaace83f to abd9c382).
 
 ## Verdict
 

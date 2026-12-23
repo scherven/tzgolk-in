@@ -4,7 +4,9 @@
 usage: python3.12 mtg/tools/play_habits.py NET.safetensors --name hol-NN     # about 2 minutes
        python3.12 mtg/tools/play_habits.py --baseline                        # the players a net is compared with
 
-The player meets phase's AI in 400 recorded games: human FDN decks, and the same deals for every player. The games are
+The player meets phase's AI in 400 recorded games: human FDN decks, and the same deals for every player. They are played in
+phase for every net, also one that trained on Antikythera (aky-play), because phase's AI and the auditor's notes exist only
+there and the rows of the tables must stay comparable. The net reads and answers the same in both. The games are
 read once and deleted. A net trained on the rules floor always plays with it, so facts the floor enforces show as zero.
 
 Obvious mistakes are the notes of the floor's auditor (mtg/ai/src/floor.rs), counted once a turn and per 100 games.

@@ -139,6 +139,9 @@ pub fn main<G: Game>() {
             if let Some(e) = G::entities() {
                 j["entity"] = e.header_json();
             }
+            if let Some(b) = G::built_from() {
+                j["sources"] = b;
+            }
             println!("{}", serde_json::to_string_pretty(&j).unwrap())
         }
         "entities" => {
@@ -227,7 +230,7 @@ impl<G: Game> Agent<G> {
         match self {
             Agent::Net(n, ..) | Agent::Search(n, _) => n.mode,
             Agent::Bot(_, m) => *m,
-            Agent::Random => 0,
+            Agent::Random => G::bot_mode("random"),
         }
     }
     pub fn policy(&self) -> Policy<'_, G> {

@@ -20,6 +20,9 @@ per layer and times each update on 20 minibatches, scaled up (update time is
 proportional to the minibatches trained); --full plays 3 with a warm-up and
 whole updates (about 3x longer, same numbers within noise).
 
+play is timed on phase (mtg-play). For the same on Antikythera (aky-play) ask for
+it: `--real --layers play-aky`. It gets a column of its own, never play's.
+
 Needs the layer binaries (target.nosync/iter or release: mtg-draft, mtg-build,
 mtg-play), python with torch and numpy, and the format's card data. Uses
 MTG_HUMAN_DECKS / MTG_HUMAN_POOLS / MTG_DECK_MODEL when set (or found in
@@ -49,6 +52,7 @@ from model import Net, entity_table, export  # noqa: E402
 
 EXE = ".exe" if os.name == "nt" else ""
 LAYERS = [("draft", 8), ("build", 1), ("play", 2)]
+PROGRAMS = {"play-aky": "aky-play"}  # the other layers: mtg-LAYER
 
 
 def ram_gb() -> float:
@@ -95,13 +99,13 @@ def find_bin(name: str, prefer: str | None = None) -> Path:
     if prefer:
         p = MTG / "target.nosync" / prefer / (name + EXE)
         if not p.exists():
-            raise SystemExit(f"no {p}: cargo build --profile {prefer} -p mtg-ai")
+            raise SystemExit(f"no {p}: cargo build --profile {prefer} --bin {name}")
         return p
     found = [p for prof in ("release", "iter") if (p := MTG / "target.nosync" / prof / (name + EXE)).exists()]
     if found:
         return max(found, key=lambda p: p.stat().st_mtime)
     raise SystemExit(f"no {name}{EXE} in target.nosync/release or iter: build it first "
-                     "(cargo build --profile iter -p mtg-ai)")
+                     f"(cargo build --profile iter --bin {name})")
 
 
 def collect(bin_: Path, net: Path, games: int, players: int, threads: int, out: Path, env: dict) -> dict:
@@ -153,10 +157,10 @@ def real(a, env: dict) -> dict:
     a training run would see here. The first iteration is warm-up."""
     out = {}
     py = sys.executable
-    for layer, players in LAYERS:
-        if a.layers and layer not in a.layers:
+    for layer, players in LAYERS + [("play-aky", 2)]:
+        if layer not in (a.layers or [l for l, _ in LAYERS]):
             continue
-        b = find_bin(f"mtg-{layer}", prefer=a.profile)
+        b = find_bin(PROGRAMS.get(layer, f"mtg-{layer}"), prefer=a.profile)
         rd = Path(tempfile.mkdtemp(prefix=f"mtg-bench-{layer}-"))
         cmd = [py, str(MTG.parent / "selfplay" / "train" / "ppo.py"), "--bin", str(b), "--run", str(rd),
                "--players", str(players), "--games", str(a.games), "--iters", str(a.iters),
@@ -216,9 +220,11 @@ def main():
     g.add_argument("--width", type=int, default=256)
     g.add_argument("--blocks", type=int, default=6)
     g.add_argument("--residual", action="store_true")
-    g.add_argument("--layers", nargs="*", help="only these layers (draft build play)")
+    g.add_argument("--layers", nargs="*", choices=[*(l for l, _ in LAYERS), *PROGRAMS], help="only these (default: draft build play)")
     g.add_argument("--profile", default="release", help="cargo profile of the binaries (training uses release)")
     a = ap.parse_args()
+    if a.layers and not a.real:
+        ap.error("--layers goes with --real")
     if a.compare is not None:
         compare(a.compare or sorted((MTG / "data.nosync" / "bench").glob("*.json")))
         return

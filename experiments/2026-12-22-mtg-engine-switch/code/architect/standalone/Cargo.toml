@@ -1,0 +1,17 @@
+# mtg/aky/src/speed.rs built as Antikythera builds itself (thin LTO, one unit), to compare with our workspace's build.
+[package]
+name = "aky-speed-alone"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+[dependencies]
+antikythera-core = { path = "../../../../../mtg/antikythera-layer.nosync/crates/antikythera-core" }
+antikythera-dsl = { path = "../../../../../mtg/antikythera-layer.nosync/crates/antikythera-dsl" }
+serde_json = "1"
+mimalloc = "0.1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

@@ -135,6 +135,11 @@ atomically each iteration, so rerunning the same command resumes.
 Ctrl-C (or SIGTERM, or a file DIR/STOP) once: stop after the current
 iteration. Twice (or DIR/STOP containing "now"): exit now (the last saved
 iteration is kept). selfplay/tools/trainctl.py moves runs between machines.
+
+The program (--bin) is copied to DIR/bin when a run starts, and the run goes on
+with that copy whatever is built later. --repin takes --bin instead. config.json
+has what the program says it was built from ("program"); every change of it, by
+--repin or by a move to another computer, goes into ppo.log and into "changes".
 """
 
 from __future__ import annotations
@@ -144,6 +149,7 @@ import hashlib
 import json
 import math
 import os
+import re
 try:
     import resource  # POSIX only
 except ImportError:
@@ -163,6 +169,7 @@ import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import shared_collect
+from program import check_program, take_program  # noqa: E402
 from model import EXPORTED, Net, check_game, entity_table, export, replace_file  # noqa: E402
 from shards import DevRagged, Ragged, concat_iterations, load_iteration  # noqa: E402
 from league import League, Lifecycle, eval_name, resolve_spec  # noqa: E402
@@ -207,7 +214,7 @@ def say(msg: str, log: Path | None = None):
     line = f"{time.strftime('%F %T')}  {msg}"
     print(line, flush=True)
     if log:
-        with open(log, "a") as f:
+        with open(log, "a", encoding="utf-8") as f:
             f.write(line + "\n")
 
 
@@ -546,6 +553,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bin", required=True, help="the game layer's binary (spec/collect/arena)")
     ap.add_argument("--run", required=True, help="run directory (put it under a *.nosync dir)")
+    ap.add_argument("--repin", action="store_true", help="go on with --bin instead of the copy in DIR/bin (see above)")
     ap.add_argument("--players", type=int, default=2)
     ap.add_argument("--games", type=int, default=1000)
     ap.add_argument("--iters", type=int, default=None, help="default 300 for a new run; on resume, keeps the run's value unless given")
@@ -642,18 +650,23 @@ def main():
     ap.add_argument("--stop-at", type=float, default=None,
                     help="unix time: stop after the iteration that passes it (also respected on resume)")
     a = ap.parse_args()
+    began = time.time()
+    for f in (sys.stdout, sys.stderr):
+        f.reconfigure(errors="replace")  # Windows' own encoding lacks letters that card names have
     if a.past_every <= 0 or a.eval_every <= 0:
         ap.error("--past-every and --eval-every must be positive")
     signal.signal(signal.SIGINT, on_signal)
     signal.signal(signal.SIGTERM, on_signal)
 
     run = Path(a.run).resolve()
+    prog, pinned, spec = check_program(run, Path(a.bin), a.repin)  # before anything in the folder is touched
     (run / "nets").mkdir(parents=True, exist_ok=True)
     (run / "games").mkdir(exist_ok=True)
     (run / "iters").mkdir(exist_ok=True)
     log = run / "ppo.log"
     (run / "ppo.pid").write_text(str(os.getpid()))
-    (run / "STOP").unlink(missing_ok=True)
+    if (run / "STOP").exists() and (run / "STOP").stat().st_mtime < began:
+        (run / "STOP").unlink(missing_ok=True)  # an order to an earlier trainer, not to this one
     watch_stop_file(run / "STOP")
 
     # launchd's default limit (256 open files) is too low for collect with many threads.
@@ -662,23 +675,12 @@ def main():
         want = 8192 if hard == resource.RLIM_INFINITY else min(8192, hard)
         if soft < want:
             resource.setrlimit(resource.RLIMIT_NOFILE, (want, hard))
-    # Pin the game binary: a rebuild elsewhere can't change this run.
-    pinned = run / "bin" / Path(a.bin).name
-    if not pinned.exists():
-        pinned.parent.mkdir(exist_ok=True)
-        shutil.copy2(a.bin, pinned)
-    spec = json.loads(subprocess.run([str(pinned), "spec"], capture_output=True, text=True, check=True).stdout)
-    ent_rows = entity_table(pinned, run / "entities.f32", spec)
-    spec_path = run / "spec.json"
-    if spec_path.exists():
-        old = json.loads(spec_path.read_text())
-        for k in ("game", "rules_version", "encoder_version", "d_obs", "d_hidden", "n_actions", "max_players"):
-            if old[k] != spec[k]:
-                raise SystemExit(f"spec changed since this run started: {k} {old[k]} -> {spec[k]}")
-    else:
-        atomic_write(spec_path, json.dumps(spec))
-
     cfg_path = run / "config.json"
+    program = take_program(run, prog, pinned, spec, lambda m: say(m, log))
+    ent_rows = entity_table(pinned, run / "entities.f32", spec)
+    if not (run / "spec.json").exists():
+        atomic_write(run / "spec.json", json.dumps(spec))
+
     if cfg_path.exists():
         cfg = json.loads(cfg_path.read_text())
         ch = {k: v for k, v in (("lr_final", a.lr_final), ("anneal_start", a.anneal_start),
@@ -700,7 +702,7 @@ def main():
         for w_ in (a.init, a.reset_from, a.shape):
             if w_:
                 check_game(w_, spec["game"], a.init_game)
-        cfg = {"kind": "search" if a.search else "ppo", **vars(a), "bin": str(pinned), "first_start": time.time()}
+        cfg = {"kind": "search" if a.search else "ppo", **{k: v for k, v in vars(a).items() if k != "repin"}, "bin": str(pinned), "program": program, "first_start": time.time()}
         if a.init:
             # The architecture comes from the weights we start from.
             cfg.update(init_weights(a.init)[1])

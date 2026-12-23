@@ -1,0 +1,126 @@
+
+running 3 tests
+another hand in 223 of 300
+test a_board_tells_nothing_hidden ... ok
+     1  after the block: Priority: Some(DiscardChoice) on phase, AssignCombatDamage here
+     5  after the block: Priority: Some(GameOver) on phase, AssignCombatDamage here
+    11  after the block: Priority: Some(OptionalEffectChoice) on phase, AssignCombatDamage here
+    27  after the block: Priority: Some(OrderTriggers) on phase, AssignCombatDamage here
+     7  after the block: Priority: Some(Priority) on phase, AssignCombatDamage here
+     1  after the block: Priority: Some(ReturnAsAuraTarget) on phase, ChooseCard here
+     4  after the block: Priority: Some(SurveilChoice) on phase, AssignCombatDamage here
+     3  after the block: Priority: Some(TriggerTargetSelection) on phase, AssignCombatDamage here
+     3  after the block: Priority: Some(UnlessPaymentChooseCost) on phase, ChooseOption here
+     1  after the block: Priority: phase is in CombatDamage, we in End
+     3  after the block: Priority: phase is in CombatDamage, we in PostCombatMain
+     2  after the block: Priority: phase is in CombatDamage, we in PreCombatMain
+     9  after the block: Priority: phase is in End, we in CombatDamage
+   112  after the block: Priority: phase is in PostCombatMain, we in CombatDamage
+    70  after the block: Priority: phase is in PreCombatMain, we in CombatDamage
+     4  after the block: Priority: phase is in Upkeep, we in CombatDamage
+     1  after the block: Priority: phase is in Upkeep, we in PreCombatMain
+   203  after the block: equal at AssignCombatDamage
+     9  after the block: equal at ChooseMode
+    12  after the block: equal at ChooseTarget
+    16  after the block: equal at OrderTriggers
+     8  after the block: equal at Surveil
+     8  after the block: equal at YouMay
+    18  after the block: not here: the game is over
+     4  after the block: phase: payment_mode: AutoExceptSacrificialMana
+     1  after the block: phase: unknown: seat 0 is asked, not 1
+     9  after the block: the damage of different attackers
+     1  the attack: DeclareAttackers: Some(DeclareAttackers) on phase, ChooseAttackTarget here
+     3  the attack: equal at ChooseMode
+    61  the attack: equal at ChooseTarget
+     1  the attack: equal at Discard
+     4  the attack: equal at OrderTriggers
+     2  the attack: equal at PriorityAction
+     4  the attack: equal at YouMay
+     7  the attack: not here: YouMay 
+    21  the block: equal at ChooseMode
+   206  the block: equal at ChooseTarget
+   418  the block: equal at Discard
+    60  the block: equal at OrderTriggers
+   128  the block: equal at PriorityAction
+     1  the block: equal at SearchLibrary
+    53  the block: equal at YouMay
+    22  the block: no such move in either: DeclareAttackers  | ObjId
+     1  the block: no such move in either: DeclareAttackers  | YouMay 
+     1  the block: no such move in either: at OrderTriggers  | ChooseOption 
+     1  the block: no such move in either: at OrderTriggers  | Discard asks seat 
+     1  the block: no such move in either: at OrderTriggers  | Surveil 
+     3  the block: no such move in either: at UnlessPaymentChooseCost  | ChooseOption 
+     1  the block: no such move in either: the game is over | OrderTriggers asks seat 
+     3  the block: no such move in either: the game is over | the game is over
+    13  the block: not here: the game is over
+  1432  the end
+test crowded_boards_read_the_same ... ok
+test spells_read_the_same has been running for over 60 seconds
+     1  Some(AbilityModeChoice) on phase, ChooseTarget here
+     2  Some(CastingVariantChoice) on phase, ChooseMode here
+     5  Some(CastingVariantChoice) on phase, ChooseTarget here
+     2  Some(CastingVariantChoice) on phase, ChooseX here
+     4  Some(CastingVariantChoice) on phase, Kicker here
+    64  Some(CastingVariantChoice) on phase, PriorityAction here
+     1  Some(ChoosePermanentTypeSlot) on phase, PriorityAction here
+     5  Some(CopyRetarget) on phase, CopyTarget here
+     1  Some(DeclareAttackers) on phase, ChooseTarget here
+   177  Some(DeclareAttackers) on phase, DeclareAttackers here
+     1  Some(DeclareAttackers) on phase, PriorityAction here
+     2  Some(DeclareAttackers) on phase, SearchLibrary here
+     1  Some(DeclareAttackers) on phase, YouMay here
+     1  Some(DiscardChoice) on phase, ChooseTarget here
+     1  Some(OptionalCostChoice) on phase, ChooseTarget here
+     3  Some(OptionalEffectChoice) on phase, Edict here
+     2  Some(OptionalEffectChoice) on phase, OrderTriggers here
+     1  Some(OptionalEffectChoice) on phase, PriorityAction here
+     1  Some(OptionalEffectChoice) on phase, SearchLibrary here
+     1  Some(OrderTriggers) on phase, ChooseTarget here
+     3  Some(OrderTriggers) on phase, Edict here
+     1  Some(OrderTriggers) on phase, OrderTriggers here
+    20  Some(Priority) on phase, ChooseTarget here
+     3  Some(Priority) on phase, DeclareAttackers here
+    11  Some(Priority) on phase, Discard here
+    19  Some(Priority) on phase, Edict here
+    20  Some(Priority) on phase, OrderTriggers here
+     2  Some(Priority) on phase, PayOrCounter here
+    62  Some(Priority) on phase, PriorityAction here
+    10  Some(Priority) on phase, SearchLibrary here
+     5  Some(Priority) on phase, YouMay here
+     1  Some(ReturnAsAuraTarget) on phase, ChooseCard here
+    24  Some(SeparatePilesPartition) on phase, ChooseCard here
+     2  Some(SurveilChoice) on phase, Edict here
+    32  Some(TargetSelection) on phase, ChooseAdditionalCost here
+    25  Some(TargetSelection) on phase, ChooseX here
+    32  Some(TargetSelection) on phase, Kicker here
+    19  Some(TargetSelection) on phase, PriorityAction here
+     4  Some(TriggerTargetSelection) on phase, PriorityAction here
+     1  Some(UnlessPayment) on phase, ChooseCard here
+     1  Some(UnlessPayment) on phase, ChooseTarget here
+     1  Some(UnlessPayment) on phase, DeclareAttackers here
+    17  Some(UnlessPayment) on phase, PriorityAction here
+     2  a Treasure spent in one of them
+    38  no clear answer at ChooseLegend
+   202  no clear answer at OrderTriggers
+     1  no clear answer at PayCost
+     3  no clear answer at TargetSelection
+     1  no clear answer at WardDiscardChoice
+     1  no such move in either: the game is over | the game is over
+    41  not here: ChooseTarget 
+     8  not here: ChooseType asks seat 
+    54  not here: PriorityAction asks seat 
+     4  not here: the game is over
+    47  not on phase: at DiscardChoice 
+    17  one has resolved more than the other
+    28  phase: payment_mode: AutoExceptSacrificialMana
+     1  rules: Authority of the Consuls, creatures from its player's own graveyard
+     1  rules: Embercleave on a creature with protection from red
+     1  rules: Progenitus milled
+  1902  the end
+     1  the other player's triggers are on the stack already
+    56  two of one name to cast
+20802 views compared: {"(a library put in the same order)": 154, "(dealt again, with another hand)": 15678, "(other lands tapped)": 2906, "AbilityModeChoice": 83, "ChooseLegend": 38, "ChooseXValue": 91, "DigChoice": 21, "DiscardChoice": 172, "EffectZoneChoice": 8, "ModeChoice": 162, "NamedChoice": 66, "OptionalCostChoice": 158, "OptionalEffectChoice": 188, "OrderTriggers": 202, "PayCost": 55, "Priority": 17440, "RevealChoice": 11, "SearchChoice": 94, "SurveilChoice": 136, "TargetSelection": 1152, "TopOrBottomChoice": 29, "TriggerTargetSelection": 477, "UnlessPayment": 169, "WardDiscardChoice": 50}
+test spells_read_the_same ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 60.44s
+

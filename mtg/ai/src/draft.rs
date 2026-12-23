@@ -440,6 +440,10 @@ impl Game for DraftGame {
         PickView::spec()
     }
 
+    fn built_from() -> Option<serde_json::Value> {
+        Some(crate::built::json(crate::built::LINE))
+    }
+
     fn new(n_players: u8, deal: u64) -> Self {
         let packs = ctx().format.open_packs(deal, n_players).unwrap_or_else(|e| panic!("opening packs: {e}"));
         let mut g = DraftGame { state: DraftState::new(packs), view: None, strength: Vec::new() };

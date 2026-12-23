@@ -1,0 +1,521 @@
+//! phase's name for each of the engine's questions, and its action for each option
+//! (engine-decisions.md 10, inputs.md 3.2, 6.4 and 8).
+
+use std::fmt::Write;
+
+use antikythera_core::card::{AbilityDef, AbilityId, CardRef, Effect, Subtype};
+use antikythera_core::decision::{Choice, Decision, DecisionKind};
+use antikythera_core::ids::{ObjId, PlayerId};
+use antikythera_core::mana::Color;
+use antikythera_core::state::{Flow, GameState, ObjKind, Target, Zone};
+use smallvec::SmallVec;
+
+use super::{land_face, Layer, Move, Opt};
+use crate::act::{Act, Other, Tgt, Val};
+use crate::cards::{ability_index, cards};
+use crate::differences::MOST_X;
+use crate::eng;
+use crate::names::text;
+use crate::steps;
+use crate::view::{Id, Split};
+use crate::waiting::Waiting;
+
+/// The number of a card an option names.
+pub(super) fn id(layer: &Layer, object: ObjId) -> Id {
+    layer.id(eng::shown(&layer.engine), object).expect("an option names a card of the state")
+}
+
+fn tgt(layer: &Layer, t: Target) -> Tgt {
+    match t {
+        Target::Object(o) => Tgt::Card(id(layer, o)),
+        Target::Player(p) => Tgt::Player(p.0),
+    }
+}
+
+/// The entry for `Counts::unknown`: "Kind / card", and what is wrong if that isn't clear.
+pub(super) fn unknown(layer: &Layer, d: &Decision, what: &str) -> String {
+    let kind = format!("{:?}", d.kind);
+    let kind = kind.split([' ', '{']).next().expect("a name");
+    let card = asking(layer, d).map_or("no card", |c| cards().pool.get(c).name.as_str());
+    format!("{kind} / {card}{what}")
+}
+
+/// A target of a triggered ability is TriggerTargetSelection, one of a spell or an
+/// activated ability TargetSelection.
+pub(super) fn is_trigger(state: &GameState, spell: ObjId) -> bool {
+    state.objects.get(spell).and_then(|o| o.ability).is_some_and(|a| !matches!(state.pool.ability(a.ability), AbilityDef::Activated(_)))
+}
+
+fn def_of(state: &GameState, id: ObjId) -> Option<CardRef> {
+    state.objects.get(id).map(|o| o.def).or_else(|| state.lki.get(&id).map(|l| l.object.def))
+}
+
+/// The card that asks: the source of what resolves, or of what is being paid for.
+fn asking(layer: &Layer, d: &Decision) -> Option<CardRef> {
+    let state = eng::shown(&layer.engine);
+    let of = |id: ObjId| match state.objects.get(id).and_then(|o| o.ability) {
+        Some(a) => def_of(state, a.source),
+        None => def_of(state, id),
+    };
+    match d.kind {
+        DecisionKind::YouMay { def } | DecisionKind::PayOrCounter { def } | DecisionKind::TopOrBottom { def } | DecisionKind::ChooseOption { def } => Some(def),
+        DecisionKind::ChooseTarget { spell, .. } | DecisionKind::ChooseMode { spell } | DecisionKind::ChooseX { spell } | DecisionKind::ChooseSacrifice { spell }
+        | DecisionKind::ChooseDiscardCost { spell } | DecisionKind::ChooseAdditionalCost { spell } | DecisionKind::Kicker { spell } | DecisionKind::Divide { spell } => of(spell),
+        _ => eng::resolving(&layer.engine).and_then(of).or_else(|| layer.memory.doing.and_then(|x| def_of(layer.engine.state(), x.0))),
+    }
+}
+
+/// What the effect that asks says, as the engine writes it: which kinds of effects are in
+/// it. (Asked for a question or two a game.)
+fn effects(layer: &Layer) -> String {
+    let state = eng::shown(&layer.engine);
+    let mut out = String::new();
+    let Some(o) = eng::resolving(&layer.engine).and_then(|id| state.objects.get(id)) else { return out };
+    let mut say = |a: &AbilityDef| write!(out, "{a:?}").expect("a text");
+    match o.ability {
+        Some(a) => say(state.pool.ability(a.ability)),
+        None => state.pool.get(o.def).abilities.iter().filter(|a| matches!(a, AbilityDef::Spell { .. } | AbilityDef::Modal(_))).for_each(say),
+    }
+    out
+}
+
+/// "Unless": what is paid for not to suffer an effect.
+fn unless(effects: &str) -> bool {
+    ["UnlessPays", "UnlessSacrifices"].iter().any(|x| effects.contains(x))
+}
+
+/// `ChooseCard` and `ChooseOption` by the card, where the kind doesn't say what
+/// phase calls it (engine-decisions.md 10.3).
+const BY_CARD: &[(&str, bool, Waiting)] = &[
+    // (card, whether `ChooseOption`, name)
+    ("Strongbox Raider", false, Waiting::ChooseFromZoneChoice),
+    ("Chandra, Flameshaper", false, Waiting::ChooseFromZoneChoice),
+    ("Inspiration from Beyond", false, Waiting::EffectZoneChoice),
+    ("Vampire Gourmand", false, Waiting::EffectZoneChoice),
+    ("High-Society Hunter", false, Waiting::EffectZoneChoice),
+    ("Liliana, Dreadhorde General", false, Waiting::CategoryChoice),
+    ("Curator of Destinies", false, Waiting::SeparatePilesPartition),
+    ("Curator of Destinies", true, Waiting::SeparatePilesChoice),
+    ("Etali, Primal Storm", false, Waiting::CastOffer),
+    ("Quilled Greatwurm", false, Waiting::RemoveCountersChoice),
+    ("Muldrotha, the Gravetide", true, Waiting::ChoosePermanentTypeSlot),
+];
+
+/// The cards the table names, for the test that they exist.
+pub fn cards_named() -> impl Iterator<Item = &'static str> {
+    BY_CARD.iter().map(|x| x.0)
+}
+
+fn by_card(layer: &Layer, d: &Decision, option: bool) -> Option<Waiting> {
+    let name = &cards().pool.get(asking(layer, d)?).name;
+    BY_CARD.iter().find(|x| x.1 == option && x.0 == name).map(|x| x.2)
+}
+
+/// Crew, saddle or station: an ability paid by tapping creatures.
+enum Crews {
+    Crew,
+    Saddle,
+    Station,
+}
+
+fn crews(a: &AbilityDef) -> Option<Crews> {
+    let AbilityDef::Activated(a) = a else { return None };
+    if a.cost.crew > 0 {
+        return Some(if a.saddles() { Crews::Saddle } else { Crews::Crew });
+    }
+    a.text.to_ascii_lowercase().starts_with("station").then_some(Crews::Station)
+}
+
+/// The vehicle, mount or spacecraft whose cost is being paid.
+fn crewing(layer: &Layer) -> Option<(ObjId, Crews)> {
+    let (source, ability) = layer.memory.doing?;
+    crews(layer.engine.state().pool.ability(ability?)).map(|c| (source, c))
+}
+
+/// phase's name for the engine's question. `Err`: the nearest name; the caller counts it.
+pub fn waiting(layer: &Layer, d: &Decision) -> Result<Waiting, Waiting> {
+    use DecisionKind as K;
+    let state = layer.engine.state();
+    Ok(match d.kind {
+        K::PriorityAction => Waiting::Priority,
+        // The bottom is part of the mulligan on phase.
+        K::Mulligan | K::Bottom => {
+            if d.options.contains(&Choice::Accept) {
+                return Err(Waiting::MulliganDecision);
+            }
+            Waiting::MulliganDecision
+        }
+        K::ChooseTarget { spell, .. } => if is_trigger(eng::shown(&layer.engine), spell) { Waiting::TriggerTargetSelection } else { Waiting::TargetSelection },
+        K::DeclareAttackers | K::ChooseAttackTarget { .. } => Waiting::DeclareAttackers,
+        K::DeclareBlockers => Waiting::DeclareBlockers,
+        K::AssignCombatDamage { attacker } => if attacks(state, attacker) { Waiting::AssignCombatDamage } else { Waiting::AssignBlockerDamage },
+        K::Discard => {
+            if matches!(state.flow, Flow::Discarding) && !layer.engine.mid_decision() {
+                Waiting::DiscardToHandSize
+            } else if d.options.iter().any(|c| matches!(c, Choice::Discard { card, .. } if eng::shown(&layer.engine).objects.get(*card).is_some_and(|o| o.owner != whose(layer, d)))) {
+                // A card picked from the other's hand.
+                Waiting::RevealChoice
+            } else if unless(&effects(layer)) {
+                Waiting::WardDiscardChoice
+            } else {
+                Waiting::DiscardChoice
+            }
+        }
+        K::OrderTriggers => Waiting::OrderTriggers,
+        K::ChooseReplacement => Waiting::ReplacementChoice,
+        K::LegendRule => Waiting::ChooseLegend,
+        K::ChooseMode { spell } => if eng::shown(&layer.engine).objects.get(spell).is_some_and(|o| o.ability.is_some()) { Waiting::AbilityModeChoice } else { Waiting::ModeChoice },
+        K::YouMay { .. } => Waiting::OptionalEffectChoice,
+        K::ChooseCopy => Waiting::CopyTargetChoice,
+        K::ChooseX { .. } | K::Multikicker { .. } | K::Replicate { .. } => Waiting::ChooseXValue,
+        K::ChooseSacrifice { .. } | K::ChooseDiscardCost { .. } | K::Bargain { .. } | K::Casualty { .. } => Waiting::PayCost,
+        K::Scry { .. } => Waiting::ScryChoice,
+        K::Surveil { .. } => Waiting::SurveilChoice,
+        K::ChooseColor => if resolves_to_mana(layer) { Waiting::ChooseManaColor } else { Waiting::NamedChoice },
+        K::ChooseType => Waiting::NamedChoice,
+        K::Edict => if unless(&effects(layer)) { Waiting::WardSacrificeChoice } else { Waiting::EffectZoneChoice },
+        K::SearchLibrary => {
+            let e = effects(layer);
+            match (e.contains("Dig {"), e.contains("Search")) {
+                (true, false) => Waiting::DigChoice,
+                (false, true) => Waiting::SearchChoice,
+                _ => return Err(Waiting::SearchChoice),
+            }
+        }
+        // "Your choice of": as `ChooseOption`.
+        K::PayOrCounter { .. } => if d.options.iter().any(|c| matches!(c, Choice::Mode(_))) { Waiting::UnlessPaymentChooseCost } else { Waiting::UnlessPayment },
+        K::TopOrBottom { .. } => Waiting::TopOrBottomChoice,
+        K::ChooseAdditionalCost { .. } | K::Kicker { .. } | K::Buyback { .. } | K::Offspring { .. } | K::Teamwork { .. } | K::Gift { .. } | K::OptionalCost { .. } => Waiting::OptionalCostChoice,
+        K::Conspire { .. } => if d.options.contains(&Choice::Accept) { Waiting::OptionalCostChoice } else { Waiting::PayCost },
+        K::PutFromHand => Waiting::EffectZoneChoice,
+        K::RevealHandOrTop => Waiting::RevealChoice,
+        K::CastFromExile { .. } => Waiting::CastOffer,
+        K::Divide { .. } => Waiting::DistributeAmong,
+        K::Splice { .. } => Waiting::SpliceOffer,
+        K::CopyTarget { .. } => Waiting::CopyRetarget,
+        K::PhyrexianLife { .. } => Waiting::PhyrexianPayment,
+        K::FormBand { .. } => return Err(Waiting::ChooseObjectsSelection),
+        K::ChooseCard => {
+            if !layer.engine.mid_decision() {
+                // Cards exiled from the hand as a cost.
+                return Ok(Waiting::PayCost);
+            }
+            if eng::resolving(&layer.engine).is_none() {
+                match crewing(layer).map(|c| c.1) {
+                    Some(Crews::Crew) => return Ok(Waiting::CrewVehicle),
+                    Some(Crews::Saddle) => return Ok(Waiting::SaddleMount),
+                    Some(Crews::Station) | None => {}
+                }
+            }
+            match by_card(layer, d, false) {
+                _ if hosts(layer, d) => Waiting::ReturnAsAuraTarget,
+                Some(w) => w,
+                None if arranges(layer, d) => Waiting::LibraryTopArrangement,
+                None => return Err(Waiting::EffectZoneChoice),
+            }
+        }
+        K::ChooseOption { .. } => {
+            if let Some(w) = by_card(layer, d, true) {
+                w
+            } else if unless(&effects(layer)) {
+                Waiting::UnlessPaymentChooseCost
+            } else if labels(d, "cast ") {
+                Waiting::ModalFaceChoice
+            } else if labels(d, "flashback ") {
+                // Its own flashback cost or the one given to it (Think Twice beside Sphinx
+                // of Forgotten Lore).
+                Waiting::CastingVariantChoice
+            } else if labels(d, "remove a ") {
+                // Which kind of counter pays (Quilled Greatwurm).
+                Waiting::RemoveCountersChoice
+            } else {
+                return Err(Waiting::ChooseOneOfBranch);
+            }
+        }
+    })
+}
+
+/// Whether every option is labelled so.
+fn labels(d: &Decision, start: &str) -> bool {
+    !d.labels.is_empty() && d.labels.iter().all(|l| l.starts_with(start))
+}
+
+/// Whose question it is, when another decides for them.
+fn whose(layer: &Layer, d: &Decision) -> PlayerId {
+    layer.engine.controlled_player().unwrap_or(d.player)
+}
+
+fn attacks(state: &GameState, id: ObjId) -> bool {
+    state.combat.as_ref().is_some_and(|c| c.attacker(id).is_some())
+}
+
+/// The order of the cards that stay on top after scry or surveil.
+fn arranges(layer: &Layer, d: &Decision) -> bool {
+    let (state, e) = (eng::shown(&layer.engine), effects(layer));
+    (e.contains("Scry") || e.contains("Surveil"))
+        && d.options.iter().all(|c| matches!(c, Choice::Target(Target::Object(id)) if state.objects.get(*id).is_some_and(|o| o.zone == Zone::Library && o.owner == whose(layer, d))))
+}
+
+/// What an Aura enters attached to that isn't cast: permanents to choose from while an
+/// effect brings something into play or makes a copy. (What such effects choose to
+/// bring lies elsewhere.)
+fn hosts(layer: &Layer, d: &Decision) -> bool {
+    let state = eng::shown(&layer.engine);
+    d.options.iter().all(|c| matches!(c, Choice::Target(Target::Object(id)) if state.objects.get(*id).is_some_and(|o| o.zone == Zone::Battlefield)))
+        && { let e = effects(layer); ["Battlefield", "CreateTokenCopy", "Dig {"].iter().any(|x| e.contains(x)) }
+}
+
+/// The colour asked for is one of mana.
+fn resolves_to_mana(layer: &Layer) -> bool {
+    let state = eng::shown(&layer.engine);
+    let Some(o) = eng::resolving(&layer.engine).and_then(|id| state.objects.get(id)) else {
+        return layer.memory.doing.and_then(|d| d.1).is_some_and(|a| state.pool.ability(a).effects().iter().any(Effect::adds_mana));
+    };
+    match o.ability {
+        Some(a) => state.pool.ability(a.ability).effects().iter().any(Effect::adds_mana),
+        None => state.pool.get(o.def).abilities.iter().filter(|a| matches!(a, AbilityDef::Spell { .. })).any(|a| a.effects().iter().any(Effect::adds_mana)),
+    }
+}
+
+/// phase's name for the choice of what pays for an ability. A station taps a creature,
+/// which the engine offers like a sacrifice; crew and saddle it asks for themselves.
+pub(super) fn payment(state: &GameState, c: &Choice) -> Waiting {
+    let Choice::Activate { ability, .. } = c else { unreachable!("{c:?} is no payment") };
+    if let Some(Crews::Station) = crews(state.pool.ability(*ability)) { Waiting::StationTarget } else { Waiting::PayCost }
+}
+
+/// The card that pays, at a question of that name.
+pub(super) fn paid_with(layer: &Layer, c: &Choice, discard: bool, w: Waiting) -> Act {
+    let Choice::Activate { source, sacrifice, discard: thrown, .. } = c else { unreachable!("{c:?} is no payment") };
+    let with = if discard { *thrown } else { *sacrifice }.map(|o| id(layer, o));
+    match w {
+        Waiting::StationTarget => Act::Station { of: id(layer, *source), with },
+        _ => Act::Select(with.into_iter().collect()),
+    }
+}
+
+/// phase's action for one of the engine's options at a question named `w`.
+pub fn act(layer: &Layer, d: &Decision, choice: &Choice, w: Waiting) -> Act {
+    let card = |o: &ObjId| id(layer, *o);
+    // One card picked, or none.
+    let pick = |o: Option<ObjId>| {
+        let c = o.map(|o| id(layer, o));
+        match w {
+            Waiting::CastOffer => Act::FreeCast(c),
+            Waiting::CrewVehicle | Waiting::SaddleMount if c.is_some() => {
+                let of = id(layer, layer.memory.doing.expect("an ability is being paid for").0);
+                match w {
+                    Waiting::CrewVehicle => Act::Crew { of, with: c },
+                    _ => Act::Saddle { of, with: c },
+                }
+            }
+            Waiting::TargetSelection | Waiting::TriggerTargetSelection | Waiting::CopyTargetChoice | Waiting::CopyRetarget | Waiting::ReturnAsAuraTarget => Act::Target(c.map(Tgt::Card)),
+            _ => Act::Select(c.into_iter().collect()),
+        }
+    };
+    let other = |kind: &str, cards: Vec<Id>, values: Vec<Val>| Act::Other(Box::new(Other { kind: text(kind), cards, values, mana: false }));
+    let number = |n: usize| u32::try_from(n).expect("a small number");
+    match choice {
+        Choice::Keep => Act::Mulligan { again: false },
+        Choice::Mulligan => Act::Mulligan { again: true },
+        Choice::Bottom(o) => pick(Some(*o)),
+        Choice::Pass => Act::Pass,
+        Choice::PlayLand(o) => Act::PlayLand(card(o)),
+        Choice::CastFace { card: o, .. } if land_face(layer.engine.state(), choice) => Act::PlayLand(card(o)),
+        c if super::cast_of(c).is_some() => Act::Cast(card(&super::cast_of(c).expect("just seen"))),
+        Choice::Target(Target::Object(o)) if d.kind == DecisionKind::SearchLibrary && w == Waiting::SearchChoice => Act::Select(vec![lowest_copy(layer, whose(layer, d), *o)]),
+        Choice::Target(Target::Object(o)) | Choice::CopyOf { obj: o, .. } | Choice::Sacrifice(o) | Choice::Discard { card: o, .. } => pick(Some(*o)),
+        Choice::Target(t) | Choice::AttackTarget(t) => Act::Target(Some(tgt(layer, *t))),
+        Choice::Done | Choice::NoCopy => pick(None),
+        Choice::Trigger(_) => {
+            let i = d.options.iter().position(|c| c == choice).expect("one of the options");
+            let mut order = layer.memory.order.clone();
+            order.push(layer.unordered(i).expect("as many places as triggers"));
+            if order.len() as u32 + 1 == layer.memory.triggers {
+                // The one that is left: what is missing of 0 + 1 + ... + n.
+                order.push((0..layer.memory.triggers).sum::<u32>() - order.iter().sum::<u32>());
+            }
+            Act::OrderTriggers(order)
+        }
+        Choice::Replacement { index, .. } => Act::Replacement(number(*index)),
+        Choice::Activate { source, ability, .. } => {
+            let (state, of) = (layer.engine.state(), card(source));
+            match crews(state.pool.ability(*ability)) {
+                Some(Crews::Crew) => Act::Crew { of, with: None },
+                Some(Crews::Saddle) => Act::Saddle { of, with: None },
+                Some(Crews::Station) => Act::Station { of, with: None },
+                None => {
+                    let c = state.characteristics(*source).expect("the source of an ability");
+                    let has: SmallVec<[AbilityId; 8]> = c.abilities.iter().copied().collect();
+                    assert!(has.contains(ability), "an ability offered that its source doesn't have: {ability:?} of {source:?}");
+                    Act::Activate { source: of, index: ability_index(&has, *ability) }
+                }
+            }
+        }
+        Choice::KeepLegend { obj, .. } => Act::Legend(card(obj)),
+        Choice::Mode(i) => match (d.kind, w) {
+            (DecisionKind::ChooseMode { spell }, _) => Act::Modes(printed_modes(eng::shown(&layer.engine), spell, *i)),
+            (DecisionKind::ChooseAdditionalCost { .. }, _) => Act::OptionalCost(number(*i)),
+            // `Effect::UnlessSacrifices`: 0 sacrifices, 1 discards, 3 pays life, 2 does none.
+            (DecisionKind::ChooseOption { .. }, Waiting::UnlessPaymentChooseCost) if d.labels.is_empty() => Act::UnlessBranch(match i {
+                2 => None,
+                3 => Some(2),
+                i => Some(number(*i)),
+            }),
+            (_, Waiting::UnlessPaymentChooseCost) => Act::UnlessBranch(Some(number(*i))),
+            (_, Waiting::SeparatePilesChoice) => other("ChoosePile", Vec::new(), vec![Val::Text(text("pile"), text(if *i == 0 { "A" } else { "B" }))]),
+            (_, Waiting::ChoosePermanentTypeSlot) => {
+                // "cast it as the artifact"
+                let slot = d.labels.get(*i).and_then(|l| l.rsplit(' ').next()).unwrap_or("");
+                let slot = slot.chars().take(1).flat_map(char::to_uppercase).chain(slot.chars().skip(1)).collect::<String>();
+                other("ChoosePermanentTypeSlot", Vec::new(), vec![Val::Text(text("slot"), text(&slot))])
+            }
+            (_, Waiting::ModalFaceChoice) => Act::ModalFace(*i > 0),
+            (_, Waiting::CastingVariantChoice) => Act::CastVariant(number(*i)),
+            _ => Act::Branch(number(*i)),
+        },
+        Choice::Accept | Choice::Decline => {
+            let yes = *choice == Choice::Accept;
+            match (d.kind, w) {
+                (DecisionKind::CastFromExile { card: o }, _) => pick(yes.then_some(o)),
+                (_, Waiting::OptionalCostChoice) => Act::OptionalCost(u32::from(!yes)),
+                (_, Waiting::UnlessPayment) => Act::PayUnless(yes),
+                (_, Waiting::UnlessPaymentChooseCost) if !yes => Act::UnlessBranch(None),
+                (_, Waiting::TopOrBottomChoice) => Act::TopOrBottom(yes),
+                (_, Waiting::OptionalEffectChoice) => Act::Optional(yes),
+                _ if !yes => pick(None),
+                _ => other("accept", Vec::new(), Vec::new()),
+            }
+        }
+        Choice::X(n) => Act::X(*n),
+        Choice::ScryBottom(leave) | Choice::SurveilGraveyard(leave) => {
+            // One option names all the cards looked at.
+            let all = d.options.iter().filter_map(|c| if let Choice::ScryBottom(l) | Choice::SurveilGraveyard(l) = c { Some(l) } else { None }).max_by_key(|l| l.len()).expect("this one at least");
+            let library = &eng::shown(&layer.engine).players[usize::from(whose(layer, d).0)].library;
+            Act::Select(library.iter().rev().filter(|o| all.contains(o) && !leave.contains(o)).map(card).collect())
+        }
+        Choice::Color(c) if w == Waiting::ChooseManaColor => Act::ManaColor(Color::ALL.iter().position(|x| x == c).expect("five colours") as u8),
+        Choice::Color(c) => Act::Named(text(match c {
+            Color::White => "White",
+            Color::Blue => "Blue",
+            Color::Black => "Black",
+            Color::Red => "Red",
+            Color::Green => "Green",
+        })),
+        Choice::Subtype(s) => Act::Named(text(layer.engine.state().pool.subtype_name(*s))),
+        // phase activates these from the hand, too (floor.md 8.1).
+        Choice::Suspend(o) | Choice::Plot(o) => Act::Activate { source: card(o), index: 0 },
+        Choice::Foretell(o) => Act::Foretell(card(o)),
+        Choice::CastFaceDown(o) => Act::FaceDown(card(o)),
+        Choice::TurnFaceUp(o) => Act::TurnFaceUp(card(o)),
+        Choice::Unlock { obj, door } => Act::Unlock { room: card(obj), right: *door == 1 },
+        Choice::IgnoreSearchBan(o) => other("ignore_search_ban", vec![card(o)], Vec::new()),
+        Choice::Divide(parts) => {
+            let DecisionKind::Divide { spell } = d.kind else { unreachable!("only asked at `Divide`") };
+            // The targets it is divided among are the last ones.
+            let targets = &layer.engine.state().objects[spell].targets;
+            Act::Distribute(targets[targets.len() - parts.len()..].iter().zip(parts).map(|(t, n)| (tgt(layer, *t), *n)).collect())
+        }
+        c => unreachable!("{c:?} at {:?}: declared whole, or listed above", d.kind),
+    }
+}
+
+/// The engine names the first copy from the top, which says where it lies. This is the
+/// number of the copy with the lowest one, among the cards searched.
+fn lowest_copy(layer: &Layer, searcher: PlayerId, found: ObjId) -> Id {
+    let state = eng::shown(&layer.engine);
+    let o = &state.objects[found];
+    if o.zone != Zone::Library {
+        return id(layer, found);
+    }
+    let library = &state.players[usize::from(o.owner.0)].library;
+    let searched = library.iter().rev().take(state.search_limit(searcher));
+    searched.filter(|c| state.objects[**c].def == o.def).map(|c| id(layer, *c)).min().unwrap_or_else(|| id(layer, found))
+}
+
+/// The modes of the card an option stands for, counted as printed. "Choose two" is one
+/// mode of the engine's for each two, whose text is that of its parts.
+fn printed_modes(state: &GameState, spell: ObjId, i: usize) -> Vec<u32> {
+    let modes = state.modes_of(spell).expect("modes to choose from");
+    fn parts(text: &str) -> impl Iterator<Item = &str> {
+        text.split(" + ").filter(|t| *t != "no mode")
+    }
+    // The sets are listed in the printed order of their modes, so a mode that is new comes
+    // after all that were seen before it.
+    let mut printed: Vec<&str> = Vec::new();
+    for p in modes.iter().flat_map(|m| parts(&m.text)) {
+        if !printed.contains(&p) {
+            printed.push(p);
+        }
+    }
+    parts(&modes[i].text).map(|p| printed.iter().position(|x| *x == p).expect("just listed") as u32).collect()
+}
+
+/// The ways to split combat damage (`steps::splits`), in the order they are made.
+pub(super) fn splits(layer: &Layer) -> Vec<Opt> {
+    let state = layer.engine.state();
+    let q = eng::damage_question(state).expect("damage to be split");
+    let number = |t: &Target| match t {
+        Target::Object(o) => layer.id(state, *o).expect("a creature in combat"),
+        Target::Player(_) => unreachable!("a player is no slot of its own (`DamageQuestion::through`)"),
+    };
+    let mut slots: Vec<(Id, Target, u32)> = q.slots.iter().map(|(t, n)| (number(t), *t, *n)).collect();
+    slots.sort_unstable_by_key(|s| s.0);
+    let split = Split { source: layer.id(state, q.source).expect("a creature in combat"), power: q.power, slots: slots.iter().map(|s| (s.0, s.2)).collect() };
+    let target = |id: Id| slots.iter().find(|s| s.0 == id).expect("one of the slots").1;
+    let some = |to: &[(Id, u32)]| to.iter().filter(|x| x.1 > 0).map(|(x, n)| (target(*x), *n)).collect::<Vec<_>>();
+    let mv = |act: &Act| match act {
+        Act::Damage { unblocked: true, .. } => vec![(q.as_unblocked.expect("asked for"), q.power)],
+        Act::Damage { to, trample, .. } => {
+            let mut out = some(to);
+            if *trample > 0 {
+                out.push((q.through.expect("asked for"), *trample));
+            }
+            out
+        }
+        Act::BlockerDamage(to) => some(to),
+        a => unreachable!("{a:?} is no split"),
+    };
+    let acts = steps::splits(&split, !attacks(state, q.source), q.through.is_some(), q.as_unblocked.is_some());
+    acts.into_iter().map(|act| Opt { mv: Move::Damage(mv(&act)), act }).collect()
+}
+
+/// The values of X offered: up to [`MOST_X`], as the design says.
+pub(super) fn numbers(d: &Decision) -> Vec<Move> {
+    (0u32..).zip(&d.options).filter(|(_, c)| !matches!(c, Choice::X(n) if *n > MOST_X)).map(|(k, _)| Move::Engine(k)).collect()
+}
+
+/// So many creature types have a place among the options.
+const MOST_TYPES: usize = 63;
+
+/// The creature types offered (`layer.rs`, "The options").
+pub(super) fn types(state: &GameState, d: &Decision) -> Vec<Move> {
+    let of = |k: u32| if let Choice::Subtype(t) = &d.options[k as usize] { *t } else { unreachable!("{:?} is no type", d.options[k as usize]) };
+    let all = 0..d.options.len() as u32;
+    if d.options.len() <= MOST_TYPES {
+        return all.map(Move::Engine).collect();
+    }
+    let name = |k: &u32| state.pool.subtype_name(of(*k));
+    let mut groups: [Vec<Subtype>; 3] = Default::default();
+    for (_, o) in state.objects.iter() {
+        if o.owner == d.player && o.kind == ObjKind::Card {
+            groups[0].extend(state.pool.get(o.card).printed.iter().flat_map(|c| c.subtypes.iter().copied()));
+        }
+    }
+    for id in &state.battlefield {
+        let mine = state.objects[*id].controller == d.player;
+        groups[if mine { 1 } else { 2 }].extend(state.characteristics(*id).iter().flat_map(|c| c.subtypes.iter().copied()));
+    }
+    let mut out: Vec<u32> = Vec::new();
+    for g in &groups {
+        let mut new: Vec<u32> = all.clone().filter(|k| g.contains(&of(*k)) && !out.contains(k)).collect();
+        new.sort_by_key(name);
+        out.extend(new);
+    }
+    out.truncate(MOST_TYPES);
+    if out.is_empty() {
+        out.extend(all.min_by_key(name));
+    }
+    out.sort_unstable();
+    out.into_iter().map(Move::Engine).collect()
+}

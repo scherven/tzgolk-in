@@ -243,6 +243,14 @@ function drawMachines() {
   for (const m of ok) for (const [k, v] of Object.entries(m.code || {})) (heads[k] ||= {})[m.name] = v.head.slice(0, 7) + (v.dirty ? "*" : "");
   for (const [k, hs] of Object.entries(heads)) if (Object.keys(hs).length > 1 && new Set(Object.values(hs)).size > 1)
     w.push(["warn", `${k} code differs: ${Object.entries(hs).map(([n, h]) => `${n} ${h}`).join(", ")} (sync-code before a switch)`]);
+  // A checkout only some computers have: a switch is refused for it too.
+  for (const [k, hs] of Object.entries(heads)) for (const m of ok) if (!(m.name in hs))
+    w.push(["warn", `${m.name} reports no ${k} code: no checkout there (sync-code sets it up), or its server needs a restart`]);
+  // The commit is then not all of the code: a switch is refused.
+  for (const m of ok) for (const [k, v] of Object.entries(m.code || {})) if (v.edits?.length)
+    w.push(["warn", `${m.name}: uncommitted edits in ${k}: ${v.edits.slice(0, 3).join(", ")}${v.edits.length > 3 ? ` and ${v.edits.length - 3} more` : ""}`]);
+  for (const m of ok) if (m.code_error) w.push(["bad", `${m.name}: ${m.code_error}`]);
+  for (const m of ok) if (m.stale) w.push(["warn", `${m.name}: its server runs older code than its checkout, restart it (trainctl.py serve)`]);
   for (const m of ok) {
     const lv = m.live || {};
     if (lv.swap_gb > 2) w.push(["warn", `${m.name}: ${lv.swap_gb} GB in swap`]);
@@ -286,19 +294,19 @@ function drawRuns() {
     rows.map(r => {
       const state = r.running ? (r.stopping ? `<span class="v-warn">stopping</span>` : `<span class="v-ok">${r.bin ? "training" : "running"}</span>`) : r.job?.state === "failed" ? `<span class="v-bad">failed</span>` : "stopped";
       const job = r.job ? `${r.job.what}: ${r.job.state} ${r.job.msg} (${r.job.time})` : "";
-      const watchable = /^mtg-(draft|build|play)/.test(r.bin || "");
+      const watchable = !!layerOf(r.bin);
       return `<tr data-run="${esc(r.run)}" class="${r.run === selected ? "sel" : ""} ${r.running ? "live" : ""}">
         <td class="l">${esc(r.run)}</td><td class="l">${esc(r.owner)}</td><td class="l">${state}</td><td>${r.iter}</td><td>${r.stop_at ? `stops ${new Date(r.stop_at * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : (r.iters ?? "")}</td>
         <td>${(() => { const p = r.pct != null ? r.pct : (r.iters ? 100 * r.iter / r.iters : null); return p == null ? "" : `<span class="pbar"><i style="width:${Math.min(100, p)}%"></i></span>${Math.round(p)}`; })()}</td><td>${r.sec_per_iter ? r.sec_per_iter.toFixed(1) : ""}</td>
         ${(() => { const h = runHealth(r); return `<td class="l ${h.lvl === "ok" ? "" : `v-${h.lvl}`} ${h.lvl === "bad" ? "hot blink" : ""}" title="${esc(h.why || "")}"><svg class="spark" data-spark="${esc(r.run)}"></svg>${h.ratio != null ? ` ${h.ratio.toFixed(1)}×` : ""}</td>`; })()}
-        <td>${r.running ? dur(r.eta_s) : ""}</td><td class="l">${esc(r.updated || "")}</td><td class="l">${esc(r.bin)}</td>
+        <td>${r.running ? dur(r.eta_s) : ""}</td><td class="l">${esc(r.updated || "")}</td><td class="l" title="${esc(engineOf(r.bin) && `rules engine: ${engineOf(r.bin)}${r.built ? `, built from ${r.built}` : ""}`)}">${esc(r.bin)}</td>
         <td>${r.players ?? ""}</td>
         <td class="l">${names.filter(n => n !== r.owner).map(n => `<label><input type="checkbox" data-helper="${esc(n)}" data-m="${esc(r.owner)}" data-run="${esc(r.run)}" ${(r.helpers || []).includes(n) ? "checked" : ""}>${esc(n)}</label>`).join(" ") || '<span class="dim">no other computer</span>'}</td>
         <td class="l">${esc(r.mirrors.join(", "))}</td>
         <td class="l ${r.job?.state === "failed" ? "err" : "dim"}" style="white-space:normal;max-width:320px">${esc(job)}</td>
         <td class="l">${watchable ? `<button data-act="watch" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">watch</button> ` : ""}${
           r.running ? `<button data-act="stop" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">stop</button>`
-                    : `<button data-act="start" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">start</button>`}
+                    : `<button data-act="start" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">start</button>${engineOf(r.bin) ? ` <button data-act="start" data-rebuilt="1" title="goes on with this computer's newest build instead of the run's own program, and writes that down" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">start with the newest build</button>` : ""}`}
           ${names.filter(n => n !== r.owner).map(o => `<button data-act="switch" data-to="${esc(o)}" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">switch to ${esc(o)}</button>`).join(" ")}</td></tr>`;
     }).join("");
   for (const r of rows) {
@@ -313,12 +321,12 @@ function drawRuns() {
 }
 
 async function act(b) {
-  const { act, m, run, to } = b.dataset;
+  const { act, m, run, to, rebuilt } = b.dataset;
   const what = act === "switch" ? `Move ${run} to ${to}? It finishes its current iteration, copies over and resumes there.` :
-               act === "stop" ? `Stop ${run} after its current iteration?` : act === "start" ? `Start ${run} on ${m}?` : null;
+               act === "stop" ? `Stop ${run} after its current iteration?` : act === "start" ? `Start ${run} on ${m}${rebuilt ? " with the newest build there, instead of its own program" : ""}?` : null;
   if (what && !confirm(what)) return;
   b.disabled = true;
-  const r = await post(`/api/${act}`, { machine: m, run, to });
+  const r = await post(`/api/${act}`, { machine: m, run, to, ...(rebuilt ? { rebuilt: true } : {}) });
   $("#msg").innerHTML = r.error ? `<span class="err">${esc(r.error)}</span>` : `<span class="v-ok">${esc(r.ok)}</span>`;
   if ((act === "watch" || act === "watch_human") && !r.error) { pendingWatch = { machine: m, run, since: Date.now() / 1000 - 5 }; setTab("watch"); }
   setTimeout(refresh, 800);
@@ -528,7 +536,9 @@ function health(rows, info) {
   }
   const gl = (logs.analysis?.games || []).slice(-1)[0];
   if (gl?.error) warn(`game analysis: ${gl.error}`);
-  if (gl?.ends) { const cap = (gl.ends.time_cap || 0) + (gl.ends.object_cap || 0); if (cap > 0.05) warn(`${Math.round(cap * 100)}% of sampled games hit a cap`); }
+  if (gl?.ends) { const cap = capShare(gl.ends); if (cap > 0.05) warn(`${Math.round(cap * 100)}% of sampled games hit a cap`); }
+  if (gl?.errors) warn(`${gl.errors} of ${gl.errors + (gl.games || 0)} sampled games could not be replayed by ${gl.program || "the game program"}`);
+  if (gl?.ends?.unfinished) warn(`${Math.round(gl.ends.unfinished * 100)}% of sampled games did not end in the replay as they did in training`);
   return out.length ? out.join("") : `<span class="v-ok">✓ no warnings</span>`;
 }
 
@@ -544,7 +554,7 @@ function drawRun() {
   const latest = {}; for (const e of evals) latest[e.vs] = e;
   const ev = Object.values(latest).map(e => `vs ${e.vs === "past" ? `iteration ${e.past_iter}` : e.vs.replace(/^bot_/, "")} at ${e.iter}: win ${num(e.win)} ± ${num(e.win_ci95)}, margin ${num(e.margin)} ± ${num(e.margin_ci95)} (${e.games} games)`);
   $("#runTitle").textContent = selected ? `${selected}: ${rows.length} iterations logged` + (ev.length ? ` · latest eval ${ev.join(" · ")}` : " · no eval yet") : "";
-  $("#gTitle").textContent = selected ? `${selected}${info.bin ? ` · ${layerOf(info.bin) || info.bin}` : ""}${info.running ? " · training" : ""}` : "";
+  $("#gTitle").textContent = selected ? `${selected}${info.bin ? ` · ${layerOf(info.bin) || info.bin}${engineOf(info.bin) ? ` on ${engineOf(info.bin)}` : ""}` : ""}${info.running ? " · training" : ""}` : "";
   $("#runView").hidden = !rows.length;
   if (tab === "gameplay") {
     drawHigh(evals, hp, games, info);
@@ -619,7 +629,11 @@ async function reference(fmt, machine) {
   const r = refCache[st];
   return r && !r.error ? r : null;
 }
-const layerOf = (bin) => /mtg-(draft|build|play)/.exec(bin || "")?.[1];
+// The Magic programs (ENGINES in trainctl.py): mtg-draft, mtg-build and mtg-play run on phase, aky-play on Antikythera.
+const layerOf = (bin) => /^(?:mtg-(draft|build|play)|aky-(play))(?:\.exe)?$/.exec(bin || "")?.slice(1).find(x => x);
+// Games stopped by a limit: phase's are time_cap and object_cap; Antikythera counts steps instead of time.
+const capShare = (ends) => Object.entries(ends).reduce((s, [k, v]) => s + (k.endsWith("_cap") ? v : 0), 0);
+const engineOf = (bin) => layerOf(bin) ? (/^aky-/.test(bin) ? "Antikythera" : "phase") : "";
 function spearman(pairs) {
   if (pairs.length < 3) return null;
   const rank = (v) => { const o = v.map((x, i) => [x, i]).sort((a, b) => a[0] - b[0]), r = []; o.forEach(([, i], k) => r[i] = k); return r; };
@@ -670,8 +684,8 @@ async function drawGames(games, info) {
     h += colorTable(p.colors, ref?.colors, "decks") + curveTable(p.curve, ref?.curve);
   } else if (layer === "play") {
     charts.push({ title: "turns per player", legend: `ours: the game's turn counter ÷ 2${ref ? " · dashed: 17Lands mean" : ""}`, ser: [{ name: "turns", pts: games.filter(g => g.mean_turns != null).map(g => [g.iter, g.mean_turns / 2]), dots: true }], refs: ref ? [{ name: "17L", y: ref.mean_turns }] : [] });
-    const caps = games.filter(g => g.ends).map(g => [g.iter, (g.ends.time_cap || 0) + (g.ends.object_cap || 0)]);
-    if (caps.length) charts.push({ title: "games ended by a cap", legend: "time or object cap, share of sampled games", ser: [{ name: "capped", pts: caps, dots: true }] });
+    const caps = games.filter(g => g.ends).map(g => [g.iter, capShare(g.ends)]);
+    if (caps.length) charts.push({ title: "games ended by a cap", legend: "any limit (time, objects, steps), share of sampled games", ser: [{ name: "capped", pts: caps, dots: true }] });
     h += turnHist(p.tdist, p.mean_turns, ref);
     h += `<table><tr><th class="l"></th><th>ours</th><th>17L</th></tr>
       <tr><td class="l">mean turns per player</td><td>${num(p.mean_turns / 2)}</td><td>${num(ref?.mean_turns)}</td></tr>
@@ -791,8 +805,8 @@ async function loadWatches() {
   drawWatchList();
 }
 function drawWatchList() {
-  const runs = allRuns().filter(r => /^mtg-(draft|build|play)/.test(r.bin || ""));
-  let h = `<b>play a room with a run's newest net</b><br>` + (runs.map(r => {
+  const runs = allRuns().filter(r => layerOf(r.bin));
+  let h = `<b>play a room with a run's newest net</b>${runs.some(r => engineOf(r.bin) === "Antikythera") ? ` <span class="dim">rooms play on phase, also for a run that trains on Antikythera</span>` : ""}<br>` + (runs.map(r => {
     const busy = r.job?.what === "watch" && r.job.state === "playing";
     return `<button ${busy ? "disabled" : ""} data-act="watch" data-m="${esc(r.owner)}" data-run="${esc(r.run)}">${busy ? "playing… " : ""}${esc(r.run)} (iter ${r.iter})</button>`;
   }).join(" ") || `<span class="dim">no mtg runs</span>`);

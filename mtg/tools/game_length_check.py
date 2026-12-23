@@ -22,8 +22,13 @@ Per arm: turns per player (the game's turn counter / 2; 17Lands counts the
 player's own turns) and their spread, win rate on the play and on the draw,
 the winner's and loser's final life, attackers and blockers per player
 turn, and the share of block declarations with a choice that blocked
-nothing. Needs an mtg-play built with combat counts in `stats` (the
-commit that added this tool, or later); older builds leave those columns empty.
+nothing. Needs a program with combat counts in `stats` (the commit that added
+this tool, or later); older builds leave those columns empty.
+
+The games are played on the engine the run trains on: the newest build of the
+run's own program, mtg-play (phase) or aky-play (Antikythera), unless --bin
+names another one. The nets play on both, so `--bin .../mtg-play` for a run of
+aky-play is a way to compare the engines; the report says what was used.
 
 usage:
   python3.12 mtg/tools/game_length_check.py --run mtg/data.nosync/runs/mac-play-dense \\
@@ -55,6 +60,8 @@ from collections import Counter
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "selfplay/tools"))
+from trainctl import EXE, program  # noqa: E402
 
 
 def run_env(rd: Path) -> dict:
@@ -158,7 +165,7 @@ def report(out: Path, arms: list[dict], ref: dict | None, run: Path):
                     f"{f(r.get('attackers_per_turn'))} | {f(r.get('blockers_per_turn'))} | {f(r.get('no_block_share'))} |")
     if ref:
         rows.append(f"| 17Lands | {ref.get('games')} | {f(ref.get('mean_turns'))} | | {f(ref.get('win_on_play'), 3)}* | {f(ref.get('win_on_draw'), 3)}* | | | | | |")
-    text = (f"# Game length check: {run.name}\n\n" + "\n".join(rows) +
+    text = (f"# Game length check: {run.name}, played by {(out / 'program.txt').read_text()}\n\n" + "\n".join(rows) +
             "\n\nTurns per player: the game's turn counter / 2 (17Lands counts the player's own turns)."
             "\n*17Lands rates are the 17Lands player's own (they win about 55%), so both are above 0.5; compare the gap."
             "\n\nReading it: if `bots` is near 17Lands' length, the engine and decks are not what makes our games short."
@@ -175,7 +182,7 @@ def main():
     ap.add_argument("--deals", type=int, default=200)
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--seed", type=int, default=11)
-    ap.add_argument("--bin", default=str(REPO / "mtg/target.nosync/release/mtg-play"))
+    ap.add_argument("--bin", help="default: the run's own program, from mtg/target.nosync/release")
     ap.add_argument("--nets", default="0,10,20", help="iterations whose nets play themselves (nearest saved; the latest is always added)")
     ap.add_argument("--budget-hours", type=float, help="stop after the arm that passes this much running time")
     ap.add_argument("--job", help="trainctl job directory: pid, status.json, log.jsonl, STOP")
@@ -183,15 +190,24 @@ def main():
 
     rd = Path(a.run).resolve()
     out = Path(a.out).resolve() if a.out else REPO / "mtg/data.nosync/game-length" / rd.name
-    out.mkdir(parents=True, exist_ok=True)
-    binp = Path(a.bin)
+    binp = Path(a.bin) if a.bin else REPO / "mtg/target.nosync/release" / (program(json.loads((rd / "config.json").read_text())) + EXE)
     if not binp.exists() and binp.with_suffix(".exe").exists():
         binp = binp.with_suffix(".exe")
+    if not binp.exists():
+        sys.exit(f"{binp} doesn't exist: build it first")
+    # An arm that is done isn't played again: never add another engine's games to the same folder.
+    used = out / "program.txt"
+    if used.exists() and used.read_text() != binp.stem:
+        sys.exit(f"{out} holds games of {used.read_text()}, not {binp.stem}: give another --out")
+    if not used.exists() and any(out.glob("*/result.json")) and binp.stem != "mtg-play":
+        sys.exit(f"{out} holds games of mtg-play, not {binp.stem}: give another --out")  # made before this was written down
     env = run_env(rd)
     m = re.match(r"set:([A-Za-z0-9]+)$", env.get("MTG_FORMAT", ""))
     rf = REPO / "mtg/data.nosync/human" / f"{m.group(1).lower()}-17l-reference.json" if m else None
     ref = json.loads(rf.read_text()) if rf and rf.exists() else None
     arms = arms_for(rd, [int(x) for x in a.nets.split(",") if x.strip()])
+    out.mkdir(parents=True, exist_ok=True)
+    used.write_text(binp.stem)  # only now: a call that can't play leaves no trace
     (out / "arms.json").write_text(json.dumps(arms, indent=1))
 
     job = Path(a.job) if a.job else None

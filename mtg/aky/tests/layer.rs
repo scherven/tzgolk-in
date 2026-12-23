@@ -1,0 +1,665 @@
+//! W3's acceptance: which questions come, and with which options. Positions are
+//! made on our engine alone; no phase, but for the vocabulary MTG_FORMAT is needed.
+#![recursion_limit = "1024"]
+
+use mtg_aky::act::{Act, Tgt};
+use mtg_aky::layer::{Layer, Move, Status};
+use mtg_aky::support::{positions, Do, Position};
+use mtg_aky::view::Step;
+use mtg_aky::waiting::Waiting;
+use mtg_room::puzzle::{Card, Side};
+
+fn side(hand: &[&str], battlefield: &[&str]) -> Side {
+    let own = |c: &[&str]| c.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    Side { hand: own(hand), battlefield: own(battlefield).into_iter().map(Card::Name).collect(), ..Side::default() }
+}
+
+/// At the question the moves lead to.
+fn at(me: Side, opp: Side, moves: Vec<Do>) -> Layer {
+    Position::new(me, opp, moves).to_aky(None).unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn acts(l: &Layer) -> Vec<Act> {
+    l.options().iter().map(|o| o.act.clone()).collect()
+}
+
+fn step(l: &Layer) -> Step {
+    mtg_aky::from_aky::step(mtg_aky::eng::shown(&l.engine).step)
+}
+
+fn name(l: &Layer, id: mtg_aky::view::Id) -> String {
+    let s = mtg_aky::eng::shown(&l.engine);
+    s.name_of(l.object(s, id).expect("a card")).to_string()
+}
+
+fn attack() -> Do {
+    Do::PassTo("DeclareAttackers".into())
+}
+
+/// Shock can't be taken back, and every target is there: both creatures by
+/// number, then the players.
+#[test]
+fn targets_are_sorted_and_there_is_no_way_back() {
+    let l = at(side(&["Shock"], &["Mountain", "Llanowar Elves"]), side(&[], &["Runeclaw Bear"]), vec![Do::Cast("Shock".into())]);
+    assert_eq!(l.waiting(), Waiting::TargetSelection);
+    let acts = acts(&l);
+    assert_eq!(acts.len(), 4);
+    assert!(acts.windows(2).all(|w| w[0] < w[1]) && !acts.contains(&Act::Cancel));
+    assert_eq!(&acts[2..], [Act::Target(Some(Tgt::Player(0))), Act::Target(Some(Tgt::Player(1)))]);
+}
+
+/// After an empty attack nobody is asked anything before the end of combat, as on phase
+/// (engine-decisions.md 4.3), though both hold an instant and could cast it.
+#[test]
+fn an_empty_attack_asks_nothing_more() {
+    let mut l = at(side(&["Shock"], &["Mountain", "Llanowar Elves"]), side(&["Shock"], &["Mountain", "Runeclaw Bear"]), vec![attack()]);
+    assert_eq!(l.waiting(), Waiting::DeclareAttackers);
+    assert!(l.options().is_empty());
+    let silent = l.counts.silent;
+    assert_eq!(l.declare(&[], &[]), Ok(Move::Attack(vec![])));
+    assert_eq!(l.settle(1000), Status::Ask(0));
+    assert_eq!((l.waiting(), step(&l)), (Waiting::Priority, Step::EndCombat));
+    assert!(l.counts.silent > silent, "windows passed without a word are counted");
+}
+
+/// A single creature that must attack, with one thing to attack: phase asks
+/// nothing, and neither do we. The attack is counted.
+#[test]
+fn a_lone_juggernaut_attacks_without_a_question() {
+    let mut l = at(side(&["Shock"], &["Mountain", "Juggernaut"]), side(&["Shock"], &["Mountain"]), vec![Do::PassTo("BeginCombat".into())]);
+    while l.settle(1000) != Status::Over(None) && step(&l) == Step::BeginCombat {
+        l.take(&l.options()[0].mv.clone()).expect("pass");
+    }
+    assert_eq!((l.waiting(), step(&l)), (Waiting::Priority, Step::DeclareAttackers));
+    assert_eq!((l.counts.attackers, l.counts.repaired), ([1, 0], 0));
+}
+
+/// With another creature beside it there is a choice; one that leaves the
+/// Juggernaut at home is put right, and counted, and that is all.
+#[test]
+fn who_must_attack_is_added() {
+    let mut l = at(side(&[], &["Mountain", "Juggernaut", "Runeclaw Bear"]), side(&[], &["Mountain"]), vec![attack()]);
+    assert_eq!(l.waiting(), Waiting::DeclareAttackers);
+    let Ok(Move::Attack(sent)) = l.declare(&[], &[]) else { panic!("an attack") };
+    assert_eq!((sent.len(), l.counts.repaired, l.counts.unknown.len()), (1, 1, 0));
+}
+
+/// One creature can't block a menace attacker alone. The layer asks (the question
+/// of steps is `Declaration`'s), and the caller declares nothing.
+#[test]
+fn a_lone_blocker_and_menace() {
+    let mut l = at(side(&[], &["Swamp", "Crypt Feaster"]), side(&["Shock"], &["Mountain", "Runeclaw Bear"]), vec![attack(), Do::Attack(vec!["Crypt Feaster".into()])]);
+    while l.waiting() == Waiting::Priority {
+        l.take(&l.options()[0].mv.clone()).expect("pass");
+        l.settle(1000);
+    }
+    assert_eq!(l.waiting(), Waiting::DeclareBlockers);
+    assert_eq!((l.declare_nothing(), l.counts.repaired), (Ok(Move::Block(vec![])), 0));
+}
+
+/// Omniscience: one option to cast the card, then paying or not.
+#[test]
+fn the_way_to_cast_is_asked_after_the_card() {
+    let mut l = at(side(&["Shock"], &["Mountain", "Omniscience"]), side(&[], &["Forest"]), vec![]);
+    let casts: Vec<_> = l.options().iter().filter(|o| matches!(o.act, Act::Cast(_))).cloned().collect();
+    assert_eq!(casts.len(), 1);
+    assert!(matches!(&casts[0].mv, Move::Way(w) if w.len() == 2));
+    l.take(&casts[0].mv).expect("a cast");
+    assert_eq!((l.settle(1000), l.waiting()), (Status::Ask(0), Waiting::CastingVariantChoice));
+    assert_eq!(acts(&l), [Act::CastVariant(0), Act::CastVariant(1)]);
+    l.take(&l.options()[1].mv.clone()).expect("for free");
+    assert_eq!((l.settle(1000), l.waiting()), (Status::Ask(0), Waiting::TargetSelection));
+}
+
+/// Two Forests and two Islands in the library: one option each and none, sorted,
+/// naming the copy with the lowest number wherever it lies.
+#[test]
+fn a_search_does_not_tell_where_a_card_lies() {
+    let search = |library: &[&str]| {
+        let me = Side { library: library.iter().map(|x| x.to_string()).collect(), ..side(&["Campus Guide"], &["Forest", "Forest"]) };
+        at(me, side(&[], &["Forest"]), vec![Do::Cast("Campus Guide".into()), Do::Yes])
+    };
+    for library in [["Forest", "Island", "Island", "Forest"], ["Island", "Forest", "Forest", "Island"]] {
+        let l = search(&library);
+        assert_eq!(l.waiting(), Waiting::SearchChoice);
+        let acts = acts(&l);
+        assert_eq!((acts.len(), &acts[0]), (3, &Act::Select(vec![])));
+        assert!(acts.windows(2).all(|w| w[0] < w[1]));
+        let s = mtg_aky::eng::shown(&l.engine);
+        for a in &acts[1..] {
+            let Act::Select(c) = a else { panic!("{a:?}") };
+            let (id, n) = (c[0], name(&l, c[0]));
+            let lowest = s.players[0].library.iter().filter(|&&o| s.name_of(o) == n).filter_map(|&o| l.id(s, o)).min();
+            assert_eq!(lowest, Some(id), "{n}");
+        }
+    }
+}
+
+/// The types of my deck and of the board, no others; the rest are counted.
+#[test]
+fn creature_types_that_matter_are_offered() {
+    let l = at(side(&["Banner of Kinship"], &["Forest", "Forest", "Forest", "Forest", "Forest", "Llanowar Elves"]), side(&[], &["Healer's Hawk"]),
+        vec![Do::Cast("Banner of Kinship".into())]);
+    assert_eq!(l.waiting(), Waiting::NamedChoice);
+    let names: Vec<_> = acts(&l).into_iter().map(|a| if let Act::Named(t) = a { t.0 } else { panic!("{a:?}") }).collect();
+    assert_eq!(names, ["Bird", "Druid", "Elf"], "by text, as every list");
+    assert!(l.counts.cut.values().sum::<u32>() > 300);
+}
+
+/// A dealt world asks the same: the options are listed from the world itself.
+#[test]
+fn a_world_asks_the_same_question() {
+    for p in positions() {
+        let l = p.to_aky(None).unwrap_or_else(|e| panic!("{}: {e}", p.name));
+        let Some(seat) = mtg_aky::eng::seat(&l.engine) else { panic!("{}", p.name) };
+        for seed in 0..5 {
+            let w = l.deal(seat, seed).unwrap_or_else(|e| panic!("{}: {e}", p.name));
+            assert_eq!((w.waiting(), w.options()), (l.waiting(), l.options()), "{} seed {seed}", p.name);
+        }
+    }
+}
+
+/// What a world holds follows from what the seat knows and the seed. Two worlds
+/// of one game know the same, so dealing either with a seed gives one world: were
+/// the unknown cards shuffled from where they really lie, it would not.
+#[test]
+fn a_world_tells_nothing_of_the_true_one() {
+    let hidden = |l: &Layer| {
+        let s = mtg_aky::eng::shown(&l.engine);
+        s.players.iter().map(|p| (p.hand.iter().map(|&o| s.name_of(o).to_string()).collect::<Vec<_>>(), p.library.iter().map(|&o| s.name_of(o).to_string()).collect::<Vec<_>>())).collect::<Vec<_>>()
+    };
+    let library = ["Shock", "Forest", "Runeclaw Bear", "Craw Wurm", "Healer's Hawk", "Pacifism", "Island", "Swamp"].map(String::from).to_vec();
+    let opp = Side { library, ..side(&["Giant Growth", "Serra Angel", "Abrade"], &["Forest"]) };
+    let l = at(side(&["Shock"], &["Mountain"]), opp, vec![]);
+    let deal = |l: &Layer, seed| l.deal(0, seed).expect("a world");
+    let (a, b) = (deal(&l, 1), deal(&l, 2));
+    assert_ne!(hidden(&a), hidden(&b), "the seed counts");
+    assert_ne!(hidden(&a), hidden(&l), "and something is dealt");
+    for seed in 3..20 {
+        assert_eq!(hidden(&deal(&a, seed)), hidden(&deal(&b, seed)), "seed {seed}");
+        assert_eq!(hidden(&deal(&a, seed)), hidden(&deal(&l, seed)), "seed {seed}");
+    }
+}
+
+/// A look-ahead copy lists no options, but its moves are the same ones.
+#[test]
+fn looking_ahead_sees_the_same_moves() {
+    for p in positions() {
+        let l = p.to_aky(None).unwrap_or_else(|e| panic!("{}: {e}", p.name));
+        let mut a = l.look_ahead();
+        assert_eq!(a.settle(1000), Status::Ask(mtg_aky::eng::seat(&l.engine).expect("a question")), "{}", p.name);
+        let (mut ours, theirs) = (l.options().iter().map(|o| o.mv.clone()).collect::<Vec<_>>(), a.moves());
+        ours.retain(|m| !theirs.contains(m));
+        assert_eq!((ours, l.options().len()), (vec![], theirs.len()), "{}", p.name);
+    }
+}
+
+/// Takes the option that names this card.
+fn select(l: &mut Layer, card: &str) {
+    let of = |a: &Act| matches!(a, Act::Select(c) if c.len() == 1 && name(l, c[0]) == card);
+    let mv = l.options().iter().find(|o| of(&o.act)).unwrap_or_else(|| panic!("no {card} in {:?}", l.options())).mv.clone();
+    l.take(&mv).expect("taken");
+    assert!(matches!(l.settle(1000), Status::Ask(_)));
+}
+
+fn named(l: &Layer) -> Vec<Vec<String>> {
+    let mut v: Vec<Vec<String>> = acts(l).iter().map(|a| if let Act::Select(c) = a { c.iter().map(|c| name(l, *c)).collect() } else { panic!("{a:?}") }).collect();
+    v.sort();
+    v
+}
+
+fn position(name: &str) -> Layer {
+    let p = positions().into_iter().find(|p| p.name == name).unwrap_or_else(|| panic!("no position {name}"));
+    p.to_aky(None).unwrap_or_else(|e| panic!("{name}: {e}"))
+}
+
+/// Three creatures could be sacrificed: one option to use the ability, then which.
+#[test]
+fn an_ability_is_one_option_and_then_its_payment() {
+    let board = ["Forest", "Ravenous Amulet", "Llanowar Elves", "Runeclaw Bear", "Craw Wurm"];
+    let mut l = at(side(&[], &board), side(&[], &["Forest"]), vec![]);
+    let amulet: Vec<_> = l.options().iter().filter(|o| matches!(o.act, Act::Activate { source, .. } if name(&l, source) == "Ravenous Amulet")).cloned().collect();
+    assert_eq!(amulet.len(), 1, "{:?}", l.options());
+    l.take(&amulet[0].mv).expect("an ability");
+    assert_eq!((l.settle(1000), l.waiting()), (Status::Ask(0), Waiting::PayCost));
+    assert_eq!(named(&l), [["Craw Wurm"], ["Llanowar Elves"], ["Runeclaw Bear"]]);
+    select(&mut l, "Craw Wurm");
+    let s = mtg_aky::eng::shown(&l.engine);
+    assert!(s.players[0].graveyard.iter().any(|&o| s.name_of(o) == "Craw Wurm"));
+}
+
+/// Two to discard: one question each, the second without the first card.
+#[test]
+fn two_cards_are_discarded_one_at_a_time() {
+    let mut l = position("they discard two, one by one");
+    assert_eq!((l.waiting(), named(&l)), (Waiting::DiscardChoice, vec![vec!["Forest".to_string()], vec!["Runeclaw Bear".into()], vec!["Shock".into()]]));
+    select(&mut l, "Shock");
+    assert_eq!((l.waiting(), named(&l)), (Waiting::DiscardChoice, vec![vec!["Forest".to_string()], vec!["Runeclaw Bear".into()]]));
+    select(&mut l, "Forest");
+    assert_eq!(l.waiting(), Waiting::Priority);
+}
+
+/// Every subset can stay on top; an option names the cards that stay, not those that go.
+#[test]
+fn surveil_two_keeps_any_of_them() {
+    let mut l = position("surveil two");
+    assert_eq!(l.waiting(), Waiting::SurveilChoice);
+    let all = named(&l);
+    assert_eq!(all.len(), 4, "{all:?}");
+    assert!(all.contains(&vec![]) && all.contains(&vec!["Shock".into()]) && all.contains(&vec!["Runeclaw Bear".into()]));
+    select(&mut l, "Shock");
+    let s = mtg_aky::eng::shown(&l.engine);
+    let names = |v: &[antikythera_core::ids::ObjId]| v.iter().map(|&o| s.name_of(o).to_string()).collect::<Vec<_>>();
+    assert_eq!(names(&s.players[0].library).last().map(String::as_str), Some("Shock"));
+    let grave: Vec<_> = s.players[0].graveyard.iter().map(|&o| s.name_of(o).to_string()).collect();
+    assert_eq!(grave, ["Runeclaw Bear"]);
+}
+
+/// Three triggers at once: three options, then two, and each names the whole order as far
+/// as it is made.
+#[test]
+fn three_triggers_are_ordered_one_by_one() {
+    let board = ["Mountain", "Tatyova, Benthic Druid", "Spitfire Lagac", "Spitfire Lagac"];
+    let mut l = at(side(&["Forest", "Shock"], &board), side(&[], &["Forest"]), vec![Do::Play("Forest".into())]);
+    assert_eq!(l.waiting(), Waiting::OrderTriggers);
+    assert_eq!(acts(&l), [vec![0], vec![1], vec![2]].map(Act::OrderTriggers));
+    l.take(&l.options()[1].mv.clone()).expect("the second first");
+    assert_eq!((l.settle(1000), l.waiting()), (Status::Ask(0), Waiting::OrderTriggers));
+    assert_eq!(acts(&l), [vec![1, 0, 2], vec![1, 2, 0]].map(Act::OrderTriggers));
+    l.take(&l.options()[0].mv.clone()).expect("an order");
+    l.settle(1000);
+    assert_eq!((l.waiting(), l.engine.state().stack.len()), (Waiting::Priority, 3));
+}
+
+/// "Search ... for a card" has to find one: no option to take none.
+#[test]
+#[ignore = "waits for the rules branch (engine-api-changes.md 4) in the engine we build with, which still lets the search fail"]
+fn a_search_for_any_card_has_no_way_out() {
+    let me = Side { library: ["Forest", "Island", "Forest"].map(String::from).to_vec(), ..side(&["Grim Tutor"], &["Swamp", "Swamp", "Swamp"]) };
+    let l = at(me, side(&[], &["Forest"]), vec![Do::Cast("Grim Tutor".into()), Do::Resolve]);
+    assert_eq!((l.waiting(), named(&l)), (Waiting::SearchChoice, vec![vec!["Forest".to_string()], vec!["Island".into()]]));
+}
+
+/// Ward: pay or not. Paying lets the spell go on.
+#[test]
+fn ward_asks_whether_to_pay() {
+    // The second Shock keeps the turn from running on without a question.
+    let mut l = at(side(&["Shock", "Shock"], &["Mountain", "Mountain", "Mountain", "Mountain"]), side(&[], &["Island", "Tolarian Terror"]),
+        vec![Do::Cast("Shock".into()), Do::Target("Tolarian Terror".into()), Do::Resolve]);
+    assert_eq!((l.waiting(), acts(&l)), (Waiting::UnlessPayment, vec![Act::PayUnless(false), Act::PayUnless(true)]));
+    let pay = l.options().iter().find(|o| o.act == Act::PayUnless(true)).expect("paying").mv.clone();
+    l.take(&pay).expect("paid");
+    while !l.engine.state().stack.is_empty() {
+        assert_eq!((l.settle(1000), l.waiting()), (Status::Ask(0), Waiting::Priority));
+        l.take(&l.options().iter().find(|o| o.act == Act::Pass).expect("a pass").mv.clone()).expect("passed");
+    }
+    let s = l.engine.state();
+    let terror = s.battlefield.iter().find(|&&o| s.name_of(o) == "Tolarian Terror").expect("the creature");
+    assert_eq!(s.objects[*terror].damage, 2, "Shock has resolved");
+}
+
+/// Flamewake Phoenix comes back for {R}: whoever can't pay isn't asked.
+#[test]
+#[ignore = "waits for the engine (engine-requests.md 4): it offers `you may pay` to who can't"]
+fn what_cannot_be_paid_is_not_asked() {
+    for (land, asked) in [("Mountain", true), ("Forest", false)] {
+        let me = Side { graveyard: vec!["Flamewake Phoenix".into()], ..side(&["Shock", "Giant Growth"], &[land, "Craw Wurm"]) };
+        let mut l = at(me, side(&[], &["Forest"]), vec![]);
+        let mut seen = false;
+        while l.settle(1000) == Status::Ask(0) && matches!(step(&l), Step::PreCombatMain | Step::BeginCombat) {
+            seen |= matches!(l.waiting(), Waiting::OptionalEffectChoice | Waiting::UnlessPayment);
+            let mv = l.options().iter().find(|o| o.act == Act::Pass).unwrap_or(&l.options()[0]).mv.clone();
+            l.take(&mv).expect("taken");
+        }
+        assert_eq!(seen, asked, "{land}");
+    }
+}
+
+/// "Choose two": each two is one option, naming the printed modes.
+#[test]
+fn two_modes_are_one_option() {
+    let l = at(side(&["Kolaghan's Command", "Shock"], &["Swamp", "Mountain", "Mountain"]), side(&["Shock"], &["Forest", "Runeclaw Bear", "Swiftfoot Boots"]), vec![Do::Cast("Kolaghan's Command".into())]);
+    assert_eq!(l.waiting(), Waiting::ModeChoice);
+    let acts = acts(&l);
+    assert!(acts.iter().all(|a| matches!(a, Act::Modes(m) if m.len() == 2 && m[0] < m[1] && m[1] < 4)), "{acts:?}");
+    // No creature card lies in the graveyard, so its first mode has no target.
+    assert_eq!(acts, [vec![1, 2], vec![1, 3], vec![2, 3]].map(Act::Modes));
+}
+
+/// Two can block a menace attacker together, and one alone is put right.
+#[test]
+fn two_block_a_menace_attacker() {
+    let there = || {
+        let mut l = at(side(&[], &["Swamp", "Crypt Feaster"]), side(&[], &["Mountain", "Runeclaw Bear", "Llanowar Elves"]), vec![attack(), Do::Attack(vec!["Crypt Feaster".into()])]);
+        while l.waiting() == Waiting::Priority {
+            l.take(&l.options()[0].mv.clone()).expect("pass");
+            l.settle(1000);
+        }
+        assert_eq!(l.waiting(), Waiting::DeclareBlockers);
+        let d = mtg_aky::from_aky::declare(&l);
+        let asks: Vec<_> = d.asks.iter().map(|(b, at)| (*b, at[0].expect("the attacker"))).collect();
+        assert_eq!(asks.len(), 2);
+        (l, asks)
+    };
+    let (mut l, asks) = there();
+    let Ok(Move::Block(sent)) = l.declare(&[], &asks) else { panic!("a block") };
+    assert_eq!((sent.len(), l.counts.repaired), (2, 0));
+    let (mut l, asks) = there();
+    let Ok(Move::Block(sent)) = l.declare(&[], &asks[..1]) else { panic!("a block") };
+    assert_eq!((sent.len() != 1, l.counts.repaired), (true, 1));
+}
+
+/// Turn 1's draw step isn't there on phase: nobody is asked in it.
+#[test]
+fn the_first_draw_step_is_silent() {
+    let (mut l, _) = games::start(1, false);
+    while l.settle(1000) != Status::Over(None) && l.engine.state().turn_number <= 1 {
+        assert!(l.waiting() == Waiting::MulliganDecision || step(&l) != Step::Draw, "asked in {:?}", step(&l));
+        let mv = l.options().iter().find(|o| matches!(o.act, Act::Pass | Act::Mulligan { again: false })).map(|o| o.mv.clone());
+        match mv {
+            Some(mv) => drop(l.take(&mv).expect("taken")),
+            None => {
+                let mv = l.options()[0].mv.clone();
+                l.take(&mv).expect("taken");
+            }
+        }
+    }
+    assert!(l.counts.silent >= 2);
+}
+
+/// Thirteen creatures: the cheap way is a question after the card, as phase's
+/// optional cost, and each player sacrifices one at a time.
+#[test]
+fn the_edict_is_cheap_at_a_full_table() {
+    let mut l = position("the cheap way for a full table");
+    let casts: Vec<_> = l.options().iter().filter(|o| matches!(o.act, Act::Cast(_))).cloned().collect();
+    assert_eq!(casts.len(), 1);
+    l.take(&casts[0].mv).expect("a cast");
+    assert_eq!((l.settle(1000), l.waiting(), acts(&l)), (Status::Ask(0), Waiting::OptionalCostChoice, vec![Act::OptionalCost(0), Act::OptionalCost(1)]));
+    let untapped = |l: &Layer| { let s = l.engine.state(); s.battlefield.iter().filter(|&&o| s.objects[o].controller.0 == 0 && s.name_of(o) == "Swamp" && !s.objects[o].tapped).count() };
+    let mut dear = l.clone();
+    l.take(&l.options()[0].mv.clone()).expect("the cheap way");
+    dear.take(&dear.options()[1].mv.clone()).expect("the printed cost");
+    assert_eq!((untapped(&l), untapped(&dear)), (4, 0));
+}
+
+/// Vehicles, mounts and stations aren't in FDN; their questions have names all the same.
+#[test]
+fn crew_and_station_name_the_creature() {
+    for (card, w) in [("Smuggler's Copter", Waiting::CrewVehicle), ("The Seriema", Waiting::StationTarget)] {
+        let mut l = at(side(&[], &["Forest", card, "Runeclaw Bear", "Craw Wurm"]), side(&[], &["Forest"]), vec![]);
+        let ways: Vec<_> = l.options().iter().filter(|o| matches!(o.act, Act::Crew { with: None, .. } | Act::Station { with: None, .. })).cloned().collect();
+        assert_eq!(ways.len(), 1, "{card}: {:?}", l.options());
+        l.take(&ways[0].mv).expect("an ability");
+        assert_eq!((l.settle(1000), l.waiting()), (Status::Ask(0), w), "{card}: {:?}", l.options());
+        assert!(l.options().iter().all(|o| matches!(o.act, Act::Crew { with: Some(_), .. } | Act::Station { with: Some(_), .. })), "{:?}", l.options());
+        assert!(l.counts.unknown.is_empty(), "{:?}", l.counts.unknown);
+    }
+}
+
+/// Liliana's last ability: the opponent keeps one permanent of each type, asked type by
+/// type, and only where there is a choice.
+#[test]
+fn what_to_keep_is_asked_type_by_type() {
+    let lili = "Liliana, Dreadhorde General";
+    let their = side(&[], &["Forest", "Island", "Heraldic Banner", "Runeclaw Bear", "Craw Wurm"]);
+    let mut p = Position::new(side(&[], &["Swamp", lili]), their, vec![Do::ActivateNth(lili.into(), 2), Do::Resolve]);
+    p.more[0].counters = vec![(lili.into(), "loyalty".into(), 9)];
+    let mut l = p.to_aky(None).unwrap_or_else(|e| panic!("{e}"));
+    for (both, kept) in [(["Craw Wurm", "Runeclaw Bear"], "Runeclaw Bear"), (["Forest", "Island"], "Island")] {
+        assert_eq!((mtg_aky::eng::seat(&l.engine), l.waiting()), (Some(1), Waiting::CategoryChoice));
+        assert_eq!(named(&l), both.map(|n| vec![n.to_string()]));
+        select(&mut l, kept);
+    }
+    let s = l.engine.state();
+    let mut left: Vec<_> = s.battlefield.iter().filter(|&&o| s.objects[o].controller.0 == 1).map(|&o| s.name_of(o)).collect();
+    left.sort_unstable();
+    assert_eq!((left, l.counts.unknown.len()), (vec!["Heraldic Banner", "Island", "Runeclaw Bear"], 0));
+}
+
+/// Questions the rules branch adds (engine-api-changes.md 2, 6, 8, 16, 19), made by hand
+/// as it makes them: each has a name, and its options are told apart.
+#[test]
+fn questions_of_the_rules_branch_have_names() {
+    use antikythera_core::decision::{Choice, Decision, DecisionKind};
+    let l = at(side(&["Shock"], &["Mountain", "Runeclaw Bear"]), side(&[], &["Forest"]), vec![]);
+    let card = |n: &str| mtg_aky::cards::cards().pool.lookup(n).unwrap_or_else(|| panic!("no {n}"));
+    let ask = |def: &str, labels: &[&str]| {
+        let d = Decision {
+            player: antikythera_core::ids::PlayerId(0), kind: DecisionKind::ChooseOption { def: card(def) },
+            options: (0..labels.len()).map(Choice::Mode).collect(), labels: labels.iter().map(|l| l.to_string()).collect(),
+        };
+        let w = mtg_aky::layer::waiting(&l, &d);
+        (w, d.options.iter().map(|c| mtg_aky::layer::act(&l, &d, c, w.unwrap_or_else(|w| w))).collect::<Vec<_>>())
+    };
+    assert_eq!(ask("Think Twice", &["flashback given to it", "flashback its own, {2}{U}"]), (Ok(Waiting::CastingVariantChoice), vec![Act::CastVariant(0), Act::CastVariant(1)]));
+    assert_eq!(ask("Quilled Greatwurm", &["remove a stun counter", "remove a +1/+1 counter"]), (Ok(Waiting::RemoveCountersChoice), vec![Act::Branch(0), Act::Branch(1)]));
+    let (w, slots) = ask("Muldrotha, the Gravetide", &["cast it as the artifact", "cast it as the creature"]);
+    assert_eq!(w, Ok(Waiting::ChoosePermanentTypeSlot));
+    let told = |a: &Act| format!("{a:?}");
+    assert!(told(&slots[0]).contains("Artifact") && told(&slots[1]).contains("Creature"), "{slots:?}");
+    // What nobody foresaw is said, not guessed.
+    assert_eq!(ask("Shock", &["this", "that"]).0, Err(Waiting::ChooseOneOfBranch));
+}
+
+/// The cards the layer's table names are in the pool under those names.
+#[test]
+fn the_table_names_real_cards() {
+    for n in mtg_aky::layer::cards_named() {
+        assert!(mtg_aky::cards::cards().pool.lookup(n).is_some(), "no {n}");
+    }
+}
+
+/// An Aura put into play without being cast: what it enters attached to, whatever card
+/// brought it (a token's copy, a card from the graveyard, one from the library).
+#[test]
+fn an_aura_that_enters_asks_for_its_host() {
+    let swamps = ["Plains"; 6];
+    let board: Vec<&str> = swamps.iter().copied().chain(["Runeclaw Bear"]).collect();
+    let me = Side { graveyard: vec!["Pacifism".into()], ..side(&["Sun-Blessed Healer"], &board) };
+    let mut l = at(me, side(&[], &["Forest", "Craw Wurm"]), vec![Do::Cast("Sun-Blessed Healer".into()), Do::Yes, Do::Resolve]);
+    if l.waiting() == Waiting::TriggerTargetSelection {
+        l.take(&l.options()[0].mv.clone()).expect("a target");
+        while l.settle(1000) == Status::Ask(0) && l.waiting() == Waiting::Priority && !l.engine.state().stack.is_empty() {
+            l.take(&l.options().iter().find(|o| o.act == Act::Pass).expect("a pass").mv.clone()).expect("passed");
+        }
+    }
+    assert_eq!(l.waiting(), Waiting::ReturnAsAuraTarget);
+    assert!(l.options().iter().all(|o| matches!(o.act, Act::Target(Some(Tgt::Card(_))))) && l.options().len() == 3, "{:?}", l.options());
+    assert!(l.counts.unknown.is_empty(), "{:?}", l.counts.unknown);
+    let me = Side { library: vec!["Pacifism".into(), "Pacifism".into(), "Pacifism".into()], ..side(&["Genesis Wave"], &["Forest", "Forest", "Forest", "Forest", "Forest", "Runeclaw Bear"]) };
+    let mut l = at(me, side(&[], &["Forest", "Craw Wurm"]), vec![Do::Cast("Genesis Wave".into())]);
+    while l.waiting() != Waiting::ReturnAsAuraTarget {
+        l.take(&l.options().last().expect("options").mv.clone()).expect("taken");
+        assert_eq!(l.settle(1000), Status::Ask(0));
+    }
+    assert_eq!(l.options().len(), 2);
+    assert!(l.counts.unknown.is_empty(), "{:?}", l.counts.unknown);
+}
+
+/// Every question kind of whole random games is known, every move is accepted, the
+/// options are in order and none twice, a look-ahead copy has the same moves, and the
+/// view can be made. Decks as people build them, and decks of any cards of the format.
+/// MTG_GAMES: how many (1,000). MTG_GAME: this one alone. MTG_HUMAN_ONLY: only decks as
+/// people build them, for the counts of engine-decisions.md 12.
+#[test]
+fn random_games_ask_only_what_is_known() {
+    if let Ok(seed) = std::env::var("MTG_GAME") {
+        // One alone, to look into.
+        let seed: u64 = seed.parse().expect("a number");
+        return println!("{}", games::play(seed, seed % 2 == 1));
+    }
+    let games: u64 = std::env::var("MTG_GAMES").map_or(1000, |n| n.parse().expect("a number"));
+    let threads = 2;
+    let any = std::env::var("MTG_HUMAN_ONLY").is_err();
+    let all = std::thread::scope(|s| {
+        let runs: Vec<_> = (0..threads).map(|t| s.spawn(move || (t..games).step_by(threads as usize).map(|seed| games::play(seed, any && seed % 2 == 1)).fold(games::Seen::default(), games::Seen::and))).collect();
+        runs.into_iter().map(|r| r.join().expect("a game panicked")).fold(games::Seen::default(), games::Seen::and)
+    });
+    println!("{all}");
+    assert!(all.unknown.is_empty(), "{:?}", all.unknown);
+    assert_eq!(all.unended, 0);
+}
+
+mod games {
+    use std::collections::BTreeMap;
+    use std::fmt;
+    use std::sync::{Arc, OnceLock};
+
+    use antikythera_core::card::CardRef;
+    use antikythera_core::engine::GameConfig;
+    use antikythera_core::ids::PlayerId;
+    use mtg_aky::cards::cards;
+    use mtg_aky::layer::{Counts, Layer, Status};
+    use mtg_aky::view::Id;
+    use mtg_aky::waiting::Waiting;
+    use mtg_aky::{eng, from_aky};
+    use rand::seq::{IndexedRandom, SliceRandom};
+    use rand::{Rng, SeedableRng};
+    use rand_chacha::ChaCha8Rng;
+
+    #[derive(Default)]
+    pub struct Seen {
+        pub games: u32,
+        pub unended: u32,
+        pub turns: u32,
+        pub asked: BTreeMap<String, u32>,
+        /// By the engine's kind, forced and silent ones too, and the card where the name
+        /// depends on it.
+        pub unknown: BTreeMap<String, u32>,
+        pub counts: Counts,
+        pub by_card: BTreeMap<String, u32>,
+        /// The longest list of options.
+        pub most: (usize, String),
+    }
+
+    impl Seen {
+        pub fn and(mut self, o: Seen) -> Seen {
+            self.games += o.games;
+            self.unended += o.unended;
+            self.turns += o.turns;
+            for (a, b) in [(&mut self.asked, o.asked), (&mut self.unknown, o.unknown), (&mut self.by_card, o.by_card)] {
+                b.into_iter().for_each(|(k, n)| *a.entry(k).or_default() += n);
+            }
+            self.most = self.most.max(o.most);
+            let (a, b) = (&mut self.counts, o.counts);
+            (a.steps, a.silent, a.forced, a.repaired) = (a.steps + b.steps, a.silent + b.silent, a.forced + b.forced, a.repaired + b.repaired);
+            self
+        }
+    }
+
+    impl fmt::Display for Seen {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            let per = |n: u32| f64::from(n) / f64::from(self.games);
+            writeln!(f, "{} games, {:.1} turns; per game {:.1} steps of the engine, {:.1} silent, {:.1} forced, {:.3} repaired", self.games, per(self.turns), per(self.counts.steps), per(self.counts.silent), per(self.counts.forced), per(self.counts.repaired))?;
+            writeln!(f, "most options: {:?}", self.most)?;
+            self.asked.iter().try_for_each(|(k, n)| writeln!(f, "  {k}: {:.3}", per(*n)))?;
+            self.by_card.iter().try_for_each(|(k, n)| writeln!(f, "  {k}: {n}"))
+        }
+    }
+
+    /// 40 cards: a deck of the file of human decks, or any 24 of the format and lands.
+    fn deck(r: &mut ChaCha8Rng, any: bool) -> Vec<CardRef> {
+        static DECKS: OnceLock<Vec<Vec<CardRef>>> = OnceLock::new();
+        static ALL: OnceLock<Vec<CardRef>> = OnceLock::new();
+        let table = cards();
+        if any {
+            let all = ALL.get_or_init(|| mtg_ai::ctx::ctx().vocab.names.iter().filter_map(|n| table.deck(&[n.clone()]).ok()).flatten().collect());
+            let lands = table.deck(&["Plains", "Island", "Swamp", "Mountain", "Forest"].map(String::from)).expect("basic lands");
+            // Castable: every colour is there.
+            let mut out: Vec<CardRef> = (0..24).map(|_| *all.choose(r).expect("cards")).collect();
+            (0..20).for_each(|k| out.push(lands[k % 5]));
+            return out;
+        }
+        let decks = DECKS.get_or_init(|| {
+            let file = std::env::var("MTG_HUMAN_DECKS").expect("MTG_HUMAN_DECKS: the file of human decks");
+            let text = std::fs::read_to_string(file).expect("the decks");
+            // A few hold a card the engine doesn't have: those are left out.
+            text.lines().filter_map(|l| {
+                let v: serde_json::Value = serde_json::from_str(l).expect("a deck");
+                let names: Vec<String> = serde_json::from_value(v["deck"].clone()).expect("names");
+                table.deck(&names).ok()
+            }).collect()
+        });
+        decks.choose(r).expect("decks").clone()
+    }
+
+    pub fn start(seed: u64, any: bool) -> (Layer, ChaCha8Rng) {
+        let mut r = ChaCha8Rng::seed_from_u64(seed);
+        let decks = vec![deck(&mut r, any), deck(&mut r, any)];
+        let config = GameConfig { decks, starting_life: 20, seed, logging: false, sideboards: Vec::new() };
+        (Layer::new(eng::start(cards().pool.clone(), &config, PlayerId((seed / 2 % 2) as u8))), r)
+    }
+
+    /// Some of the creatures that can, at anything.
+    pub fn declaration(l: &Layer, r: &mut ChaCha8Rng) -> (Vec<(Id, Option<Id>)>, Vec<(Id, Id)>) {
+        let d = from_aky::declare(l);
+        let (mut attacks, mut blocks) = (Vec::new(), Vec::new());
+        for (x, at) in &d.asks {
+            let some = r.random_bool(0.5).then(|| *at.choose(r).expect("something to attack or block"));
+            match some {
+                Some(at) if d.blocking => blocks.push((*x, at.expect("an attacker"))),
+                Some(at) => attacks.push((*x, at)),
+                None => {}
+            }
+        }
+        attacks.shuffle(r);
+        (attacks, blocks)
+    }
+
+    pub fn play(seed: u64, any: bool) -> Seen {
+        let (mut l, mut r) = start(seed, any);
+        let mut seen = Seen { games: 1, ..Seen::default() };
+        let deck = Arc::new(Vec::new());
+        let began = std::time::Instant::now();
+        for n in 0.. {
+            match l.settle(20_000) {
+                Status::Ask(seat) => assert_eq!(Some(seat), eng::seat(&l.engine)),
+                Status::Over(_) => break,
+                Status::TooLong => {
+                    seen.unended += 1;
+                    break;
+                }
+            }
+            let w = l.waiting();
+            *seen.asked.entry(w.name().to_string()).or_default() += 1;
+            let kind = format!("{:?}", l.engine.current().decision().expect("a question").kind);
+            let kind = kind.split([' ', '{']).next().expect("a name").to_string();
+            if ["ChooseCard", "ChooseOption", "SearchLibrary", "Discard", "Edict", "PayOrCounter"].contains(&kind.as_str()) {
+                let s = eng::shown(&l.engine);
+                let by = eng::resolving(&l.engine).map_or("-", |id| s.name_of_or_lki(s.objects[id].ability.map_or(id, |a| a.source)));
+                *seen.by_card.entry(format!("{kind} {w:?} {by}")).or_default() += 1;
+            }
+            if n % 7 == 0 {
+                from_aky::view(&l, &deck);
+                // What a look-ahead copy can do is the same.
+                let mut a = l.look_ahead();
+                assert!(matches!(a.settle(1000), Status::Ask(_)));
+                let theirs = a.moves();
+                assert!(theirs.len() == l.options().len() && l.options().iter().all(|o| theirs.contains(&o.mv)), "game {seed}, {kind}");
+            }
+            if matches!(w, Waiting::DeclareAttackers | Waiting::DeclareBlockers) {
+                assert!(l.options().is_empty());
+                let (attacks, blocks) = declaration(&l, &mut r);
+                l.declare(&attacks, &blocks).unwrap_or_else(|e| panic!("game {seed}, {w:?}: {e}"));
+                continue;
+            }
+            let o = l.options();
+            if o.len() > seen.most.0 {
+                seen.most = (o.len(), format!("{w:?} in game {seed}"));
+            }
+            assert!(o.len() > 1, "game {seed}: {w:?} with {} options", o.len());
+            assert!(matches!(w, Waiting::AssignCombatDamage | Waiting::AssignBlockerDamage) || o.windows(2).all(|x| x[0].act < x[1].act), "game {seed}, {w:?}: {o:?}");
+            let mv = o.choose(&mut r).expect("options").mv.clone();
+            l.take(&mv).unwrap_or_else(|e| panic!("game {seed}, {w:?}, {mv:?}: {e}"));
+        }
+        assert_eq!(*eng::unforeseen(&l.engine), Default::default());
+        if began.elapsed().as_secs() > 1 {
+            println!("game {seed}: {:?}, {} steps, {} objects, most options {:?}", began.elapsed(), l.counts.steps, l.engine.state().objects.len(), seen.most);
+        }
+        seen.turns = l.engine.state().turn_number;
+        seen.unknown = l.counts.unknown.clone();
+        seen.counts = l.counts;
+        seen
+    }
+}

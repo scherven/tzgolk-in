@@ -263,6 +263,13 @@ pub trait Game: Clone + Send + Sync + 'static {
         false
     }
 
+    /// What this program was built from (engine and source versions), as JSON
+    /// that `spec` adds under "sources", so that a run can record it and the
+    /// tools can tell two builds apart. None (the default): it doesn't say.
+    fn built_from() -> Option<serde_json::Value> {
+        None
+    }
+
     /// Diagnostic lines (one JSON object each) gathered since the last call,
     /// e.g. actions the game refused. `collect` appends them to DIR/notes.jsonl.
     fn take_notes(&mut self) -> Vec<String> {
@@ -282,7 +289,8 @@ pub trait Game: Clone + Send + Sync + 'static {
         None
     }
 
-    /// How the game asks a seat that bot plays for its decisions (`set_mode`).
+    /// How the game asks a seat that bot plays for its decisions (`set_mode`);
+    /// also asked for "random", the policy every game has.
     fn bot_mode(_name: &str) -> u8 {
         0
     }

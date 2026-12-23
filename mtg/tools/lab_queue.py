@@ -14,7 +14,9 @@ by file name that has no result yet (lower prio first), so a more urgent step
 can be put in front of waiting ones. In cmd and env values "{threads}" is the
 lane's thread count, "{repo}" the repository, "{py}" this Python, "{run}" the
 job's folder and "{bin:NAME}" this computer's newest build of a program, copied
-to RUN_DIR/bin at first use so that a rebuild can't change a job halfway.
+to RUN_DIR/bin at first use so that a rebuild can't change a job halfway. For the
+programs that say what they were built from (mtg-play, aky-play and the like) the
+step's log names it, and says so when that isn't what lies in the checkouts.
 
 A queue that is to move to another computer lives in its job's folder
 (--dir {run}/queue) and names only files under {run} or {repo}.
@@ -55,24 +57,34 @@ from pathlib import Path
 import make_room
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "selfplay/tools"))
+import trainctl  # noqa: E402
+
 DIR = REPO / "mtg/data.nosync/lab/queue"
 WINDOWS = os.name == "nt"
 LOW_DISK = "waiting for disk space"
 SWAP_STOPS = 3
 
 
-def pinned(name: str, job: Path) -> str:
-    """The job's own copy of a program (see "{bin:NAME}" above)."""
+def pinned(name: str, job: Path, notes: list) -> str:
+    """The job's own copy of a program (see "{bin:NAME}" above). NOTES: lines for the step's log."""
     exe = name + (".exe" if WINDOWS else "")
     dest = job / "bin" / exe
     if not dest.exists():
         built = [p for p in (REPO / "mtg/target.nosync" / d / exe for d in ("release", "iter")) if p.exists()]
         if not built:
             sys.exit(f"no {exe} built in mtg/target.nosync")
+        try:
+            take = trainctl.current_build(name)
+        except RuntimeError as e:  # nobody may be here to build: go on, but say it
+            take = max(built, key=lambda p: p.stat().st_mtime)
+            notes.append(f"NOT THE CODE IN THE CHECKOUTS: {e}")
         dest.parent.mkdir(exist_ok=True)
         tmp = dest.with_name(exe + ".tmp")
-        shutil.copy2(max(built, key=lambda p: p.stat().st_mtime), tmp)
+        shutil.copy2(take, tmp)
         os.replace(tmp, dest)
+    if name in trainctl.ENGINES:
+        notes.append(f"{name}: {trainctl.describe(trainctl.built_from(dest))}")
     return str(dest)
 
 
@@ -207,16 +219,18 @@ def main():
         lanes = a.dir / "lanes.json"
         lane = (json.loads(lanes.read_text()) if lanes.exists() else {}).get(a.lane, {})
 
+        notes: list = []
+
         def fill(x):
             for k, v in (("{threads}", str(lane.get("threads", a.threads))), ("{repo}", str(REPO)), ("{py}", sys.executable), ("{run}", str(job.resolve()))):
                 x = str(x).replace(k, v)
-            return re.sub(r"\{bin:([\w-]+)\}", lambda m: pinned(m[1], job).replace("\\", "/"), x)
+            return re.sub(r"\{bin:([\w-]+)\}", lambda m: pinned(m[1], job, notes).replace("\\", "/"), x)
 
         cmd = [fill(c) for c in s["cmd"]]
         status(s["name"])
         last, t0, why = s["name"], time.time(), None
-        with open(p.with_suffix(".log"), "a") as lf:
-            lf.write(f"# {time.strftime('%F %T')} {' '.join(cmd)}\n")
+        with open(p.with_suffix(".log"), "a", encoding="utf-8", errors="replace") as lf:
+            lf.write(f"# {time.strftime('%F %T')} {' '.join(cmd)}\n" + "".join(f"# {n}\n" for n in dict.fromkeys(notes)))
             lf.flush()
             c = launch(cmd, lane.get("nice", 12), cwd=REPO, env={**os.environ, **{k: fill(v) for k, v in s.get("env", {}).items()}},
                        stdout=lf, stderr=subprocess.STDOUT)

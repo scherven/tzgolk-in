@@ -12,6 +12,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "antikythera-core"
+version = "0.1.0"
+dependencies = [
+ "rand 0.9.4",
+ "rand_chacha 0.9.0",
+ "serde",
+ "slotmap",
+ "smallvec",
+ "thiserror",
+]
+
+[[package]]
+name = "antikythera-dsl"
+version = "0.1.0"
+dependencies = [
+ "antikythera-core",
+ "thiserror",
+]
+
+[[package]]
 name = "bitmaps"
 version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -313,6 +333,26 @@ dependencies = [
  "selfplay",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "mtg-aky"
+version = "0.1.0"
+dependencies = [
+ "antikythera-core",
+ "antikythera-dsl",
+ "mimalloc",
+ "mtg-ai",
+ "mtg-room",
+ "phase-ai",
+ "phase-engine",
+ "rand 0.8.8",
+ "rand 0.9.4",
+ "rand_chacha 0.9.0",
+ "selfplay",
+ "serde",
+ "serde_json",
+ "smallvec",
 ]
 
 [[package]]
@@ -704,6 +744,16 @@ name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+
+[[package]]
+name = "slotmap"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bdd58c3c93c3d278ca835519292445cb4b0d4dc59ccfdf7ceadaab3f8aeb4038"
+dependencies = [
+ "serde",
+ "version_check",
+]
 
 [[package]]
 name = "smallvec"

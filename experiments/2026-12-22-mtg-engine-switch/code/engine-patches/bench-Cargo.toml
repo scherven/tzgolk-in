@@ -1,0 +1,22 @@
+# Times Antikythera (MIT) on our decks. Built against the copy in mtg/antikythera.nosync.
+[package]
+name = "aky-time"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+antikythera-core = { path = "/private/tmp/claude-501/s/891920145250/scratchpad/engine2/dev/crates/antikythera-core" }
+antikythera-scenario = { path = "/private/tmp/claude-501/s/891920145250/scratchpad/engine2/dev/crates/antikythera-scenario" }
+antikythera-dsl = { path = "/private/tmp/claude-501/s/891920145250/scratchpad/engine2/dev/crates/antikythera-dsl" }
+antikythera-agents = { path = "/private/tmp/claude-501/s/891920145250/scratchpad/engine2/dev/crates/antikythera-agents" }
+antikythera-sim = { path = "/private/tmp/claude-501/s/891920145250/scratchpad/engine2/dev/crates/antikythera-sim" }
+serde_json = "1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[features]
+layer = []

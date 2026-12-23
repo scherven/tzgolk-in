@@ -111,7 +111,7 @@ def named_nets() -> set:
     """Nets that code, notes or records name, as (run, iteration)."""
     out = set()
     pat = re.compile(r"runs/([\w.-]+)/nets/(i\d+)")
-    for root in (MTG / "tools", MTG / "ai", MTG / "room", MTG / "research", REPO / "selfplay", REPO / "experiments"):
+    for root in (MTG / "tools", MTG / "ai", MTG / "aky", MTG / "room", MTG / "research", REPO / "selfplay", REPO / "experiments"):
         for d, dirs, files in os.walk(root):
             dirs[:] = [x for x in dirs if not x.endswith(".nosync") and x not in (".git", "__pycache__")]
             for f in files:

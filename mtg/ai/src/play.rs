@@ -60,7 +60,7 @@ use crate::encoder::{bytes, Encoder};
 use crate::floor::Why;
 
 /// MTG_COMBAT_OBS=1: fill the combat bytes of the dense observation.
-fn combat_obs() -> bool {
+pub fn combat_obs() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("MTG_COMBAT_OBS").is_ok_and(|v| v == "1"))
 }
@@ -68,18 +68,18 @@ fn combat_obs() -> bool {
 pub const N_POS: usize = 64;
 pub const N_SEM: usize = 8;
 pub const SLOTS: u32 = 14;
-const HIDDEN_SLOT: u32 = 13;
+pub const HIDDEN_SLOT: u32 = 13;
 /// Inputs of a seat that chooses from phase's list; the rest are combat's.
-const LISTED_OBS: usize = 448;
-const LISTED_ACT: usize = 72;
+pub const LISTED_OBS: usize = 448;
+pub const LISTED_ACT: usize = 72;
 pub const D_OBS: usize = LISTED_OBS + combat::OBS;
 /// Per reason of the floor (`floor::Why`, room for more): it advises against
 /// this option. Filled for seats in mode `combat::FLOOR`.
 const ADVICE: usize = 24;
 const _: () = assert!(Why::ALL.len() <= ADVICE);
-const ADVICE_AT: usize = LISTED_ACT + combat::FACTS;
+pub const ADVICE_AT: usize = LISTED_ACT + combat::FACTS;
 /// What the option says (`answers.rs`), for the same seats.
-const ANSWER_AT: usize = ADVICE_AT + ADVICE;
+pub const ANSWER_AT: usize = ADVICE_AT + ADVICE;
 pub const D_ACT: usize = ANSWER_AT + answers::ANSWER;
 pub const D_HIDDEN: usize = 4;
 pub const MAX_DECISIONS: usize = mtg_room::game::MAX_DECISIONS;
@@ -91,8 +91,8 @@ const PHASES: [&str; 13] = [
     "FirstStrikeDamage", "CombatDamage", "EndCombat", "PostCombatMain", "End", "Cleanup",
 ];
 const CREATURE_KW: [&str; 8] = ["Flying", "FirstStrike", "DoubleStrike", "Deathtouch", "Lifelink", "Vigilance", "Trample", "Reach"];
-const SIDE: usize = 24;
-const CRE: usize = 14;
+pub const SIDE: usize = 24;
+pub const CRE: usize = 14;
 pub const CRE_SLOTS: usize = 12;
 
 /// One decision of one seat, encoded from its filtered view.
@@ -381,10 +381,13 @@ impl PlayDecision {
 
 const BASIC_TYPES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 
-fn fnv(text: &str) -> u32 {
+/// FNV-1a, 32 bits: the place of a question's name among the inputs.
+pub const fn fnv(text: &str) -> u32 {
     let mut h: u32 = 0x811c_9dc5;
-    for b in text.bytes() {
-        h = (h ^ u32::from(b)).wrapping_mul(0x0100_0193);
+    let (b, mut i) = (text.as_bytes(), 0);
+    while i < b.len() {
+        h = (h ^ b[i] as u32).wrapping_mul(0x0100_0193);
+        i += 1;
     }
     h
 }
@@ -868,16 +871,28 @@ impl PlayGame {
     }
 
     /// What the floor would do at the pending decision, whatever the seat's mode.
-    pub(crate) fn verdict(&self) -> crate::floor::Verdict {
+    pub fn verdict(&self) -> crate::floor::Verdict {
         let d = self.decision();
         crate::floor::judge(&mtg_room::obs::sample_world(&self.full, d.me), d.me, &d.candidates, d.step.as_ref())
     }
 
+    /// The world [`PlayGame::verdict`] judges in: the same each time it is asked for.
+    pub fn world(&self) -> GameState {
+        mtg_room::obs::sample_world(&self.full, self.decision().me)
+    }
+
     /// Stop the game (scored as a draw unless it is over by the rules).
+    /// Each such game leaves one note whose kind is `why`: `mtg/tools/model_tests.py`
+    /// counts them. The two caps write theirs, with more in it, before they come here.
     fn stop(&mut self, why: &'static str) {
         self.over = true;
         if self.end.is_empty() {
             self.end = why;
+            let by_the_rules = matches!(self.full.waiting_for, WaitingFor::GameOver { .. });
+            if !by_the_rules && !matches!(why, "time_cap" | "object_cap") {
+                let line = serde_json::json!({"kind": why, "seed": self.seed, "decisions": self.steps, "turn": self.full.turn_number});
+                self.notes.push(line.to_string());
+            }
         }
     }
 
@@ -886,7 +901,7 @@ impl PlayGame {
     }
 
     /// The decision to make now (after `to_move` returned a seat).
-    pub(crate) fn decision(&self) -> &PlayDecision {
+    pub fn decision(&self) -> &PlayDecision {
         &self.pending().decision
     }
 
@@ -1206,6 +1221,10 @@ impl Game for PlayGame {
 
     fn spec() -> Spec {
         PlayDecision::spec()
+    }
+
+    fn built_from() -> Option<serde_json::Value> {
+        Some(crate::built::json(crate::built::LINE))
     }
 
     fn new(_n: u8, deal: u64) -> Self {

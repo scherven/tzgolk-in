@@ -4,13 +4,17 @@ cargo-features = ["profile-rustflags"]  # our toolchain is a pinned nightly
 # phase is a pinned checkout at mtg/phase.nosync (gitignored; see mtg/README.md).
 [workspace]
 resolver = "2"
-members = ["room", "ai"]
-exclude = ["phase.nosync", "phase-wt.nosync"]
+members = ["room", "ai", "aky"]
+exclude = ["phase.nosync", "phase-wt.nosync", "antikythera.nosync", "antikythera-layer.nosync"]
 
 [workspace.dependencies]
 engine = { path = "phase.nosync/crates/engine", package = "phase-engine" }
 draft-core = { path = "phase.nosync/crates/draft-core" }
 phase-ai = { path = "phase.nosync/crates/phase-ai" }
+# Our working copy of Antikythera (branch tzgolk/layer; not in this repository).
+# Once it is merged into tzgolk/base, both paths become antikythera.nosync.
+antikythera-core = { path = "antikythera-layer.nosync/crates/antikythera-core" }
+antikythera-dsl = { path = "antikythera-layer.nosync/crates/antikythera-dsl" }
 rand = "0.9"
 rand_chacha = "0.9"
 serde = { version = "1", features = ["derive", "rc"] }
@@ -31,6 +35,11 @@ incremental = true
 debug = "none"
 panic = "unwind"
 rustflags = ["-Zthreads=8"]
+
+# Antikythera alone in one unit, as its own workspace builds it: see mtg/aky/README.md
+# ("Build") for the measurements. Nothing here reaches phase.
+[profile.release.package.antikythera-core]
+codegen-units = 1
 
 # The release build until 2026-12-22. Needs `-j 2` on the 24 GB Mac.
 [profile.lto]

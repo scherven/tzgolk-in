@@ -1,0 +1,23 @@
+[package]
+name = "crit"
+version = "0.1.0"
+edition = "2024"
+[workspace]
+[dependencies]
+antikythera-core = { path = "../eng/crates/antikythera-core" }
+antikythera-dsl = { path = "../eng/crates/antikythera-dsl" }
+antikythera-scenario = { path = "../eng/crates/antikythera-scenario" }
+serde_json = "1"
+slotmap = "1"
+[profile.release]
+opt-level = 3
+codegen-units = 16
+incremental = false
+debug = "line-tables-only"
+[profile.dbg]
+inherits = "dev"
+opt-level = 1
+debug = "line-tables-only"
+debug-assertions = true
+overflow-checks = true
+incremental = false

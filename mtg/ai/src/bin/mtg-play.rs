@@ -6,6 +6,9 @@
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
+    if mtg_ai::built::answered(mtg_ai::built::LINE) {
+        return;
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("sweep") {
         return mtg_ai::sweep::main(&args[1..]); // any card: needs no format
