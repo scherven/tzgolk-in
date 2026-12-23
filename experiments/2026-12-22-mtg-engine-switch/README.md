@@ -240,3 +240,31 @@ The two testers (98,500 positions) and two reviewers (831 scenarios) found, that
 - The PC skipped fq-l1 and goes on with the other arms on its present program. What it had by then, three seeds each against B (no floor at equal time), 2,000 deals a seed, provisional: A (whole floor) 0.511, s.e. 0.003, ahead in every seed; V (advice only) 0.500; F (facts only) 0.478; N, one seed only, 0.512.
 
 Also since then on main: "does nothing" is a ban only if the card or spell spent can't be of use later, else advice (5810f3c), so the reference hash of 200 games is now 0719b7fe4dec4c47.
+
+### The player put together, 2026-12-23, 05:30 to 11:00
+
+One agent, who hadn't written the parts, on the merged engine (41881b4e); main 5810f3c to 89c06e6 and the commit with this text. Scripts `code/together`, output `results/together`.
+
+- **Every test of the crate runs and passes**: 168 with `--include-ignored`, none ignored for want of a part. The marks left say which data is needed.
+- **"Does nothing" is a ban only if the card or spell spent is surely of no more use**, else advice (row in `ENGINE_SWITCH.md`). Read from the compiled cards: 50 of 286 FDN cards and 4,689 of 27,492 of the pool can use what is spent (graveyard, casts, deaths). Cards of the opponent's battlefield count too, so it softens a little more often than needed. `check rules` allows this difference by this reason alone: 53,444 decisions, none other; of phase's 1,674 strikes left after the change, 986 at priority and 817 at targets were "does nothing".
+- **Omniscience** asks free first, then for the cost, as phase does (checked on phase itself).
+- **Puzzles**: goals of F13 and F21 brought up to date; `tests/puzzles-phase.json` is new, from phase built at 5810f3c: floor 30/30, flash 4/4, easy 20/20, medium 16/20, hard 16/20, open 6/6. Here each puzzle does at least as well, by name, F20 and F23 included. With the reason for the attack taken out, both F13 and F21 fail in both engines.
+- **Whole games, 5,000 each** with people's FDN decks: random (hash 3be16492ac3260c9, one stopped by the object limit), heuristic (9bcd9db6fcd5f7b6), floor (c176ee6f5e5b8b7f), floor_random (5aed1940406eb61e), and a mix of pairs (267c4c48f9209611). 0 unknown questions, 0 refused moves, 0 panics, 0 failed.
+- **Check floors**: both floors on 149 positions (93 and the look-ahead's 56), 149 alike. The look-ahead's random boards, 400 more (3600 to 3999): 11,404 options, none unexplained, 93 cut short by the budget on one side.
+- **Leaks**: 1,000 games, 123,407 worlds, another hand in 93,512, no failure. **Replay**: 1,000 games, **1 failed**: deal 9363, Refute cast for free by Etali and without a target when its turn comes. Known, as the rules say, harmless; request 14.
+- **Views**: the five games that differed before (44612, 60332, 61776, 64499, 83846) are alike on the merged engine. 3,000 new ones (90000 to 92999), 150,464 views: one new difference, phase's fault (it doesn't double the damage of a sacrificed token under Twinflame Tyrant), named. Inputs: 47,927 decisions of phase's games, no difference.
+- **The old net** (play-steps i00080) loads and plays: 0.7365 ± 0.025 against the floor in 1,000 games (0.729 before the merge).
+- **Work per game**, in instructions, since the Mac was busy (seed 31, both seats alike, 2,000 games; start-up taken off; the net 50 games):
+
+  | Player | before | after |
+  |---|---|---|
+  | random | 17.9 M | 17.9 M |
+  | heuristic (400 games) | 11.4 M | 11.5 M |
+  | floor | 97.8 M | 91.9 M |
+  | floor_random | 253.7 M | 240.1 M |
+  | old net with the floor, both seats | 188.6 M | not measured again |
+
+- **Where a floor_random game's time goes** (sampled before the improvements): the floor 86%, 75% in the look-ahead. Copies of the game's state 38 to 40%, of that 12% the engine's own copy before an action that might ask in its middle; static effects 11%; looking for triggers 9.5%; listing 10%; `things` 8%; texts of effects 2.8%; reading the view 3.7%. A random game: 62% engine steps, 23% reading views.
+- **Made cheaper** (125e84b, 2,000 games per player the same by hash): the last option goes on with the copy at hand, numbers are sorted instead of whole things, an effect's text is read once per ability. The largest cost left is the engine's: three of its reasons to copy ask the pool of 27,000 cards and not the cards in the game (request 13).
+- **Planted errors**: 17 are being tried, one at a time (`code/together/plant.py`); result to follow.
+- **Open**: speed by the clock on a quiet computer; requests 12 to 14; doom's budget runs out on 8 of 168 boards as before; the layer, the game and the look-ahead were run and compared, not read line by line by a second agent. The 100,000 games are to be repeated once the engine's bounds are in (above).

@@ -1,0 +1,23 @@
+instructions, arena of N games (one a deal, both seats alike), seed 31, one thread: with 20 and with 420 games; a game = the difference / 400. aky4: before the improvements (ef6e97e), aky6: after (125e84b)
+aky4-botfloor 25405542380 66826635455 "hash":"35101bc8b6e05b17"
+aky4-botfloor_random 32452665120 151558907068 "hash":"5fe05af61a69a59b"
+aky4-botheuristic 24463793785 28974200869 "hash":"16d51fb02c5b600d"
+aky4-random 24658166304 31752667003 "hash":"ccd32dcea90dff1c"
+aky6-botfloor 25456289159 64684749201 "hash":"35101bc8b6e05b17"
+aky6-botfloor_random 32416177192 146617976161 "hash":"5fe05af61a69a59b"
+aky6-botheuristic 24561344834 29148299722 "hash":"16d51fb02c5b600d"
+aky6-random 24739271622 31810813333 "hash":"ccd32dcea90dff1c"
+
+with 20 and 2,020 games; a game = the difference / 2000
+bot:floor aky4 20 26059131961
+bot:floor aky4 2020 221756921428
+bot:floor aky6 20 26365007969
+bot:floor aky6 2020 210224717039
+bot:floor_random aky4 20 32808442592
+bot:floor_random aky4 2020 540162337524
+bot:floor_random aky6 20 32765617381
+bot:floor_random aky6 2020 512997433248
+random aky4 20 24991705807
+random aky4 2020 60827433461
+random aky6 20 24733776116
+random aky6 2020 60559355437
