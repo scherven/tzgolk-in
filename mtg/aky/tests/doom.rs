@@ -101,27 +101,72 @@ fn phase_calls_the_same_options_a_sure_loss() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// The options here and which of them are called dead, in worlds dealt from `seed` on.
+fn ours(c: &Case, seed: u64) -> (Vec<String>, Vec<bool>) {
+    let p = position(c);
+    let layer = p.to_aky(None).unwrap_or_else(|e| panic!("{}: {e}", c.about));
+    let view = from_aky::view(&layer, &p.deck(0));
+    let step = steps::start(&view);
+    let deal = |k: u64| layer.deal(0, seed * 1000 + k).unwrap_or_else(|e| panic!("{}: {e}", c.about));
+    let mut trouble = Trouble::default();
+    let dead = doom::doomed(&deal(0), &mut |k, _| Some(deal(1 + k)), &view, step.as_ref(), &mut trouble);
+    assert_eq!(trouble, Trouble::default(), "{}", c.about);
+    (step.as_ref().map_or_else(|| view.options.iter().map(|o| words::describe(&view, o)).collect(), step_words), dead)
+}
+
 /// The same here, without trouble. Needs what the other needs, and the layer.
 #[test]
 #[ignore = "W3: needs the layer"]
 fn sure_losses_are_seen() {
     let mut wrong = Vec::new();
-    for c in cases() {
-        let p = position(&c);
-        let layer = p.to_aky(None).unwrap_or_else(|e| panic!("{}: {e}", c.about));
-        let view = from_aky::view(&layer, &p.deck(0));
-        let step = steps::start(&view);
-        let world = layer.deal(0, 1).unwrap_or_else(|e| panic!("{}: {e}", c.about));
-        let mut trouble = Trouble::default();
-        let mut more = |k: u64, t: &mut Trouble| layer.deal(0, 100 + k).map_err(|e| t.add(e.to_string())).ok();
-        let dead = doom::doomed(&world, &mut more, &view, step.as_ref(), &mut trouble);
-        let names = step.as_ref().map_or_else(|| view.options.iter().map(|o| words::describe(&view, o)).collect(), step_words);
+    for c in cases().iter().chain(&only_here()) {
+        let (names, dead) = ours(c, 1);
         wrong.extend(check(c.about, &dead, &names, c.dead));
-        if trouble != Trouble::default() {
-            wrong.push(format!("{}: {trouble:?}", c.about));
-        }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// What isn't looked at on phase, or isn't asked for there.
+fn only_here() -> Vec<Case> {
+    use serde_json::json;
+    let after_no_block = |life: i32, hand: &[&str], mine: &[&str], theirs: &[&str], to: &str| {
+        json!({"name": "x", "theirs": true, "sides": [{"life": life, "hand": hand, "battlefield": mine}, {"battlefield": theirs}],
+            "moves": [{"pass_to": "DeclareAttackers"}, {"attack": theirs}, {"pass_to": to}]})
+    };
+    let mut pet = after_no_block(2, &["Giant Growth", "Shock", "Fatal Push"], &["Rugged Highlands", "Blood Pet"], &["Runeclaw Bear"], "DeclareBlockers");
+    pet["moves"].as_array_mut().expect("moves").push(json!({"block": []}));
+    let mut altar = after_no_block(1, &["Giant Growth", "Shock"], &["Rugged Highlands", "Ashnod's Altar", "Goblin Arsonist"], &["Llanowar Elves"], "DeclareBlockers");
+    altar["moves"].as_array_mut().expect("moves").push(json!({"block": []}));
+    let case = |about, position, dead| Case { about, position, dead, not_on_phase: None };
+    vec![
+        case("a creature sacrificed for mana pays for the spell that saves me", pet, &["PassPriority"]),
+        case("one sacrificed for mana nobody needs: its death saves me", altar, &["PassPriority"]),
+        case("a creature that can block both", after_no_block(2, &[], &["Palace Guard", "Llanowar Elves"], &["Runeclaw Bear", "Grizzly Bears"], "DeclareBlockers"), &[]),
+        case("two that can block one each", after_no_block(2, &[], &["Runeclaw Bear", "Llanowar Elves"], &["Runeclaw Bear", "Grizzly Bears"], "DeclareBlockers"), &["stay"]),
+    ]
+}
+
+/// A card drawn on the way might save me: a loss has to hold in three worlds. Half of
+/// this library is counterspells, and only a drawn one helps after Think Twice.
+#[test]
+#[ignore = "W3: needs the layer"]
+fn what_could_be_drawn_is_no_sure_loss() {
+    let library: Vec<&str> = (0..20).map(|k| if k % 2 == 0 { "Negate" } else { "Island" }).collect();
+    let c = Case {
+        about: "a counterspell to draw",
+        position: serde_json::json!({"name": "x", "theirs": true, "sides": [{"life": 2, "hand": ["Think Twice", "Cancel"], "battlefield": ["Island", "Island", "Island", "Island"], "library": library},
+            {"hand": ["Shock"], "battlefield": ["Mountain"]}], "moves": [{"cast": "Shock"}, {"target": "me"}]}),
+        dead: &["PassPriority"],
+        not_on_phase: None,
+    };
+    let mut lost = 0;
+    for seed in 1..=60 {
+        let (names, dead) = ours(&c, seed);
+        assert_eq!((names.len(), check(c.about, &dead, &names, &["PassPriority", "CastSpell: Think Twice"]).is_none() || check(c.about, &dead, &names, c.dead).is_none()), (3, true), "{names:?} {dead:?}");
+        lost += u32::from(dead.iter().filter(|x| **x).count() == 2);
+    }
+    // One world alone would say so half the time, three an eighth.
+    assert!(lost <= 16, "called a loss with {lost} of 60 seeds");
 }
 
 /// A board of random cards on which seat 1 attacks seat 0 or has a burn spell at it, with

@@ -14,7 +14,7 @@
 //!   priority, also where only passing is possible (`Layer::look_ahead`).
 //! - If every option is dead, none is called so.
 //!
-//! Where phase's differs (all of it makes this one looser or tighter on the safe side):
+//! Where phase's differs (each on the safe side):
 //!
 //! - Mana abilities that cost more than tapping are tried as well
 //!   (`AbilityInfo::costly_mana`), which phase doesn't: stricter.
@@ -22,7 +22,8 @@
 //!   option live. phase calls such an option alive without looking, so it says "dead"
 //!   less often there.
 //! - Damage splits of the opponent: only phase's own and the one with the most
-//!   damage to me; if either lets me live, I may live.
+//!   damage to me; if either lets me live, I may live. (Another one that spares me isn't
+//!   looked for, nor on phase: the opponent would have to choose not to win.)
 //! - May live, without a look: a creature of mine that can block several
 //!   (`eng::block_capacity` above 1), a block that costs mana (`Layer::declare` never
 //!   pays), and an X whose list ends at the engine's 30.
