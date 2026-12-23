@@ -137,6 +137,12 @@ fn choice<'a>(l: &'a Layer, mv: &Move) -> Option<&'a Choice> {
     }
 }
 
+/// The largest X the engine lists: there may be more. (The list needn't begin at 0, so
+/// its length doesn't tell.)
+fn at_the_end(c: &Choice) -> bool {
+    matches!(c, Choice::X(n) if *n >= differences::MOST_X)
+}
+
 /// What the open question can be answered with, but for damage splits: those only as
 /// phase's own and the one that hits me hardest.
 fn answers(l: &Layer, me: u8) -> Vec<Move> {
@@ -258,7 +264,7 @@ impl Walk<'_> {
                             | Waiting::OptionalEffectChoice
                     ) || l.memory.paying.is_some()
                         || l.memory.casting.is_some();
-                    let cut = waiting == Waiting::ChooseXValue && options.len() > differences::MOST_X as usize;
+                    let cut = options.iter().any(|m| choice(&l, m).is_some_and(at_the_end));
                     if options.is_empty() || mine && (!known || cut) {
                         return Fate::May;
                     }
@@ -317,5 +323,17 @@ impl Walk<'_> {
                 Fate::May
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_list_of_x_that_reaches_the_engines_end_may_go_on() {
+        let cut = |list: std::ops::RangeInclusive<u32>| list.map(Choice::X).any(|c| at_the_end(&c));
+        assert!(cut(0..=30) && cut(1..=30));
+        assert!(!cut(0..=29) && !at_the_end(&Choice::Mode(30)));
     }
 }

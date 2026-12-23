@@ -4,6 +4,9 @@
 //!   [`decide`] on the view made of the decision. Our rules get phase's own
 //!   look-aheads ([`Theirs`]), so whatever differs is in the rules or in the view.
 //!   `tests/rules.rs` runs it; `aky-play check rules` for many games.
+//! - [`pressed`]: the same on crowded boards of random cards with little life left,
+//!   played on for a while: what is rare in whole games (sure losses, forced attacks,
+//!   planeswalkers, emblems, stolen creatures) is common there.
 //! - [`floors`]: the positions of `tests/positions.json` set up in both engines, each
 //!   floor with everything of its own (`aky-play check floors`).
 
@@ -14,12 +17,14 @@ use std::sync::Mutex;
 use engine::types::game_state::GameState;
 use engine::types::identifiers::ObjectId;
 use engine::types::player::PlayerId;
-use mtg_ai::combat::Declaration;
+use mtg_ai::combat::{Declaration, To};
 use mtg_ai::doom as their_doom;
 use mtg_ai::floor::{self as theirs, Outcome, Verdict, Why};
 use mtg_ai::play::{PlayDecision, PlayGame};
-use rand08::SeedableRng as _;
-use selfplay::cli::Args;
+use rand::Rng as _;
+use rand_chacha::rand_core::SeedableRng as _;
+use rand_chacha::ChaCha8Rng;
+use selfplay::cli::{Agent, Args};
 use selfplay::game::Game as _;
 
 use super::rules::{board, by_numbers, can_answer, decide, idle_step, Ahead};
@@ -129,9 +134,15 @@ fn said(v: &Verdict) -> Vec<(&'static str, usize, &'static str)> {
     [list("forced", v.forced.as_slice()), list("struck", &v.struck), list("leans", &v.leans)].concat()
 }
 
-/// Game `deal` of phase between two bots (`random` is the runner's own), every
-/// decision judged by both, whoever plays. Every seat is asked creature by creature, as
-/// a net with a floor is.
+/// Who plays the games: any two for a game. `floor` and `floor_random` follow facts and
+/// advice, then the heuristic's scores or chance; `net:PATH[@T]` is a net of phase's
+/// program, asked in steps; `phase` is phase's own AI (whose decisions nobody sees).
+pub const BOTS: [&str; 5] = ["heuristic", "random", "floor", "floor_random", "phase"];
+
+/// Game `deal` of phase between two of [`BOTS`], every decision judged by both floors,
+/// whoever plays. Every seat but phase's AI is asked creature by creature and **without
+/// a floor in the game**: that would play what it forces by itself, unseen here, and just
+/// the facts would be missing.
 pub fn rules(deal: u64, bots: [&str; 2]) -> Tally {
     rules_damaged(deal, bots, |_| {})
 }
@@ -141,44 +152,108 @@ pub fn rules(deal: u64, bots: [&str; 2]) -> Tally {
 pub fn rules_damaged(deal: u64, bots: [&str; 2], damage: fn(&mut View)) -> Tally {
     let mut tally = Tally { games: 1, ..Tally::default() };
     let mut g = PlayGame::new(2, deal);
-    let mode = |bot| if bot == "random" || bot == "heuristic" { mtg_ai::combat::STEPS } else { PlayGame::bot_mode(bot) };
+    let mode = |bot| if bot == "phase" { mtg_ai::combat::PHASE } else { mtg_ai::combat::STEPS };
     (0..2).for_each(|s| g.set_mode(s, mode(bots[s as usize])));
-    let mut rng = rand08::rngs::SmallRng::seed_from_u64(deal);
-    let mut legal = Vec::new();
+    let mut rng = ChaCha8Rng::seed_from_u64(deal);
     while let Some(seat) = g.to_move() {
         tally.decisions += 1;
         let d = g.decision();
-        if d.candidates.len() >= 2 {
-            compare(&g.world(), d, &format!("deal {deal}, turn {}", d.view.turn_number), damage, &mut tally);
-        }
-        legal.clear();
-        g.legal(&mut legal);
-        let bot = PlayGame::bot(match bots[seat as usize] { "random" => "floor_random", b => b }).expect("a bot of phase's");
-        let k = bot(&g, &legal, &mut rng);
-        g.apply(legal[k]);
+        let v = if d.candidates.len() >= 2 {
+            compare(&g.world(), d, &format!("deal {deal}, turn {}", d.view.turn_number), damage, &mut tally)
+        } else {
+            Verdict::default()
+        };
+        let k = match bots[seat as usize] {
+            // phase's AI leaves to the list what it can't do.
+            "heuristic" | "phase" => choose(d, Verdict::default(), None),
+            "random" => choose(d, Verdict::default(), Some(&mut rng)),
+            "floor" => choose(d, v, None),
+            "floor_random" => choose(d, v, Some(&mut rng)),
+            net => d.index_of(ask(net, &g, &mut rng)).expect("an offered id"),
+        };
+        let id = d.ids[k];
+        g.apply(id);
     }
     let stats = g.stats().expect("statistics");
     *tally.ends.entry(stats["end"].as_str().unwrap_or("unknown").into()).or_default() += 1;
     tally
 }
 
-fn compare(world: &GameState, d: &PlayDecision, at: &str, damage: fn(&mut View), tally: &mut Tally) {
-    let mut view = match from_phase::view(d) {
+/// An option that has an id: the best the verdict and its advice leave.
+fn choose(d: &PlayDecision, mut v: Verdict, random: Option<&mut ChaCha8Rng>) -> usize {
+    (0..d.ids.len()).filter(|&i| d.ids[i] == u16::MAX).for_each(|i| v.strike(i, Why::Loses));
+    if v.forced.is_some_and(|f| d.ids[f.0] == u16::MAX) {
+        v.forced = None;
+    }
+    let scores: &[f32] = if random.is_some() { &[] } else { &d.heuristic };
+    let k = theirs::pick(&v, d.ids.len(), scores, random);
+    // The floor may have struck all that phase still takes.
+    if d.ids[k] != u16::MAX { k } else { d.ids.iter().position(|&id| id != u16::MAX).expect("an offered id") }
+}
+
+/// A net's action. Each file is loaded once.
+fn ask(spec: &str, g: &PlayGame, rng: &mut ChaCha8Rng) -> u16 {
+    static NETS: Mutex<BTreeMap<String, &'static Agent<PlayGame>>> = Mutex::new(BTreeMap::new());
+    let net = *NETS.lock().expect("the nets").entry(spec.into()).or_insert_with(|| Box::leak(Box::new(Agent::parse(spec, &PlayGame::spec()))));
+    crate::puzzle::net(net, g, rng)
+}
+
+/// The decision with every payment left to the engine, as it is here: the floor doesn't
+/// look at how a cast is paid, so its rules can be compared all the same.
+fn paid_by_itself(d: &PlayDecision) -> PlayDecision {
+    use engine::types::actions::GameAction::{ActivateAbility, CastSpell};
+    let mut d = d.clone();
+    for c in &mut d.candidates {
+        if let CastSpell { payment_mode, .. } | ActivateAbility { payment_mode, .. } = &mut c.action {
+            *payment_mode = Default::default();
+        }
+    }
+    d
+}
+
+/// Our own declaration, made of the view, at the step `d` has reached.
+fn same_step(view: &View, d: &Declaration) -> Option<Declaration> {
+    let mut ours = steps::start(view)?;
+    while ours.asked() != d.asked() {
+        let x = ours.asked()?;
+        let to = d.attacks().iter().find(|a| a.0 == x).map(|a| To::Attack(a.1)).or(d.blocks().iter().find(|b| b.0 == x).map(|b| To::Block(b.1)));
+        let k = ours.options().iter().position(|o| *o == to.unwrap_or(To::Stay))?;
+        if !ours.choose(k) {
+            return None;
+        }
+    }
+    Some(ours)
+}
+
+/// Judges a decision with both; what differs goes into `tally`. Returns phase's verdict.
+fn compare(world: &GameState, d: &PlayDecision, at: &str, damage: fn(&mut View), tally: &mut Tally) -> Verdict {
+    let v = theirs::judge(world, d.me, &d.candidates, d.step.as_ref());
+    let mut made = from_phase::view(d);
+    if made.as_ref().is_err_and(|why| why.starts_with("payment_mode")) {
+        *tally.no_view.entry("payment_mode".into()).or_default() += 1;
+        made = from_phase::view(&paid_by_itself(d));
+    }
+    let mut view = match made {
         Ok(v) => v,
         Err(why) => {
             let kind = why.split(':').next().unwrap_or_default();
             *tally.no_view.entry(kind.into()).or_default() += 1;
-            return;
+            return v;
         }
     };
     damage(&mut view);
     if view.ask.waiting == crate::waiting::Waiting::ChooseStartingPlayer {
         tally.who_starts += 1;
-        return;
+        return v;
     }
     let waiting = view.ask.waiting.name();
-    let v = theirs::judge(world, d.me, &d.candidates, d.step.as_ref());
-    let ours = decide(&view, d.step.as_ref(), &mut Theirs { world, d });
+    let step = d.step.as_ref().map(|d| same_step(&view, d));
+    if step.as_ref().is_some_and(Option::is_none) {
+        tally.differs(format!("{at}, seat {}, {waiting}: the view has no such step", view.me));
+        return v;
+    }
+    let step = step.flatten();
+    let ours = decide(&view, step.as_ref(), &mut Theirs { world, d });
     let (a, b) = (said(&v), said(&ours));
     let kind = if d.step.is_some() { "step" } else { waiting };
     let e = tally.judged.entry(kind.into()).or_default();
@@ -208,6 +283,142 @@ fn compare(world: &GameState, d: &PlayDecision, at: &str, damage: fn(&mut View),
             }
         }
     }
+    v
+}
+
+/// Cards of the format by what they are for on a board, from this engine's tables.
+struct Kinds {
+    creatures: Vec<&'static str>,
+    on_creatures: Vec<&'static str>,
+    others: Vec<&'static str>,
+    all: Vec<&'static str>,
+}
+
+fn kinds() -> &'static Kinds {
+    static KINDS: std::sync::OnceLock<Kinds> = std::sync::OnceLock::new();
+    KINDS.get_or_init(|| {
+        use antikythera_core::card::{CardType, Subtype};
+        let pool = &crate::cards::cards().pool;
+        let mut k = Kinds { creatures: vec![], on_creatures: vec![], others: vec![], all: vec![] };
+        for n in &mtg_ai::ctx::ctx().vocab.names {
+            let Some(c) = pool.lookup(n).and_then(|r| pool.get(r).printed.as_ref()) else { continue };
+            let has = |t| c.types.contains(t);
+            k.all.push(n);
+            if has(CardType::Creature) {
+                k.creatures.push(n);
+            } else if c.has_subtype(Subtype::AURA) || c.has_subtype(Subtype::EQUIPMENT) {
+                k.on_creatures.push(n);
+            } else if !has(CardType::Instant) && !has(CardType::Sorcery) {
+                k.others.push(n);
+            }
+        }
+        k
+    })
+}
+
+/// A crowded board of random cards; most sides have 1 to 8 life.
+pub fn crowded(seed: u64) -> Position {
+    use mtg_room::puzzle::{Card, Side};
+    use rand::seq::IndexedRandom as _;
+    let k = kinds();
+    let r = &mut ChaCha8Rng::seed_from_u64(seed);
+    let mut on: Vec<String> = Vec::new();
+    let mut sides = [Side::default(), Side::default()];
+    for side in &mut sides {
+        let some = |from: &[&str], n: std::ops::Range<usize>, r: &mut ChaCha8Rng| (0..r.random_range(n)).map(|_| from.choose(r).expect("cards").to_string()).collect::<Vec<_>>();
+        let creatures = some(&k.creatures, 0..6, r);
+        let lands = some(&["Plains", "Island", "Swamp", "Mountain", "Forest"], 1..8, r);
+        let others = some(&k.others, 0..3, r);
+        on.extend(creatures.iter().cloned());
+        side.life = Some(if r.random_bool(0.8) { r.random_range(1..9) } else { 20 });
+        side.battlefield = lands.into_iter().chain(creatures).chain(others).map(|name| Card::Full { name, tapped: r.random_bool(0.15) }).collect();
+        (side.hand, side.graveyard) = (some(&k.all, 0..5, r), some(&k.all, 0..4, r));
+    }
+    let [me, opp] = sides;
+    let mut p = Position::new(me, opp, Vec::new());
+    p.name = format!("board {seed}");
+    for s in 0..2 {
+        if let (true, Some(host)) = (r.random_bool(0.4), on.choose(r)) {
+            let what = k.on_creatures.choose(r).expect("cards").to_string();
+            p.sides[s].battlefield.push(Card::Name(what.clone()));
+            p.more[s].attached.push((what, host.clone()));
+        }
+    }
+    (p.turn, p.theirs) = (r.random_range(5..12), r.random_bool(0.5));
+    p
+}
+
+/// Decisions a crowded board is played on for.
+const PRESSED: usize = 60;
+
+/// Board `seed`, played on by chance that seldom only passes; every decision judged by
+/// both.
+pub fn pressed(seed: u64, damage: fn(&mut View)) -> Tally {
+    let mut tally = Tally { games: 1, ..Tally::default() };
+    let end = pressed_to(seed, damage, &mut tally).map_or_else(|e| e.split(':').next().unwrap_or_default().to_string(), String::from);
+    tally.ends.insert(end, 1);
+    tally
+}
+
+fn pressed_to(seed: u64, damage: fn(&mut View), tally: &mut Tally) -> Result<&'static str, String> {
+    use engine::types::game_state::WaitingFor;
+    let p = crowded(seed);
+    let mut s = p.phase_start().map_err(|e| format!("not set up: {e}"))?;
+    let mut rng = ChaCha8Rng::seed_from_u64(seed ^ 0xB0A2);
+    let decks = [p.names(0), p.names(1)];
+    let both = [PlayerId(0), PlayerId(1)].into();
+    for _ in 0..10 * PRESSED {
+        if matches!(s.waiting_for, WaitingFor::GameOver { .. }) {
+            return Ok("game_over");
+        }
+        if tally.decisions >= PRESSED as u64 {
+            return Ok("enough");
+        }
+        let Some((_, seat)) = phase_ai::auto_play::eligible_ai_decision(&s, &both) else {
+            if phase_ai::contest::settle_headless_contest(&mut s, &both, &mut rng) {
+                continue;
+            }
+            return Err("nobody is asked".into());
+        };
+        let mut d = from_phase::asked(&s, seat, &decks[usize::from(seat.0)])?;
+        let world = mtg_room::obs::sample_world(&s, seat);
+        let at = format!("board {seed}, turn {}, decision {}", s.turn_number, tally.decisions);
+        let action = loop {
+            if d.candidates.len() >= 2 {
+                tally.decisions += 1;
+                compare(&world, &d, &at, damage, tally);
+            }
+            let mut v = Verdict::default();
+            let calm = |a: &engine::types::actions::GameAction| matches!(a, engine::types::actions::GameAction::PassPriority | engine::types::actions::GameAction::CancelCast);
+            // Seldom passes or stays, never backs out while there is another way.
+            for i in 0..d.candidates.len() {
+                if calm(&d.candidates[i].action) && rng.random_bool(0.6) || d.step.is_some() && i == 0 && rng.random_bool(0.3) {
+                    v.lean(i, Why::Idle);
+                }
+            }
+            let k = choose(&d, v, Some(&mut rng));
+            match d.step.clone() {
+                None => break d.candidates[k].action.clone(),
+                Some(mut step) => {
+                    if !step.choose(k) {
+                        break step.finish(&s);
+                    }
+                    d.step_to(step);
+                }
+            }
+        };
+        // A target phase lists without having checked it: the first that it takes.
+        let before = s.clone();
+        if engine::game::engine::apply_as_current(&mut s, action).is_err() {
+            let other = d.candidates.iter().find_map(|c| {
+                let mut next = before.clone();
+                engine::game::engine::apply_as_current(&mut next, c.action.clone()).is_ok().then_some(next)
+            });
+            s = other.ok_or("every option refused")?;
+        }
+    }
+    // Boards on which nobody can do anything any more.
+    Ok("nothing_to_choose")
 }
 
 /// One position in both engines, each floor as it is in its game. What each says of
@@ -256,18 +467,29 @@ pub fn floors(p: &Position) -> Result<Side, String> {
     Ok(Side { name: p.name.clone(), same: phase == here && trouble == Trouble::default(), phase, here, only_phase: alone(&a, &b), only_here: alone(&b, &a), trouble: trouble.seen })
 }
 
-/// Games `seed`..`seed + games`, a third each between heuristic, random and floor
-/// players. A line with everything so far after every 100 games, so that a run cut off
-/// isn't lost.
+/// Pairs of players, one after the other.
+const PAIRS: [[&str; 2]; 5] = [["heuristic", "heuristic"], ["random", "random"], ["floor", "floor_random"], ["floor", "phase"], ["random", "heuristic"]];
+
+/// Games `seed`..`seed + games`, in turn between [`PAIRS`].
 pub fn many(games: u64, seed: u64, threads: usize) -> Tally {
+    each(games, seed, threads, &|k, deal| rules(deal, PAIRS[(k % PAIRS.len() as u64) as usize]))
+}
+
+/// Boards `seed`..`seed + boards` ([`pressed`]).
+pub fn many_pressed(boards: u64, seed: u64, threads: usize) -> Tally {
+    each(boards, seed, threads, &|_, seed| pressed(seed, |_| {}))
+}
+
+/// `one(k, seed + k)` for k below `n`. A line with everything so far after every 100, so
+/// that a run cut off isn't lost.
+fn each(n: u64, seed: u64, threads: usize, one: &(dyn Fn(u64, u64) -> Tally + Sync)) -> Tally {
     let (next, all) = (AtomicU64::new(0), Mutex::new(Tally::default()));
     let work = || loop {
         let k = next.fetch_add(1, Ordering::Relaxed);
-        if k >= games {
+        if k >= n {
             return;
         }
-        let bots = [["heuristic", "heuristic"], ["random", "random"], ["floor", "floor_random"]][(k % 3) as usize];
-        let one = rules(seed + k, bots);
+        let one = one(k, seed + k);
         let mut all = all.lock().expect("the tally");
         all.add(one);
         if all.games % 100 == 0 {
@@ -282,11 +504,29 @@ pub fn many(games: u64, seed: u64, threads: usize) -> Tally {
     all.into_inner().expect("the tally")
 }
 
-/// `aky-play check rules --games N [--seed 1] [--threads 3]`: prints the counts, then
-/// "ok" or the first differences, and whether that is all well.
+/// `aky-play check rules --games N [--boards N] [--net net:PATH] [--seed 1] [--threads 3]`:
+/// prints the counts, then "ok" or the first differences, and whether that is all well.
+/// With `--net` the games are between that net and the others in turn.
 pub fn check_rules(args: &[String]) -> bool {
+    // Switches of phase's floor alone: what they change would show as differences.
+    for name in ["MTG_FLOOR_OFF", "MTG_FLOOR_QUICK", "MTG_FLOOR_RESPONSES", "MTG_FLOOR_COMPARE", "MTG_FLOOR_AGAINST"] {
+        if std::env::var_os(name).is_some() {
+            println!("{name} is set: it changes phase's floor, and there is nothing like it here. Unset it.");
+            return false;
+        }
+    }
     let a = Args::parse(args);
-    let t = many(a.num("games", 300), a.num("seed", 1), a.num("threads", 3));
+    let has = |name: &str| args.iter().any(|x| x == name);
+    let (seed, threads) = (a.num("seed", 1), a.num("threads", 3));
+    let boards = if has("--boards") { a.num("boards", 0) } else { 0 };
+    let games = a.num("games", if boards > 0 { 0 } else { 300 });
+    let mut t = if has("--net") {
+        let net = a.req("net");
+        each(games, seed, threads, &|k, deal| rules(deal, [[net, net], [net, "floor"], ["heuristic", net]][(k % 3) as usize]))
+    } else {
+        many(games, seed, threads)
+    };
+    t.add(many_pressed(boards, seed, threads));
     println!("{}", serde_json::json!(Tally { differences: Vec::new(), ..t.clone() }));
     let unforeseen: Vec<&String> = t.no_view.keys().filter(|k| !EXPECTED.iter().any(|e| e.0 == *k)).collect();
     println!("{}", if t.differ == 0 { "ok".into() } else { t.differences.join("\n") });

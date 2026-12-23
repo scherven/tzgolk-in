@@ -7,7 +7,14 @@ use engine::types::player::PlayerId;
 use mtg_ai::doom as phases;
 use mtg_aky::floor::{doom, Trouble};
 use mtg_aky::support::Position;
+use mtg_aky::act::Act;
+use mtg_aky::layer::{Layer, Status};
+use mtg_aky::view::Step;
+use mtg_aky::waiting::Waiting;
 use mtg_aky::{from_aky, from_phase, steps, words};
+use rand::Rng as _;
+use rand_chacha::rand_core::SeedableRng as _;
+use rand_chacha::ChaCha8Rng;
 
 struct Case {
     about: &'static str,
@@ -115,4 +122,180 @@ fn sure_losses_are_seen() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A board of random cards on which seat 1 attacks seat 0 or has a burn spell at it, with
+/// little life left.
+fn danger(seed: u64) -> serde_json::Value {
+    use antikythera_core::card::{CardType, Keyword};
+    use rand::seq::IndexedRandom as _;
+    let pool = &mtg_aky::cards::cards().pool;
+    let (mut creatures, mut quick, mut walkers) = (Vec::new(), Vec::new(), Vec::new());
+    for n in &mtg_ai::ctx::ctx().vocab.names {
+        let Some(c) = pool.lookup(n).and_then(|r| pool.get(r).printed.as_ref()) else { continue };
+        if c.types.contains(CardType::Creature) {
+            creatures.push(n.as_str());
+        }
+        if c.types.contains(CardType::Planeswalker) {
+            walkers.push(n.as_str());
+        }
+        if c.types.contains(CardType::Instant) || c.keywords.contains(Keyword::Flash) {
+            quick.push(n.as_str());
+        }
+    }
+    let r = &mut ChaCha8Rng::seed_from_u64(seed);
+    let some = |from: &[&str], n: std::ops::RangeInclusive<usize>, r: &mut ChaCha8Rng| (0..r.random_range(n)).map(|_| from.choose(r).expect("cards").to_string()).collect::<Vec<_>>();
+    let lands = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+    let mut mine = some(&lands, 1..=7, r);
+    mine.extend(some(&creatures, 0..=3, r));
+    mine.extend(some(&walkers, 0..=1, r).into_iter().filter(|_| seed % 7 == 0));
+    let hand = some(&quick, 0..=3, r);
+    let theirs = some(&creatures, 1..=4, r);
+    let life = r.random_range(1..=9);
+    let (theirs_too, burn) = (theirs.clone(), r.random_range(0..4) == 0);
+    let mut field: Vec<String> = some(&lands, 1..=1, r);
+    field.push("Mountain".into());
+    field.extend(theirs);
+    let moves = if burn {
+        serde_json::json!([{"cast": "Shock"}, {"target": "me"}])
+    } else {
+        let mut m = vec![serde_json::json!({"pass_to": "DeclareAttackers"}), serde_json::json!({ "attack": theirs_too }), serde_json::json!("resolve")];
+        if r.random_bool(0.6) {
+            m.push(serde_json::json!({"pass_to": "DeclareBlockers"}));
+        }
+        m.into()
+    };
+    serde_json::json!({"name": format!("danger {seed}"), "theirs": true, "sides": [{"life": if burn { life.min(2) } else { life }, "hand": hand, "battlefield": mine}, {"battlefield": field, "hand": ["Shock"]}], "moves": moves})
+}
+
+/// Plays on by chance from option `k` of the question or step, the opponent only passing:
+/// whether I am alive when the danger is over. A sure loss never is.
+fn lives(world: &Layer, step: Option<&mtg_ai::combat::Declaration>, k: usize, r: &mut ChaCha8Rng) -> bool {
+    let mut l = world.clone();
+    let block = |l: &mut Layer, d: &mtg_ai::combat::Declaration, first: Option<usize>, r: &mut ChaCha8Rng| {
+        let mut d = d.clone();
+        let mut next = first.unwrap_or_else(|| r.random_range(0..d.options().len()));
+        while d.choose(next) {
+            next = r.random_range(0..d.options().len());
+        }
+        let (attacks, blocks) = steps::finished(&d);
+        l.declare(&attacks, &blocks).expect("a legal block");
+    };
+    match step {
+        Some(d) => block(&mut l, d, Some(k), r),
+        None => l.take(&world.options()[k].mv.clone()).expect("an option"),
+    }
+    for _ in 0..500 {
+        let seat = match l.settle(20_000) {
+            Status::Over(winner) => return winner != Some(1),
+            Status::TooLong => return true,
+            Status::Ask(seat) => seat,
+        };
+        let v = from_aky::view(&l, &Default::default());
+        if v.ask.waiting == Waiting::Priority {
+            let fight = matches!(v.step, Step::DeclareAttackers | Step::DeclareBlockers | Step::CombatDamage);
+            if v.stack.is_empty() && !(fight && v.attackers().iter().any(|a| a.at.is_none())) {
+                return true;
+            }
+        }
+        if v.declare.is_some() {
+            match steps::start(&v).filter(|_| seat == 0) {
+                Some(d) => block(&mut l, &d, None, r),
+                None => drop(l.declare_nothing().expect("no declaration")),
+            }
+            continue;
+        }
+        let pass = l.options().iter().position(|o| o.act == Act::Pass);
+        let k = match pass {
+            Some(k) if seat == 1 || r.random_bool(0.5) => k,
+            _ => r.random_range(0..l.options().len()),
+        };
+        l.take(&l.options()[k].mv.clone()).expect("an option");
+    }
+    true
+}
+
+/// Both on random boards, set up in both engines at the same question. Where they
+/// differ is printed, and counted by who says "dead". Of what is called dead here, 200
+/// games played on by chance lose every one.
+/// MTG_DOOM_BOARDS=N, MTG_DOOM_SEED=N.
+#[test]
+#[ignore = "W3: needs the layer"]
+fn sure_losses_are_phases_on_random_boards() {
+    let num = |name: &str, or: u64| std::env::var(name).map_or(or, |n| n.parse().expect("a number"));
+    let (n, from) = (num("MTG_DOOM_BOARDS", 1500), num("MTG_DOOM_SEED", 1));
+    let me = PlayerId(0);
+    let (mut both, mut only_phase, mut only_here, mut asked, mut with_dead, mut skipped) = (0, 0, Vec::new(), 0, 0, std::collections::BTreeMap::<String, u32>::new());
+    let mut troubles = Trouble::default();
+    let (mut played, mut alive) = (0, 0);
+    for seed in from..from + n {
+        let p: Position = serde_json::from_value(danger(seed)).expect("a position");
+        let one = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<Vec<(String, bool, bool)>, String> {
+            let (state, start) = p.to_phase()?;
+            let layer = p.to_aky(Some(&start)).map_err(|e| format!("ours, {}", e.split(':').next().unwrap_or_default()))?;
+            if state.waiting_for.acting_player() != Some(me) || mtg_aky::eng::seat(&layer.engine) != Some(0) {
+                return Err("not mine to answer".into());
+            }
+            let d = from_phase::asked(&state, me, &p.names(0)).map_err(|e| format!("not asked: {}", e.split(':').next().unwrap_or_default()))?;
+            let (a, b) = (from_phase::view(&d)?, from_aky::view(&layer, &p.deck(0)));
+            if a.ask.waiting != b.ask.waiting || a.step != b.step {
+                return Err("another question".into());
+            }
+            let actions: Vec<_> = d.candidates.iter().map(|c| &c.action).collect();
+            let options = d.step.as_ref().map_or(phases::Options::Actions(&actions), phases::Options::Step);
+            let theirs = phases::doomed(&mtg_room::obs::sample_world(&state, me), me, options);
+            let step = steps::start(&b);
+            let world = layer.deal(0, 1)?;
+            let mut trouble = Trouble::default();
+            let mut more = |k: u64, t: &mut Trouble| layer.deal(0, 100 + k).map_err(|e| t.add(e.to_string())).ok();
+            let ours = doom::doomed(&world, &mut more, &b, step.as_ref(), &mut trouble);
+            trouble.seen.into_iter().for_each(|(k, n)| *troubles.seen.entry(k).or_default() += n);
+            let mut rng = ChaCha8Rng::seed_from_u64(seed);
+            for k in (0..ours.len()).filter(|&k| ours[k]) {
+                played += 200;
+                if (0..200).any(|_| lives(&world, step.as_ref(), k, &mut rng)) {
+                    println!("{} ALIVE after option {k}, called dead", p.name);
+                    alive += 1;
+                }
+            }
+            let names = |v: &mtg_aky::view::View, d: Option<&mtg_ai::combat::Declaration>| -> Vec<String> {
+                match d {
+                    None => v.options.iter().map(|o| words::describe(v, o)).collect(),
+                    Some(d) => d.options().iter().map(|o| format!("{:?} {o:?}", d.asked())).collect(),
+                }
+            };
+            let (x, y) = (names(&a, d.step.as_ref()), names(&b, step.as_ref()));
+            let mut out: Vec<(String, bool, bool)> = Vec::new();
+            for (k, name) in y.iter().enumerate() {
+                let Some(j) = x.iter().position(|n| n == name) else { return Err(format!("other options: {name} not in {x:?}")) };
+                out.push((name.clone(), theirs[j], ours[k]));
+            }
+            Ok(out)
+        }))
+        .unwrap_or_else(|_| Err("panic".into()));
+        match one {
+            Err(why) => *skipped.entry(why.split([':', '(', '[']).next().unwrap_or_default().into()).or_default() += 1,
+            Ok(list) => {
+                asked += 1;
+                with_dead += u32::from(list.iter().any(|x| x.1 || x.2));
+                if list.iter().any(|x| x.1 != x.2) {
+                    println!("{} {}: {list:?}\n  {}", p.name, if list.iter().any(|x| x.2 && !x.1) { "HERE" } else { "PHASE" }, serde_json::to_string(&danger(seed)).expect("JSON"));
+                }
+                for (name, theirs, ours) in list {
+                    match (theirs, ours) {
+                        (true, true) => both += 1,
+                        (true, false) => only_phase += 1,
+                        (false, true) => only_here.push(format!("{}: {name}", p.name)),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    println!("{asked} boards, {with_dead} with a sure loss; dead options: {both} on both, {only_phase} on phase alone, {} here alone; {alive} of them lived in {played} games; skipped {skipped:?}; {troubles:?}", only_here.len());
+    assert_eq!(alive, 0, "called dead and alive");
+    assert!(both > 0 && troubles == Trouble::default());
+    // Where phase calls an option alive without a look (a creature to sacrifice, a kicker)
+    // and it is a loss like the others, here all are lost, and none is called dead.
+    assert!(only_phase * 10 <= both, "phase sees sure losses that aren't seen here");
 }

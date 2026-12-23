@@ -287,7 +287,7 @@ fn all_in(d: &Decision, i: usize) -> u8 {
 }
 
 /// The action of a net, as `selfplay::runner` lets it play in an arena.
-fn net(agent: &Agent<AkyGame>, g: &AkyGame, rng: &mut ChaCha8Rng) -> u16 {
+pub(crate) fn net<G: selfplay::game::Game>(agent: &Agent<G>, g: &G, rng: &mut ChaCha8Rng) -> u16 {
     let Agent::Net(net, temp, bias, style) = agent else { unreachable!("parsed as net:") };
     let (mut legal, mut logits, mut value, mut probs) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     g.legal(&mut legal);
