@@ -36,6 +36,37 @@ too few decisions to show in training or play). Warning sign for 4: entropy at a
 run's at the same update.
 
 ## Results
+**Counts from no-floor games** (`results/counts.txt`, `results/counts2.txt`; `code/counts2.py` was added after the first
+counts, to see how often the same net breaks rules the floor already has). 20,000 games, play-steps i00080. Per step, both
+seats together.
+
+Instant-speed play: 22.3 spells and abilities a game; 5.5% on the opponent's turn, 15.4% on the seat's own turn outside its
+main phases.
+
+Rules the floor has, as the no-floor net plays:
+
+| rule | the situation, a game | the net goes against it, a game |
+|---|---|---|
+| lethal attack | 0.90 | 0.022 (2.4%) |
+| survive | 0.55 | 0.051 (9.1%) |
+| swing back | 0.51 | 0.129 (25.5%) |
+| land (passes with a land it could play; an upper bound, it may play it in the second main phase) | 21.3 | 4.3 (20.2%) |
+
+Candidate rules:
+
+| candidate | the situation, a game | the net goes against it, a game |
+|---|---|---|
+| free block: a block the blocker survives | 1.93 | 0.17 (8.6%) |
+| the same, and the blocker kills the attacker alone | 1.51 | 0.125 (8.3%) |
+| free attack: nothing can block this creature, counter-attack no worse | 5.67 | 0.76 (13.4%) |
+| lost attacker: every possible blocker kills it and none dies, attack not lethal | 3.75 | 0.97 attacks (25.9%) |
+| chump block that would leave 10 life or more unblocked | 2.43 | 0.39 blocks (16.0%) |
+
+All five candidates pass the 0.1-a-game bar. The fact bytes don't see tricks, tapping or triggers, so "against the rule" is
+the net's choice by the numbers, not proof of a mistake.
+
+**Floor run** `fl-g85-s1` (questions 3 and 4): queued in job `sets-lab` behind the attack-menu runs; not started when this was
+written.
 
 ## Verdict
 
