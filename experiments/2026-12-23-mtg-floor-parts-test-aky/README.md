@@ -3,9 +3,9 @@ id: 2026-12-23-mtg-floor-parts-test-aky
 title: Which parts of the floor help a net learn, on Antikythera (provisional)
 area: mtg
 kind: test
-status: running
+status: done
 started: 2026-12-23 00:30
-ended: 
+ended: 2026-12-23 11:18
 machine: pc
 asked_by: user
 recorded: live
@@ -58,55 +58,64 @@ Set before the start. The rule of the phase record, with three seeds:
 - Everything here is provisional until the Mac's open checks pass.
 
 ## Results
-State at 08:00 on 2026-12-23: A, B, F, V finished for all three seeds, N for seed 1. The other part arms are still being
-played (see "the hang" below). Figures from `code/score.py`, output in `results/score.txt` and `results/score.json`.
+All arms, three seeds. Figures from `code/score.py`, output in `results/score.txt` and `results/score.json`.
 
 Win rate against B of the same seed, 2,000 deals a seed, each from both seats (pooled: mean of the seeds, s.e. from theirs):
 
-| arm | seed 1 | seed 2 | seed 3 | pooled | s.e. | against the heuristic bot |
-|---|---|---|---|---|---|---|
-| A whole floor | 0.513 | 0.516 | 0.503 | **0.511** | 0.003 | 0.816 |
-| F facts only | 0.473 | 0.490 | 0.471 | **0.478** | 0.003 | 0.796 |
-| V advice only | 0.511 | 0.499 | 0.490 | **0.500** | 0.003 | 0.804 |
-| N without the five rules of 2026-12-22 | 0.512 | | | 0.512 | 0.006 | 0.813 |
-| B no floor | | | | (0.500) | | 0.806 |
+| arm | seed 1 | seed 2 | seed 3 | pooled | s.e. | arm minus A (s.e. 0.005) | against the heuristic bot |
+|---|---|---|---|---|---|---|---|
+| A whole floor | 0.513 | 0.516 | 0.503 | **0.511** | 0.003 | | 0.816 |
+| N without the five rules of 2026-12-22 | 0.512 | 0.515 | 0.497 | **0.508** | 0.003 | −0.003 | 0.809 |
+| O without play_first, mulligan, keep | 0.493 | 0.512 | 0.497 | **0.501** | 0.003 | −0.010 | 0.802 |
+| V advice only | 0.511 | 0.499 | 0.490 | **0.500** | 0.003 | −0.011 | 0.804 |
+| L without the land rules | 0.489 | 0.503 | 0.492 | **0.495** | 0.003 | −0.016 | 0.808 |
+| T without idle_step, unused_mana, harmful, swing_back | 0.480 | 0.507 | 0.482 | **0.490** | 0.003 | −0.021 | 0.796 |
+| F facts only | 0.473 | 0.490 | 0.471 | **0.478** | 0.003 | −0.033 | 0.796 |
+| B no floor | | | | (0.500) | | | 0.806 |
 
-- Arm minus A, both against B: F −0.033 (s.e. 0.005), V −0.011 (s.e. 0.005), N −0.001 (s.e. 0.008, one seed).
 - `Bfloor` (B's net given the floor at play time, against itself without): 0.381 (0.32, 0.41, 0.41). A net that never saw
   the floor's inputs plays worse with them.
-- Games drawn in the matches: at most 0.3% in any match. Parity: worst 1.6e-4 (limit 1e-3).
+- Games drawn in the matches: at most 0.3% in any match. Parity: worst 1.7e-4 (limit 1e-3).
 - Notes in training, per run of 120,000 games (B: 170,000): games cut off for more than 600 objects 0 to 13, far under 1 in
-  100; "unforeseen" 2 to 17, none with questions or bad answers; "unnamed" 2 to 47. Nothing over the thresholds agreed with
-  the engine-switch session.
-- Speed: with the floor 7.4 s an update, without 5.6 s (one run, fq-f2, 13.5 s: the PC was busy with something else).
+  100; "unforeseen" 2 to 17, none with questions or bad answers; "unnamed" 2 to 47; two panics in about 3 million games
+  (fq-l3 update 21: "cast offered without a permanent to sacrifice"; fq-l1r update 43, on the fixed program: "an option
+  names an object of the state"). Nothing over the thresholds agreed with the engine-switch session.
+- Speed: with the floor 7.4 s an update, without 5.6 s.
 - Decisions a game at the end: 106 with the floor, 110 without; entropy by kind the same within 0.02.
 - How often the trained A nets go against advice (last 10 updates): keep 1%, harmful 1%, does_nothing 4%, free_attack 5%,
   land_colour 8%, swing_back, free_block and lost_attacker 9%, idle_step 13%, needless_chump and lethal_attack 14%,
   unused_mana 23%, small_target 26%, land_first 27%. All counts in `results/score.json`.
 
-**The hang.** At 04:27:54 the games of update 16 of `fq-l1` (collect seed 1000018, net of update 15) never ended: one thread
-busy, the others done, 1.7 GB. It stood for 3 h 20 min until I looked at 07:46; the lane has no time limit for a step. The
-engine-switch session replayed that round on the Mac and it hangs the same way: in the floor's look-ahead one effect makes
-token copies whose number doubles without end, and the 600-object limit is only checked between questions. I ended the hung
-program, and when the run came to the same update and stood again, ended the run, marked `fq-l1` and its two matches as
-skipped, and let the lane go on with O1, T1 and seeds 2 and 3. The net of update 15 is kept beside the run as
-`hang-i00015.safetensors`. No round of A, B, F, V or N1 hung (their logs have every update).
+**Two hangs, and which program played what.** All runs and matches used main 743afc14 with Antikythera a238c266, except
+`fq-l1r`, `fq-o2r` and their four matches, which used main 0447b68 with Antikythera 41881b4e (the fix; same `check sound`
+hash 5edfaab2b8663cab).
+- 04:27:54, `fq-l1`, update 16 (collect seed 1000018): one thread busy, the rest done. It stood for 3 h 20 min until I
+  looked at 07:46; the lane has no time limit for a step. Cause, found on the Mac: in the floor's look-ahead one effect
+  makes token copies whose number doubles without end, and the 600-object limit was only checked between questions.
+- 09:00:21, `fq-o2`, update 36 (seed 2000041): the same, caught by a 15-minute watch at 09:17.
+- Both runs were ended and skipped so the lane could go on, and trained again from the start as `fq-l1r` and `fq-o2r` on
+  the fixed program; the L seed 1 and O seed 2 figures above are theirs. On the fixed program the round of `fq-l1` that
+  hung ends in 11 s. The nets before the hangs are kept as `hang-i00015.safetensors` and `hang-i00035.safetensors`.
+- A round without progress for 10 minutes means another hang. None came after the fix (two runs).
 
 ## Verdict
 Provisional, as the whole record is.
 - **The floor helps learning, by a little.** A beats B 0.511 to 0.489: 3.2 s.e. pooled, and ahead in every seed (in seed 3
   by 0.003, which alone is nothing). B had 170 updates for A's 120, so this is at equal machine time.
-- **Neither half carries it alone.** Facts only is worse than no floor at all (0.478, 6.7 s.e. below 0.5, in every seed) and
-  differs from A. Advice only equals no floor (0.500) and differs from A by 2.2 s.e. So by the rule both parts matter, and
-  it is the two together that pay for the floor's cost in updates.
-- **The five rules written on 2026-12-22:** no sign that they matter (N −0.001 from A), on one seed only.
-- Land, opening-hand and tempo groups: not known yet.
-- **Antikythera can hang in the floor's look-ahead**: one round in about 1.7 million training games here. A fix is being tested on
-  the Mac. Until it is in, a long run on this program can stand still without anyone noticing.
+- **Facts alone hurt** (0.478, differs from A); **advice alone equals no floor** (0.500, differs from A). Neither carries
+  the gain.
+- **Every older group of advice matters**: without the land rules, the opening-hand rules or the tempo rules the floor is
+  no better than no floor (0.495, 0.501, 0.490), and each differs from A by more than 2 s.e. (O by 2.1). Tempo costs
+  the most to lose.
+- **The five rules of 2026-12-22 do not matter** (N −0.003 from A, three seeds). The user cut them on the first seed;
+  the other two agree. See `2026-12-23-mtg-floor-cut-new-advice`, also for how "switched off" differed slightly from cut.
+- So the usable floor is the whole of it without those five: it pays for its cost in updates only with all of its
+  parts, and then by about one point of win rate over 120 updates.
+- **Antikythera** hung twice in about 2 million games before the fix and not in 240,000 after; two panics in 3 million.
 
 ## Next
-- Let N, L, O, T finish (about 3 hours from 07:50) and score again; L of seed 1 after the fix.
-- Take the fix for the hang when the Mac has it on main, build, compare the `check sound` hash; give lane steps a time limit.
-- The long run still needs the user's yes, and the Mac's open checks.
+- A time limit on a round, so a hang stops a run instead of holding it.
+- The two panics go to the engine-switch session.
+- The long run needs the user's yes, and the Mac's open checks. It would use the floor as it is on main now (15 names).
 
 ## Sources
