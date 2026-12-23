@@ -42,7 +42,10 @@ fn main() {
     match command {
         Some("puzzles") => mtg_aky::puzzle::main(&args[1..]),
         Some("check") => mtg_aky::check::main(&args[1..]),
-        Some("decks") => todo!("W4"),
+        Some("decks") => match &args[1..] {
+            [from, to] => println!("{}", mtg_aky::game::copy_decks(from, to).unwrap_or_else(|e| die(&e))),
+            _ => die("usage: aky-play decks IN.jsonl OUT.jsonl"),
+        },
         _ => selfplay::cli::main::<mtg_aky::game::AkyGame>(),
     }
 }

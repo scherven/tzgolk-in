@@ -11,8 +11,11 @@
 
 use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::Instant;
 
+use antikythera_core::engine::GameConfig;
+use antikythera_core::ids::PlayerId;
 use mtg_ai::combat;
 use mtg_ai::ctx::ctx;
 use mtg_ai::encoder::Encoder;
@@ -20,6 +23,7 @@ use rand08::rngs::SmallRng;
 use selfplay::game::{BotFn, Entities, Game, Spec};
 
 use crate::act::Act;
+use crate::cards::cards;
 use crate::encode::Decision;
 use crate::floor::{Scene, Trouble};
 use crate::layer::{Layer, Move, Status};
@@ -74,6 +78,27 @@ pub struct Tally {
     pub flash_opp: u32,
 }
 
+/// Where the time of a game goes, in nanoseconds (`check speed`). Nothing in the game
+/// reads it, and only a game that was asked to ([`AkyGame::timed`]) looks at a clock.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Clock {
+    /// `Layer::settle`: the engine's steps up to a question, its options listed.
+    pub settle: u64,
+    pub view: u64,
+    /// The steps of a declaration, action ids and the heuristic's scores.
+    pub ids: u64,
+    pub floor: u64,
+    /// `Layer::take` and `declare`: the engine's own step.
+    pub take: u64,
+    /// Views read; decisions judged by the floor.
+    pub views: u32,
+    pub judged: u32,
+}
+
+fn since(t: Option<Instant>) -> u64 {
+    t.map_or(0, |t| t.elapsed().as_nanos() as u64)
+}
+
 /// Everything of a game but the engine.
 #[derive(Clone)]
 struct Rest {
@@ -100,6 +125,7 @@ struct Rest {
     refused: u32,
     /// Options that got no action id (`Decision::unnamed`), over all decisions asked.
     unnamed: usize,
+    clock: Option<Clock>,
 }
 
 pub struct AkyGame {
@@ -127,8 +153,83 @@ const NO_WORLD: &str = "no_world";
 /// the names, so a deal is the same pair as in `mtg-play` exactly when the
 /// deck file has none of those; comparisons of the two programs must use such a file
 /// (`aky-play decks FILE OUT` writes one).
-pub fn decks() -> &'static [Vec<String>] {
-    todo!("W4")
+pub fn decks() -> &'static [&'static [String]] {
+    static DECKS: OnceLock<Vec<&'static [String]>> = OnceLock::new();
+    DECKS.get_or_init(|| {
+        let mut sieve = Sieve::default();
+        let kept: Vec<&[String]> = ctx().decks.iter().map(Vec::as_slice).filter(|d| sieve.keeps(d)).collect();
+        if let Some(line) = sieve.report() {
+            eprintln!("aky-play: {line}");
+        }
+        kept
+    })
+}
+
+/// Tells the decks this engine can play from the others, and counts those.
+#[derive(Default)]
+pub struct Sieve {
+    known: std::collections::HashMap<String, bool>,
+    pub decks: usize,
+    pub left_out: usize,
+    /// Cards the engine doesn't have -> decks that name them.
+    pub missing: BTreeMap<String, usize>,
+}
+
+impl Sieve {
+    pub fn keeps(&mut self, deck: &[String]) -> bool {
+        self.decks += 1;
+        let mut missing: Vec<&String> = Vec::new();
+        for n in deck {
+            let known = match self.known.get(n) {
+                Some(&k) => k,
+                None => *self.known.entry(n.clone()).or_insert(cards().deck(std::slice::from_ref(n)).is_ok()),
+            };
+            if !known && !missing.contains(&n) {
+                missing.push(n);
+            }
+        }
+        self.left_out += usize::from(!missing.is_empty());
+        missing.iter().for_each(|n| *self.missing.entry((*n).clone()).or_default() += 1);
+        missing.is_empty()
+    }
+
+    /// None if nothing was left out.
+    pub fn report(&self) -> Option<String> {
+        let names: Vec<String> = self.missing.iter().map(|(n, k)| format!("{n} (in {k})")).collect();
+        (self.left_out > 0).then(|| format!("{} of {} decks left out: this engine doesn't have {}", self.left_out, self.decks, names.join(", ")))
+    }
+}
+
+/// `aky-play decks IN OUT`: copies a file of JSON lines `{"deck": [names]}` without the
+/// decks this engine can't play, every other line as it is. OUT appears only when it is
+/// whole. Returns what to print.
+pub fn copy_decks(from: &str, to: &str) -> Result<String, String> {
+    use std::io::{BufRead, Write};
+    let fail = |path: &str| { let path = path.to_string(); move |e: std::io::Error| format!("{path}: {e}") };
+    if std::path::Path::new(to).exists() {
+        return Err(format!("{to} is there already: give a new name"));
+    }
+    let part = format!("{to}.part");
+    let input = std::io::BufReader::new(std::fs::File::open(from).map_err(fail(from))?);
+    let mut out = std::io::BufWriter::new(std::fs::File::create(&part).map_err(fail(&part))?);
+    let mut sieve = Sieve::default();
+    for (k, line) in input.lines().enumerate() {
+        let line = line.map_err(fail(from))?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        #[derive(serde::Deserialize)]
+        struct Line {
+            deck: Vec<String>,
+        }
+        let deck = serde_json::from_str::<Line>(&line).map_err(|e| format!("{from}, line {}: {e}", k + 1))?.deck;
+        if sieve.keeps(&deck) {
+            writeln!(out, "{line}").map_err(fail(&part))?;
+        }
+    }
+    out.flush().map_err(fail(&part))?;
+    std::fs::rename(&part, to).map_err(fail(to))?;
+    Ok(format!("{to}: {} decks. {}", sieve.decks - sieve.left_out, sieve.report().unwrap_or_else(|| "None left out.".into())))
 }
 
 /// Why a seat can't be asked in `mode`; None if it can.
@@ -152,14 +253,53 @@ impl AkyGame {
     /// The starter and all shuffles come from `seed`
     /// (`speed::mix`; the starter is `mix(seed ^ 0x57A7) & 1`).
     pub fn with_decks(decks: [&[String]; 2], seed: u64) -> Result<AkyGame, Vec<String>> {
-        let _ = (decks, seed);
-        todo!("W4")
+        let mut lists = Vec::with_capacity(2);
+        let mut missing: Vec<String> = Vec::new();
+        for d in decks {
+            match cards().deck(d) {
+                Ok(list) => lists.push(list),
+                Err(names) => names.into_iter().for_each(|n| if !missing.contains(&n) { missing.push(n) }),
+            }
+        }
+        if !missing.is_empty() {
+            return Err(missing);
+        }
+        let config = GameConfig { decks: lists, starting_life: 20, seed: mix(seed), logging: false, sideboards: Vec::new() };
+        let starter = (mix(seed ^ 0x57A7) & 1) as u8;
+        let engine = eng::start(cards().pool.clone(), &config, PlayerId(starter));
+        Ok(AkyGame::from_layer(Layer::new(engine), decks, seed))
     }
 
-    /// A game from a position (puzzles, tests); decks for the library count.
+    /// A game from a position (puzzles, tests); `decks` is what each seat knows its deck
+    /// to be (the inputs' count of what is left in the library).
     pub fn from_layer(layer: Layer, decks: [&[String]; 2], seed: u64) -> AkyGame {
-        let _ = (layer, decks, seed);
-        todo!("W4")
+        let state = eng::shown(&layer.engine);
+        let rest = Rest {
+            decks: decks.map(from_aky::deck), colors: decks.map(colors), seed, first: state.active_player.0, modes: [combat::STEPS; 2], pending: None, steps: 0, over: false,
+            winner: None, end: "", turn: state.turn_number, life: [0, 1].map(|p| state.players[p].life), tally: Default::default(), floor: Default::default(),
+            trouble: Trouble::default(), notes: Vec::new(), last_refused: false, refused: 0, unnamed: 0, clock: None,
+        };
+        AkyGame { layer: Mutex::new(layer), rest, undealt: Mutex::default() }
+    }
+
+    /// From now on this game notes where its time goes ([`AkyGame::clock`]).
+    pub fn timed(&mut self) {
+        self.rest.clock = Some(Clock::default());
+    }
+
+    pub fn clock(&self) -> Option<Clock> {
+        self.rest.clock
+    }
+
+    /// Now, if this game is timed.
+    fn now(&self) -> Option<Instant> {
+        self.rest.clock.is_some().then(Instant::now)
+    }
+
+    fn clocked(&mut self, add: impl FnOnce(&mut Clock)) {
+        if let Some(c) = &mut self.rest.clock {
+            add(c);
+        }
     }
 
     /// Reads the engine (puzzles' goals, notes).
@@ -203,7 +343,7 @@ impl AkyGame {
     /// whether that world really looks the same to the seat (`check leaks`).
     pub fn reread(&self) -> Decision {
         let (layer, p) = (self.lock().clone(), self.pending());
-        let mut d = read(&layer, &self.rest, p.decision.mode, p.seat, &p.steps).expect("the same question has the same steps");
+        let mut d = read(&layer, &self.rest, p.decision.mode, p.seat, &p.steps, &mut None).expect("the same question has the same steps");
         if d.mode == combat::FLOOR && d.live() >= 2 {
             let v = judge(&layer, &self.rest, &d, p.steps.len(), &mut Trouble::default());
             d.judged(&v);
@@ -238,7 +378,9 @@ impl AkyGame {
                 self.stop("decision_cap", serde_json::json!({}));
                 return None;
             }
+            let t = self.now();
             let status = self.layer().settle(caps::STEPS);
+            self.clocked(|c| c.settle += since(t));
             let layer = self.layer.get_mut().unwrap_or_else(PoisonError::into_inner);
             // Forced answers are decisions too, as on phase.
             self.rest.steps += std::mem::take(&mut layer.counts.forced) as usize;
@@ -264,7 +406,10 @@ impl AkyGame {
                 return None;
             }
             let mode = self.rest.modes[seat as usize];
-            match read(layer, &self.rest, mode, seat, &[]) {
+            let mut clock = self.rest.clock;
+            let decision = read(layer, &self.rest, mode, seat, &[], &mut clock);
+            self.rest.clock = clock;
+            match decision {
                 Some(decision) => {
                     self.rest.unnamed += decision.unnamed;
                     if decision.step.as_ref().is_some_and(|d| d.is_block()) {
@@ -274,7 +419,10 @@ impl AkyGame {
                     self.floor_check();
                 }
                 None => {
-                    if let Err(why) = layer.declare_nothing() {
+                    let t = clock.is_some().then(Instant::now);
+                    let declared = layer.declare_nothing();
+                    self.clocked(|c| c.take += since(t));
+                    if let Err(why) = declared {
                         self.stop("rejected", serde_json::json!({"text": why}));
                     }
                 }
@@ -289,7 +437,11 @@ impl AkyGame {
         if p.decision.mode == combat::FLOOR && p.decision.live() >= 2 {
             let layer = self.layer.get_mut().unwrap_or_else(PoisonError::into_inner);
             let mut trouble = std::mem::take(&mut self.rest.trouble);
+            let t = self.rest.clock.is_some().then(Instant::now);
             let v = judge(layer, &self.rest, &p.decision, p.steps.len(), &mut trouble);
+            if let Some(c) = &mut self.rest.clock {
+                (c.floor, c.judged) = (c.floor + since(t), c.judged + 1);
+            }
             self.rest.trouble = trouble;
             let j = p.decision.judged(&v);
             let c = &mut self.rest.floor[p.seat as usize];
@@ -305,6 +457,7 @@ impl AkyGame {
     /// declaration (`Layer::declare`), or a move (`Layer::take`). A move the engine
     /// refuses (never expected) is taken off the decision, which stays open.
     fn take(&mut self, i: usize) {
+        let t = self.now();
         let mut p = self.rest.pending.take().expect("no decision pending");
         let layer = self.layer.get_mut().unwrap_or_else(PoisonError::into_inner);
         let tally = &mut self.rest.tally[p.seat as usize];
@@ -313,6 +466,7 @@ impl AkyGame {
                 p.steps.push(i);
                 p.decision.step_to(d);
                 self.rest.pending = Some(p);
+                self.clocked(|c| c.ids += since(t));
                 return self.floor_check();
             }
             let (attacks, blocks) = steps::finished(&d);
@@ -321,6 +475,7 @@ impl AkyGame {
             let opt = layer.options()[i].clone();
             layer.take(&opt.mv).map(|()| count_cast(&p.decision.view, &opt.act, tally))
         };
+        self.clocked(|c| c.take += since(t));
         if let Err(why) = done {
             let r = &mut self.rest;
             let name = crate::words::option(&p.decision, i);
@@ -401,8 +556,13 @@ fn note(kind: &str, r: &Rest, more: serde_json::Value) -> String {
 
 /// The decision at the layer's open question, `taken` steps into a declaration.
 /// None: an attack or block in which no creature has two options.
-fn read(layer: &Layer, r: &Rest, mode: u8, seat: u8, taken: &[usize]) -> Option<Decision> {
+fn read(layer: &Layer, r: &Rest, mode: u8, seat: u8, taken: &[usize], clock: &mut Option<Clock>) -> Option<Decision> {
+    let t = clock.is_some().then(Instant::now);
     let view: Arc<View> = Arc::new(from_aky::view(layer, &r.decks[seat as usize]));
+    if let Some(c) = clock {
+        (c.view, c.views) = (c.view + since(t), c.views + 1);
+    }
+    let t = clock.is_some().then(Instant::now);
     let mut step = None;
     if view.declare.is_some() {
         let mut d = steps::start(&view)?;
@@ -411,7 +571,11 @@ fn read(layer: &Layer, r: &Rest, mode: u8, seat: u8, taken: &[usize]) -> Option<
         }
         step = Some(d);
     }
-    Some(Decision::new(view, mode, step))
+    let decision = Decision::new(view, mode, step);
+    if let Some(c) = clock {
+        c.ids += since(t);
+    }
+    Some(decision)
 }
 
 /// The floor's verdict on a decision `taken` steps into a declaration. Everything
@@ -574,8 +738,8 @@ impl Game for AkyGame {
 
     /// Words for people: "cast Shock", "Bear blocks Elf" (as mtg-play's).
     fn action_name(&self, action: u16) -> String {
-        let _ = action;
-        todo!("W4")
+        let d = self.decision();
+        d.index_of(action).map_or_else(|| format!("#{action}"), |i| crate::words::option(d, i))
     }
 
     fn phase(&self) -> u32 {
@@ -637,7 +801,7 @@ impl Game for AkyGame {
     }
 }
 
-/// The engine's name in statistics, and in what `aky-play engine` prints.
+/// The engine's name in statistics.
 pub const ENGINE: &str = "antikythera";
 
 /// Uniformly at random among the options the floor leaves.
@@ -673,7 +837,6 @@ fn count_cast(view: &crate::view::View, act: &Act, tally: &mut Tally) {
 }
 
 /// Colours of a deck (`stats`).
-#[allow(dead_code)] // W4: for `with_decks`
 fn colors(deck: &[String]) -> u8 {
     let model = &ctx().model;
     deck.iter().fold(0, |m, c| m | model.colors(c))
@@ -700,7 +863,7 @@ mod tests {
         let layer = Layer::new(eng::tests::bare());
         let rest = Rest {
             decks: Default::default(), colors: [0; 2], seed: 7, first: 0, modes: [combat::STEPS; 2], pending: None, steps: 3, over: false, winner: None, end: "",
-            turn: 5, life: [20; 2], tally: Default::default(), floor: Default::default(), trouble: Trouble::default(), notes: vec![], last_refused: false, refused: 0, unnamed: 0,
+            turn: 5, life: [20; 2], tally: Default::default(), floor: Default::default(), trouble: Trouble::default(), notes: vec![], last_refused: false, refused: 0, unnamed: 0, clock: None,
         };
         AkyGame { layer: Mutex::new(layer), rest, undealt: Mutex::default() }
     }
