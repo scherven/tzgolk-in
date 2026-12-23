@@ -21,3 +21,7 @@ random aky4 20 24991705807
 random aky4 2020 60827433461
 random aky6 20 24733776116
 random aky6 2020 60559355437
+
+after the five pieces of advice were cut (0c4e0a0)
+bot:floor aky8 20 25492334615
+bot:floor aky8 2020 207682187647

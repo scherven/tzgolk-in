@@ -127,7 +127,7 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
 **W6 Rules, sure losses, puzzles**: `floor/mod.rs`, `floor/rules.rs`, `floor/doom.rs`, `floor/against.rs`, `puzzle.rs`, `words.rs`
 - Read: floor 1, 4 to 7, 8.1, 8.7, 8.9; combat 7.
 - Accepted: `tests/rules.rs` and `check rules` (phase's floor and ours on phase's games); `tests/doom.rs`; `tests/puzzles.rs`: each puzzle that phase solves in three of three runs (`tests/puzzles-phase.json`) is solved here in three of three, but for the exceptions named there; `check floors`: facts and advice equal phase's, or explained.
-- **State: written and checked, its tests pass.** All 100 floor, flash, easy, medium, hard and open puzzles come out at least as on phase; `check floors` is alike on 149 positions (93 of `positions.json`, 56 of `floor.json`); `check rules` on 53,444 decisions, no difference but the softened ban.
+- **State: written and checked, its tests pass.** All 100 floor, flash, easy, medium, hard and open puzzles come out at least as on phase; `check floors` is alike on 149 positions (93 of `positions.json`, 56 of `floor.json`); `check rules` on 53,444 decisions (before the five pieces of advice of 22 December were cut; 31,141 since), no difference but the softened ban.
 
 How they come together: W1 and W3 give views of positions; with W2 their inputs; then W4 plays `random` and `heuristic` (mode STEPS, no floor); W5 and W6 add mode FLOOR.
 
