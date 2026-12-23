@@ -89,10 +89,10 @@ const APART: [(&str, &str, bool); 9] = [
     ("Time Stop", "phase stops in the cleanup step, here the next turn begins", true),
 ];
 
-/// The budget with which look-aheads cut short are done once more. MORE: another.
-fn more() -> u32 {
-    static MORE: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| std::env::var("MORE").map_or(1000, |v| v.parse().expect("a number")));
-    *MORE
+/// The budgets with which look-aheads cut short are done once more. MORE: another after them.
+fn more() -> &'static [u32] {
+    static MORE: std::sync::LazyLock<Vec<u32>> = std::sync::LazyLock::new(|| [1000].into_iter().chain(std::env::var("MORE").ok().map(|v| v.parse().expect("a number"))).collect());
+    &MORE
 }
 
 /// Why the two differ, where that is known. What can be proved is: by asking again with the
@@ -102,9 +102,15 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
     // Where the budget runs out each sees another part (among answers without saying so): with
     // more of it they have to agree.
     let whole = [seen.there, seen.here].iter().all(|o| o.is_some_and(|o| o.complete));
-    let more = b.look_within(q, o, more());
-    if more.differs().is_empty() && [more.there, more.here].iter().all(|o| o.is_none_or(|o| o.complete)) {
-        return Some(format!("alike with a budget of {}{}", self::more(), if whole { ", though neither called itself incomplete" } else { "" }));
+    for budget in more() {
+        let more = b.look_within(q, o, *budget);
+        let read = [more.there, more.here].iter().all(|o| o.is_some_and(|o| o.complete));
+        if read && more.differs().is_empty() {
+            return Some(format!("alike with a budget of {budget}{}", if whole { ", though neither called itself incomplete" } else { "" }));
+        }
+        if read {
+            break;
+        }
     }
     if let (GameAction::OrderTriggers { .. }, 2) = (&o.action, q.options.len()) {
         // Neither says which trigger is its first: then the two options are just swapped.
@@ -216,7 +222,14 @@ impl Pair {
         let me = match (status, self.over()) {
             (Status::Over(_), true) => return Ok(None),
             (Status::Ask(me), false) => me,
-            (s, over) => return Err(format!("one is over: {s:?}, phase {over}")),
+            (s, over) => {
+                let mut why = format!("one is over: {s:?}, phase {over}");
+                if let (Status::Ask(me), Ok(_)) = (s, std::env::var("BOARD")) {
+                    let v = from_aky::view(&self.here, &self.p.deck(me));
+                    why += &format!(", here {:?} {}: {:?}", v.step, v.ask.waiting.name(), v.options.iter().map(|a| words::describe(&v, a)).collect::<Vec<_>>());
+                }
+                return Err(why);
+            }
         };
         let short = |e: String| format!("phase: {}", if std::env::var("BOARD").is_ok() { &e } else { e.split(':').next().unwrap_or("") });
         let asked = from_phase::asked(&self.there, PlayerId(me), &self.p.names(me)).map_err(short)?;
@@ -317,7 +330,7 @@ impl Pair {
         let sure = here.wins && alone && lookahead::wins_surely(&self.here, q.me, &o.mv, o.act.subject(), t);
         for seed in 0..if nothing || sure { 8 } else { 0 } {
             let w = self.here.deal(q.me, seed)?;
-            let Some(out) = lookahead::explore_within(&w, q.me, &o.mv, o.act.subject(), (more(), if sure { lookahead::RESPONSES } else { 0 }), t) else { return Err(format!("world {seed}: nothing resolved")) };
+            let Some(out) = lookahead::explore_within(&w, q.me, &o.mv, o.act.subject(), (1000, if sure { lookahead::RESPONSES } else { 0 }), t) else { return Err(format!("world {seed}: nothing resolved")) };
             if nothing && !(out.nothing && out.effect == Effect::None) || sure && !out.wins {
                 return Err(format!("world {seed}: {out:?}"));
             }

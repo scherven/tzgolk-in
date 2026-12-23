@@ -104,7 +104,7 @@ fn play_out(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, (budg
     if !take(&mut first, mv, trouble) {
         return None;
     }
-    let mut e = Explorer { me, start: &start, cast, budget, responses, effect: Effect::None, gains: false, unknown: false, trouble };
+    let mut e = Explorer { me, start: &start, cast, budget, responses, effect: Effect::None, gains: false, unknown: false, picks: 0, trouble };
     let Line::Ends(end) = e.node(first, 0, 0, true, None) else { return None };
     let out = Outcome {
         wins: end.wins,
@@ -364,6 +364,8 @@ struct Explorer<'a, 'w> {
     effect: Effect,
     gains: bool,
     unknown: bool,
+    /// How many cards more of the same set the line read last went on to pick, asked or not.
+    picks: usize,
     trouble: &'a mut Trouble,
 }
 
@@ -389,7 +391,17 @@ impl Explorer<'_, '_> {
     /// along the way, every option (within the budget). None when nothing could be
     /// resolved. `clean`: no response of the seat's own on this line. `picked`: what the
     /// last answer was, if it is one of a set.
-    fn node(&mut self, mut l: Layer, depth: u32, responded: u32, clean: bool, mut picked: Option<Picked>) -> Line {
+    fn node(&mut self, l: Layer, depth: u32, responded: u32, clean: bool, picked: Option<Picked>) -> Line {
+        let mut picks = 0;
+        let line = self.play(l, depth, responded, clean, picked, &mut picks);
+        self.picks = picks;
+        line
+    }
+
+    fn play(&mut self, mut l: Layer, depth: u32, responded: u32, clean: bool, mut picked: Option<Picked>, picks: &mut usize) -> Line {
+        // The last card there is to pick isn't asked for.
+        let last = |p: &Picked| matches!(l.engine.current(), StepResult::Decision(d) if d.kind == p.kind && d.options.len() == 1) && eng::seat(&l.engine) == Some(p.seat);
+        *picks = usize::from(picked.as_ref().is_some_and(last));
         for _ in 0..ROUNDS {
             let seat = match settle(&mut l, self.trouble) {
                 None | Some(Status::TooLong) => return self.lost(),
@@ -423,10 +435,15 @@ impl Explorer<'_, '_> {
                         self.trouble.add(format!("look-ahead: no answer at {}", l.waiting().name()));
                         return self.lost();
                     }
-                    if let Some(p) = more.as_ref().filter(|p| p.in_any_order(&l, &moves)) {
+                    let set = more.as_ref().filter(|p| p.in_any_order(&l, &moves));
+                    if let Some(p) = set {
                         moves.retain(|m| card(&l, m).is_none_or(|c| p.after.binary_search(&c).is_ok()));
                     }
-                    return match self.choose(&l, seat, depth, responded, clean, &moves, false, more.is_some()) {
+                    let line = self.choose(&l, seat, depth, responded, clean, &moves, false, more.is_some());
+                    if set.is_some() {
+                        *picks = self.picks;
+                    }
+                    return match line {
                         Line::Lost => self.lost(),
                         end => end,
                     };
@@ -448,7 +465,15 @@ impl Explorer<'_, '_> {
         let mine = seat == self.me;
         let mut got: Option<End> = None;
         let (mut seen, mut again, mut free, mut unread) = (0, 0, more, false);
+        // As many are picked of each set: one that begins with a card too few follow is tried
+        // in the other order.
+        let mut further = None;
+        let whole = !at_priority && moves.iter().all(|m| card(l, m).is_some());
         for (k, m) in moves.iter().enumerate() {
+            if whole && further.is_some_and(|n| moves.len() - k - 1 < n) {
+                (seen, again) = (seen + 1, again + 1);
+                continue;
+            }
             let respond = at_priority && k > 0;
             // Passing on a stack costs no budget: it is the line explored anyway.
             let costs = (respond || !at_priority) && !std::mem::take(&mut free);
@@ -465,7 +490,9 @@ impl Explorer<'_, '_> {
             let mut branch = l.clone();
             let end = if take(&mut branch, m, self.trouble) {
                 let picked = if at_priority { None } else { Picked::new(l, seat, moves, k) };
-                self.node(branch, depth + u32::from(!more), responded + u32::from(respond), clean && !(respond && mine), picked)
+                let line = self.node(branch, depth + u32::from(!more), responded + u32::from(respond), clean && !(respond && mine), picked);
+                further.get_or_insert(self.picks);
+                line
             } else {
                 self.lost()
             };
@@ -501,6 +528,7 @@ impl Explorer<'_, '_> {
                 break;
             }
         }
+        self.picks = further.map_or(0, |n| n + 1);
         // A win the opponent could still avoid on an option not looked at, or not read to its
         // end, isn't one. (phase lets the second pass.)
         if !mine && (unread || seen < moves.len()) {
