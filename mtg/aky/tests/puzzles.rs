@@ -11,8 +11,7 @@ use mtg_aky::{eng, from_aky, from_phase};
 
 /// Puzzles that can't be solved here, and why. One that is solved after all, or
 /// that phase doesn't solve either, has to leave the list.
-const NOT_HERE: [(&str, &str); 3] = [
-    ("F15-cancel-no-target", "asks to take back a cast"),
+const NOT_HERE: [(&str, &str); 2] = [
     ("F20-tutor-to-top", "Cruel Tutor isn't in the engine"),
     ("F23-skip-combat", "Empty City Ruse isn't in the engine"),
 ];
@@ -70,7 +69,7 @@ fn puzzles_start_from_phases_board() {
             }
         }
     }
-    assert_eq!(n, 99);
+    assert_eq!(n, 98);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
@@ -114,7 +113,7 @@ fn the_list_of_phases_results_is_whole() {
         }
         assert_eq!(list.matches("\"goal").count(), theirs.len(), "{file}");
     }
-    assert_eq!(all.values().map(BTreeMap::len).sum::<usize>(), 101);
+    assert_eq!(all.values().map(BTreeMap::len).sum::<usize>(), 100);
     for (name, _) in NOT_HERE {
         assert!(all.values().any(|f| f.get(name) == Some(&3)), "{name}");
     }

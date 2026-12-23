@@ -11,8 +11,7 @@
 //!
 //! Deliberate differences from phase's floor (all of them):
 //! - `Why::First` never speaks: nobody is asked who starts.
-//! - Nothing is ever taken back (`CancelCast` doesn't exist); puzzle F15 ends in
-//!   not starting the cast.
+//! - Nothing is ever taken back (`CancelCast` doesn't exist).
 //! - Always the whole look-ahead (MTG_FLOOR_QUICK=0). The variable is ignored,
 //!   and the program says so once if it is set.
 //! - Budgets are counts of questions, never seconds.

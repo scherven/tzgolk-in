@@ -108,8 +108,8 @@ How they come together: W1 and W3 give views of positions; with W2 their inputs;
 
 ## Differences a user of phase will notice
 
-- A cast can't be taken back. Puzzle F15 (`keep:Fleeting Flight`) asks for just that, so it can't pass.
-- Two floor puzzles use cards the engine doesn't have yet: F20 (Cruel Tutor) and F23 (Empty City Ruse). Until it does, 28 of the 31 floor puzzles is the most possible; with them 30. The rules team has added both (branch `tzgolk/base`); when they reach our branch, `tests/cards.rs` fails and says what to take out.
+- A cast can't be taken back. Puzzle F15, which asked for just that, was taken out of `mtg/puzzles/floor.json` (the user, 2026-12-22); the other puzzles keep their names.
+- Two floor puzzles use cards the engine doesn't have yet: F20 (Cruel Tutor) and F23 (Empty City Ruse). Until it does, 28 of the 30 floor puzzles is the most possible. The rules team has added both (branch `tzgolk/base`); when they reach our branch, `tests/cards.rs` fails and says what to take out.
 - Decks with a card the engine lacks are left out, and the program says which cards (`game::decks`). To compare with `mtg-play` deal by deal, first make a deck file without them: `aky-play decks IN OUT`.
 - The order of a cast's questions is the engine's: kicker and extra costs before targets. The net was trained with phase's order; its inputs at these questions are the same but for the order.
 - Seats in modes 0, 2 and 3 (phase's list, phase's planner, phase's AI) are refused with an explanation. `bot:heuristic` and `random` are asked one creature at a time here, but choose whole attacks and blocks from phase's list in `mtg-play`: don't compare those two between the programs without allowing for that.

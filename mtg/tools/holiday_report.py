@@ -45,7 +45,7 @@ HOLIDAY = MTG / "data.nosync/holiday"
 OUT = HOLIDAY / "report"
 SWEEP = MTG / "data.nosync/sweep"
 OLD_NET = MTG / "data.nosync/runs/play-steps/nets/i00080.safetensors"
-LEVELS = {"floor": 31, "flash": 4, "easy": 20, "medium": 20, "hard": 20}
+LEVELS = {"floor": 30, "flash": 4, "easy": 20, "medium": 20, "hard": 20}
 TRIES = 3
 KINDS = {"priority": "playing cards", "attack": "attacking", "block": "blocking", "mulligan": "opening hands", "target": "choosing targets"}
 
