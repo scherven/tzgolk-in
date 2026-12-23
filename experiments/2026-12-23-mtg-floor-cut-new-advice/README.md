@@ -48,6 +48,10 @@ The cut stays if the unit tests pass and no check shows a change other than the 
   switched off play the same games (decisions, turns, engine steps, repairs equal) but differ in one look-ahead of
   26,451 and so in the hash. Not traced; my guess is a question where a lean that is later switched off still saved a
   look-ahead.
+- The Mac gets the same hashes (8ba2dea4087d8f98 cut, 7ba55e33a229a173 switched off). Its reading of the difference,
+  from the code and not yet tested: a verdict keeps only the first reason per option and `MTG_FLOOR_OFF` removes reasons
+  afterwards; `small_targets` ran before the harmful-target advice, so a switched-off small_target still hid "harmful"
+  on the same option. If so, arm N of the parts test missed that advice in rare cases.
 - The same-games check with a net was not run: the sound check already shows equal games, and no finished net was
   trained on a program with the Mac's newer rule.
 
