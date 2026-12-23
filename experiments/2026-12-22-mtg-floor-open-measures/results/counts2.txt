@@ -1,0 +1,7 @@
+games 20000
+lethal attack declined                               offered   0.90 a game, taken or declined against the rule  0.022 a game (2.4%)
+survive: dead option taken                           offered   0.55 a game, taken or declined against the rule  0.051 a game (9.1%)
+swing back: attack taken                             offered   0.51 a game, taken or declined against the rule  0.129 a game (25.5%)
+land: pass with a land to play (own turn)            offered  21.29 a game, taken or declined against the rule  4.303 a game (20.2%)
+candidate, lost attacker: taken                      offered   3.75 a game, taken or declined against the rule  0.974 a game (25.9%)
+candidate, chump at 10 life or more after: taken     offered   2.43 a game, taken or declined against the rule  0.388 a game (16.0%)

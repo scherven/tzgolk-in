@@ -1,0 +1,6 @@
+games 20000
+lands played on the opponent's turn (must be 0): 0 of 261256
+spells and abilities started: 22.3 a game; on the opponent's turn 5.5%; on the seat's own turn outside its main phases 15.4%
+block steps 9.3 a game; with a block the blocker survives: 1.93 a game, declined 8.6%
+   of those, the blocker also kills the attacker alone: 1.51 a game, declined 8.3%
+attack steps 24.5 a game; nothing can block this creature and the counter-attack is no worse: 5.67 a game, declined 13.4%

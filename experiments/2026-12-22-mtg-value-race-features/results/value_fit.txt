@@ -1,0 +1,28 @@
+  counts = torch.sparse_coo_tensor(torch.stack([row, ids]), w, (rows, n), device=table.device).coalesce()
+records train 1431566 val 109231 test 662377
+count seed 0: val loss 0.5289 after 5 passes
+count seed 1: val loss 0.5283 after 8 passes
+count seed 2: val loss 0.5292 after 3 passes
+race seed 0: val loss 0.5030 after 5 passes
+race seed 1: val loss 0.5010 after 6 passes
+race seed 2: val loss 0.5012 after 3 passes
+obs seed 0: val loss 0.5121 after 1 passes
+obs seed 1: val loss 0.5099 after 2 passes
+obs seed 2: val loss 0.5116 after 3 passes
+obsrace seed 0: val loss 0.5034 after 3 passes
+obsrace seed 1: val loss 0.5037 after 3 passes
+obsrace seed 2: val loss 0.5021 after 3 passes
+turns 1-4 n 64249: count 0.020/0.55  race 0.037/0.57  obs 0.026/0.56  obsrace 0.039/0.58  head 0.046/0.59  critic 0.055/0.59
+   race-count +0.017 [+0.012,+0.021]  obsrace-obs +0.013 [+0.008,+0.017]  race-head -0.010 [-0.018,-0.001]  race-critic -0.018 [-0.025,-0.011]  obs-head -0.020 [-0.028,-0.012]  race-obs +0.011 [+0.006,+0.016]
+turns 5-8 n 117315: count 0.114/0.63  race 0.144/0.65  obs 0.135/0.65  obsrace 0.154/0.66  head 0.149/0.66  critic 0.164/0.67
+   race-count +0.030 [+0.023,+0.036]  obsrace-obs +0.018 [+0.012,+0.024]  race-head -0.005 [-0.015,+0.006]  race-critic -0.020 [-0.028,-0.012]  obs-head -0.014 [-0.025,-0.003]  race-obs +0.009 [+0.001,+0.015]
+turns 9-12 n 161094: count 0.295/0.73  race 0.339/0.75  obs 0.328/0.75  obsrace 0.348/0.76  head 0.309/0.74  critic 0.348/0.76
+   race-count +0.044 [+0.036,+0.051]  obsrace-obs +0.020 [+0.015,+0.025]  race-head +0.030 [+0.017,+0.040]  race-critic -0.009 [-0.018,-0.002]  obs-head +0.019 [+0.008,+0.030]  race-obs +0.010 [+0.004,+0.016]
+turns 13-16 n 152793: count 0.454/0.80  race 0.505/0.82  obs 0.494/0.82  obsrace 0.512/0.82  head 0.425/0.79  critic 0.507/0.83
+   race-count +0.051 [+0.042,+0.059]  obsrace-obs +0.017 [+0.012,+0.023]  race-head +0.080 [+0.065,+0.093]  race-critic -0.001 [-0.009,+0.007]  obs-head +0.069 [+0.054,+0.082]  race-obs +0.011 [+0.005,+0.018]
+turns 17-22 n 117024: count 0.519/0.83  race 0.573/0.85  obs 0.556/0.84  obsrace 0.568/0.85  head 0.456/0.81  critic 0.570/0.85
+   race-count +0.053 [+0.041,+0.068]  obsrace-obs +0.012 [+0.004,+0.021]  race-head +0.117 [+0.099,+0.135]  race-critic +0.003 [-0.007,+0.013]  obs-head +0.100 [+0.080,+0.118]  race-obs +0.017 [+0.008,+0.027]
+turns 23-99 n 43902: count 0.519/0.83  race 0.560/0.84  obs 0.560/0.84  obsrace 0.555/0.85  head 0.437/0.80  critic 0.551/0.84
+   race-count +0.041 [+0.012,+0.076]  obsrace-obs -0.004 [-0.026,+0.018]  race-head +0.125 [+0.092,+0.157]  race-critic +0.009 [-0.020,+0.041]  obs-head +0.125 [+0.080,+0.169]  race-obs +0.000 [-0.036,+0.035]
+turns 1-99 n 656377: count 0.329/0.74  race 0.371/0.76  obs 0.360/0.75  obsrace 0.375/0.76  head 0.318/0.74  critic 0.378/0.76
+   race-count +0.042 [+0.036,+0.046]  obsrace-obs +0.015 [+0.011,+0.019]  race-head +0.053 [+0.043,+0.061]  race-critic -0.007 [-0.012,-0.002]  obs-head +0.042 [+0.032,+0.052]  race-obs +0.011 [+0.006,+0.015]

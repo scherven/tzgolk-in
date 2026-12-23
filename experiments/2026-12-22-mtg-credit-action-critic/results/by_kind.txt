@@ -1,0 +1,11 @@
+decisions with a choice: 2203174 of 2203174
+part                n  sd of the one-step change  sd of the action part  correlation  share explained
+all           2203174                      0.342                  0.049        0.139            0.019
+priority      1314086                      0.330                  0.059        0.174            0.030
+attack         490901                      0.361                  0.034        0.090            0.008
+block          185673                      0.376                  0.029        0.070            0.003
+mulligan        44746                      0.221                  0.005        0.055           -0.011
+target         167768                      0.356                  0.016        0.032           -0.026
+turns 1-6      382539                      0.338                  0.066        0.193            0.037
+turns 7-12     755732                      0.334                  0.053        0.154            0.024
+turns 13-99   1044903                      0.349                  0.039        0.104            0.011

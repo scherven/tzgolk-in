@@ -1,0 +1,6 @@
+rule                       with: n     mean  against: n     mean  with - against  2 s.e.
+free block                   35227   +0.146        3325   -0.262          +0.407   0.043
+free attack                  98142   +0.073       15230   -0.246          +0.319   0.025
+lost attacker                39539   -0.032        6785   -0.269          +0.238   0.040
+needless chump               40760   +0.018        7756   -0.346          +0.363   0.039
+swing back (existing)         7544   -0.126        2585   -0.335          +0.209   0.067

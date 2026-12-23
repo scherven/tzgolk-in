@@ -1,0 +1,6 @@
+all        n   662377  dense 0.3653  options 0.3757  diff +0.0105 [+0.0080, +0.0127]
+priority   n   394896  dense 0.3282  options 0.3371  diff +0.0089 [+0.0063, +0.0121]
+attack     n   147215  dense 0.4177  options 0.4363  diff +0.0186 [+0.0154, +0.0216]
+block      n    55488  dense 0.3671  options 0.3839  diff +0.0168 [+0.0125, +0.0220]
+mulligan   n    13451  dense 0.0114  options 0.0172  diff +0.0058 [+0.0033, +0.0086]
+target     n    51327  dense 0.4325  options 0.4311  diff -0.0013 [-0.0060, +0.0041]
