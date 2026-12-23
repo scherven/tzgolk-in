@@ -128,7 +128,8 @@ fn asked_by(l: &Layer) -> String {
         _ => match (eng::resolving(&l.engine), l.memory.doing) {
             (Some(r), _) => of(r),
             (None, Some((o, _))) => format!("(paying) {}", s.name_of_or_lki(o)),
-            _ => String::new(),
+            // A spell cast in the middle of an effect.
+            _ => s.stack.last().filter(|_| l.engine.mid_decision()).map(|o| of(*o)).unwrap_or_default(),
         },
     }
 }
@@ -248,7 +249,8 @@ fn says(b: &Layer, o: &Opt, w: Waiting, a: &Layer) -> Claim {
             let from = b.object(sb, *source);
             let had: Vec<ObjId> = sb.stack.clone();
             let index = if let Act::Activate { index, .. } = o.act { Some(index) } else { None };
-            if let (Some(i), Some(from)) = (index, from) {
+            // (A card elsewhere doesn't list what it is given.)
+            if let (Some(i), Some(from)) = (index, from.filter(|f| sb.objects[*f].zone == Zone::Battlefield)) {
                 // The place among the abilities phase would list, counted here by itself.
                 let c = sb.characteristics(from).ok_or("no such card")?;
                 let listed: Vec<_> = c.abilities.iter().copied().filter(|x| cards().ability(*x).listed).collect();
@@ -277,11 +279,17 @@ fn says(b: &Layer, o: &Opt, w: Waiting, a: &Layer) -> Claim {
             match d.kind {
                 K::ChooseTarget { spell, .. } => {
                     let targets = |s: &GameState| s.objects.get(spell).map(|x| x.targets.to_vec());
-                    let (x, y) = (targets(b.engine.state()).unwrap_or_default(), targets(a.engine.state()));
+                    // (What is paid can make a question of its own: an Aura comes back.)
+                    let now = eng::shown(&a.engine);
+                    let (x, y) = (targets(b.engine.state()).unwrap_or_default(), targets(now));
                     match (aim, y) {
                         (_, None) => sure(false, "what targets has gone"),
                         // A trigger goes on the stack with its last target, a spell has it from the start.
-                        (Some(t), Some(y)) => sure(y.get(x.len()) == Some(&t) && y[x.len() + 1..].iter().all(|t| t.is_none()), "the spell's next target is another"),
+                        (Some(t), Some(y)) => {
+                            // What is sacrificed or exiled to pay for it may be the target (CR 601.2c, h).
+                            let paid = |n: &Target| matches!(t, Target::Object(o) if now.objects.get(o).is_none() && (n.is_none() || matches!(n, Target::Object(n) if a.id(now, *n) == b.id(sb, o))));
+                            sure(y.get(x.len()).map_or_else(|| paid(&Target::none()), |now| *now == t || paid(now)) && y.iter().skip(x.len() + 1).all(|t| t.is_none()), "the spell's next target is another")
+                        }
                         (None, Some(y)) => sure(y[x.len().min(y.len())..].iter().all(|t| t.is_none()), "no target, and one more"),
                     }
                 }
@@ -382,17 +390,23 @@ fn says(b: &Layer, o: &Opt, w: Waiting, a: &Layer) -> Claim {
         }
         Act::UnlessBranch(which) => {
             let (which, was) = (*which, wealth(sb, who));
+            let gone: Vec<_> = sb.battlefield.iter().map(|o| (*o, sb.name_of(*o).to_string())).collect();
             let labelled = !d.labels.is_empty() || matches!(d.kind, K::PayOrCounter { .. });
             if labelled {
                 return Ok(None);
             }
             later(Box::new(move |l| {
                 let now = wealth(eng::shown(&l.engine), who);
+                if var("STEPS").is_some() {
+                    let s = eng::shown(&l.engine);
+                    println!("AT    {which:?}: {was:?} {now:?} gone {:?}, {:?}, stack {}", gone.iter().filter(|o| !s.battlefield.contains(&o.0)).collect::<Vec<_>>(), s.step, s.stack.len());
+                }
                 match which {
                     Some(0) => now[1] < was[1],
                     Some(1) => now[2] < was[2],
                     Some(_) => now[3] < was[3],
-                    None => now[1] == was[1] && now[2] == was[2],
+                    // The life lost may take a creature along (Elenda, Saint of Dusk).
+                    None => now[2] == was[2] && (now[1] == was[1] || now[3] < was[3]),
                 }
             }))
         }
@@ -804,6 +818,11 @@ fn rightly_silent(b: &Layer, a: &Layer) -> Result<&'static str, String> {
         _ => {
             let mut real: Vec<&Choice> = d.options.iter().filter(|c| !makes_mana(eng::shown(&b.engine), c)).collect();
             real.dedup();
+            // Of equal cards found, which one goes where is no question.
+            let def = |c: &Choice| if let Choice::Target(Target::Object(o)) = c { s.objects.get(*o).filter(|o| o.zone == Zone::Library).map(|o| o.def) } else { None };
+            if d.kind == K::SearchLibrary && real.iter().all(|c| def(c).is_some() && def(c) == def(real[0])) {
+                return Ok("equal cards found");
+            }
             if real.len() == 1 { Ok("forced") } else { Err(format!("{} answered without a question, {} ways", kind(d), real.len())) }
         }
     }
@@ -957,8 +976,9 @@ fn play(seed: u64) -> Seen {
         seen.count("questions");
         seen.count(&format!("asked {w:?}"));
         if var("STEPS").is_some() {
-            println!("AT {n}: {w:?} [{by}] {:?}", l.options());
+            println!("AT {n}: {w:?} [{by}] {:?} {:?}", d.kind, l.options());
             let s = eng::shown(&l.engine);
+            println!("AT    {:?} seat {seat}, stack {:?}, battlefield {:?}, graveyards {:?}", s.step, s.stack.iter().map(|o| (o, s.name_of(*o))).collect::<Vec<_>>(), s.battlefield.iter().map(|o| (s.objects[*o].controller.0, s.name_of(*o), l.id(s, *o).map(|i| i.0), s.objects[*o].tapped)).collect::<Vec<_>>(), s.players.iter().map(|p| p.graveyard.len()).collect::<Vec<_>>());
             for id in l.options().iter().flat_map(|o| o.act.named()) {
                 println!("AT    {id:?} {:?}", l.object(s, id).map(|o| (o, s.objects[o].zone, s.battlefield.contains(&o))));
             }

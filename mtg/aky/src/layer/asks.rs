@@ -22,7 +22,11 @@ use crate::waiting::Waiting;
 
 /// The number of a card an option names.
 pub(super) fn id(layer: &Layer, object: ObjId) -> Id {
-    layer.id(eng::shown(&layer.engine), object).expect("an option names a card of the state")
+    let state = eng::shown(&layer.engine);
+    layer.id(state, object).unwrap_or_else(|| {
+        let d = layer.engine.current().decision();
+        panic!("an option names {object:?} ({}), no card of the state: {:?} {:?}", state.name_of_or_lki(object), d.map(|d| d.kind), d.map(|d| &d.options))
+    })
 }
 
 fn tgt(layer: &Layer, t: Target) -> Tgt {
@@ -262,6 +266,7 @@ pub fn waiting(layer: &Layer, d: &Decision) -> Result<Waiting, Waiting> {
         K::CopyTarget { .. } => Waiting::CopyRetarget,
         K::PhyrexianLife { .. } => Waiting::PhyrexianPayment,
         K::FormBand { .. } => return Err(Waiting::ChooseObjectsSelection),
+        K::ChooseCard if d.options.iter().any(|c| matches!(c, Choice::Discard { card, .. } if *card == ObjId::default())) => Waiting::NamedChoice,
         K::ChooseCard => {
             if !layer.engine.mid_decision() {
                 // Cards exiled from the hand as a cost.
@@ -432,6 +437,8 @@ pub fn act(layer: &Layer, d: &Decision, choice: &Choice, w: Waiting) -> Act {
         // To keep a copied spell's target that is no more, a token that has died: there is
         // nothing to name, and phase says None whenever a target is kept.
         Choice::Target(Target::Object(o)) if w == Waiting::CopyRetarget && layer.object(eng::shown(&layer.engine), card(o)).is_none() => pick(None),
+        // "Choose a card name": no card, but its name.
+        Choice::Discard { card, def } if *card == ObjId::default() => Act::Named(text(&layer.engine.state().pool.get(*def).name)),
         Choice::Target(Target::Object(o)) | Choice::CopyOf { obj: o, .. } | Choice::Sacrifice(o) | Choice::Discard { card: o, .. } => pick(Some(*o)),
         Choice::Target(t) | Choice::AttackTarget(t) => Act::Target(Some(tgt(layer, *t))),
         Choice::Done | Choice::NoCopy => pick(None),
@@ -459,8 +466,17 @@ pub fn act(layer: &Layer, d: &Decision, choice: &Choice, w: Waiting) -> Act {
                 Some(Crews::Station) => Act::Station { of, with: None },
                 None => {
                     let c = state.characteristics(*source).expect("the source of an ability");
-                    let has: SmallVec<[AbilityId; 8]> = c.abilities.iter().copied().collect();
-                    assert!(has.contains(ability), "an ability offered that its source doesn't have: {ability:?} of {source:?}");
+                    let mut has: SmallVec<[AbilityId; 8]> = c.abilities.iter().copied().collect();
+                    // Given to a card in a hand or graveyard (Tectonic Reformation: cycling),
+                    // which its own characteristics don't tell: after those it has.
+                    if !has.contains(ability) {
+                        let given = d.options.iter().filter_map(|c| if let Choice::Activate { source: s, ability, .. } = c { (s == source).then_some(*ability) } else { None });
+                        for a in given {
+                            if !has.contains(&a) {
+                                has.push(a);
+                            }
+                        }
+                    }
                     Act::Activate { source: of, index: ability_index(&has, *ability) }
                 }
             }
@@ -531,6 +547,26 @@ pub fn act(layer: &Layer, d: &Decision, choice: &Choice, w: Waiting) -> Act {
         }
         c => unreachable!("{c:?} at {:?}: declared whole, or listed above", d.kind),
     }
+}
+
+/// The cards of a search, each once: the engine merges the copies in the library, but not
+/// those already found, when it asks which of them goes where. Of the cards on top (a dig)
+/// each one is asked for.
+pub(super) fn found(layer: &Layer, d: &Decision) -> Vec<Move> {
+    let all = 0..d.options.len() as u32;
+    if waiting(layer, d) != Ok(Waiting::SearchChoice) {
+        return all.map(Move::Engine).collect();
+    }
+    let state = layer.engine.state();
+    let mut seen: SmallVec<[CardRef; 32]> = SmallVec::new();
+    let new = |k: &u32| {
+        let Choice::Target(Target::Object(o)) = d.options[*k as usize] else { return true };
+        let Some(o) = state.objects.get(o).filter(|o| o.zone == Zone::Library) else { return true };
+        let new = !seen.contains(&o.def);
+        seen.push(o.def);
+        new
+    };
+    all.filter(new).map(Move::Engine).collect()
 }
 
 /// The engine names the first copy from the top, which says where it lies. This is the

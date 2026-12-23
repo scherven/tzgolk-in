@@ -279,6 +279,46 @@ fn a_copy_may_keep_a_target_that_is_no_more() {
     assert_eq!(asked, [0, 1], "the first copy has its Goblin, the second none");
 }
 
+/// Two faces that are both lands: the card first, then the face.
+#[test]
+fn a_card_with_two_lands_is_played_by_either_face() {
+    for (back, played) in [(false, "Barkchannel Pathway"), (true, "Tidechannel Pathway")] {
+        let mut l = at(side(&["Barkchannel Pathway"], &[]), side(&[], &[]), vec![Do::Play("Barkchannel Pathway".into())]);
+        assert_eq!((l.waiting(), acts(&l)), (Waiting::ModalFaceChoice, vec![Act::ModalFace(false), Act::ModalFace(true)]));
+        let mv = l.options().iter().find(|o| o.act == Act::ModalFace(back)).expect("listed").mv.clone();
+        l.take(&mv).expect("it was offered");
+        let s = l.engine.state();
+        assert_eq!(s.battlefield.iter().map(|o| s.name_of(*o)).collect::<Vec<_>>(), [played]);
+    }
+}
+
+/// "Put one onto the battlefield and the other into your hand": which of two equal Forests
+/// is no question.
+#[test]
+fn which_of_two_equal_cards_found_is_not_asked() {
+    let l = at(Side { library: vec!["Forest".into(); 7], ..side(&["Nissa's Pilgrimage"], &["Forest"; 3]) }, side(&[], &[]),
+        vec![Do::Cast("Nissa's Pilgrimage".into()), Do::Resolve, Do::Select("Forest".into()), Do::Select("Forest".into())]);
+    assert_ne!(l.waiting(), Waiting::SearchChoice, "{:?}", l.options());
+    let s = l.engine.state();
+    assert_eq!((s.players[0].hand.len(), s.battlefield.len()), (1, 4));
+}
+
+/// "Choose a card name" has names for options, not cards.
+#[test]
+fn a_card_name_is_a_name() {
+    let l = at(side(&["Pithing Needle"], &["Plains"]), side(&[], &["Bomat Courier"]), vec![Do::Cast("Pithing Needle".into()), Do::Resolve]);
+    assert_eq!(l.waiting(), Waiting::NamedChoice);
+    assert!(acts(&l).iter().any(|a| matches!(a, Act::Named(t) if t.0 == "Bomat Courier")) && acts(&l).iter().all(|a| matches!(a, Act::Named(_))), "{:?}", acts(&l));
+    assert!(l.counts.unknown.is_empty(), "{:?}", l.counts.unknown);
+}
+
+/// An ability a card in the hand is given is offered, though the card doesn't list it.
+#[test]
+fn an_ability_given_to_a_card_in_the_hand() {
+    let l = at(side(&["Forest"], &["Tectonic Reformation", "Mountain", "Mountain", "Mountain"]), side(&[], &[]), vec![]);
+    assert!(acts(&l).iter().any(|a| matches!(a, Act::Activate { source, .. } if name(&l, *source) == "Forest")), "{:?}", acts(&l));
+}
+
 /// Who chooses for another chooses from the other's types: "my deck" is the deck of the
 /// player whose card it is.
 #[test]

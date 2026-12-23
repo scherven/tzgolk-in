@@ -473,6 +473,7 @@ impl Layer {
             DecisionKind::AssignCombatDamage { .. } => asks::splits(self).into_iter().map(|o| o.mv).collect(),
             DecisionKind::ChooseType => asks::types(self, d),
             DecisionKind::ChooseX { .. } => asks::numbers(d),
+            DecisionKind::SearchLibrary => asks::found(self, d),
             _ => (0..d.options.len() as u32).map(Move::Engine).collect(),
         }
     }
@@ -489,7 +490,9 @@ impl Layer {
                 self.memory.paying = Some(Paying { source: all[0].0, left: left.clone(), discard: all.iter().all(|x| *x == all[0]) });
             }
             Move::Way(left) => {
-                let cards = left.iter().map(|k| d.options.get(*k as usize).and_then(cast_of)).collect::<Option<Vec<_>>>().filter(|a| a.len() > 1).ok_or("no ways to choose from")?;
+                // Two faces can both be lands.
+                let card = |c: &Choice| if let Choice::PlayLand(id) = c { Some(*id) } else { cast_of(c) };
+                let cards = left.iter().map(|k| d.options.get(*k as usize).and_then(card)).collect::<Option<Vec<_>>>().filter(|a| a.len() > 1).ok_or("no ways to choose from")?;
                 self.memory.casting = Some(Casting { card: cards[0], left: left.clone() });
             }
             Move::Engine(k) => {
