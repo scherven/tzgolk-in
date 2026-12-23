@@ -122,6 +122,8 @@ Started 2026-12-22, about 15:00.
 
 **After the merge of the PC's floor advice** (2026-12-22, 23:40; `results/floor-merge.txt`): the floor's rules say what phase's say in all 30,252 decisions of 300 new phase games, on phase's own look-aheads, and the inputs are equal in all 23,227 decisions of 200 more. The five new hints came up 448 times or more each. First 200 games for the Mac/PC comparison, on the engine before its corrections: hash 8e07fc122a4ffe6d.
 
+**First copy on the PC** (reported by the PC's session): one `sync-code mac` set up Antikythera at 84ec2a51; everything built on Windows without a change (25 min 35 s with four threads beside a training run); the same `check sound` gives the same hash, 8e07fc122a4ffe6d, and the same counts (126,463 decisions, 200 games). To be repeated with the corrected engine.
+
 ## Verdict
 
 
