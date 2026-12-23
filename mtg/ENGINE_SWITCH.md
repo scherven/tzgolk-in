@@ -2,6 +2,10 @@
 
 Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-engine-switch`. Reading notes with file and line: `mtg/data.nosync/engines/notes/*.md` (not in git).
 
+> **Who has which files, since 2026-12-22, 21:00.** W3 (`layer.rs`, `eng.rs`, `tests/layer.rs`), W4 (`game.rs`, `check.rs`, `bin/aky-play.rs`) and W5 (`floor/lookahead.rs`) are being written by three agents of a second team.
+> If your task says "implement work package W3" and you are not of that team: don't edit those files. Look every few minutes until this note is gone; then run W3's acceptance tests, mend only what fails, and report.
+> Checkers of W1, W2 and W6 keep their files.
+
 ## What stays the same, and what doesn't
 
 **Same meaning, same place.** For the same position, every input byte, sparse id and hidden input is what `mtg/ai/src/play.rs` writes on phase. For the same option, the action id and the option's features are the same. `spec()` is the same apart from
