@@ -551,6 +551,14 @@ fn known(wrong: &[String], theirs: &View, ours: &View) -> Option<&'static str> {
     if ours.objs.iter().any(elenda) && only(&|w| w.contains("(Legitimate Businessperson).") || w.contains(".order")) {
         return Some("Witness Protection: phase goes on giving Elenda, Saint of Dusk what her player's life gave her");
     }
+    // CR 608.2h: what the source was as it left tells whose it is.
+    let doubled = |w: &str| {
+        let sides = w.split_once(").damage: ").and_then(|(_, n)| n.split_once(" | ")).and_then(|(a, b)| Some((a.parse::<i32>().ok()?, b.parse::<i32>().ok()?)));
+        sides.is_some_and(|(theirs, ours)| theirs > 0 && ours == 2 * theirs)
+    };
+    if has(ours, "Twinflame Tyrant") && only(&doubled) {
+        return Some("Twinflame Tyrant: phase doesn't double the damage of a source that is gone (a token sacrificed for its ability)");
+    }
     if has(ours, "Slumbering Cerberus") && only(&|w| w.contains("(Slumbering Cerberus).counters: ")) {
         return Some("Slumbering Cerberus: phase takes a stun counter off as it untaps, though it isn't tapped");
     }

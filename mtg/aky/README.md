@@ -5,7 +5,7 @@ The same inputs, actions, floor and command line as `mtg/ai` has on phase, so th
 - Why, and every deliberate difference: `mtg/ENGINE_SWITCH.md`. It is decided and wins over everything else.
 - What each byte means and where the engines differ: the reading notes in `mtg/data.nosync/engines/notes/` (not in git): `inputs.md`, `engine-decisions.md`, `engine-state.md`, `combat.md`, `floor.md`, `tooling.md`, `patches.md`. Sections marked CORRECTED win over older text.
 
-**State (2026-12-22, 23:00):** every part is written, no `todo!` is left. How far each is proved stands in its work package below.
+**State (2026-12-23, 09:30):** put together on the merged engine (`tzgolk/layer` 41881b4e). All tests of the crate pass with `--include-ignored`; what still carries an `#[ignore]` only needs data or some minutes. Numbers: the experiment record, "The player put together".
 
 ## Map
 
@@ -24,16 +24,16 @@ game = all of it as selfplay::Game;  puzzle, check and bin/aky-play use game
 | `eng.rs` | the one door to our patches of the engine; none is missing any more | done |
 | `differences.rs` | the deliberate differences in options, by name; brings a view from phase to what ours must be (tests only) | done |
 | `cards.rs` | tables per card and ability, made at the start | done |
-| `from_aky.rs` | engine to `View`: `view` from the layer; `read` with the question's name and options given | done; through the layer not run yet |
+| `from_aky.rs` | engine to `View`: `view` from the layer; `read` with the question's name and options given | done, checked |
 | `support.rs` | positions for tests in both engines, the pairing of card numbers, moves in words; all inputs of a decision to compare (`Inputs`); golden lines | done; `support/there.rs` is phase's side |
 | `from_phase.rs` | phase to `View`, for tests only | done |
 | `encode.rs`, `answers.rs`, `heuristic.rs`, `steps.rs` | `View` to bytes, ids, rows; combat one creature at a time | done |
 | `check_encoder.rs` | `check encoder` and `check golden`: phase's games, its inputs against ours | done, checked |
 | `bend.rs` | for `check encoder`: phase's decisions with their position changed at random | done |
-| `layer.rs`, `layer/asks.rs`, `layer/declare.rs` | which engine questions reach the seat, options and moves, silent and forced ones; phase's names for them; attacks and blocks made whole | done, not checked by another yet |
-| `game.rs`, `check.rs`, `bin/aky-play.rs` | the game, large checks, the program | done, not checked by another yet |
-| `floor/lookahead.rs` | playing an option out in dealt worlds | W5 |
-| `floor/mod.rs`, `floor/rules.rs`, `floor/spent.rs`, `floor/doom.rs`, `floor/against.rs`, `puzzle.rs`, `words.rs` | the floor's rules, sure losses, puzzles, options in words | W6 |
+| `layer.rs`, `layer/asks.rs`, `layer/declare.rs` | which engine questions reach the seat, options and moves, silent and forced ones; phase's names for them; attacks and blocks made whole | done; run and compared with phase by another agent when all was put together, not read line by line |
+| `game.rs`, `check.rs`, `bin/aky-play.rs` | the game, large checks, the program | done; run and compared with phase by another agent when all was put together, not read line by line |
+| `floor/lookahead.rs` | playing an option out in dealt worlds | done; run and compared with phase by another agent when all was put together, not read line by line |
+| `floor/mod.rs`, `floor/rules.rs`, `floor/spent.rs`, `floor/doom.rs`, `floor/against.rs`, `puzzle.rs`, `words.rs` | the floor's rules, what a spent card may still be good for (`spent.rs`), sure losses, puzzles, options in words | done, checked |
 | `speed.rs` | random games on the bare engine, to time builds | done |
 
 ## Contracts
@@ -79,7 +79,7 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
   - `tests/tables.rs`: 285 cards equal in play, hand, graveyard and exile; 228 abilities have phase's number. One card is named as different: Quilled Greatwurm's `usable_there`.
   - `tests/boards.rs`: 3,000 crowded boards of random cards, at the main phase, attack, block and after: no difference. 4,000 boards on which seat 0 casts its hand: 27,600 views at 21 kinds of question, no difference; a world dealt at each, 20,559 with another hand, and no view changed. By default each does 300 boards. 2,513 of the 4,000 came to their end; the others stopped where the engines ask different things, counted by reason in the output.
   - `tests/reading.rs`: 200 random whole games, 27,207 questions, no fault. 2.9 us a view (target 3), and 0.5 us for `shown`, on a busy Mac.
-  - `tests/games.rs` (from the check): random crowded boards played on over many turns, both seats, the same moves in both engines, views compared at every question both ask; also from the positions of a file (`FILE`). With the engine of 2026-12-23 (a238c266): 27,000 games, 1,140,266 views, no fault of the reader. Five games differ and aren't excused (seeds 44612, 60332, 61776, 64499, 83846): a fault of our engine, `engine-requests.md` 8. By default 300 games, which pass. What the rules of the two engines make different is named one by one in `known` (`tests/walk/both.rs`) and counted; the four names under "Asked for in engine-requests.md" go when the engine has them.
+  - `tests/games.rs` (from the check): random crowded boards played on over many turns, both seats, the same moves in both engines, views compared at every question both ask; also from the positions of a file (`FILE`). With the engine of 2026-12-23 (a238c266): 27,000 games, 1,140,266 views, no fault of the reader. Five games differed by faults of our engine (seeds 44612, 60332, 61776, 64499, 83846); on the merged engine they are alike. By default 300 games, which pass. What the rules of the two engines make different is named one by one in `known` (`tests/walk/both.rs`) and counted; the names of what the merged engine has mended are gone, the one left is a copy of a copy (`engine-requests.md` 12).
   - `GAME=number` (games) and `SPELL=number` (boards) tell one of them, `SHOW=name` (reader) prints a position's two views. The tests with many games take as many threads as `RUST_TEST_THREADS` says.
 - What the comparison of boards leaves out, each counted in its output: which of several mana sources a cost taps (14% of the views: the engine doesn't follow phase's order yet), a Treasure spent in one engine only, the order of a library after a shuffle, one player able to respond in only one engine, two cards of one name to cast. Three boards of 4,000 differ by rules: phase brings creatures in untapped under Authority of the Consuls when they come from its player's own graveyard, and keeps Embercleave's bonus on a creature that gained protection from red; Antikythera mills Progenitus one card at a time (accepted).
 - For W3: the engine asks for Flamewake Phoenix's {R} even if it can't be paid, phase doesn't; the engine always asks how an attacker with several blockers splits its damage, phase only where there is a choice.
@@ -100,7 +100,7 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
   - Ready for the rules branch: which counter pays, which flashback cost and X above 30 have names or a limit, tested on questions made by hand.
   - Blasphemous Edict's cheap way: the engine lists two ways to cast; asked after the card as OptionalCostChoice, 0 the cheap one, then each player sacrifices one at a time.
   - Vehicles and stations, not in FDN: tested with one card each. Liliana's last ability has a test of its own. By code alone, never asked by this engine yet: which creature's counters pay for Quilled Greatwurm, the order of Etali's casts and of cards kept on top (these come with the rules branch), and every kind the notes never saw. Muldrotha's slots: names tested by hand only.
-  - Speed, computer busy (load 31): 13.4 us for settle and list per question asked, **target 3 missed**. A question asked takes 4.6 steps of the engine, and nearly all of it is those; listing and naming is about a tenth. `take` 5.5 us, one step.
+  - Speed before the merge, computer busy (load 31): 13.4 us for settle and list per question asked, **target 3 missed**. A question asked takes 4.6 steps of the engine, and nearly all of it is those; listing and naming is about a tenth. `take` 5.5 us, one step.
   - One game in 1,000 grows to thousands of tokens and takes minutes (seed 230 of the test: 14,432 steps). The time is the engine's; games need their limit.
 - Found by `check sound` and mended (W4, 23:20): an Aura that comes back when "exile ... until this leaves" ends (Cathar Commando destroys Banishing Light) is recognised by the link between the two (`asks::comes_back`), whatever ends it. phase asks the same with the Aura on the battlefield already: difference `AuraEntering`, three positions.
 - The same way: a cost of several permanents of an ability ("tap ten untapped Elves", Lathril) is `PayCost` for each of them, not only the first (`asks::pays_several`; twice in 20,000 games).
@@ -109,16 +109,16 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
 **W4 Game and program**: `game.rs`, `check.rs`, `bin/aky-play.rs`
 - Read: play.md; engine-state 5 to 7; tooling 1.
 - Accepted: `tests/game.rs`; `check leaks` (it must also prove that hidden cards changed), `check replay` (selfplay's `replay-check` compares scores only), `check sound --games 100000`; `check speed`; a short `ppo.py` run with `aky-play`; `stats` readable by `run_analyze.py` and `game_length_check.py`; an old net (mode 4) loads and plays.
-- **State: written, its tests pass (22 in `tests/game.rs` and the unit tests of `game.rs`, `check.rs`); not yet checked by another agent.** Results and scripts: the experiment record, "Game and program". Open: 100,000 games, a `ppo.py` run, the speed on a quiet computer, Mac against PC (the `hash` of `check sound` is for that).
+- **State: written, its tests pass.** 100,000 games on the engine before the merge and 25,000 on the merged one: no question unknown, no move refused, no crash. Known and harmless: a spell Etali was to cast for free that has no target any more is taken back and counted (once in 10,000 to 50,000 games; `engine-requests.md` 14). Results: the experiment record, "Game and program" and "The player put together".
 - `check games --a X --b Y --engine aky|phase` lays the same players in both engines side by side. Read it with two things in mind: phase counts a cast when it begins, so `random` players, who take casts back, seem to cast more (`quick_not_taken_back` is the number to compare); and phase asks who starts (`a_starts`).
 - `check show --seed N --a X --b Y` prints a game in words; `check sound` names a failed game's number and players, and where the first unknown question came up.
 - `check sound` fails for an option without an id only while a place is free. On boards with more than 63 targets options have no place, on phase neither: counted (`unnamed`, `games_unnamed`), noted in the game, no fault. Limits met are counted too, and are a fault from one game in 100. `leaks` and `replay` go by the same rule.
-- `check sound` must be clean: on the merged engine (`tzgolk/merge`) no game of 5,000 fails, and Run Away Together, once cast without two legal targets, is only offered with them.
+- `check sound` must be clean. Run Away Together, once cast without two legal targets, is only offered with them on the merged engine.
 
 **W5 Look-ahead**: `floor/lookahead.rs`
 - Read: floor 0, 2, 3, 8.2 to 8.6, 8.8, 8.10, 8.11.
 - Accepted: `tests/floor.rs` with a position for each effect of floor 3.3 and 3.4 and each trap of floor 0; outcomes equal phase's on the positions of `check floors`, or explained.
-- **State: written, its tests pass (9 and the random boards of `tests/floor.rs`, 56 positions in `tests/floor.json`); not yet checked by another agent.** Numbers and what differs from phase: the experiment record, "Look-ahead".
+- **State: written, its tests pass (11 with the random boards of `tests/floor.rs`, 56 positions in `tests/floor.json`).** Numbers and what differs from phase: the experiment record, "Look-ahead".
 - What is a fact: `nothing` (every line read to its end, none does anything) and a win with `Ahead::wins_surely` (nothing hidden, no coin). An option not read to its end is `complete: false` and says neither. No outcome at all (None): no line came to its end within the budget; then there is no fact and no hint. That is rare and only on crowded boards.
 - Counted as one question: cards picked one by one for a discard, a sacrifice or a search, and triggers put in order. Where all cards there are have to go, it is none. Of more than four triggers only the listed order and its reverse are tried, as on phase. Orders of triggers cost no depth.
 - "Does nothing" leaves out, as on phase, that the spent card fills my graveyard and that a spell was cast (Tolarian Terror, threshold, Thousand-Year Storm). So it bans only if `Ahead::of_use` says no: no card spent, or none I may know of cares (`floor/spent.rs`, from the compiled rules' words); else it advises against. A row in ENGINE_SWITCH.md; `check rules` and `check floors` allow it by this reason alone (`against::soften`, counted).
@@ -127,6 +127,7 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
 **W6 Rules, sure losses, puzzles**: `floor/mod.rs`, `floor/rules.rs`, `floor/doom.rs`, `floor/against.rs`, `puzzle.rs`, `words.rs`
 - Read: floor 1, 4 to 7, 8.1, 8.7, 8.9; combat 7.
 - Accepted: `tests/rules.rs` and `check rules` (phase's floor and ours on phase's games); `tests/doom.rs`; `tests/puzzles.rs`: each puzzle that phase solves in three of three runs (`tests/puzzles-phase.json`) is solved here in three of three, but for the exceptions named there; `check floors`: facts and advice equal phase's, or explained.
+- **State: written and checked, its tests pass.** All 100 floor, flash, easy, medium, hard and open puzzles come out at least as on phase; `check floors` is alike on 149 positions (93 of `positions.json`, 56 of `floor.json`); `check rules` on 53,444 decisions, no difference but the softened ban.
 
 How they come together: W1 and W3 give views of positions; with W2 their inputs; then W4 plays `random` and `heuristic` (mode STEPS, no floor); W5 and W6 add mode FLOOR.
 
@@ -147,8 +148,8 @@ How they come together: W1 and W3 give views of positions; with W2 their inputs;
 From `mtg/`:
 
 ```
-cargo build --release -p mtg-aky -j 5     # target.nosync/release/aky-play
-cargo build --release -p mtg-ai -j 5      # mtg-play and the others, as before
+cargo build --release -p mtg-aky     # target.nosync/release/aky-play
+cargo build --release -p mtg-ai      # mtg-play and the others, as before
 ```
 
 - The engine is `mtg/antikythera-layer.nosync`, our branch `tzgolk/layer` (not in this repository). When it is merged, change the two paths in `mtg/Cargo.toml` to `antikythera.nosync`. The stand-alone timing program in the experiment record names the folder too.
@@ -167,21 +168,24 @@ cargo build --release -p mtg-ai -j 5      # mtg-play and the others, as before
 ## Tests
 
 ```
-cargo test --release -p mtg-aky -j 5      # what needs no data, the positions on the bare engine too
+cargo test --release -p mtg-aky           # what needs no data, the positions on the bare engine too
 
 export MTG_FORMAT=set:FDN MTG_HUMAN_DECKS=$PWD/data.nosync/human/fdn-decks.jsonl
 export MTG_DECK_MODEL=$PWD/data.nosync/human/fdn-deck-model.json
-cargo test --release -p mtg-aky -j 5 --test reader -- --include-ignored
-cargo test --release -p mtg-aky -j 5 --test tables --test reading -- --include-ignored
-cargo test --release -p mtg-aky -j 5 --test layer                 # 1,000 random games; MTG_GAMES, MTG_HUMAN_ONLY
-BOARDS=1500 cargo test --release -p mtg-aky -j 5 --test declare -- --include-ignored --nocapture
-BOARDS=4000 cargo test --release -p mtg-aky -j 5 --test boards -- --include-ignored --nocapture
+cargo test --release -p mtg-aky --no-fail-fast -- --include-ignored    # everything, about 6 minutes with three threads; first `check golden`, below
+
+# one by one, with more games:
+cargo test --release -p mtg-aky --test reader -- --include-ignored
+cargo test --release -p mtg-aky --test tables --test reading -- --include-ignored
+cargo test --release -p mtg-aky --test layer                 # 1,000 random games; MTG_GAMES, MTG_HUMAN_ONLY
+BOARDS=1500 cargo test --release -p mtg-aky --test declare -- --include-ignored --nocapture
+BOARDS=4000 cargo test --release -p mtg-aky --test boards -- --include-ignored --nocapture
 target.nosync/release/aky-play check golden --games 400         # makes tests/golden/encoder.jsonl, which isn't in git
-cargo test --release -p mtg-aky -j 5 --test encoder -- --include-ignored
+cargo test --release -p mtg-aky --test encoder -- --include-ignored
 target.nosync/release/aky-play check encoder --games 2000      # the large runs: see check.rs
-cargo test --release -p mtg-aky -j 5 --test rules --test puzzles -- --ignored --skip solves --test-threads 1   # "solves" needs the layer
-cargo test --release -p mtg-aky -j 5 --test doom -- --ignored phase_calls    # the other three need the layer
-BOARDS=100 cargo test --release -p mtg-aky -j 5 --test floor -- --include-ignored --nocapture   # FROM=, BOARD=, CHANGES=1: see W5
+cargo test --release -p mtg-aky --test rules --test puzzles --test doom -- --include-ignored
+GAMES=3000 FROM=90000 cargo test --release -p mtg-aky --test games -- --include-ignored --nocapture   # GAME=number: one of them
+BOARDS=100 cargo test --release -p mtg-aky --test floor -- --include-ignored --nocapture   # FROM=, BOARD=, CHANGES=1: see W5
 target.nosync/release/aky-play check rules --games 1000        # --boards 6000: crowded boards; --net net:PATH^4: a net plays
 ```
 
@@ -214,3 +218,5 @@ For whoever read it before 2026-12-22, 17:00:
 - `differences.rs`: `Entering` (Banner of Kinship) and `TriggersBelow` (both players' triggers at once). `Act::each_id` is public. `support::diff` names the cards that only one view has.
 - `mtg-ai`: `floor::{wins_anyway, castable_after, can_answer, by_numbers, idle_step}`, `Outcome::harmful` are public; `PlayGame::world`.
 - `floor/rules.rs`: `Ahead::wins_surely`, a win that hangs on nothing hidden and no coin; only that forces a play. `floor/lookahead.rs`: `explore_within` takes budget and responses, for tests.
+- `floor/rules.rs`: `Ahead::of_use`, whether something I may know of could use what an option spends: then "does nothing" advises against it and bans nothing (`floor/spent.rs`). `Explorer::choose` takes its copy of the game and goes on with it for the last option.
+- `layer.rs`: `Status::TooMany`, a game given up because tokens outgrow it (`object_cap`).
