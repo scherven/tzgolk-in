@@ -108,6 +108,19 @@ pub fn read(layer: &Layer, waiting: Waiting, options: Vec<Act>, deck: &Arc<Vec<(
         }
     }
 
+    if resolving.is_none() && layer.engine.mid_decision() {
+        // A land played from exile, its "as this enters" asked: still there in both, but
+        // under a new number in the engine, without what it had under the old one.
+        let before = layer.engine.state();
+        for o in objs.iter_mut().filter(|o| o.zone == Zone::Exile) {
+            let (id, was) = (layer.object(state, o.id), layer.object(before, o.id));
+            if let Some(was) = was.filter(|was| Some(*was) != id && before.objects[*was].zone == Z::Exile) {
+                o.counters = before.objects[was].counters(CounterKind::Any);
+                o.permitted = permitted(before, was, &before.objects[was]);
+            }
+        }
+    }
+
     let declares = matches!(waiting, Waiting::DeclareAttackers | Waiting::DeclareBlockers);
     // "Exile the top two cards, choose one of them": the engine asks before it exiles
     // them, phase and the rules after.
@@ -281,6 +294,11 @@ pub fn declare(layer: &Layer) -> Declare {
     look.declare(&objs, &order)
 }
 
+/// Someone may cast or play it from exile.
+fn permitted(state: &GameState, id: ObjId, o: &GameObject) -> bool {
+    matches!(o.alt, AltCast::Foretold | AltCast::Plotted | AltCast::Airbent) || state.exile_casts.as_ref().is_some_and(|x| x.playable.iter().any(|p| p.card == id))
+}
+
 /// A state as one seat looks at it.
 struct Look<'a> {
     layer: &'a Layer,
@@ -400,7 +418,7 @@ impl<'a> Look<'a> {
         let o = &self.state.objects[id];
         if self.is_hidden(o) || o.exiled_face_down() && !self.state.visible_to(self.me, id) {
             return Obj {
-                token: o.kind == ObjKind::Token, face_down: o.exiled_face_down(), permitted: o.zone == Z::Exile && self.permitted(id, o),
+                token: o.kind == ObjKind::Token, face_down: o.exiled_face_down(), permitted: o.zone == Z::Exile && permitted(self.state, id, o),
                 ..Obj::plain(self.id(id), self.table.hidden, zone(o.zone), o.owner.0)
             };
         }
@@ -469,7 +487,7 @@ impl<'a> Look<'a> {
             activates: there && activates,
             rule: there && rule,
             usable_there: laid_by && (elsewhere || table.card(o.def).usable_there || self.given_way(id)),
-            permitted: at == Zone::Exile && self.permitted(id, o),
+            permitted: at == Zone::Exile && permitted(self.state, id, o),
         }
     }
 
@@ -485,11 +503,6 @@ impl<'a> Look<'a> {
     fn given_way(&self, id: ObjId) -> bool {
         let s = self.state;
         [&s.granted_flashback, &s.granted_harmonize, &s.granted_embalm].iter().any(|l| l.contains(&id))
-    }
-
-    /// Someone may cast or play it from exile.
-    fn permitted(&self, id: ObjId, o: &GameObject) -> bool {
-        matches!(o.alt, AltCast::Foretold | AltCast::Plotted | AltCast::Airbent) || self.state.exile_casts.as_ref().is_some_and(|x| x.playable.iter().any(|p| p.card == id))
     }
 
     fn combat(&self) -> Option<Combat> {

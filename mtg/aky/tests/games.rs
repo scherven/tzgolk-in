@@ -183,6 +183,8 @@ impl Game {
             Act::Modes(l) if l.len() > 1 => l.iter().map(|m| Act::Modes(vec![*m])).collect(),
             _ => vec![a.clone()],
         };
+        let asked = eng::resolving(&self.b.here.engine);
+        let kind = walk::kind(walk::open(&self.b.here.engine).map_err(other)?);
         for a in several {
             walk::settle(&mut self.b.here.engine).map_err(other)?;
             let fits = self.fits(&a);
@@ -195,6 +197,13 @@ impl Game {
                 self.owed = paid.into_iter().filter_map(|o| self.id_there(o)).collect();
             }
             self.b.here.engine.step(k).map_err(|e| other(e.to_string()))?;
+        }
+        // phase's answer is all that is taken; ours asks after each whether there are more.
+        while let (Act::Select(_), Some(top)) = (a, asked) {
+            let Ok(d) = walk::open(&self.b.here.engine) else { break };
+            let done = d.options.iter().position(|c| matches!(c, Choice::Decline | Choice::Done));
+            let (Some(k), true) = (done, eng::resolving(&self.b.here.engine) == Some(top) && walk::kind(d) == kind) else { break };
+            self.b.here.engine.step(k as u32).map_err(|e| other(e.to_string()))?;
         }
         Ok(())
     }
@@ -234,7 +243,8 @@ impl Game {
     }
 
     fn level(&self) -> bool {
-        self.b.together() && (!matches!(self.b.asked(), Some(Waiting::Priority | Waiting::TriggerTargetSelection)) || self.b.there.stack.len() == eng::shown(&self.b.here.engine).stack.len())
+        let stacks = matches!(self.b.asked(), Some(Waiting::Priority | Waiting::TriggerTargetSelection)) || eng::resolving(&self.b.here.engine).is_some();
+        self.b.together() && (!stacks || self.b.stacked())
     }
 
     /// Brings the two to one question, if what lies between has one answer.
