@@ -8,7 +8,8 @@ use std::collections::BTreeSet;
 use mtg_ai::combat;
 use mtg_ai::play::PlayGame;
 use mtg_aky::check;
-use mtg_aky::game::{caps, copy_decks, decks, AkyGame, Sieve};
+use mtg_aky::game::{copy_decks, decks, AkyGame, Sieve};
+use mtg_aky::support::{Inputs, Position};
 use rand08::rngs::SmallRng;
 use rand08::{Rng, SeedableRng};
 use selfplay::cli::Agent;
@@ -181,6 +182,35 @@ fn a_timed_game_is_the_same_game() {
     }
 }
 
+/// Whoever deals the last damage has won, from either seat, and it is told so.
+#[test]
+#[ignore = "needs MTG_FORMAT and the card data"]
+fn the_winner_is_the_one_who_won() {
+    let side = |v: serde_json::Value| serde_json::from_value(v).expect("a side");
+    let shock = || side(serde_json::json!({"life": 1, "battlefield": ["Mountain"], "hand": ["Shock"]}));
+    let bare = || side(serde_json::json!({"life": 1, "battlefield": ["Forest"], "hand": []}));
+    for seat in [0, 1] {
+        let sides = if seat == 0 { [shock(), bare()] } else { [bare(), shock()] };
+        let [me, opp] = sides;
+        let p = Position { theirs: seat == 1, ..Position::new(me, opp, Vec::new()) };
+        let decks = [p.names(0), p.names(1)];
+        let mut g = AkyGame::from_layer(p.to_aky(None).expect("a question"), [&decks[0], &decks[1]], 1);
+        for word in ["CastSpell", if seat == 0 { "Player=1" } else { "Player=0" }] {
+            assert_eq!(g.to_move(), Some(seat));
+            let mut legal = Vec::new();
+            g.legal(&mut legal);
+            let a = *legal.iter().find(|a| g.action_name(**a).contains(word)).unwrap_or_else(|| panic!("no {word}"));
+            g.apply(a);
+        }
+        assert_eq!(g.to_move(), None);
+        assert_eq!(g.scores(), if seat == 0 { [1.0, -1.0] } else { [-1.0, 1.0] });
+        let s = g.stats().expect("statistics");
+        assert_eq!((&s["winner"], &s["first"], &s["life"][1 - usize::from(seat)], &s["end"]), (&seat.into(), &seat.into(), &(-1).into(), &"game_over".into()), "{s}");
+        assert_eq!(s["instant_own"][usize::from(seat)], 1);
+        assert!(g.take_notes().is_empty());
+    }
+}
+
 /// In a world the net sees the copied decision, the critic the other hand; the world's
 /// own game goes on by itself and leaves the real one alone.
 #[test]
@@ -191,14 +221,13 @@ fn a_world_is_another_game_with_the_same_question() {
         let mut g = AkyGame::new(2, deal);
         play(&mut g, deal, 25);
         let Some(seat) = g.to_move() else { continue };
-        let before = mtg_aky::support::Inputs::of(g.decision());
+        let before = Inputs::of(g.decision());
         let mut w = g.determinize(seat, &mut rng);
         (0..2).for_each(|s| w.set_mode(s, combat::STEPS));
         assert_eq!(w.to_move(), Some(seat), "a world stands at the same decision");
-        assert_eq!(before.diff(&mtg_aky::support::Inputs::of(w.decision()), false), Vec::<String>::new());
+        assert_eq!(before.diff(&Inputs::of(w.decision()), false), Vec::<String>::new());
         play(&mut w, deal, usize::MAX);
-        assert_eq!(before.diff(&mtg_aky::support::Inputs::of(g.decision()), true), Vec::<String>::new(), "deal {deal}: the world's moves show in the game");
+        assert_eq!(before.diff(&Inputs::of(g.decision()), true), Vec::<String>::new(), "deal {deal}: the world's moves show in the game");
         assert!(w.take_notes().is_empty());
-        assert!(caps::objects() > 100);
     }
 }

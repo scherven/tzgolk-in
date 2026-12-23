@@ -909,6 +909,39 @@ mod tests {
         assert_eq!(g.stats().expect("statistics")["end"], "step_cap");
     }
 
+    /// An option the engine doesn't take (none ever should be) is noted and taken off, and
+    /// the seat asked again; when all are gone the game is a draw.
+    #[test]
+    #[ignore = "needs MTG_FORMAT and the card data"]
+    fn a_refused_option_is_struck_and_noted() {
+        let side = |v: serde_json::Value| serde_json::from_value(v).expect("a side");
+        let me = side(serde_json::json!({"battlefield": ["Mountain"], "hand": ["Shock", "Shock", "Shock", "Shock"]}));
+        let opp = side(serde_json::json!({"battlefield": ["Forest"], "hand": []}));
+        let p = crate::support::Position::new(me, opp, Vec::new());
+        let decks = [p.names(0), p.names(1)];
+        let mut g = AkyGame::from_layer(p.to_aky(None).expect("a question"), [&decks[0], &decks[1]], 1);
+        assert_eq!((g.to_move(), g.decision().len()), (Some(0), 5));
+        // Behind the game's back the engine goes on to a question with two options, so that
+        // what it listed last (to pass) and before that (a cast) is nothing any more.
+        let numbers: Vec<u32> = g.layer().options().iter().map(|o| if let Move::Engine(k) = o.mv { k } else { panic!("one way to cast") }).collect();
+        g.layer().engine.step(numbers[1]).expect("an offered option");
+        let mut legal: Vec<(u32, u16)> = numbers.iter().zip(&g.decision().ids).map(|(k, id)| (*k, *id)).collect();
+        legal.sort_unstable();
+        let last = legal[4].1;
+        g.apply(last);
+        assert!(g.last_refused(), "{numbers:?}");
+        assert!(g.to_move() == Some(0) && g.decision().index_of(last).is_none());
+        let again = g.clone();
+        assert!(again.last_refused() && again.decision().index_of(last).is_none(), "a copy knows it too");
+        assert_eq!((g.stats().expect("statistics")["refused"].clone(), g.rest.steps), (1.into(), 0));
+        g.apply(legal[3].1);
+        let kinds: Vec<serde_json::Value> = g.take_notes().iter().map(|n| serde_json::from_str::<serde_json::Value>(n).expect("JSON")).collect();
+        assert!(kinds.len() == 2 && kinds.iter().all(|n| n["kind"] == "refused" && n["waiting"] == "Priority") && kinds[0]["option"] == "PassPriority" && kinds[1]["option"] == "CastSpell: Shock, type=Auto", "{kinds:?}");
+        let all = &mut g.rest.pending.as_mut().expect("still asked").decision.ids;
+        all.fill(u16::MAX);
+        assert_eq!((g.to_move(), g.rest.end, g.scores()), (None, "rejected", vec![0.0, 0.0]));
+    }
+
     #[test]
     fn a_game_can_go_between_threads() {
         fn shared<T: Send + Sync + 'static>() {}

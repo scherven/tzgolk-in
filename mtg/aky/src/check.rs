@@ -458,12 +458,23 @@ pub fn sound(deal: u64, players: [&Agent<AkyGame>; 2]) -> (Sound, Result<(), Str
             wrong = Some(format!("notes: {bad:?}"));
         } else if s.refused > 0 {
             wrong = Some("an option was refused".into());
+        } else if let Some(why) = strange_win(&stats) {
+            wrong = Some(why);
         } else if g.scores().iter().sum::<f32>() != 0.0 || decided != (end == "game_over" && !stats["winner"].is_null()) {
             wrong = Some(format!("scores {:?} after {end}, winner {}", g.scores(), stats["winner"]));
         }
     }
     s.ends.insert(end, 1);
     (s, wrong.map_or(Ok(()), Err))
+}
+
+/// A game won at no life by a player whose opponent has some: possible only where the
+/// winner can't lose by it (Herald of Eternal Dawn) or by decking the other, so rare that
+/// each is to be looked at.
+fn strange_win(stats: &serde_json::Value) -> Option<String> {
+    let winner = stats["winner"].as_u64()? as usize;
+    let life = |s: usize| stats["life"][s].as_i64().expect("a life total");
+    (life(winner) <= 0 && life(1 - winner) > 0).then(|| format!("seat {winner} won at {} life against {}", life(winner), life(1 - winner)))
 }
 
 /// Who plays in `check sound` if it isn't said: pairs by the game's number.
@@ -544,6 +555,8 @@ struct Compared {
     /// Name -> (sum, sum of squares) of one number per game.
     means: BTreeMap<String, (f64, f64)>,
     ends: BTreeMap<String, u64>,
+    /// "A judged", "A open", "A forced land", "B struck loses": the floor's work.
+    floor: BTreeMap<String, u64>,
 }
 
 impl Compared {
@@ -568,6 +581,17 @@ impl Compared {
                 self.note(&format!("{k}_{who}"), stats[k][seat].as_f64().unwrap_or(0.0));
             }
         }
+        for (who, seat) in [("A", a), ("B", 1 - a)] {
+            let f = &stats["floor"][seat];
+            for k in ["judged", "open"] {
+                *self.floor.entry(format!("{who} {k}")).or_default() += f[k].as_u64().unwrap_or(0);
+            }
+            for k in ["forced", "struck"] {
+                for (why, n) in f[k].as_object().into_iter().flatten() {
+                    *self.floor.entry(format!("{who} {k} {why}")).or_default() += n.as_u64().unwrap_or(0);
+                }
+            }
+        }
     }
 
     fn json(&self) -> serde_json::Value {
@@ -581,7 +605,8 @@ impl Compared {
         // Mean and standard error.
         let means: BTreeMap<&String, [f64; 2]> = self.means.iter().map(|(k, (s, q))| (k, [round(s / n), round(((q / n - (s / n).powi(2)).max(0.0) / n).sqrt())])).collect();
         let asked: u64 = self.kinds.values().map(|c| c.asked).sum();
-        serde_json::json!({"games": self.games, "ends": self.ends, "asked": round(asked as f64 / n), "per_game": means, "kinds": kinds})
+        serde_json::json!({"games": self.games, "ends": self.ends, "asked": round(asked as f64 / n), "per_game": means, "kinds": kinds,
+            "floor_per_game": self.floor.iter().filter(|(_, times)| **times > 0).map(|(k, times)| (k.clone(), round(*times as f64 / n))).collect::<BTreeMap<String, f64>>()})
     }
 }
 
