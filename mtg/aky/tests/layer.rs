@@ -575,6 +575,7 @@ fn random_games_ask_only_what_is_known() {
     println!("{all}");
     assert!(all.unknown.is_empty(), "{:?}", all.unknown);
     assert_eq!(all.unended, 0);
+    assert!(all.crowded <= 1 + all.games / 50, "{} of {} games met the limit on objects", all.crowded, all.games);
 }
 
 mod games {
@@ -598,6 +599,8 @@ mod games {
     pub struct Seen {
         pub games: u32,
         pub unended: u32,
+        /// Ended by the limit on objects.
+        pub crowded: u32,
         pub turns: u32,
         pub asked: BTreeMap<String, u32>,
         /// By the engine's kind, forced and silent ones too, and the card where the name
@@ -613,6 +616,7 @@ mod games {
         pub fn and(mut self, o: Seen) -> Seen {
             self.games += o.games;
             self.unended += o.unended;
+            self.crowded += o.crowded;
             self.turns += o.turns;
             for (a, b) in [(&mut self.asked, o.asked), (&mut self.unknown, o.unknown), (&mut self.by_card, o.by_card)] {
                 b.into_iter().for_each(|(k, n)| *a.entry(k).or_default() += n);
@@ -692,8 +696,13 @@ mod games {
             match l.settle(20_000) {
                 Status::Ask(seat) => assert_eq!(Some(seat), eng::seat(&l.engine)),
                 Status::Over(_) => break,
-                Status::TooLong | Status::TooMany => {
+                Status::TooLong => {
                     seen.unended += 1;
+                    break;
+                }
+                // An army that doubles every turn: the game would be a draw.
+                Status::TooMany => {
+                    seen.crowded += 1;
                     break;
                 }
             }

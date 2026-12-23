@@ -593,12 +593,24 @@ pub fn check_rules(args: &[String]) -> bool {
     t.differ == 0 && unforeseen.is_empty()
 }
 
-/// `aky-play check floors [--only NAME]`: one JSON line per position, then the counts.
+/// The positions of `tests/floor.json`: one for each effect and trap of the look-ahead.
+fn effects() -> Vec<Position> {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        position: Position,
+    }
+    let text = std::fs::read_to_string(crate::support::test_file("floor.json")).expect("tests/floor.json");
+    let cases: Vec<Case> = serde_json::from_str(&text).expect("tests/floor.json");
+    cases.into_iter().map(|c| c.position).collect()
+}
+
+/// `aky-play check floors [--only NAME]`: the positions of `tests/positions.json` and
+/// `tests/floor.json`, one JSON line each, then the counts.
 pub fn check_floors(args: &[String]) -> bool {
     let a = Args::parse(args);
     let only = args.iter().position(|x| x == "--only").map(|_| a.req("only"));
     let (mut n, mut same, mut failed) = (0, 0, 0);
-    for p in crate::support::positions().iter().filter(|p| p.only_here.is_none() && only.is_none_or(|o| p.name == o)) {
+    for p in crate::support::positions().iter().chain(&effects()).filter(|p| p.only_here.is_none() && only.is_none_or(|o| p.name == o)) {
         n += 1;
         match floors(p) {
             Ok(s) => {

@@ -13,6 +13,10 @@ use mtg_aky::{eng, from_aky, from_phase};
 /// that phase doesn't solve either, has to leave the list.
 const NOT_HERE: [(&str, &str); 0] = [];
 
+/// Puzzles that may stop at a question later than their last turn, with goals that what
+/// happens until then can't change.
+const STOPS_LATE: [&str; 0] = [];
+
 type Results = BTreeMap<String, u64>;
 
 fn on_phase() -> BTreeMap<String, Results> {
@@ -72,7 +76,7 @@ fn puzzles_start_from_phases_board() {
 
 /// Needs MTG_FORMAT=set:FDN and the card data.
 #[test]
-#[ignore = "W6: needs everything"]
+#[ignore = "needs MTG_FORMAT and the card data"]
 fn the_floor_solves_what_it_solves_on_phase() {
     let dir = std::env::temp_dir().join(format!("aky-puzzles-{}", std::process::id()));
     let mut wrong = Vec::new();
@@ -82,6 +86,15 @@ fn the_floor_solves_what_it_solves_on_phase() {
         mtg_aky::puzzle::main(&["--file", &path, "--agents", "floor", "--runs", "3", "--out-dir", out.to_str().expect("a path")].map(String::from));
         let summary: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(out.join("puzzles-summary.json")).expect("a summary")).expect("JSON");
         let rows = summary["floor"]["puzzles"].as_array().expect("rows");
+        // Graded at the first question after the last turn: with a turn in between that nobody
+        // is asked in, the board has gone on by then, and a goal about it says nothing sure.
+        for line in std::fs::read_to_string(out.join("puzzles-floor.jsonl")).expect("the runs").lines() {
+            let run: serde_json::Value = serde_json::from_str(line).expect("JSON");
+            let name = run["puzzle"].as_str().expect("a name");
+            if run["stopped_late"] == true && !STOPS_LATE.contains(&name) {
+                wrong.push(format!("{name}, run {}: it stopped late, give its puzzle a question where it is to end", run["run"]));
+            }
+        }
         let ours: Results = rows.iter().map(|p| (p["puzzle"].as_str().expect("a name").into(), p["passed"].as_u64().expect("a number"))).collect();
         assert!(ours.keys().eq(theirs.keys()), "{file}: other puzzles");
         for (name, passed) in &ours {

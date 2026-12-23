@@ -112,13 +112,12 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
             break;
         }
     }
-    if let (GameAction::OrderTriggers { .. } | GameAction::ChooseCastingVariant { .. }, 2) = (&o.action, q.options.len()) {
-        // Neither says which trigger is its first, and under Omniscience phase puts casting for
-        // free first, the layer the printed cost: then the two options are just swapped.
+    if let (GameAction::OrderTriggers { .. }, 2) = (&o.action, q.options.len()) {
+        // Neither says which trigger is its first: then the two options are just swapped.
         let other = q.options.iter().find(|x| x.words != o.words)?;
         let swapped = Seen { there: b.look(q, other).there, here: seen.here, trouble: Trouble::default(), took: Default::default() };
         if swapped.differs().is_empty() {
-            return Some(format!("the two {} are numbered the other way round", if matches!(o.act, Act::CastVariant(_)) { "ways to cast" } else { "triggers" }));
+            return Some("the two triggers are numbered the other way round".into());
         }
     }
     if let (Some(there), Act::Target(None) | Act::FreeCast(None) | Act::Select(_)) = (seen.there, &o.act) {
