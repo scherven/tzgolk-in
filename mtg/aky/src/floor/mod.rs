@@ -58,8 +58,9 @@ impl Trouble {
     }
 }
 
-/// The floor's verdict. Fewer than two options: none. A panic inside means no
-/// verdict, never a lost game, and is counted in `trouble`. A world that can't be
+/// The floor's verdict. Fewer than two options: none. A panic in a look-ahead means
+/// that this one says nothing, anywhere else no verdict; never a lost game, and it is
+/// counted in `trouble`. A world that can't be
 /// dealt: rules that need one say nothing, counted too. MTG_FLOOR_OFF (names of
 /// `Why`, comma-separated) takes rules out afterwards, as on phase.
 pub fn judge(scene: &Scene, trouble: &mut Trouble) -> Verdict {

@@ -4,6 +4,8 @@
 //! the rules can be shown to be phase's on phase's own look-aheads
 //! (`floor/against.rs`, `tests/rules.rs`).
 
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
 use mtg_ai::combat::Declaration;
 use mtg_ai::floor::{combat_step, keeps, Effect, Outcome, Verdict, Why};
 
@@ -306,7 +308,19 @@ impl Worlds<'_> {
     fn with<T>(&mut self, f: impl FnOnce(&Scene, &Layer, &mut Trouble) -> T) -> Option<T> {
         let (scene, trouble) = (self.scene, &mut self.trouble);
         let world = self.world.get_or_insert_with(|| deal(scene, scene.seed, trouble));
-        world.as_ref().map(|w| f(scene, w, trouble))
+        world.as_ref().and_then(|w| caught(trouble, |t| f(scene, w, t)))
+    }
+}
+
+/// None if `f` panics: what it would have found stays unknown, counted, and the rest of
+/// the verdict stands (as in `mtg_ai::floor`'s `explore_caught`).
+fn caught<T>(trouble: &mut Trouble, f: impl FnOnce(&mut Trouble) -> T) -> Option<T> {
+    match catch_unwind(AssertUnwindSafe(|| f(trouble))) {
+        Ok(x) => Some(x),
+        Err(e) => {
+            trouble.add(format!("panic: {}", super::panic_text(&*e)));
+            None
+        }
     }
 }
 
@@ -336,7 +350,8 @@ impl Ahead for Worlds<'_> {
 
     /// Asked only of an option that wins in the world of the decision.
     fn wins_anyway(&mut self, i: usize) -> bool {
-        lookahead::wins_anyway(self.scene, i, &mut self.trouble)
+        let scene = self.scene;
+        caught(&mut self.trouble, |t| lookahead::wins_anyway(scene, i, t)).unwrap_or(false)
     }
 
     fn castable_after(&mut self, land: usize) -> Option<usize> {
@@ -587,6 +602,18 @@ mod tests {
         let mut v = main_phase(vec![creature(1, 0, 3, 3, 1), creature(2, 0, -2, 1, 5), card(3, "Forest", Types::LAND, Zone::Battlefield, 0), card(4, "Ring", Types::ARTIFACT, Zone::Battlefield, 1)], vec![]);
         v.players[1].life = 10;
         assert_eq!(board(&v), 5.0 + 1.0 + 10.0 - 2.0 - 5.0);
+    }
+
+    /// One look-ahead that panics costs its own answer, not the verdict.
+    #[test]
+    fn a_panic_costs_one_answer() {
+        let layer = Layer::new(crate::eng::tests::bare());
+        let view = main_phase(vec![], vec![Act::Pass, Act::Pass]);
+        let scene = Scene { view: &view, step: None, layer: &layer, seed: 1 };
+        let mut w = Worlds { scene: &scene, world: Some(Some(layer.clone())), trouble: Trouble::default() };
+        assert_eq!(w.with(|_, _, _| -> u8 { panic!("in one option") }), None);
+        assert_eq!(w.with(|_, _, t| { t.add("x"); 7 }), Some(7));
+        assert_eq!(w.trouble.seen.into_iter().collect::<Vec<_>>(), [("panic: in one option".to_string(), 1), ("x".to_string(), 1)]);
     }
 
     #[test]
