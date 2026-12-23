@@ -20,6 +20,7 @@ use mtg_ai::floor::Effect;
 use smallvec::SmallVec;
 
 use super::fields;
+use super::super::spent::{traces, Traces};
 use crate::cards::{cards, is_ward};
 use crate::eng::{self, Serial};
 use crate::from_aky::Announced;
@@ -270,6 +271,17 @@ impl<'a> After<'a> {
     }
 }
 
+fn libraries_differ(s: &GameState, t: &GameState) -> bool {
+    s.players.iter().zip(&t.players).any(|(p, q)| p.library.len() != q.library.len() || p.library.iter().zip(&q.library).any(|(x, y)| s.objects[*x].serial != t.objects[*y].serial))
+}
+
+/// Cards of a library were seen or moved, or something was left to chance (a shuffle, a
+/// coin, a discard at random): what came of it may be otherwise in another world.
+pub(in crate::floor) fn chance(s: &GameState, t: &GameState) -> bool {
+    let seen = |x: ObjId, y: ObjId| s.objects[x].revealed != t.objects[y].revealed;
+    s.rng != t.rng || libraries_differ(s, t) || s.players.iter().zip(&t.players).any(|(p, q)| p.library.iter().zip(&q.library).any(|(x, y)| seen(*x, *y)))
+}
+
 /// `value` of a finished game.
 pub(super) fn won(winner: Option<u8>, me: u8) -> f32 {
     match winner {
@@ -419,16 +431,15 @@ impl<'a> Start<'a> {
     }
 
     fn libraries_differ(&self, a: &After) -> bool {
-        let (s, t) = (self.state, a.state);
-        s.players.iter().zip(&t.players).any(|(p, q)| p.library.len() != q.library.len() || p.library.iter().zip(&q.library).any(|(x, y)| s.objects[*x].serial != t.objects[*y].serial))
+        libraries_differ(self.state, a.state)
     }
 
-    /// Cards of a library were seen or moved, or something was left to chance (a shuffle, a
-    /// coin, a discard at random): what came of it may be otherwise in another world.
     pub(super) fn chance(&self, a: &After) -> bool {
-        let (s, t) = (self.state, a.state);
-        let seen = |x: ObjId, y: ObjId| s.objects[x].revealed != t.objects[y].revealed;
-        s.rng != t.rng || self.libraries_differ(a) || s.players.iter().zip(&t.players).any(|(p, q)| p.library.iter().zip(&q.library).any(|(x, y)| seen(*x, *y)))
+        chance(self.state, a.state)
+    }
+
+    pub(super) fn traces(&self, a: &After) -> Traces {
+        traces(self.state, a.state, self.me)
     }
 
     /// Anything else that isn't known to be a cost or bookkeeping.
@@ -492,10 +503,10 @@ impl<'a> Start<'a> {
         lasting(t) > lasting(s) && !shows
     }
 
-    /// Whether the card used lies in a graveyard now and didn't before.
+    /// Whether the card used lies in a graveyard or in exile now and didn't before.
     pub(super) fn leaves(&self, a: &After) -> bool {
-        let there = |all: &[Thing]| self.skip.and_then(|s| find(all, s)).is_some_and(|t| t.zone == Zone::Graveyard);
-        !there(&self.things) && there(&a.things)
+        let at = |all: &[Thing]| self.skip.and_then(|s| find(all, s)).map(|t| t.zone).filter(|z| matches!(z, Zone::Graveyard | Zone::Exile));
+        at(&a.things).is_some() && at(&a.things) != at(&self.things)
     }
 
     /// Whether it cost something the score doesn't show: mana, cards from hand or

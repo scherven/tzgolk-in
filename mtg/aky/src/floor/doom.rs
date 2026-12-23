@@ -28,6 +28,9 @@
 //! - May live, without a look: a creature of mine that can block several
 //!   (`eng::block_capacity` above 1), a block that costs mana (`Layer::declare` never
 //!   pays), and an X whose list ends at the engine's 30.
+//! - May live: a line on which a library was looked at or moved, or something was left to
+//!   chance. In another world the card drawn saves me; the other worlds make that likely
+//!   to show, not certain.
 //! - No blocks at all, where the rules force one (must block): that isn't doing
 //!   nothing, so nothing is called dead, as on phase.
 
@@ -37,7 +40,7 @@ use antikythera_core::state::{GameState, Target};
 use antikythera_core::turn::Step as EngineStep;
 use mtg_ai::combat::Declaration;
 
-use super::Trouble;
+use super::{lookahead, Trouble};
 use crate::layer::{Layer, Move, Status};
 use crate::view::{Step, View};
 use crate::waiting::Waiting;
@@ -80,13 +83,15 @@ fn attacked(s: &GameState, me: u8) -> bool {
 /// `Layer::deal`; if one can't be dealt no option is called dead. If all are lost, none
 /// is: there is nothing left to choose between.
 pub fn doomed(world: &Layer, more: &mut dyn FnMut(u64, &mut Trouble) -> Option<Layer>, view: &View, step: Option<&Declaration>, trouble: &mut Trouble) -> Vec<bool> {
-    let out = lost(world, more, view, step, BUDGET, trouble);
+    let out = lost(world, more, view, step, (BUDGET, false), trouble);
     if out.contains(&false) { out } else { vec![false; out.len()] }
 }
 
 /// [`doomed`] before that last word: all true where every option loses. `budget`:
-/// questions per option and world (the tests ask with more, to tell what it hides).
-pub fn lost(world: &Layer, more: &mut dyn FnMut(u64, &mut Trouble) -> Option<Layer>, view: &View, step: Option<&Declaration>, budget: u32, trouble: &mut Trouble) -> Vec<bool> {
+/// questions per option and world; `lucky`: a line with chance in it that loses in the worlds
+/// looked at is lost, too, as on phase. (The tests ask with more of the first and with the
+/// second, to tell what each hides.)
+pub fn lost(world: &Layer, more: &mut dyn FnMut(u64, &mut Trouble) -> Option<Layer>, view: &View, step: Option<&Declaration>, (budget, lucky): (u32, bool), trouble: &mut Trouble) -> Vec<bool> {
     let me = view.me;
     let n = step.map_or(world.options().len(), |d| d.options().len());
     let none = vec![false; n];
@@ -94,11 +99,11 @@ pub fn lost(world: &Layer, more: &mut dyn FnMut(u64, &mut Trouble) -> Option<Lay
         return none;
     }
     // In the middle of a cast or choice doing nothing isn't an option to try.
-    if matches!(view.ask.waiting, Waiting::Priority | Waiting::DeclareBlockers) && !idle_loses(world, me, trouble) {
+    if matches!(view.ask.waiting, Waiting::Priority | Waiting::DeclareBlockers) && !idle_loses(world, me, lucky, trouble) {
         return none;
     }
     let dead = |world: &Layer, k: usize, trouble: &mut Trouble| {
-        let (mut w, start) = (Walk { me, left: budget, trouble }, world.look_ahead());
+        let (mut w, start) = (Walk { me, was: (!lucky).then(|| eng::shown(&world.engine)), left: budget, trouble }, world.look_ahead());
         let fate = match step {
             Some(d) if blocks_unasked(start.engine.state(), me) || !d.is_block() => Fate::May,
             Some(d) => w.block(&start, d, k, 0),
@@ -119,10 +124,11 @@ pub fn lost(world: &Layer, more: &mut dyn FnMut(u64, &mut Trouble) -> Option<Lay
     out
 }
 
-/// Goes on to the next question. `Err`: the line ends here, with this fate.
-fn settle(l: &mut Layer, me: u8, trouble: &mut Trouble) -> Result<u8, Fate> {
+/// Goes on to the next question. `Err`: the line ends here, with this fate. `was`: the
+/// game before it, where chance on the way makes a loss an unsure one.
+fn settle(l: &mut Layer, me: u8, was: Option<&GameState>, trouble: &mut Trouble) -> Result<u8, Fate> {
     match l.settle(STEPS) {
-        Status::Over(winner) => Err(if winner.is_some_and(|w| w != me) { Fate::Dead } else { Fate::May }),
+        Status::Over(winner) => Err(if winner.is_some_and(|w| w != me) && !was.is_some_and(|was| lookahead::chance(was, l.engine.state())) { Fate::Dead } else { Fate::May }),
         // A line with more tokens than a game may have: nobody knows how it ends.
         Status::TooMany => Err(Fate::May),
         Status::TooLong => {
@@ -191,10 +197,10 @@ fn blocks_unasked(s: &GameState, me: u8) -> bool {
 
 /// Whether doing nothing at all loses: no spells, no blocks. Cheap, and rarely so; if
 /// it doesn't, no option is worth a closer look.
-fn idle_loses(world: &Layer, me: u8, trouble: &mut Trouble) -> bool {
+fn idle_loses(world: &Layer, me: u8, lucky: bool, trouble: &mut Trouble) -> bool {
     let mut l = world.look_ahead();
     for _ in 0..IDLE_ROUNDS {
-        let seat = match settle(&mut l, me, trouble) {
+        let seat = match settle(&mut l, me, (!lucky).then(|| eng::shown(&world.engine)), trouble) {
             Ok(seat) => seat,
             Err(fate) => return fate == Fate::Dead,
         };
@@ -215,6 +221,8 @@ fn idle_loses(world: &Layer, me: u8, trouble: &mut Trouble) -> bool {
 
 struct Walk<'a> {
     me: u8,
+    /// The game at the question judged ([`settle`]).
+    was: Option<&'a GameState>,
     left: u32,
     trouble: &'a mut Trouble,
 }
@@ -233,7 +241,7 @@ impl Walk<'_> {
     /// Dead if every line from here is.
     fn fate(&mut self, mut l: Layer, depth: u32) -> Fate {
         for _ in 0..ROUNDS {
-            let seat = match settle(&mut l, self.me, self.trouble) {
+            let seat = match settle(&mut l, self.me, self.was, self.trouble) {
                 Ok(seat) => seat,
                 Err(fate) => return fate,
             };

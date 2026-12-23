@@ -27,9 +27,10 @@ use rand_chacha::ChaCha8Rng;
 use selfplay::cli::{Agent, Args};
 use selfplay::game::Game as _;
 
-use super::rules::{board, by_numbers, can_answer, decide, idle_step, Ahead};
+use super::rules::{board, by_numbers, can_answer, decide, idle_step, may_answer, Ahead};
 use super::{spent, Scene, Trouble};
 use crate::check::EXPECTED;
+use crate::layer::Layer;
 use crate::support::Position;
 use crate::view::View;
 use crate::{eng, from_aky, from_phase, steps};
@@ -43,7 +44,7 @@ const WRITTEN: usize = 40;
 struct Theirs<'a> {
     world: &'a GameState,
     d: &'a PlayDecision,
-    /// Options that do nothing and are advised against here, not struck ([`soften`]).
+    /// Options that do nothing and are advised against here, not struck ([`certain`]).
     of_use: Vec<usize>,
     /// What [`Ahead::doomed`] said last.
     dead: Vec<bool>,
@@ -80,17 +81,27 @@ impl Ahead for Theirs<'_> {
 
     fn of_use(&mut self, view: &View, i: usize) -> bool {
         use engine::types::actions::GameAction::ActivateAbility;
+        // What happens on the way phase's look-ahead doesn't tell. Something given up for it
+        // may have been anything.
+        let mut left = 0;
         let spends = match &self.d.candidates[i].action {
             // Its source, to a graveyard from play or from the hand.
             ActivateAbility { source_id, ability_index, .. } => {
                 let o = &self.world.objects[source_id];
-                o.zone == engine::types::zones::Zone::Hand || o.abilities.get(*ability_index).is_none_or(|a| format!("{:?}", a.cost).contains("Sacrifice"))
+                let gone = o.abilities.get(*ability_index).is_none_or(|a| format!("{:?}", a.cost).contains("Sacrifice"));
+                left = if gone { spent::EVENTS } else { 0 };
+                o.zone == engine::types::zones::Zone::Hand || gone
             }
             _ => true,
         };
-        let yes = spends && spent::of_use(view);
+        let yes = spent::of_use(view, spends, left);
         self.of_use.extend(yes.then_some(i));
         yes
+    }
+
+    /// phase doesn't ask.
+    fn undisturbed(&mut self) -> bool {
+        true
     }
 
     fn castable_after(&mut self, land: usize) -> Option<usize> {
@@ -152,20 +163,46 @@ impl Tally {
     }
 }
 
-/// phase's verdict with the one deliberate difference of the rules: what does nothing but
-/// spend a card that may still be of use (`options`) is advised against, not struck. (One
-/// that is also a sure loss is struck as that: of two reasons to strike phase gives the first.)
-fn soften(v: &Verdict, options: &[usize], dead: &[bool]) -> Verdict {
-    let mut v = v.clone();
-    for &i in options {
-        if let Some(k) = v.struck.iter().position(|s| *s == (i, Why::Nothing)) {
-            v.struck.remove(k);
-            v.lean(i, Why::Nothing);
-            if dead.get(i) == Some(&true) {
-                v.strike(i, Why::Loses);
-            }
+/// phase's verdict with the deliberate difference of the rules: only what is certain is
+/// struck or forced, the rest is advised, for the same reason.
+/// - "Does nothing": struck only at priority, and not where the play may be of use all the
+///   same (`of_use`).
+/// - A block that dies by the numbers: only if it is `dead` when played out.
+/// - A win: only if nobody [may answer](super::rules::may_answer).
+/// - A lethal attack: only if it is `sure` ([`lethal`](super::rules::lethal)).
+///
+/// (What is struck for nothing and a sure loss as well stays struck as that: of two reasons
+/// to strike phase gives the first.)
+fn certain(v: &Verdict, view: &View, step: Option<&Declaration>, of_use: &[usize], dead: &[bool], sure: bool) -> Verdict {
+    let mut out = Verdict { struck: Vec::new(), forced: v.forced, leans: v.leans.clone() };
+    if let (Some(d), Some((k, Why::Lethal)), false) = (step, v.forced, sure) {
+        out.forced = None;
+        out.prefer(k, d.options().len(), Why::Lethal);
+    }
+    if let Some((k, Why::Wins)) = v.forced.filter(|_| may_answer(view, view.opp())) {
+        out.forced = None;
+        out.prefer(k, view.options.len(), Why::Wins);
+    }
+    let dies = |i: usize| dead.get(i) == Some(&true);
+    for &(i, why) in &v.struck {
+        let stands = match why {
+            Why::Nothing => view.ask.waiting == crate::waiting::Waiting::Priority && !of_use.contains(&i),
+            Why::Survive => dies(i),
+            _ => true,
+        };
+        if !stands || why == Why::Survive {
+            out.lean(i, why);
+        }
+        if stands {
+            out.strike(i, why);
+        } else if dies(i) {
+            out.strike(i, Why::Loses);
         }
     }
+    in_order(out)
+}
+
+fn in_order(mut v: Verdict) -> Verdict {
     v.struck.sort_by_key(|s| s.0);
     v.leans.sort_by_key(|l| l.0);
     v
@@ -298,7 +335,8 @@ fn compare(world: &GameState, d: &PlayDecision, at: &str, damage: fn(&mut View),
     let step = step.flatten();
     let mut ahead = Theirs { world, d, of_use: Vec::new(), dead: Vec::new() };
     let ours = decide(&view, step.as_ref(), &mut ahead);
-    let (a, b) = if ahead.of_use.is_empty() { (said(&v), said(&ours)) } else { (said(&soften(&v, &ahead.of_use, &ahead.dead)), said(&soften(&ours, &[], &[]))) };
+    let sure = step.as_ref().is_some_and(|d| super::rules::lethal(&view, d));
+    let (a, b) = (said(&certain(&v, &view, step.as_ref(), &ahead.of_use, &ahead.dead, sure)), said(&in_order(ours)));
     let kind = if d.step.is_some() { "step" } else { waiting };
     let e = tally.judged.entry(kind.into()).or_default();
     *e = (e.0 + 1, e.1 + u64::from(!a.is_empty()));
@@ -486,20 +524,33 @@ pub struct Side {
 
 pub fn floors(p: &Position) -> Result<Side, String> {
     let (state, start) = p.to_phase()?;
-    let layer = p.to_aky(Some(&start))?;
+    both_floors(p, &state, &p.to_aky(Some(&start))?, false)
+}
+
+/// The same at any question both engines are at in a game that began at `p`. `open`: both look
+/// ahead with the hidden cards as they are, so that no difference is one of luck.
+pub fn both_floors(p: &Position, state: &GameState, layer: &Layer, open: bool) -> Result<Side, String> {
     let seat = eng::seat(&layer.engine).ok_or("the game is over")?;
     let me = PlayerId(seat);
-    let d = from_phase::asked(&state, me, &p.names(seat))?;
-    let (view, ours) = (from_phase::view(&d)?, from_aky::view(&layer, &p.deck(seat)));
-    let world = mtg_room::obs::sample_world(&state, me);
+    let d = from_phase::asked(state, me, &p.names(seat))?;
+    let (view, ours) = (from_phase::view(&d)?, from_aky::view(layer, &p.deck(seat)));
+    let world = if open { state.clone() } else { mtg_room::obs::sample_world(state, me) };
     let v = theirs::judge(&world, me, &d.candidates, d.step.as_ref());
     let step: Option<Declaration> = steps::start(&ours);
     if step.is_some() != d.step.is_some() {
         return Err("a declaration on one side only".into());
     }
     let mut trouble = Trouble::default();
-    let scene = Scene { view: &ours, step: step.as_ref(), layer: &layer, seed: 1 };
-    let w = super::judge(&scene, &mut trouble);
+    let scene = Scene { view: &ours, step: step.as_ref(), layer, seed: 1 };
+    let shown = open.then(|| layer.clone());
+    let w = match &shown {
+        Some(world) => {
+            let (w, t) = super::rules::judge_in(&scene, Some(world.clone()));
+            t.seen.into_iter().for_each(|(why, n)| *trouble.seen.entry(why).or_default() += n);
+            w
+        }
+        None => super::judge(&scene, &mut trouble),
+    };
     let name = |view: &View, step: Option<&Declaration>, i: usize| match step {
         Some(s) => format!("{:?}: {:?}", s.asked(), s.options()[i]),
         None => crate::words::describe(view, &view.options[i]),
@@ -509,8 +560,10 @@ pub fn floors(p: &Position) -> Result<Side, String> {
     let (a, b) = (words(&view, d.step.as_ref()), words(&ours, step.as_ref()));
     // The one deliberate difference in what they say.
     let here = |i: usize| b.iter().position(|x| *x == a[i]);
-    let spent: Vec<usize> = v.struck.iter().filter(|s| s.1 == Why::Nothing && here(s.0).is_some_and(|k| super::rules::of_use(&scene, k))).map(|s| s.0).collect();
-    let v = if spent.is_empty() { v } else { soften(&v, &spent, &Theirs { world: &world, d: &d, of_use: vec![], dead: vec![] }.doomed()) };
+    let spent: Vec<usize> = v.struck.iter().filter(|s| s.1 == Why::Nothing && here(s.0).is_some_and(|k| super::rules::of_use(&scene, k, shown.clone()))).map(|s| s.0).collect();
+    let sure = step.as_ref().is_some_and(|s| super::rules::lethal(&ours, s) && super::numbers::undisturbed(eng::shown(&layer.engine)));
+    let dead = Theirs { world: &world, d: &d, of_use: vec![], dead: vec![] }.doomed();
+    let v = certain(&v, &view, d.step.as_ref(), &spent, &dead, sure);
     let both = |i: usize, from: &[String], to: &[String]| to.contains(&from[i]);
     let list = |v: &Verdict, from: &[String], to: &[String]| {
         let mut l: Vec<String> = said(v).into_iter().filter(|x| both(x.1, from, to)).map(|(list, i, why)| format!("{} {list} {why}", from[i])).collect();

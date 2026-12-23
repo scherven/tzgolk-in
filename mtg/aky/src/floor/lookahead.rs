@@ -39,7 +39,9 @@ use antikythera_core::ids::ObjId;
 use antikythera_core::state::{GameResult, GameState, Target};
 use mtg_ai::floor::{Effect, Outcome};
 
+pub(super) use self::start::chance;
 use self::start::{After, Start};
+use super::spent::Traces;
 use super::{rules, Scene, Trouble};
 use crate::layer::{Layer, Move, Status};
 use crate::view::{Id, View};
@@ -97,12 +99,13 @@ pub fn wins_surely(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>
     play_out(world, me, mv, subject, (BUDGET, RESPONSES), trouble).is_some_and(|p| p.out.wins && p.sure)
 }
 
-/// Whether a spell is cast, or the card used lies in its owner's graveyard afterwards and
-/// didn't before (sacrificed, or discarded, as the cost of its own ability): what an option
-/// leaves behind that does nothing else. None: it can't be played out.
-pub fn leaves_a_card(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, trouble: &mut Trouble) -> Option<bool> {
+/// What an option leaves behind that does nothing else: whether a spell is cast, or the
+/// card used lies in its owner's graveyard or in exile afterwards and didn't before (sacrificed, or
+/// discarded, as the cost of its own ability); and what happened on the way. None: it can't
+/// be played out.
+pub fn leaves_behind(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, trouble: &mut Trouble) -> Option<(bool, Traces)> {
     let cast = subject.is_some_and(|s| s.1);
-    if cast { Some(true) } else { play_out(world, me, mv, subject, (BUDGET, RESPONSES), trouble).map(|p| p.leaves) }
+    play_out(world, me, mv, subject, (BUDGET, RESPONSES), trouble).map(|p| (cast || p.leaves, p.traces))
 }
 
 /// How an option came out.
@@ -110,8 +113,10 @@ struct Played {
     out: Outcome,
     /// Its win is sure ([`wins_surely`]).
     sure: bool,
-    /// The card used lies in the graveyard on some line ([`leaves_a_card`]).
+    /// The card used lies in the graveyard or in exile on some line, and what happened on any of
+    /// them ([`leaves_behind`]).
     leaves: bool,
+    traces: Traces,
 }
 
 fn play_out(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, (budget, responses): (u32, u32), trouble: &mut Trouble) -> Option<Played> {
@@ -121,7 +126,7 @@ fn play_out(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, (budg
     if !take(&mut first, mv, trouble) {
         return None;
     }
-    let mut e = Explorer { me, start: &start, cast, budget, responses, effect: Effect::None, gains: false, leaves: false, unknown: false, picks: 0, trouble };
+    let mut e = Explorer { me, start: &start, cast, budget, responses, effect: Effect::None, gains: false, leaves: false, traces: 0, unknown: false, picks: 0, trouble };
     let Line::Ends(end) = e.node(first, 0, 0, true, None) else { return None };
     let out = Outcome {
         wins: end.wins,
@@ -133,7 +138,7 @@ fn play_out(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, (budg
         paid: end.paid,
         complete: !e.unknown,
     };
-    Some(Played { out, sure: end.sure, leaves: e.leaves })
+    Some(Played { out, sure: end.sure, leaves: e.leaves, traces: e.traces })
 }
 
 /// The score (`Start::score`) of passing at a stack that isn't empty: what a
@@ -424,6 +429,7 @@ struct Explorer<'a, 'w> {
     effect: Effect,
     gains: bool,
     leaves: bool,
+    traces: Traces,
     unknown: bool,
     /// How many cards more of the same set the line read last went on to pick, asked or not.
     picks: usize,
@@ -445,6 +451,7 @@ impl Explorer<'_, '_> {
         }
         self.gains |= self.start.gains(&after);
         self.leaves |= self.start.leaves(&after);
+        self.traces |= self.start.traces(&after);
         let wins = over == Some(Some(self.me));
         End { score: self.start.score(&after), board: after.value(self.me), wins, sure: wins && !self.start.chance(&after), paid: self.start.paid(&after) }
     }

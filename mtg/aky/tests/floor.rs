@@ -350,8 +350,9 @@ fn board(seed: u64) -> Position {
     p
 }
 
-/// Plays board `seed` on, comparing at each question. `Err`: where the engines part.
-fn play_on(seed: u64, tell: bool, count: &mut Count, differ: &mut Vec<String>, short: &mut Vec<String>) -> Result<(), String> {
+/// Plays board `seed` on, comparing at each question: every option's look-ahead, or the
+/// whole verdict (`verdicts`). `Err`: where the engines part.
+fn play_on(seed: u64, verdicts: bool, tell: bool, count: &mut Count, differ: &mut Vec<String>, short: &mut Vec<String>) -> Result<(), String> {
     let r = &mut ChaCha8Rng::seed_from_u64(seed ^ 0x5EED);
     let mut b = Pair::new(board(seed)).map_err(|e| format!("not set up: {}", if std::env::var("BOARD").is_ok() { &e } else { e.split(':').next().unwrap_or("") }))?;
     let mut log: Vec<String> = Vec::new();
@@ -365,12 +366,15 @@ fn play_on(seed: u64, tell: bool, count: &mut Count, differ: &mut Vec<String>, s
         for s in &q.single {
             *count.entry(format!("only {}", s.split([':', '(']).take(2).collect::<Vec<_>>().join(":"))).or_default() += 1;
         }
+        if verdicts {
+            pair::whole(&b, &q, &format!("board {seed}"), &log.join("; "), count, differ);
+        }
         if q.ours.declare.is_some() {
             b.declare(&q, r)?;
             log.push(w.name().into());
             continue;
         }
-        for o in &q.options {
+        for o in q.options.iter().filter(|_| !verdicts) {
             // What the floor asks of a land, and nothing of passing with an empty stack.
             if let Act::PlayLand(_) = o.act {
                 let known = b.order_asked_here(o);
@@ -449,6 +453,18 @@ fn play_on(seed: u64, tell: bool, count: &mut Count, differ: &mut Vec<String>, s
 #[test]
 #[ignore = "needs MTG_FORMAT and the card data"]
 fn random_boards_come_out_alike() {
+    many(false);
+}
+
+/// The whole verdicts of both floors on boards of random cards played on: what differs has to
+/// come from a look-ahead that differs for a known reason (`pair::explained`).
+#[test]
+#[ignore = "needs MTG_FORMAT and the card data"]
+fn both_floors_say_the_same_on_random_boards() {
+    many(true);
+}
+
+fn many(verdicts: bool) {
     let number = |n: &str| std::env::var(n).ok().map(|v| v.parse::<u64>().expect("a number"));
     let first = number("FROM").unwrap_or(0);
     let (from, to) = number("BOARD").map_or((first, first + number("BOARDS").unwrap_or(100)), |b| (b, b + 1));
@@ -461,7 +477,7 @@ fn random_boards_come_out_alike() {
             return;
         }
         let (mut c, mut d, mut e) = (Count::new(), Vec::new(), Vec::new());
-        let end = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| play_on(seed, tell, &mut c, &mut d, &mut e)));
+        let end = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| play_on(seed, verdicts, tell, &mut c, &mut d, &mut e)));
         let end = match end {
             Ok(Ok(())) => "the end, or 40 questions".into(),
             Ok(Err(e)) => e,

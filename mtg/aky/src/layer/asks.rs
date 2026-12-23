@@ -432,6 +432,8 @@ pub fn act(layer: &Layer, d: &Decision, choice: &Choice, w: Waiting) -> Act {
         Choice::Target(Target::Object(o)) | Choice::CopyOf { obj: o, .. } | Choice::Sacrifice(o) | Choice::Discard { card: o, .. } => pick(Some(*o)),
         Choice::Target(t) | Choice::AttackTarget(t) => Act::Target(Some(tgt(layer, *t))),
         Choice::Done | Choice::NoCopy => pick(None),
+        // Who attacks together with a creature with banding (CR 702.22c).
+        Choice::AddAttacker(o) => pick(Some(*o)),
         Choice::Trigger(_) => {
             let i = d.options.iter().position(|c| c == choice).expect("one of the options");
             let mut order = layer.memory.order.clone();

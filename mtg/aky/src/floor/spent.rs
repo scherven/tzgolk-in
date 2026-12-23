@@ -1,13 +1,22 @@
-//! What a card that did nothing may still have been good for. It lies in my graveyard
+//! What a play that did nothing may still have been good for. The card lies in my graveyard
 //! now, and a spell was cast: a card that counts or fetches cards of a graveyard, or that
-//! goes by the spells cast, gains by it. So a play that does nothing is a sure mistake
-//! only while no card I know of asks for either (a deliberate difference from phase:
-//! ENGINE_SWITCH.md, "Does nothing").
+//! goes by the spells cast, gains by it. And a permanent may have died for it, life been paid,
+//! an ability activated: some cards ask what happened this turn ([`Traces`]). So a play that
+//! does nothing is a sure mistake only while no card I know of asks for either (a deliberate
+//! difference from phase: ENGINE_SWITCH.md, "Does nothing").
 //!
 //! Which cards do is read off their rules text as the engine's compiler writes it from
 //! the compiled card (`CardDef::oracle_text`), once when the tables are made
-//! (`cards::CardInfo::uses_spent`). In doubt a card does: then the floor advises where it
-//! could forbid, and never the other way round.
+//! (`cards::CardInfo::uses_spent`), and off the compiled rules themselves ([`asks_for`]). In
+//! doubt a card does: then the floor advises where it could forbid, and never the other way
+//! round.
+
+use std::collections::HashSet;
+use std::sync::OnceLock;
+
+use antikythera_core::card::{AbilityId, CardRef, TurnEvent};
+use antikythera_core::ids::ObjId;
+use antikythera_core::state::GameState;
 
 use crate::cards::cards;
 use crate::names::Name;
@@ -50,12 +59,145 @@ fn sentence(s: &str) -> bool {
     })
 }
 
-/// Whether some card `view.me` knows of may gain by a card spent for nothing: any card of
-/// its deck, of its own or one it may use in any zone it sees, and whatever is on the
-/// battlefield (Innistrad's werewolves go by anybody's spells). What isn't known by name
-/// counts as one that may, and so does an emblem.
-pub fn of_use(view: &View) -> bool {
-    let by_name = |n: Name| cards().named(n.text).is_none_or(|c| cards().card(c).uses_spent);
+/// What an option that does nothing leaves behind all the same: the kinds of events the
+/// engine counts for "this turn" and "last turn" (`TurnLog::tally`), a bit each, and
+/// the ones below. A creature sacrificed for nothing has still died this turn.
+pub type Traces = u128;
+/// Mana was spent ("whenever you expend 4").
+pub const MANA: Traces = 1 << 100;
+/// What the look-ahead takes for a cost and is none: a source of mana of the opponent's is
+/// tapped (a land they can't use, a creature that can't block) or untapped, one of mine is
+/// untapped, or there is more mana in my pool. Of use whatever cards there are.
+pub const MANA_MOVED: Traces = 1 << 101;
+/// Something was left to chance: a coin may fall the other way.
+pub const CHANCE: Traces = 1 << 102;
+/// Every kind of event.
+pub const EVENTS: Traces = (1 << 100) - 1;
+
+/// The kinds by their number, as the engine writes them.
+const KINDS: [&str; TurnEvent::COUNT] = [
+    "LifeGained", "LifeLost", "Damaged", "NoncombatDamaged", "CreatureEntered", "NonlandEntered", "LandEntered", "ArtifactEntered", "FaceDownEntered", "PermanentLeft", "CreatureLeft", "NonlandLeft",
+    "Died", "ToGraveyard", "Warped", "Drew", "Discarded", "Descended", "CardToGraveyard", "LeftGraveyard", "Sacrificed", "Scried", "Surveilled", "Crime", "PlusCountersOn", "PlusCountersBy",
+    "CountersOnCreatureBy", "Equipped", "Attacked", "AssassinDamage", "Entered", "Cast", "CastFromHand", "DamageTaken", "Exiled", "CreatureExiled", "CreatureCardToGraveyard", "DamageSource",
+    "LoyaltyActivated", "LegendaryCombatDamaged", "LibraryToGraveyard", "TokenEvents", "CombatAttacked", "ExhaustActivated", "TurnedFaceUp", "CoinFlips", "ArtifactToGraveyard", "PlayedNotFromHand",
+    "CombatDamageTaken", "RedNoncombatDamage", "Waterbent", "Earthbent", "Firebent", "Airbent", "Dilemmas", "ReturnedToHand", "Searched", "PlusCountersOnOwnCreatures", "ExcessDamaged",
+    "PlayedFromExile", "DamagedByCreature", "CreatureSpellCounteredByOpponent", "NoncreatureDestroyedByOpponent",
+];
+
+/// Other words of the engine for what has happened before, and the kinds that are.
+const HISTORY: [(&str, &[&str]); 13] = [
+    ("InstantSorceryCastThisTurn", &["Cast"]),
+    ("CardTypesCastThisTurn", &["Cast"]),
+    ("NoSpellsLastTurn", &["Cast"]),
+    ("TwoSpellsLastTurn", &["Cast"]),
+    ("NthThisTurnIf", &["Cast"]),
+    ("CastSelfNamedThisGame", &["Cast"]),
+    ("FirstSpellThisGame", &["Cast"]),
+    ("LifeLostThisTurn", &["LifeLost"]),
+    ("LostLifeLastTurn", &["LifeLost"]),
+    ("DamagedOpponentThisTurn", &["Damaged", "DamageSource"]),
+    ("OpponentNoncombatLastTurn", &["Damaged", "NoncombatDamaged"]),
+    ("PlayedLandThisTurn", &["LandEntered"]),
+    ("CreatureEnteredLastTurn", &["CreatureEntered"]),
+];
+
+/// What happened from `was` to `now` besides what is seen on the board.
+pub fn traces(was: &GameState, now: &GameState, me: u8) -> Traces {
+    let events = was.turn_log.tally.iter().zip(&now.turn_log.tally).enumerate().filter(|(_, (a, b))| a != b).fold(0, |t, (k, _)| t | 1 << k);
+    let mana = if was.mana_spent_this_turn != now.mana_spent_this_turn { MANA } else { 0 };
+    let turned = |&id: &ObjId| {
+        let o = &was.objects[id];
+        now.objects.get(id).is_some_and(|n| n.serial == o.serial && n.tapped != o.tapped && (o.tapped || o.controller.0 != me))
+    };
+    let pool = |s: &GameState| s.players[me as usize].mana_pool.total();
+    events | mana | if was.battlefield.iter().any(turned) || pool(now) > pool(was) { MANA_MOVED } else { 0 } | if was.rng != now.rng { CHANCE } else { 0 }
+}
+
+/// The traces a card asks for, by its compiled rules (its own, its faces', and what those
+/// make): read once, when first asked. What its words ask for and the reading doesn't find
+/// counts as every event.
+pub fn asks_for(c: CardRef) -> Traces {
+    static READ: OnceLock<Vec<OnceLock<Traces>>> = OnceLock::new();
+    let all = READ.get_or_init(|| cards().cards.iter().map(|_| OnceLock::new()).collect());
+    *all[c.0 as usize].get_or_init(|| {
+        let kinds = compiled(c);
+        let d = cards().pool.get(c);
+        let words = || d.faces.iter().chain(&d.stages).map(|&r| cards().pool.get(r)).chain([d]).map(|d| asks_of_the_past(&d.oracle_text)).max();
+        if words().is_some_and(|n| n > kinds.count_ones() as usize) { kinds | EVENTS } else { kinds }
+    })
+}
+
+/// What the compiled rules ask for, and those of everything they name: the engine keeps
+/// abilities, conditions and tokens apart, by number.
+pub fn compiled(c: CardRef) -> Traces {
+    let pool = &cards().pool;
+    let (mut found, mut done, mut open) = (0, HashSet::new(), vec![('c', c.0)]);
+    while let Some((what, n)) = open.pop() {
+        if !done.insert((what, n)) {
+            continue;
+        }
+        let rules = match what {
+            'c' if (n as usize) < pool.len() => format!("{:?}", pool.get(CardRef(n))),
+            'a' if n < pool.ability_count() => format!("{:?}", pool.ability(AbilityId(n))),
+            's' => u16::try_from(n).map_or(String::new(), |n| format!("{:?}", pool.condition(n))),
+            _ => continue,
+        };
+        found |= traces_named(&rules);
+        open.extend(numbers(&rules, "AbilityId(").map(|n| ('a', n)));
+        open.extend(numbers(&rules, "CardRef(").map(|n| ('c', n)));
+        open.extend(CONDITIONS.iter().flat_map(|w| numbers(&rules, w)).map(|n| ('s', n)));
+        // The second of a pair: "{2} less if ...".
+        open.extend(["cond_cost: Some((", "cond_cost2: Some((", "keywords_if: Some(("].iter().flat_map(|w| {
+            rules.split(w).skip(1).filter_map(|x| x.split_once("))")?.0.rsplit_once(", ")?.1.parse().ok())
+        }).map(|n| ('s', n)));
+    }
+    found
+}
+
+/// Where the engine writes the number of a condition of its pool.
+const CONDITIONS: [&str; 14] = [
+    "Static(", "While(", "WhileSecond(", "State(", "EnterTappedUnless(", "AttackUnless(", "cond: Some(", "cond: ", "condition: Some(", "condition: ", "when: Some(", "flash_if: Some(", "cast_only: Some(",
+    "cast_snapshot: Some(",
+];
+
+/// The numbers that follow `word`.
+fn numbers<'a>(rules: &'a str, word: &'a str) -> impl Iterator<Item = u32> + 'a {
+    rules.split(word).skip(1).filter_map(|x| x.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok())
+}
+
+fn traces_named(rules: &str) -> Traces {
+    let by_word = |k: &str| HISTORY.iter().any(|(word, kinds)| kinds.contains(&k) && rules.contains(word));
+    let kinds = (0..).zip(KINDS).filter(|(_, k)| by_word(k) || rules.contains(&format!("TurnCount {{ kind: {k},"))).fold(0, |t, (k, _)| t | 1 << k);
+    kinds | if rules.contains("Expends(") { MANA } else { 0 }
+}
+
+/// How many sentences of a rules text ask what has happened this turn, last turn or this
+/// game. "Can't be blocked this turn" doesn't.
+pub fn asks_of_the_past(text: &str) -> usize {
+    const PAST: [&str; 34] = [
+        "died", "left", "lost", "gained", "entered", "dealt", "was", "were", "wasn't", "attacked", "sacrificed", "discarded", "drawn", "drew", "you've", "they've", "it's", "hasn't", "haven't", "been", "has", "have",
+        "had", "cast", "played", "activated", "destroyed", "exiled", "descended", "committed", "scried", "surveilled", "put", "resolved",
+    ];
+    // What is prevented or replaced from now on is no question.
+    let text = text.to_lowercase().replace("would be dealt", "").replace("dealt damage this way", "");
+    let asks = |s: &str| {
+        let words: Vec<&str> = s.split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '-')).collect();
+        words.iter().any(|w| ["bloodthirst", "spectacle", "prowl", "freerunning", "expend"].contains(w))
+            || words.windows(2).any(|w| matches!(w, ["this" | "last", "turn"] | ["this", "game"])) && words.iter().any(|w| PAST.contains(w))
+    };
+    text.split('\n').flat_map(|l| l.split(". ")).filter(|s| asks(s)).count()
+}
+
+/// Whether what does nothing may be of use to `view.me` all the same: `spends` a card
+/// or casts a spell, and `left` traces. Asked of every card the seat knows of that may be its
+/// own: any card of its deck, of its own or one it may use in any zone it sees, and whatever
+/// is on the battlefield (Innistrad's werewolves go by anybody's spells). What isn't known
+/// by name counts as one that may, and so does an emblem.
+pub fn of_use(view: &View, spends: bool, left: Traces) -> bool {
+    if left & (MANA_MOVED | CHANCE) != 0 {
+        return true;
+    }
+    let by_name = |n: Name| cards().named(n.text).is_none_or(|c| spends && cards().card(c).uses_spent || left & asks_for(c) != 0);
     let mine = |o: &Obj| o.owner == view.me || o.controller == view.me || o.on_battlefield() || o.permitted;
     let object = |o: &Obj| match (o.zone, o.token) {
         (Zone::Command, _) => true,
@@ -68,7 +210,31 @@ pub fn of_use(view: &View) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use super::text_uses_spent as uses;
+
+    /// The engine's own list of what it counts, from the checkout the workspace is built with.
+    #[test]
+    fn every_kind_of_event_has_its_number() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+        let toml = std::fs::read_to_string(format!("{root}/Cargo.toml")).expect("the workspace");
+        let path = toml.lines().find(|l| l.starts_with("antikythera-core =")).and_then(|l| l.split('"').nth(1)).expect("the engine");
+        let source = std::fs::read_to_string(format!("{root}/{path}/src/card.rs")).expect("the engine's cards");
+        let body = source.split_once("pub enum TurnEvent {").expect("the events").1.split_once("\n}").expect("its end").0;
+        let there: Vec<&str> = body.lines().filter_map(|l| l.strip_prefix("    ")).filter(|l| l.starts_with(|c: char| c.is_ascii_uppercase())).map(|l| l.trim_end_matches(',')).collect();
+        assert_eq!(there, KINDS);
+        // What else a card may ask of the past: known here, or known not to matter.
+        let past = |w: &str| ["ThisTurn", "LastTurn", "ThisGame"].iter().any(|e| w.contains(e));
+        let variants = source.lines().filter_map(|l| l.strip_prefix("    ")).filter(|l| l.starts_with(|c: char| c.is_ascii_uppercase()));
+        let names: Vec<&str> = variants.map(|l| l.split([' ', '(', ',', '{']).next().expect("a name")).filter(|w| past(w)).collect();
+        // Of the permanent itself, which shows on the board, or how often its own ability was
+        // used; and what lasts for a turn.
+        let other = ["ThisTurn", "EnteredThisTurn", "AttackedOrBlockedThisTurn", "AttackedThisTurn", "AttackedLastTurn", "SneakPaidThisTurn", "ActivatedThisTurn", "SpellsFreeThisTurn", "OutsidePlayThisTurn",
+            "SpellsMoreThisTurn", "SpellsThisTurn", "CantAttackYouThisTurn", "CantAttackThisTurn", "KeepRedManaThisTurn", "CombatPhaseThisTurn"];
+        let unknown: Vec<_> = names.iter().filter(|n| !HISTORY.iter().any(|h| h.0 == **n) && !other.contains(n)).collect();
+        assert!(unknown.is_empty(), "{unknown:?}");
+        assert!(HISTORY.iter().all(|h| names.contains(&h.0) && h.1.iter().all(|k| KINDS.contains(k))));
+    }
 
     #[test]
     fn what_a_spent_card_may_be_good_for() {

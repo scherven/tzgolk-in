@@ -7,10 +7,17 @@
 //! - `rules.rs`: [`judge`] and the rules that read a view.
 //! - `lookahead.rs`: playing an option out in a dealt world.
 //! - `doom.rs`: which options are a sure loss.
-//! - `spent.rs`: what a card that did nothing may still be good for.
+//! - `numbers.rs`: whether an attack kills however it is blocked.
+//! - `spent.rs`: what a play that did nothing may still be good for.
 //! - `against.rs`: both floors on the same decisions, for the checks.
+//! - `truth.rs`: whether what is certain is so, played out (`check truth`).
 //!
 //! Deliberate differences from phase's floor (all of them):
+//! - Only what is certain is a ban or a forced play, the rest is advice: a choice that does
+//!   nothing beside others; a play that does nothing but may be of use (`spent.rs`); a block
+//!   that dies by the numbers alone (doom has to say so too); an attack whose damage a block
+//!   could get below what kills (`numbers.rs`), or beside a prevention; a win or a loss that
+//!   hangs on a hidden card or on chance.
 //! - `Why::First` never speaks: nobody is asked who starts.
 //! - Nothing is ever taken back (`CancelCast` doesn't exist).
 //! - Always the whole look-ahead (MTG_FLOOR_QUICK=0). The variable is ignored,
@@ -20,8 +27,10 @@
 pub mod against;
 pub mod doom;
 pub mod lookahead;
+pub mod numbers;
 pub mod rules;
 pub mod spent;
+pub mod truth;
 
 use std::collections::BTreeMap;
 

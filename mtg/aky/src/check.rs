@@ -15,6 +15,7 @@
 //! | `sound` | N games: no panic, no unforeseen question, nothing unknown, no option without id while there is a free place, no refusal, under 1% cut off ([`sound`]); its `hash` is the same on every computer | `--games N --pairs A/B,C/D` |
 //! | `rules` | on phase's games and with phase's look-aheads the floor's rules here say what phase's floor says (`floor/against.rs`) | `--games N` |
 //! | `floors` | both floors on the same positions: facts and advice side by side | `--only NAME` |
+//! | `truth` | what the floor bans or plays by force is right: each is played out, on games and on boards made for it (`floor/truth.rs`) | `--games N --bare N --crowded N --wild N --tell yes or no` |
 //! | `games` | questions by kind, win rates, length and combat of the same players here and on phase | `--games N --a SPEC --b SPEC --engine aky or phase --take-back yes or no` |
 //! | `show` | nothing: one game in words, to look at what another check found | `--seed DEAL --a SPEC --b SPEC --from K --most N` |
 //! | `speed` | milliseconds a game and microseconds of each part, one thread, against the targets of the README | `--games N --floor-games N --rounds N` |
@@ -63,6 +64,7 @@ pub fn main(args: &[String]) {
         Some("golden") => crate::check_encoder::golden(rest),
         Some("rules") => done(crate::floor::against::check_rules(rest)),
         Some("floors") => done(crate::floor::against::check_floors(rest)),
+        Some("truth") => done(truth(rest)),
         Some("reader") => done(reader(rest)),
         Some("leaks") => done(all_leaks(rest)),
         Some("replay") => done(all_replays(rest)),
@@ -70,7 +72,7 @@ pub fn main(args: &[String]) {
         Some("games") => done(all_games(rest)),
         Some("speed") => done(speed(rest)),
         Some("show") => show(rest),
-        other => selfplay::cli::die(&format!("check {}? It takes encoder, golden, reader, leaks, replay, sound, rules, floors, games, speed or show", other.unwrap_or(""))),
+        other => selfplay::cli::die(&format!("check {}? It takes encoder, golden, reader, leaks, replay, sound, rules, floors, truth, games, speed or show", other.unwrap_or(""))),
     }
 }
 
@@ -158,6 +160,44 @@ impl Faults {
         more.iter().for_each(|m| println!("{m}"));
         false
     }
+}
+
+/// `check truth`: see `floor/truth.rs`.
+fn truth(args: &[String]) -> bool {
+    use crate::floor::truth::{boards, game, Tally};
+    let given = Given::of(args, &[("games", "0"), ("bare", "0"), ("crowded", "0"), ("wild", "0"), ("seed", "1"), ("threads", "1"), ("tell", "no")]);
+    let (seed, threads, tell) = (given.num("seed"), given.num("threads"), given.text("tell") == "yes");
+    let (mut all, mut faults, mut skipped) = (Tally::default(), Faults::default(), BTreeMap::<String, u64>::new());
+    let mut n = 0;
+    for kind in ["games", "bare", "crowded", "wild"] {
+        let count = given.num(kind);
+        n += count;
+        let one = |k| if kind == "games" { Ok(game(k)) } else { boards(kind, k) };
+        in_parts(seed, count, threads, one, |k, r| {
+            match r {
+                Ok(Ok(t)) => {
+                    for w in t.words.iter().filter(|w| tell || w.starts_with("FALSE")) {
+                        println!("{w}");
+                    }
+                    all.add(Tally { words: Vec::new(), ..t });
+                }
+                Ok(Err(why)) => *skipped.entry(why.split(':').next().unwrap_or_default().into()).or_default() += 1,
+                Err(e) => faults.add(k, e),
+            }
+            if all.games % 100 == 0 {
+                eprintln!("{}", serde_json::json!(all));
+            }
+        });
+    }
+    println!("{}", serde_json::json!({"checked": all, "skipped": skipped}));
+    let mut more = Vec::new();
+    if all.false_ones() > 0 {
+        more.push(format!("{} of what the floor calls certain is false", all.false_ones()));
+    }
+    if !all.trouble.is_empty() {
+        more.push(format!("trouble: {:?}", all.trouble));
+    }
+    faults.end(n, more)
 }
 
 /// `check reader [--only NAME]`: `tests/reader.rs` for one position or all, in words.
@@ -784,6 +824,9 @@ impl crate::floor::rules::Ahead for Blind {
         false
     }
     fn of_use(&mut self, _: &View, _: usize) -> bool {
+        false
+    }
+    fn undisturbed(&mut self) -> bool {
         false
     }
     fn castable_after(&mut self, _: usize) -> Option<usize> {

@@ -169,7 +169,7 @@ fn an_x_beyond_the_list_may_save_me() {
         let view = from_aky::view(&layer, &p.deck(0));
         let mut trouble = Trouble::default();
         let deal = |k: u64| layer.deal(0, k).expect("a world");
-        let dead = doom::lost(&deal(0), &mut |k, _| Some(deal(1 + k)), &view, None, 4_000, &mut trouble);
+        let dead = doom::lost(&deal(0), &mut |k, _| Some(deal(1 + k)), &view, None, (4_000, true), &mut trouble);
         assert_eq!(trouble, Trouble::default());
         view.options.iter().map(|o| words::describe(&view, o)).zip(dead).map(|(o, d)| (o.split([':', ',']).next().expect("a word").to_string(), d)).collect::<Vec<_>>()
     };
@@ -178,8 +178,9 @@ fn an_x_beyond_the_list_may_save_me() {
     assert_eq!((look(20), look(35)), (of(true), of(false)));
 }
 
-/// A card drawn on the way might save me: a loss has to hold in three worlds. Half of
-/// this library is counterspells, and only a drawn one helps after Think Twice.
+/// A card drawn on the way might save me: a line on which one is drawn is no sure loss,
+/// whatever the worlds looked at say. Half of this library is counterspells, and only a
+/// drawn one helps after Think Twice.
 #[test]
 #[ignore = "needs MTG_FORMAT and the card data"]
 fn what_could_be_drawn_is_no_sure_loss() {
@@ -191,14 +192,10 @@ fn what_could_be_drawn_is_no_sure_loss() {
         dead: &["PassPriority"],
         not_on_phase: None,
     };
-    let mut lost = 0;
     for seed in 1..=60 {
         let (names, dead) = ours(&c, seed);
-        assert_eq!((names.len(), check(c.about, &dead, &names, &["PassPriority", "CastSpell: Think Twice"]).is_none() || check(c.about, &dead, &names, c.dead).is_none()), (3, true), "{names:?} {dead:?}");
-        lost += u32::from(dead.iter().filter(|x| **x).count() == 2);
+        assert_eq!((names.len(), check(c.about, &dead, &names, c.dead)), (3, None), "{names:?} {dead:?}");
     }
-    // One world alone would say so half the time, three an eighth.
-    assert!(lost <= 16, "called a loss with {lost} of 60 seeds");
 }
 
 /// A board of random cards on which seat 1 attacks seat 0 or has a burn spell at it, with
@@ -304,7 +301,7 @@ fn sure_losses_are_phases_on_random_boards() {
     let me = PlayerId(0);
     let (mut both, mut only_phase, mut only_here, mut asked, mut with_dead, mut skipped) = (0, 0, Vec::new(), 0, 0, std::collections::BTreeMap::<String, u32>::new());
     let mut troubles = Trouble::default();
-    let (mut played, mut alive, mut short, mut unseen, mut panics) = (0, 0, 0, Vec::new(), Vec::new());
+    let (mut played, mut alive, mut short, mut luck, mut unseen, mut panics) = (0, 0, 0, 0, Vec::new(), Vec::new());
     // 103807: four triggers of mine at once. 108146: over 400 questions.
     for seed in (from..from + n).chain([103_807, 108_146]) {
         let p: Position = serde_json::from_value(danger(seed)).expect("a position");
@@ -348,14 +345,15 @@ fn sure_losses_are_phases_on_random_boards() {
                 let Some(j) = x.iter().position(|n| n == name) else { return Err(format!("other options: {name} not in {x:?}")) };
                 out.push((name.clone(), theirs[j], ours[k]));
             }
-            // A sure loss on phase alone may have two reasons, both shown and not assumed:
-            // all options are lost, or 400 questions weren't enough here.
+            // A sure loss on phase alone may have three reasons, all shown and not assumed:
+            // all options are lost, 400 questions weren't enough here, or a card is drawn on
+            // the way that might have been another.
             if out.iter().any(|x| x.1 && !x.2) {
-                let mut lost = |budget| doom::lost(&world, &mut more, &b, step.as_ref(), budget, &mut trouble);
-                if !lost(400).iter().all(|x| *x) {
-                    let enough = lost(100_000);
+                let mut lost = |budget, lucky| doom::lost(&world, &mut more, &b, step.as_ref(), (budget, lucky), &mut trouble);
+                if !lost(400, false).iter().all(|x| *x) {
+                    let (enough, drawn) = (lost(100_000, false), lost(100_000, true));
                     for (k, x) in out.iter().enumerate().filter(|(_, x)| x.1 && !x.2) {
-                        if enough[k] { short += 1 } else { unseen.push(format!("{}: {}", p.name, x.0)) }
+                        if enough[k] { short += 1 } else if drawn[k] { luck += 1 } else { unseen.push(format!("{}: {}", p.name, x.0)) }
                     }
                 }
                 assert_eq!(trouble, Trouble::default());
@@ -385,7 +383,7 @@ fn sure_losses_are_phases_on_random_boards() {
             }
         }
     }
-    println!("{asked} boards, {with_dead} with a sure loss; dead options: {both} on both, {only_phase} on phase alone ({short} for want of questions), {} here alone; {alive} of them lived in {played} games; skipped {skipped:?}; {troubles:?}", only_here.len());
+    println!("{asked} boards, {with_dead} with a sure loss; dead options: {both} on both, {only_phase} on phase alone ({short} for want of questions, {luck} by a card drawn), {} here alone; {alive} of them lived in {played} games; skipped {skipped:?}; {troubles:?}", only_here.len());
     assert!(panics.is_empty(), "panics: {panics:?}");
     assert_eq!(alive, 0, "called dead and alive");
     assert!(both > 0 && troubles == Trouble::default());

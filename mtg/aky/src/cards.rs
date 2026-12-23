@@ -80,6 +80,9 @@ pub struct CardInfo {
     /// It may gain by a card more in a graveyard or a spell more cast
     /// (`floor::spent`). A card with several faces or levels: if one of them does.
     pub uses_spent: bool,
+    /// On the battlefield it may let its controller cast or play cards that aren't in their
+    /// hand (`floor::rules::may_answer`), by its words.
+    pub opens_zones: bool,
     /// Its power and toughness are counted, in every zone (CR 604.3). The engine counts
     /// on the battlefield alone; elsewhere the reader does.
     pub counted: Counted,
@@ -172,10 +175,11 @@ impl CardInfo {
             (Layout::Split, Some(&half)) => name(&pool.get(half).name),
             _ => full,
         };
-        let parts = d.faces.iter().chain(&d.stages).map(|&r| pool.get(r));
-        let uses_spent = std::iter::once(d).chain(parts).any(|d| text_uses_spent(&d.oracle_text));
+        let parts = || d.faces.iter().chain(&d.stages).map(|&r| pool.get(r));
+        let uses_spent = std::iter::once(d).chain(parts()).any(|d| text_uses_spent(&d.oracle_text));
+        let opens_zones = std::iter::once(d).chain(parts()).any(|d| opens_zones(&d.oracle_text));
         let basics = d.printed.as_ref().map_or(0, |c| basic_types(c)) | full.basic;
-        CardInfo { name: front, full, usable_there: usable_there(d), rule: d.self_cost.is_some() || d.target_cost.is_some() || d.cond_cost.is_some(), basics, mana_value: d.mana_cost.mana_value(), uses_spent, counted: counted(pool, d) }
+        CardInfo { name: front, full, usable_there: usable_there(d), rule: d.self_cost.is_some() || d.target_cost.is_some() || d.cond_cost.is_some(), basics, mana_value: d.mana_cost.mana_value(), uses_spent, opens_zones, counted: counted(pool, d) }
     }
 }
 
@@ -192,6 +196,13 @@ fn counted(pool: &CardPool, d: &CardDef) -> Counted {
 /// Bit k: it has the k-th basic land type (WUBRG).
 pub fn basic_types(c: &Characteristics) -> u8 {
     c.subtypes.iter().filter(|s| s.0 < 5).map(|s| 1u8 << s.0).fold(0, |a, b| a | b)
+}
+
+/// "You may cast instant and sorcery spells from the top of your library": who has that may
+/// answer with an empty hand.
+fn opens_zones(text: &str) -> bool {
+    let text = text.to_lowercase();
+    text.split(['\n', '.']).any(|s| ["may cast", "may play"].iter().any(|w| s.contains(w)) && ["library", "graveyard", "exile"].iter().any(|w| s.contains(w)))
 }
 
 /// phase's keywords Flashback, Escape, JumpStart, Aftermath, Disturb, Retrace,

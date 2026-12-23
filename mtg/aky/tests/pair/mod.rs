@@ -12,6 +12,7 @@ use engine::types::identifiers::ObjectId;
 use engine::types::player::PlayerId;
 use mtg_ai::floor::{self as phase, Effect, Outcome};
 use mtg_aky::act::Act;
+use mtg_aky::floor::against::both_floors;
 use mtg_aky::floor::{lookahead, rules, Trouble};
 use mtg_aky::layer::{Layer, Move, Status};
 use mtg_aky::support::Position;
@@ -140,6 +141,12 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
     if let (Some(there), Some(here)) = (seen.there, seen.here) {
         if q.ours.ask.waiting == Waiting::ChooseFromZoneChoice && seen.differs() == ["effect"] && (there.effect, here.effect) == (Effect::Hidden, Effect::Seen) {
             return Some("here the cards looked at are exiled once one is chosen, on phase before".into());
+        }
+        if let (Act::Cast(id), Effect::Seen, Effect::None) = (&o.act, there.effect, here.effect) {
+            // Cast from the hand it would lie in the graveyard, which neither counts.
+            if q.ours.obj(*id).is_some_and(|x| x.zone == Zone::Graveyard) {
+                return Some("a card cast from the graveyard is exiled, which phase counts as something seen".into());
+            }
         }
         if there.effect == Effect::Hidden && here.effect == Effect::None {
             // What the last resolution left behind is cleared by the next one, and phase's
@@ -564,4 +571,48 @@ fn walk(a: &serde_json::Value, b: &serde_json::Value, at: u8, path: &str, skip: 
 
 fn short(v: &serde_json::Value) -> String {
     v.to_string().chars().take(90).collect()
+}
+
+/// Both floors, each with everything of its own, at a question of both engines: what each
+/// bans, plays and advises must be the same but for the deliberate differences
+/// (`against::certain`). Where it isn't, the look-aheads of the options are compared: those
+/// that differ have to be explained, and `differ` gets what isn't. `log`: what led here.
+pub fn whole(b: &Pair, q: &Question, at: &str, log: &str, count: &mut Count, differ: &mut Vec<String>) {
+    let s = match both_floors(&b.p, &b.there, &b.here, true) {
+        Ok(s) => s,
+        Err(e) => return *count.entry(format!("no two verdicts: {}", e.split(':').next().unwrap_or(""))).or_default() += 1,
+    };
+    *count.entry("questions".into()).or_default() += 1;
+    let what = |x: &String| x.rsplitn(3, ' ').take(2).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" ");
+    for (who, list) in [("phase", &s.phase), ("here", &s.here)] {
+        list.iter().for_each(|x| *count.entry(format!("{who}: {}", what(x))).or_default() += 1);
+    }
+    s.trouble.iter().for_each(|(t, n)| *count.entry(format!("TROUBLE {t}")).or_default() += u64::from(*n));
+    if s.phase == s.here {
+        return;
+    }
+    let (x, y): (Vec<_>, Vec<_>) = (s.phase.iter().filter(|x| !s.here.contains(x)).collect(), s.here.iter().filter(|x| !s.phase.contains(x)).collect());
+    let mut kinds: Vec<String> = x.iter().map(|x| format!("phase {}", what(x))).chain(y.iter().map(|x| format!("here {}", what(x)))).collect();
+    kinds.sort();
+    kinds.dedup();
+    let (mut whys, mut open) = (Vec::new(), Vec::new());
+    for o in &q.options {
+        let seen = b.look(q, o);
+        if !seen.differs().is_empty() {
+            match explained(b, q, o, &seen, &format!("{log}; {}", o.words)) {
+                Some(why) => whys.push(why),
+                None => open.push(format!("{}: {:?}\n    phase {:?}\n    here  {:?}", o.words, seen.differs(), seen.there, seen.here)),
+            }
+        }
+    }
+    if !q.single.is_empty() {
+        whys.push("an option only one of them has".into());
+    }
+    whys.sort();
+    whys.dedup();
+    let certain = kinds.iter().any(|k| !k.contains(" leans "));
+    *count.entry(format!("{} verdict: {} | {}", if certain { "ANOTHER CERTAIN" } else { "another" }, kinds.join(", "), if whys.is_empty() { "no reason known".into() } else { whys.join(" + ") })).or_default() += 1;
+    if whys.is_empty() || !open.is_empty() {
+        differ.push(format!("{at}, seat {}, turn {}, {:?} {}: only phase {x:?}, only here {y:?}, {whys:?}\n  {}\n  after {}", q.me, q.ours.turn, q.ours.step, q.ours.ask.waiting.name(), open.join("\n  "), log.split("; ").collect::<Vec<_>>().into_iter().rev().take(5).rev().collect::<Vec<_>>().join("; ")));
+    }
 }

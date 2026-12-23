@@ -13,7 +13,7 @@
 //! had in them.
 //!
 //! Needs MTG_FORMAT and the card data (README). GAMES: how many (300), GAME: this one
-//! alone, in words, FROM: the first. FILE: positions to start from, one a line, in place of
+//! alone, in words, FROM: the first. VERDICTS=N: at one question of N both floors judge, too. FILE: positions to start from, one a line, in place of
 //! the random boards (the record's `code/reader/positions.py` makes them).
 //! `cargo test --release -p mtg-aky -j 4 --test games -- --include-ignored --nocapture`.
 #![recursion_limit = "1024"]
@@ -44,6 +44,8 @@ use rand_chacha::ChaCha8Rng;
 
 #[path = "walk/both.rs"]
 mod both;
+#[allow(dead_code)] // `floor.rs` uses the rest
+mod pair;
 mod walk;
 
 use both::{board, format, Both, Cards, Seen, Stop};
@@ -90,12 +92,34 @@ struct Game {
     /// Triggers of one card were put in an order, which no number tells apart (Quilled
     /// Greatwurm's, each with another creature and amount).
     vague: bool,
+    /// At which questions both floors are asked ([`verdicts`]), what they said and where they
+    /// differ without a known reason.
+    other: ChaCha8Rng,
+    said: pair::Count,
+    differ: Vec<String>,
 }
+
+/// VERDICTS=N: at one question of N both floors are asked, each on its own engine.
+fn verdicts() -> Option<u32> {
+    static N: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
+    *N.get_or_init(|| std::env::var("VERDICTS").ok().map(|n| n.parse().expect("a number")))
+}
+
+/// What [`verdicts`] came to in all games.
+static SAID: Mutex<(pair::Count, Vec<String>)> = Mutex::new((pair::Count::new(), Vec::new()));
 
 /// FILE: positions to start from, one a line, in place of random boards.
 fn lines() -> &'static [String] {
     static L: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     L.get_or_init(|| std::env::var("FILE").map_or(Vec::new(), |f| std::fs::read_to_string(f).expect("FILE").lines().map(String::from).collect()))
+}
+
+impl Drop for Game {
+    fn drop(&mut self) {
+        let mut all = SAID.lock().unwrap();
+        std::mem::take(&mut self.said).into_iter().for_each(|(k, n)| *all.0.entry(k).or_default() += n);
+        all.1.append(&mut self.differ);
+    }
 }
 
 impl Game {
@@ -118,7 +142,7 @@ impl Game {
         let mut b = Both::new(p).map_err(|e| Stop::Wrong(vec![e]))?;
         settle_there(&mut b.there).map_err(other)?;
         walk::settle(&mut b.here.engine).map_err(other)?;
-        Ok(Game { b, r, log: Vec::new(), tell: std::env::var("GAME").is_ok(), seen: None, owed: Vec::new(), vague: false })
+        Ok(Game { b, r, log: Vec::new(), tell: std::env::var("GAME").is_ok(), seen: None, owed: Vec::new(), vague: false, other: ChaCha8Rng::seed_from_u64(seed ^ 0xF100), said: pair::Count::new(), differ: Vec::new() })
     }
 
     /// One of phase's acts with our numbers.
@@ -333,6 +357,9 @@ impl Game {
         self.seen = Some(s);
         let theirs = self.seen.as_ref().expect("just seen").theirs.clone();
         self.owed.clear();
+        if verdicts().is_some_and(|n| self.other.random_ratio(1, n)) {
+            self.verdicts(seed);
+        }
 
         if let Some(d) = &theirs.declare {
             return self.declare(&theirs, d.blocking);
@@ -369,6 +396,16 @@ impl Game {
         }
         self.step_there(action)?;
         self.settle_here()
+    }
+
+    /// Both floors' verdicts at this question, on copies.
+    fn verdicts(&mut self, seed: u64) {
+        let mut b = pair::Pair { p: self.b.p.clone(), there: self.b.there.clone(), here: self.b.here.clone() };
+        match b.question() {
+            Ok(Some(q)) => pair::whole(&b, &q, &format!("game {seed}"), &self.log.join("; "), &mut self.said, &mut self.differ),
+            Ok(None) => {}
+            Err(e) => *self.said.entry(format!("no two verdicts: {}", e.split(':').next().unwrap_or(""))).or_default() += 1,
+        }
     }
 
     fn declare(&mut self, theirs: &View, blocking: bool) -> Result<(), Stop> {
@@ -542,5 +579,9 @@ fn games_read_the_same() {
     stops.iter().for_each(|(k, n)| println!("{n:6}  {k}"));
     println!("{} views compared, with", met.iter().filter(|(k, _)| k.starts_with("ask ")).map(|(_, n)| n).sum::<u32>());
     met.iter().for_each(|(k, n)| println!("{n:8}  {k}"));
+    let said = SAID.lock().unwrap();
+    println!("{}", said.1.join("\n"));
+    said.0.iter().for_each(|(k, n)| println!("{n:8}  {k}"));
+    assert!(said.1.is_empty() && !said.0.keys().any(|k| k.starts_with("TROUBLE")), "{} verdicts differ", said.1.len());
     assert!(wrong.is_empty(), "{} of {} games differ\n{}", wrong.len(), to - from, wrong.join("\n"));
 }

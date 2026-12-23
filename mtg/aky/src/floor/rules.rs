@@ -9,8 +9,9 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use mtg_ai::combat::Declaration;
 use mtg_ai::floor::{combat_step, keeps, Effect, Outcome, Verdict, Why};
 
-use super::{doom, lookahead, spent, Scene, Trouble};
+use super::{doom, lookahead, numbers, spent, Scene, Trouble};
 use crate::act::Act;
+use crate::cards::cards;
 use crate::layer::Layer;
 use crate::speed::mix;
 use crate::view::{Obj, Step, Types, View, Zone};
@@ -26,9 +27,11 @@ pub trait Ahead {
     fn wins_anyway(&mut self, i: usize) -> bool;
     /// `lookahead::wins_surely`. phase takes `wins_anyway` for certain.
     fn wins_surely(&mut self, i: usize) -> bool;
-    /// Asked of an option that does nothing: whether a card it spends may be of use to me
-    /// all the same (`spent.rs`). phase doesn't ask.
+    /// Asked of an option that does nothing: whether what it spends or what happens on the
+    /// way may be of use to me all the same (`spent.rs`). phase doesn't ask.
     fn of_use(&mut self, view: &View, i: usize) -> bool;
+    /// `numbers::undisturbed`. phase doesn't ask.
+    fn undisturbed(&mut self) -> bool;
     /// `lookahead::castable_after`.
     fn castable_after(&mut self, land: usize) -> Option<usize>;
     /// `doom::doomed`, one per option.
@@ -37,8 +40,10 @@ pub trait Ahead {
 
 /// The verdict and what went wrong. In order:
 ///
-/// - A step: `mtg_ai::floor::combat_step(d, by_numbers(..))`; when blocking and
-///   it leans at all, options doom calls dead are struck (`Survive`).
+/// - A step: `mtg_ai::floor::combat_step`. An attack is played by force only if it kills
+///   however it is blocked ([`lethal`]). Of blocks the numbers are advice: a first
+///   striker may stop a creature with trample or double strike they count as through.
+///   Where they lean at all, options doom calls dead are struck (`Survive`).
 /// - By `view.ask.waiting`: MulliganDecision; Priority; TargetSelection and
 ///   TriggerTargetSelection; up to 12 options of ModeChoice, AbilityModeChoice,
 ///   ChooseXValue, OptionalCostChoice, OptionalEffectChoice as targets are.
@@ -49,15 +54,21 @@ pub trait Ahead {
 /// A world is dealt when the first rule needs one, once per decision, seed
 /// `scene.seed`. (phase asks beforehand, `needs_world`; the verdict is the same.)
 pub fn judge(scene: &Scene) -> (Verdict, Trouble) {
-    let mut ahead = Worlds { scene, world: None, trouble: Trouble::default() };
+    judge_in(scene, None)
+}
+
+/// [`judge`] in this world, if one is given (for the checks: the same hidden cards as phase's).
+pub fn judge_in(scene: &Scene, world: Option<Layer>) -> (Verdict, Trouble) {
+    let mut ahead = Worlds { scene, world: world.map(Some), trouble: Trouble::default() };
     let v = decide(scene.view, scene.step, &mut ahead);
     (v, ahead.trouble)
 }
 
 /// Whether what option `i` spends for nothing may still be of use ([`Ahead::of_use`]), for
-/// the checks: phase strikes such an option, we advise against it.
-pub fn of_use(scene: &Scene, i: usize) -> bool {
-    Worlds { scene, world: None, trouble: Trouble::default() }.of_use(scene.view, i)
+/// the checks: phase strikes such an option, we advise against it. `world`: as in
+/// [`judge_in`].
+pub fn of_use(scene: &Scene, i: usize, world: Option<Layer>) -> bool {
+    Worlds { scene, world: world.map(Some), trouble: Trouble::default() }.of_use(scene.view, i)
 }
 
 /// The rules on a view, with the look-aheads of `ahead`.
@@ -68,8 +79,7 @@ pub fn decide(view: &View, step: Option<&Declaration>, ahead: &mut dyn Ahead) ->
         return v;
     }
     if let Some(d) = step {
-        let hit = if d.is_block() { view.me } else { view.opp() };
-        combat_step(d, by_numbers(view, hit), &mut v);
+        combat_step(d, lethal(view, d) && ahead.undisturbed(), &mut v);
         if d.is_block() && !v.leans.is_empty() {
             strike_all(&ahead.doomed(), Why::Survive, &mut v);
         }
@@ -95,6 +105,12 @@ pub fn decide(view: &View, step: Option<&Declaration>, ahead: &mut dyn Ahead) ->
         v.struck.clear();
     }
     v
+}
+
+/// Whether everybody attacking kills for certain: the damage goes by the numbers, and
+/// no block gets it below the life they have.
+pub fn lethal(view: &View, d: &Declaration) -> bool {
+    !d.is_block() && by_numbers(view, view.opp()) && !may_answer(view, view.opp()) && numbers::surely_lethal(view, d)
 }
 
 fn strike_all(dead: &[bool], why: Why, v: &mut Verdict) {
@@ -205,7 +221,7 @@ fn priority(view: &View, ahead: &mut dyn Ahead, v: &mut Verdict) {
 /// Option `i` wins: certain only if the opponent can't answer it and no hidden card and no
 /// chance has a part in it.
 fn wins(view: &View, i: usize, ahead: &mut dyn Ahead, v: &mut Verdict) {
-    if can_answer(view, view.opp()) || !ahead.wins_surely(i) {
+    if may_answer(view, view.opp()) || !ahead.wins_surely(i) {
         v.prefer(i, view.options.len(), Why::Wins);
     } else {
         v.force(i, Why::Wins);
@@ -229,12 +245,13 @@ fn targets(view: &View, ahead: &mut dyn Ahead, v: &mut Verdict) {
         v.lean(i, Why::Harmful);
     }
     // A choice that makes the spell do nothing (X = 0, a target it can't affect) is
-    // struck while one that does something, and costs neither board nor life, is
+    // advised against while one that does something, and costs neither board nor life, is
     // left. With the spell already on the stack there is no "before" to compare with,
     // so a target or X that leaves the board's value where it is counts as nothing when
     // another one raises it. An offer that costs mana, cards or counters is the seat's
-    // to refuse. (No card is spent here that isn't with the other options, too: while a
-    // spell is cast nothing is ever called nothing, and a card that goes otherwise shows.)
+    // to refuse. Never a ban, as it is on phase: which choice is better is no fact. An
+    // Equipment may be better off where it is than on a creature that is tapped, and X = 0
+    // leaves mana for something else.
     let w = view.ask.waiting;
     let offer = matches!(w, Waiting::OptionalEffectChoice | Waiting::OptionalCostChoice);
     let free = |o: &Outcome| o.board >= now - 0.01 && !(offer && o.paid);
@@ -246,9 +263,7 @@ fn targets(view: &View, ahead: &mut dyn Ahead, v: &mut Verdict) {
     }
     for (i, o) in outs.iter().enumerate() {
         let Some(o) = o else { continue };
-        if o.nothing && o.effect == Effect::None {
-            v.strike(i, Why::Nothing);
-        } else if o.nothing || raises && (o.best - now).abs() < 0.01 {
+        if o.nothing || raises && (o.best - now).abs() < 0.01 {
             v.lean(i, Why::Nothing);
         }
     }
@@ -299,6 +314,20 @@ pub fn can_answer(view: &View, seat: u8) -> bool {
         Zone::Exile => o.owner == seat && (o.face_down || o.usable_there || o.permitted),
         _ => false,
     })
+}
+
+/// [`can_answer`] and what it leaves out, for what has to be certain: with an empty hand a
+/// seat may still cast the top card of its library, or turn up a creature that lies face down
+/// (CR 116.2b).
+pub fn may_answer(view: &View, seat: u8) -> bool {
+    // A token without a card of its name does what it does by a `rule`.
+    let opens = |o: &Obj| cards().named(o.name.text).map_or(!o.token || o.rule, |c| cards().card(c).opens_zones);
+    can_answer(view, seat)
+        || view.objs.iter().any(|o| match o.zone {
+            Zone::Battlefield => o.controller == seat && (o.face_down || opens(o)),
+            Zone::Command => o.owner == seat,
+            _ => false,
+        })
 }
 
 /// Whether combat damage to `seat` goes by the numbers: it can't answer, there is
@@ -373,8 +402,12 @@ impl Ahead for Worlds<'_> {
 
     fn of_use(&mut self, view: &View, i: usize) -> bool {
         // What can't be told counts as "may be".
-        let leaves = |s: &Scene, w: &Layer, t: &mut Trouble| lookahead::leaves_a_card(w, s.view.me, &w.options()[i].mv, s.view.options[i].subject(), t);
-        spent::of_use(view) && self.with(leaves).flatten().unwrap_or(true)
+        let left = |s: &Scene, w: &Layer, t: &mut Trouble| lookahead::leaves_behind(w, s.view.me, &w.options()[i].mv, s.view.options[i].subject(), t);
+        self.with(left).flatten().is_none_or(|(spends, traces)| spent::of_use(view, spends, traces))
+    }
+
+    fn undisturbed(&mut self) -> bool {
+        numbers::undisturbed(crate::eng::shown(&self.scene.layer.engine))
     }
 
     fn castable_after(&mut self, land: usize) -> Option<usize> {
@@ -410,6 +443,7 @@ mod tests {
         only_here: bool,
         by_luck: bool,
         of_use: bool,
+        shielded: bool,
         casts: Vec<Option<usize>>,
         dead: Vec<bool>,
         asked: usize,
@@ -431,6 +465,9 @@ mod tests {
         }
         fn of_use(&mut self, _view: &View, _i: usize) -> bool {
             self.of_use
+        }
+        fn undisturbed(&mut self) -> bool {
+            !self.shielded
         }
         fn castable_after(&mut self, land: usize) -> Option<usize> {
             self.casts[land]
@@ -558,7 +595,7 @@ mod tests {
     }
 
     #[test]
-    fn a_target_that_changes_nothing_is_struck_beside_one_that_does() {
+    fn a_target_that_changes_nothing_is_advised_against_beside_one_that_does() {
         let bear = |id, seat| Obj { power: 2, toughness: 2, ..card(id, "Bear", Types::CREATURE, Zone::Battlefield, seat) };
         let mut v = main_phase(vec![bear(1, 0), bear(2, 1), bear(3, 1)], vec![1, 2, 3].into_iter().map(|k| Act::Target(Some(crate::act::Tgt::Card(Id(k))))).chain([Act::Cancel]).collect());
         v.ask.waiting = Waiting::TargetSelection;
@@ -567,7 +604,7 @@ mod tests {
         let at = |x| Outcome { best: x, board: x, ..PLAIN };
         let (own, kills, nothing) = (at(-8.0), Outcome { gains: true, ..at(0.0) }, Outcome { best: -4.0, board: -4.0, ..NOTHING });
         let (a, o) = told(&v, Told { outs: vec![Some(own), Some(kills), Some(nothing), None], ..Told::default() });
-        assert_eq!((a.asked, o.struck, o.leans), (3, vec![(2, Why::Nothing)], vec![(0, Why::Harmful)]));
+        assert_eq!((a.asked, o.struck, o.leans), (3, vec![], vec![(0, Why::Harmful), (2, Why::Nothing)]));
         // All of them bad: nothing to say.
         let o = told(&v, Told { outs: vec![Some(own), Some(own), Some(own), None], ..Told::default() }).1;
         assert_eq!((o.struck.len(), o.leans.len()), (0, 0));
@@ -578,7 +615,7 @@ mod tests {
     #[test]
     fn an_offer_that_costs_something_may_be_refused() {
         let mut v = main_phase(vec![], vec![Act::Optional(true), Act::Optional(false)]);
-        let ask = |v: &View, paid| told(v, Told { outs: vec![Some(Outcome { paid, ..PLAIN }), Some(NOTHING)], ..Told::default() }).1.struck;
+        let ask = |v: &View, paid| told(v, Told { outs: vec![Some(Outcome { paid, ..PLAIN }), Some(NOTHING)], ..Told::default() }).1.leans;
         for w in [Waiting::OptionalEffectChoice, Waiting::OptionalCostChoice] {
             v.ask.waiting = w;
             assert_eq!((ask(&v, true), ask(&v, false)), (vec![], vec![(1, Why::Nothing)]), "{w:?}");
@@ -628,6 +665,13 @@ mod tests {
         let mut held = base.clone();
         held.players[1].hand = 1;
         assert!(can_answer(&held, 1) && !can_answer(&held, 0));
+        // What has to be certain counts more: who may cast from a library, a card face down that
+        // may be turned up, an emblem.
+        assert!(!may_answer(&base, 1) && may_answer(&held, 1));
+        let field = |seat| card(2, "Precognition Field", 0, Zone::Battlefield, seat);
+        assert!(!can_answer(&with(field(1)), 1) && may_answer(&with(field(1)), 1) && !may_answer(&with(field(0)), 1));
+        assert!(may_answer(&with(Obj { face_down: true, ..card(2, "Forest", Types::CREATURE, Zone::Battlefield, 1) }), 1));
+        assert!(may_answer(&with(card(2, "Emblem", 0, Zone::Command, 1)), 1) && !may_answer(&with(card(2, "Emblem", 0, Zone::Command, 0)), 1));
         // A rule of its own on either side, or an emblem.
         assert!(!by_numbers(&with(Obj { rule: true, ..card(2, "x", Types::CREATURE, Zone::Battlefield, 0) }), 1));
         assert!(!by_numbers(&with(card(2, "x", 0, Zone::Command, 0)), 1));
