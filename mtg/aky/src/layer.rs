@@ -224,6 +224,9 @@ pub enum Status {
     Over(Option<u8>),
     /// More engine steps than allowed since the start (`settle`'s `most`).
     TooLong,
+    /// An effect was cut short because it made more tokens than a game may have objects
+    /// (`caps::objects`): what is there now isn't Magic, and the game is to end.
+    TooMany,
 }
 
 /// Other numbers for the cards than the engine's own, for tests: phase's.
@@ -317,6 +320,9 @@ impl Layer {
                 StepResult::Over(GameResult::Draw) => return Status::Over(None),
                 StepResult::Decision(d) => d,
             };
+            if self.engine.state().tokens_cut {
+                return Status::TooMany;
+            }
             let ask = Status::Ask(d.player.0);
             if self.opts.is_some() {
                 return ask;

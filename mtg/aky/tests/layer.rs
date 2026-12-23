@@ -683,7 +683,7 @@ mod games {
             match l.settle(20_000) {
                 Status::Ask(seat) => assert_eq!(Some(seat), eng::seat(&l.engine)),
                 Status::Over(_) => break,
-                Status::TooLong => {
+                Status::TooLong | Status::TooMany => {
                     seen.unended += 1;
                     break;
                 }

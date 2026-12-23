@@ -24,13 +24,13 @@ pub use antikythera_core::state::Unforeseen;
 /// must be false.
 pub fn start(pool: Arc<CardPool>, config: &GameConfig, starter: PlayerId) -> Engine {
     debug_assert!(!config.logging);
-    Engine::new_with(pool, config, &EngineOptions { starting_player: Some(starter), lazy_combat: true })
+    Engine::new_with(pool, config, &EngineOptions { starting_player: Some(starter), lazy_combat: true, most_objects: most_objects() })
 }
 
 /// The same from a position; `setup.active_player` starts.
 pub fn start_from(pool: Arc<CardPool>, setup: &Setup) -> Engine {
     debug_assert!(!setup.logging);
-    Engine::from_setup_with(pool, setup, &EngineOptions { starting_player: None, lazy_combat: true })
+    Engine::from_setup_with(pool, setup, &EngineOptions { starting_player: None, lazy_combat: true, most_objects: most_objects() })
 }
 
 /// What the players see now: read everything from this, never step from it.
@@ -358,4 +358,9 @@ pub(crate) mod tests {
         let r = resolving(&e).expect("the spell resolves");
         assert_eq!(shown(&e).name_of(r), "Heraldic Banner");
     }
+}
+
+/// Where the engine stops making tokens (`Status::TooMany`): the limit of a game.
+fn most_objects() -> Option<u32> {
+    u32::try_from(crate::game::caps::objects()).ok()
 }

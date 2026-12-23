@@ -202,6 +202,8 @@ fn take(l: &mut Layer, mv: &Move, trouble: &mut Trouble) -> bool {
 /// None: a line without end.
 fn settle(l: &mut Layer, trouble: &mut Trouble) -> Option<Status> {
     match l.settle(STEPS) {
+        // More tokens than a game may have: the game ends there undecided, no outcome.
+        Status::TooMany => None,
         Status::TooLong => {
             trouble.add("look-ahead: a line without end");
             None
@@ -446,7 +448,7 @@ impl Explorer<'_, '_> {
         *picks = usize::from(picked.as_ref().is_some_and(last));
         for _ in 0..ROUNDS {
             let seat = match settle(&mut l, self.trouble) {
-                None | Some(Status::TooLong) => return self.lost(),
+                None | Some(Status::TooLong | Status::TooMany) => return self.lost(),
                 Some(Status::Over(winner)) => return Line::Ends(self.end(&l, Some(winner), clean)),
                 Some(Status::Ask(seat)) => seat,
             };

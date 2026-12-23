@@ -233,7 +233,7 @@ fn lives(world: &Layer, step: Option<&mtg_ai::combat::Declaration>, k: usize, r:
     for _ in 0..500 {
         let seat = match l.settle(20_000) {
             Status::Over(winner) => return winner != Some(1),
-            Status::TooLong => return true,
+            Status::TooLong | Status::TooMany => return true,
             Status::Ask(seat) => seat,
         };
         let v = from_aky::view(&l, &Default::default());

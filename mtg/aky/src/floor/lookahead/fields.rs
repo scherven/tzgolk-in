@@ -64,7 +64,7 @@ fields! { of_state, GameState, "GameState";
     elsewhere turn_number step players objects battlefield replacements exile_casts restricted_pool result;
     book
         // The program's own.
-        pool version cversion sba_dirty cache mana_cache tap_epoch casting_face spare_options lazy_combat logging log unforeseen shown rng flow mid
+        pool version cversion sba_dirty cache mana_cache tap_epoch casting_face spare_options lazy_combat most_objects tokens_cut logging log unforeseen shown rng flow mid
         next_serial dealt_cards next_timestamp batch_from batch_kind resolution_number doing_once token_pt
         // Whose turn it is to act, and what is on the stack: a line ends with nothing there.
         active_player starting_player starting_life priority consecutive_passes stack pending_triggers entering entering_chosen watch_chosen

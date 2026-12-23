@@ -54,7 +54,7 @@ fn game(decks: &[(Vec<String>, Vec<CardRef>)], k: u64, check: bool, sum: &mut Su
     let two = [pick(k), pick(k ^ 0xABCD)];
     let lists = two.map(|d| from_aky::deck(&d.0));
     let config = GameConfig { decks: two.map(|d| d.1.clone()).to_vec(), starting_life: 20, seed: k, logging: false, sideboards: Vec::new() };
-    let options = EngineOptions { starting_player: None, lazy_combat: false };
+    let options = EngineOptions { starting_player: None, lazy_combat: false, most_objects: None };
     let mut l = Layer::new(Engine::new_with(cards().pool.clone(), &config, &options));
     for step in 0..20_000 {
         let StepResult::Decision(d) = l.engine.current() else { return };

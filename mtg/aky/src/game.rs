@@ -399,6 +399,10 @@ impl AkyGame {
             let objects = state.objects.len();
             let seat = match status {
                 Status::Ask(seat) => seat,
+                Status::TooMany => {
+                    self.stop("object_cap", serde_json::json!({"objects": objects, "limit": caps::objects(), "tokens_cut": true}));
+                    return None;
+                }
                 Status::TooLong => {
                     self.stop("step_cap", serde_json::json!({"limit": caps::STEPS}));
                     return None;
