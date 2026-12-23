@@ -408,7 +408,8 @@ fn random_boards_come_out_alike() {
         differ.lock().unwrap().extend(d);
         short.lock().unwrap().extend(e);
     };
-    std::thread::scope(|s| (0..2).for_each(|_| drop(s.spawn(work))));
+    // As much stack as in games: phase's look-ahead overflows the 2 MB a thread gets by itself.
+    std::thread::scope(|s| (0..2).for_each(|_| drop(std::thread::Builder::new().stack_size(256 << 20).spawn_scoped(s, work).expect("a thread"))));
     let (counts, stops, differ) = (counts.into_inner().unwrap(), stops.into_inner().unwrap(), differ.into_inner().unwrap());
     println!("{}", differ.join("\n"));
     println!("cut short:\n{}", short.into_inner().unwrap().join("\n"));

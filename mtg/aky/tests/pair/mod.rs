@@ -154,7 +154,7 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
             // phase counts what it notes on the card used: its mode, its leave to come at any time,
             // and the turn a card was discarded in.
             let split = q.ours.ask.waiting == Waiting::AssignCombatDamage;
-            let noted = |c: &str| c.starts_with("at ") || split && c.starts_with(".combat:") || [".chosen_modes:", ".cast_timing_permission:", ".played_from_zone:", ".discarded_turn:", ".player_actions_this_way:", ".resolving_modal_instruction:", ".departed_stack_spells:", ".pending_trigger_order:", ".pending_trigger_construction_priority_recipient:", ".completed_hidden_search_audiences:"].iter().any(|n| c.contains(n));
+            let noted = |c: &str| c.starts_with("at ") || split && c.starts_with(".combat:") || [".chosen_modes:", ".cast_timing_permission:", ".cost_x_paid:", ".played_from_zone:", ".discarded_turn:", ".player_actions_this_way:", ".resolving_modal_instruction:", ".departed_stack_spells:", ".pending_trigger_order:", ".pending_trigger_construction_priority_recipient:", ".completed_hidden_search_audiences:"].iter().any(|n| c.contains(n));
             if changes(&clean, q, o).iter().all(|c| noted(c)) {
                 return Some("phase: what it notes on a card counts as changed".into());
             }
@@ -179,6 +179,9 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
         let paid = matches!(o.act, Act::Activate { .. } | Act::Cast { .. });
         if after.play(o).is_ok() && (after.tapped_lands(paid) || after.question().is_err_and(|e| e.contains("tapped for mana"))) {
             return Some("other lands are tapped for it, and what can be done with the rest differs".into());
+        }
+        if there.wins && here.wins && seen.differs() == ["effect"] {
+            return Some("both win, by another line: with an answer of one's own a line tells no effect".into());
         }
         if seen.differs() == ["paid"] {
             return Some("two ways equally good, and only one of them costs a card".into());
@@ -214,7 +217,8 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
     }
     APART.iter().find_map(|(n, why, answers)| {
         let at = |z: &[Zone]| objs.iter().any(|x| x.name.text == *n && z.contains(&x.zone));
-        if said.contains(n) || at(&[Zone::Stack]) {
+        let waits = b.there.stack.iter().any(|e| b.there.objects.get(&e.source_id).is_some_and(|x| x.name.as_str() == *n));
+        if said.contains(n) || at(&[Zone::Stack]) || waits {
             Some(format!("{n}: {why}"))
         } else if *answers && (at(&[Zone::Hand, Zone::Battlefield]) || q.theirs.opp_hand.iter().any(|x| x.text == *n)) {
             Some(format!("{n} may be the answer: {why}"))
