@@ -25,6 +25,10 @@ only in P | cast Imprisoned in the Moon | Inspiring Paladin
 only in P | cast Imprisoned in the Moon | Gnarlid Colony
 both differ | trample | Imprisoned in the Moon; Gnarlid Colony
 both differ | trample | Witness Protection; Gnarlid Colony
+only in P | trample | Witness Protection; Gnarlid Colony
+only in A | trample | Witness Protection; Gnarlid Colony
+only in P | trample | Imprisoned in the Moon; Gnarlid Colony
+only in A | trample | Imprisoned in the Moon; Gnarlid Colony
 only in P | cast Witness Protection
 start differs | [trample] | Gnarlid Colony; Witness Protection
 start differs | [trample] | Gnarlid Colony; Imprisoned in the Moon
@@ -47,6 +51,7 @@ both differ | activate Food | Dreadwing Scavenger
 both differ | Billowing Shriekmass | Billowing Shriekmass; Rite of the Dragoncaller
 both differ | Billowing Shriekmass | Billowing Shriekmass; Fake Your Own Death
 both differ | Billowing Shriekmass | Billowing Shriekmass; Self-Reflection
+both differ | Billowing Shriekmass | Billowing Shriekmass; Involuntary Employment
 # phase wrong: activated without a legal target (the opponent has hexproof)
 option only in P | activate Midnight Snack | Crystal Barricade
 phase problem | activate Midnight Snack | Crystal Barricade
@@ -68,6 +73,7 @@ both differ | PayOrCounter | Thousand-Year Storm; Tolarian Terror
 # phase wrong: the legend rule doesn't offer every legendary permanent of the same name
 only in A | cast Witness Protection
 only in A | cast Embercleave | Embercleave
+only in A | LegendRule | Abyssal Harvester; Electroduplicate
 # phase wrong: an Equipment that protection made fall off still gives its bonus
 both differ | Akroma's Memorial | Embercleave
 # phase wrong: Giada doesn't count for creatures put in by Rise of the Dark Realms
@@ -78,6 +84,8 @@ only in A | cast Quilled Greatwurm from Graveyard
 only in P | cast Imprisoned in the Moon | High Fae Trickster
 # phase wrong: damage prevented and doubled still kills
 both differ | cast Fiery Annihilation | Crystal Barricade; Twinflame Tyrant
+# phase wrong: after an Aura came back and its owner chose what it enchants, that player has priority, not the active one (CR 117.3b)
+options differ | activate Scavenging Ooze | Banishing Light; Blanchwood Armor
 # Tester: which card the Sphinx gave flashback doesn't show in the text of a state
 options differ | from Graveyard | Sphinx of Forgotten Lore
 # Payment: Bloom Tender makes two or more mana, Paradise Druid loses hexproof
@@ -86,11 +94,51 @@ both differ | hexproof | Paradise Druid
 both differ | Treasure token | Elvish Archdruid
 both differ | Treasure token | Bloom Tender
 both differ | tapped | Imprisoned in the Moon
-# Antikythera pays the cheapest of two flashback costs (KNOWN-ISSUES.md), phase asks
-paid amount | from Graveyard | Sphinx of Forgotten Lore
 # Payment: which land or creature was tapped for mana decides whether it can attack or fly on
 both differ | Soulstone Sanctuary | Soulstone Sanctuary
 both differ | cast Mischievous Pup | Imprisoned in the Moon
 only in P | cast Mischievous Pup | Imprisoned in the Moon
 only in P | cast Broken Wings | Imprisoned in the Moon
 both differ | cast Broken Wings | Imprisoned in the Moon
+# Payment: phase taps Ruby for Zimone though Bloom Tender makes both colours, so Ruby can't block
+both differ, none shared | activate Zimone, Paradox Sculptor | Bloom Tender; Ruby, Daring Tracker
+# Payment: Scavenging Ooze's {G} from the Elf that should block
+only in A | activate Scavenging Ooze | Scavenging Ooze; Elvish Archdruid
+# phase 8: a sacrificed or destroyed token counts as a card in the graveyard
+both differ | activate Food | Billowing Shriekmass
+both differ | Dreadwing Scavenger | Bake into a Pie; Stroke of Midnight
+both differ | Dreadwing Scavenger | Brass's Bounty
+# phase asks for the ward cost though the spell is already countered: a payment for nothing
+paid amount | cast Refute | Cackling Prowler
+# phase merges legends that look alike
+only in A | LegendRule | Good-Fortune Unicorn
+only in A | LegendRule | Abyssal Harvester; Self-Reflection
+# phase 5: Dreadwing Scavenger keeps +1/+1 under Witness Protection
+both differ | Legitimate Businessperson | Dreadwing Scavenger; Witness Protection
+# Payment: phase taps one source more than the two spells cost (11 sources, 10 mana)
+paid amount | cast Billowing Shriekmass | Secluded Courtyard; Shivan Dragon
+paid amount | cast Seismic Rupture | Secluded Courtyard; Llanowar Elves
+paid amount | cast Involuntary Employment | Secluded Courtyard; Llanowar Elves
+# phase leaves out most piles of Curator and most orders of a surveil, also for a copy of Curator
+only in A | cast Self-Reflection | Curator of Destinies
+only in A | cast Electroduplicate | Curator of Destinies
+# phase 24: an empty draw survived with Herald counts again once Herald is gone
+both differ | winner | Herald of Eternal Dawn; Consuming Aberration
+# phase 14: ward doesn't see a copy
+only in P | cast | Thousand-Year Storm; Sire of Seven Deaths
+only in A | cast | Thousand-Year Storm; Sire of Seven Deaths
+both differ | cast | Thousand-Year Storm; Sire of Seven Deaths
+only in P | cast | Thousand-Year Storm; Koma, World-Eater
+only in A | cast | Thousand-Year Storm; Koma, World-Eater
+both differ | cast | Thousand-Year Storm; Koma, World-Eater
+only in P | cast | Thousand-Year Storm; Zul Ashur, Lich Lord
+only in A | cast | Thousand-Year Storm; Zul Ashur, Lich Lord
+both differ | cast | Thousand-Year Storm; Zul Ashur, Lich Lord
+only in P | cast | Thousand-Year Storm; Cackling Prowler
+only in A | cast | Thousand-Year Storm; Cackling Prowler
+both differ | cast | Thousand-Year Storm; Cackling Prowler
+# phase 21: damage prevented by two Barricades still kills
+only in P | cast Fiery Annihilation | Crystal Barricade
+# Payment: an Elf tapped for the trick's mana can't attack or block
+both differ, none shared | at begin activate Spectral Sailor | Bloom Tender; Elvish Archdruid
+both differ, none shared | at begin cast Broken Wings | Bloom Tender; Elvish Archdruid

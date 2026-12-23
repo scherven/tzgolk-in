@@ -222,6 +222,24 @@ fn mana_source(o: &engine::game::game_object::GameObject, mana: &[String]) -> bo
     is(o, CoreType::Land) || o.name == "Treasure" || mana.contains(&o.name)
 }
 
+/// Legendary, the subtypes, prowess and protection from colours, for the end positions only.
+fn line(o: &engine::game::game_object::GameObject) -> String {
+    let mut v: Vec<String> = o.card_types.subtypes.to_vec();
+    if v.len() > 100 {
+        v = vec!["(every creature type)".into()];
+    }
+    v.extend(o.card_types.supertypes.iter().map(|t| format!("{t:?}")).filter(|t| t == "Legendary"));
+    if is(o, CoreType::Creature) {
+        let k: BTreeSet<String> = o.keywords.iter().map(|k| format!("{k:?}")).collect();
+        for (d, n) in [("Prowess", "~prowess"), ("Protection(Color(White))", "~protW"), ("Protection(Color(Blue))", "~protU"), ("Protection(Color(Black))", "~protB"), ("Protection(Color(Red))", "~protR"), ("Protection(Color(Green))", "~protG")] {
+            if k.contains(d) {
+                v.push(n.into());
+            }
+        }
+    }
+    if v.is_empty() || BASICS.contains(&o.name.as_str()) && v == [o.name.as_str()] { String::new() } else { format!(" <{}>", sorted(v)) }
+}
+
 fn leaf(s: &GameState, rng0: u128, mana: &[String]) -> String {
     if let WaitingFor::GameOver { winner } = &s.waiting_for {
         return format!("over, winner {:?}", winner.map(|p| p.0));
@@ -235,12 +253,17 @@ fn leaf(s: &GameState, rng0: u128, mana: &[String]) -> String {
         let key = if random { sorted(lib.clone()) } else { lib.join(",") };
         out += &format!(" {:04x} {}", hash(0, &key) & 0xffff, if random { String::new() } else { lib.iter().take(3).cloned().collect::<Vec<_>>().join(",") });
     }
-    out += &format!(" | exile {}", sorted(names(s, s.objects.values().filter(|o| o.zone == Zone::Exile).map(|o| o.id))));
+    // "*": someone may play it from there. Its counters (stash).
+    let ex = s.objects.values().filter(|o| o.zone == Zone::Exile).flat_map(|o| {
+        let c: String = o.counters(Reader::Outside).iter().filter(|(_, n)| **n > 0).map(|(k, n)| format!(" {}={n}", k.as_str().to_lowercase().replace(' ', ""))).collect();
+        names(s, std::iter::once(o.id)).into_iter().map(move |n| format!("{n}{}{c}", if o.casting_permissions.is_empty() { "" } else { "*" }))
+    });
+    out += &format!(" | exile {}", sorted(ex.collect()));
     let field: Vec<&_> = s.objects.values().filter(|o| o.zone == Zone::Battlefield && !o.is_emblem).collect();
     for p in 0..2 {
         out += &format!(" | mana{p} {}", field.iter().filter(|o| o.controller.0 == p && !o.tapped && mana_source(o, mana)).count());
     }
-    let b: Vec<String> = field.iter().map(|o| text(s, o.id, false)).collect();
+    let b: Vec<String> = field.iter().map(|o| text(s, o.id, false) + &line(o)).collect();
     out + " | board " + &board(b)
 }
 
@@ -343,7 +366,18 @@ impl Out {
 fn pick(s: &GameState, ids: &[ObjectId], used: &BTreeSet<ObjectId>, who: &str) -> Option<ObjectId> {
     let name = |t: &str| t.split(':').next().unwrap_or(t).to_string();
     let free = || ids.iter().copied().filter(|i| !used.contains(i));
-    free().find(|i| text(s, *i, false) == who).or_else(|| free().find(|i| name(&text(s, *i, false)) == name(who)))
+    // The most words in common (P/T, keywords; counters count for more, against it if only one side has them): a trick or trigger changed one of two of a name. The first of equals.
+    let words = |t: &str| t.split([' ', ',', '[', ']']).map(str::to_string).collect::<BTreeSet<String>>();
+    let alike = |i: &ObjectId| {
+        let (a, b) = (words(&text(s, *i, false)), words(who));
+        let n = |w: &String| if w.contains('=') { 3 } else { 1 };
+        a.intersection(&b).map(n).sum::<i32>() - a.symmetric_difference(&b).filter(|w| w.contains('=')).map(n).sum::<i32>()
+    };
+    free().find(|i| text(s, *i, false) == who).or_else(|| {
+        let mut v: Vec<ObjectId> = free().filter(|i| name(&text(s, *i, false)) == name(who)).collect();
+        v.sort_by_key(|i| std::cmp::Reverse(alike(i)));
+        v.first().copied()
+    })
 }
 
 fn declare(s: &GameState, want: &[(String, String)], ids: &[ObjectId], targets: impl Fn(ObjectId) -> Vec<(String, AttackTarget)>) -> Vec<(ObjectId, AttackTarget)> {
@@ -427,6 +461,10 @@ fn walk(p: &Plan, w: &mut Out, mut s: GameState, mut done: bool, kinds: &BTreeSe
             WaitingFor::Priority { player } => {
                 if let Some((step, who, label)) = p.trick {
                     if !done && player.0 == who && if step == "stack" { !empty } else { empty && step_name(s.phase) == step } {
+                        // In a later turn after a shuffle: what was drawn differs between the engines.
+                        if p.mode == Mode::Pass && s.rng.get_word_pos() != p.rng {
+                            return;
+                        }
                         let mut options = plays(&s);
                         let Some(label) = label else {
                             w.reach();

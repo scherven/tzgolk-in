@@ -36,7 +36,7 @@ Results in the folder: `report.md`, `diff.jsonl` (every difference), `small.json
 3. `aky-play` takes the same ways, tries all choices, and compares. Up to 12 states that look the same as the end position are tried as the start of the next stage (`SAME_TEXT`): what differs in them doesn't show in the text. Also compared: the plays offered, and who can attack or block what.
 4. `diff.py` keeps one example for each kind of difference, makes it as small as it can (all examples side by side, one batch a round) and groups them.
 
-An end position is one line: step, life, hands, graveyards, libraries (count, hash, top three), exile, untapped mana sources, and every permanent with controller, types, colours, P/T, tapped, damage, counters, keywords, host.
+An end position is one line: step, life, hands, graveyards, libraries (count, hash, top three), exile (`*`: someone may play the card from there; its counters), untapped mana sources, and every permanent with controller, types, subtypes, legendary, colours, P/T, tapped, damage, counters, keywords, prowess, protection from colours, host.
 
 ## Classes
 
@@ -54,7 +54,7 @@ An end position is one line: step, life, hands, graveyards, libraries (count, ha
 
 - phase tries at most 14 options at a choice (picked by hash) and 400 steps a play. If cut, what only A has isn't reported.
 - Damage splits are tried by `phase_play` itself up to 40 (phase would list one, but takes every legal one).
-- Not compared: the stack, mana in the pool, effects that show only later (unless a later stage meets them), keywords outside the 13 in the list, protection, who saw what.
+- Not compared: the stack, mana in the pool, effects that show only later (unless a later stage meets them), ward and other keywords outside the list, who saw what.
 - Later stages start only from end positions that both engines have.
 - An option is known by its name ("activate X"): a missing second ability of X shows only in the end positions.
 - Only cards both engines have. `skip.txt`: cards left out (none now).

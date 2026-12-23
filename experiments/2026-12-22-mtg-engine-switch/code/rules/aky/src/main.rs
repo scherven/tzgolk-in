@@ -1,6 +1,6 @@
 //! Antikythera side of the differential tester (README.md one folder up). Follows phase_play: plays the same options from the same
 //! positions, all choices, and writes what differs.   aky-play POSITIONS.jsonl LEAD.jsonl DIFF.jsonl THREADS [ID: print that position's edges]
-use antikythera_core::card::{AbilityDef, CardPool, CardRef, CardType, CounterKind};
+use antikythera_core::card::{AbilityDef, CardPool, CardRef, CardType, CounterKind, Keyword, Supertype};
 use antikythera_core::decision::{Choice, Decision, DecisionKind, StepResult};
 use antikythera_core::engine::{Engine, PlayerSetup, Setup, SetupPermanent};
 use antikythera_core::ids::{ObjId, PlayerId};
@@ -196,6 +196,23 @@ fn is_land(s: &GameState, id: ObjId) -> bool {
     s.characteristics(id).is_some_and(|c| c.is_land())
 }
 
+/// Legendary, the subtypes, prowess and protection from colours, for the end positions only.
+fn line(s: &GameState, id: ObjId) -> String {
+    let Some(c) = s.characteristics(id) else { return String::new() };
+    let mut v: Vec<String> = c.subtypes.iter().map(|t| s.pool.subtype_name(*t).to_string()).collect();
+    if c.supertypes.contains(Supertype::Legendary) {
+        v.push("Legendary".into());
+    }
+    if c.is_creature() {
+        for (k, n) in [(Keyword::Prowess, "~prowess"), (Keyword::ProtectionFromWhite, "~protW"), (Keyword::ProtectionFromBlue, "~protU"), (Keyword::ProtectionFromBlack, "~protB"), (Keyword::ProtectionFromRed, "~protR"), (Keyword::ProtectionFromGreen, "~protG")] {
+            if c.keywords.contains(k) {
+                v.push(n.into());
+            }
+        }
+    }
+    if v.is_empty() || BASICS.contains(&s.name_of(id)) && v == [s.name_of(id)] { String::new() } else { format!(" <{}>", sorted(v)) }
+}
+
 fn leaf(s: &GameState, over: Option<GameResult>, rng0: u128, mana: &[String]) -> String {
     match over {
         Some(GameResult::Win { winner }) => return format!("over, winner Some({})", winner.0),
@@ -214,12 +231,15 @@ fn leaf(s: &GameState, over: Option<GameResult>, rng0: u128, mana: &[String]) ->
         out += &format!(" {:04x} {}", hash(0, &key) & 0xffff, if random { String::new() } else { lib.iter().take(3).cloned().collect::<Vec<_>>().join(",") });
     }
     let ex: Vec<ObjId> = p[0].exile.iter().chain(&p[1].exile).copied().collect();
-    out += &format!(" | exile {}", sorted(names(s, &ex)));
+    // "*": someone may play it from there. Its counters (stash).
+    let may = |i: ObjId| s.exile_casts.as_ref().is_some_and(|e| e.playable.iter().any(|p| p.card == i));
+    let ex: Vec<String> = ex.iter().flat_map(|i| names(s, &[*i]).into_iter().map(|n| n + if may(*i) { "*" } else { "" } + &s.obj(*i).map_or(String::new(), |o| o.counters.iter().filter(|(_, n)| *n > 0).map(|(k, n)| format!(" {}={n}", counter(*k))).collect::<String>()))).collect();
+    out += &format!(" | exile {}", sorted(ex));
     let source = |id: ObjId| is_land(s, id) || s.name_of(id) == "Treasure" || mana.iter().any(|m| m == s.name_of(id));
     for k in 0..2 {
         out += &format!(" | mana{k} {}", s.battlefield.iter().filter(|i| s.obj(**i).is_some_and(|o| o.controller.0 == k && !o.tapped) && source(**i)).count());
     }
-    let b: Vec<String> = s.battlefield.iter().map(|i| text(s, *i, false)).collect();
+    let b: Vec<String> = s.battlefield.iter().map(|i| text(s, *i, false) + &line(s, *i)).collect();
     out + " | board " + &board(b)
 }
 
@@ -320,7 +340,18 @@ struct Out {
 fn pick(s: &GameState, ids: &[ObjId], used: &BTreeSet<ObjId>, who: &str) -> Option<ObjId> {
     let name = |t: &str| t.split(':').next().unwrap_or(t).to_string();
     let free = || ids.iter().copied().filter(|i| !used.contains(i));
-    free().find(|i| text(s, *i, false) == who).or_else(|| free().find(|i| name(&text(s, *i, false)) == name(who)))
+    // The most words in common (P/T, keywords; counters count for more, against it if only one side has them): a trick or trigger changed one of two of a name. The first of equals.
+    let words = |t: &str| t.split([' ', ',', '[', ']']).map(str::to_string).collect::<BTreeSet<String>>();
+    let alike = |i: &ObjId| {
+        let (a, b) = (words(&text(s, *i, false)), words(who));
+        let n = |w: &String| if w.contains('=') { 3 } else { 1 };
+        a.intersection(&b).map(n).sum::<i32>() - a.symmetric_difference(&b).filter(|w| w.contains('=')).map(n).sum::<i32>()
+    };
+    free().find(|i| text(s, *i, false) == who).or_else(|| {
+        let mut v: Vec<ObjId> = free().filter(|i| name(&text(s, *i, false)) == name(who)).collect();
+        v.sort_by_key(|i| std::cmp::Reverse(alike(i)));
+        v.first().copied()
+    })
 }
 
 fn times(s: &GameState, ids: &[ObjId], out: &mut BTreeSet<String>) {
@@ -437,6 +468,10 @@ fn walk(p: &Plan, w: &mut Out, mut e: Engine, mut done: bool, kinds: &BTreeSet<S
                     && d.player.0 == who
                     && if step == "stack" { !empty } else { empty && step_name(s.step) == step }
                 {
+                    // In a later turn after a shuffle: what was drawn differs between the engines.
+                    if p.mode == Mode::Pass && s.rng.get_word_pos() != p.rng {
+                        return;
+                    }
                     w.ways += 1;
                     let mut options = plays(s, &d);
                     let Some(label) = label else {
@@ -884,7 +919,9 @@ fn one(pool: &Arc<CardPool>, p: &Pos, lead: &Lead, show: bool) -> Vec<Diff> {
         let mine = plays(s, &d);
         for (name, theirs) in &r.options {
             let of = |n: &str| r.edges.iter().find(|x| x.label == n);
-            let found = |w: Out| (w.found, w.ways);
+            // A search cut short hasn't seen every option.
+            let mut cut = false;
+            let mut found = |w: Out| { cut = w.cut; (w.found, w.ways) };
             let (got, ways) = if name == "plays" {
                 (mine.keys().cloned().collect(), 1)
             } else if name == "attackers" {
@@ -901,7 +938,9 @@ fn one(pool: &Arc<CardPool>, p: &Pos, lead: &Lead, show: bool) -> Vec<Diff> {
                 let x = match name.split_once(" after ") { Some((_, n)) => match of(n) { Some(x) => x, None => continue }, None => &none_ };
                 found(explore(plan!(&x.attack, &x.block, Some((step, *who, None)), Collect::Trick, &none), &start, None))
             };
-            compare_options(name, &got, theirs, ways, &base, &mut told);
+            if !cut {
+                compare_options(name, &got, theirs, ways, &base, &mut told);
+            }
         }
         for (ei, x) in r.edges.iter().enumerate() {
             let wanted: BTreeSet<String> = lead.runs.iter().filter_map(|r| r.parent.as_ref()).filter(|k| k.0 == ri && k.1 == ei).map(|k| k.2.clone()).collect();
