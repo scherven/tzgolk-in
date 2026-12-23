@@ -479,7 +479,7 @@ impl Explorer<'_, '_> {
                     if responded < self.responses && self.budget > 0 {
                         let Some(quick) = responses(&l, seat, self.trouble) else { return self.lost() };
                         if !quick.is_empty() {
-                            return self.choose(&l, seat, depth, responded, clean, &quick, true, false);
+                            return self.choose(l, seat, depth, responded, clean, &quick, true, false);
                         }
                     }
                     pass(&l, self.trouble)
@@ -508,8 +508,9 @@ impl Explorer<'_, '_> {
                     if let Some(p) = set {
                         moves.retain(|m| card(&l, m).is_none_or(|c| p.after.binary_search(&c).is_ok()));
                     }
-                    let line = self.choose(&l, seat, depth, responded, clean, &moves, false, more.is_some());
-                    if set.is_some() {
+                    let whole_set = set.is_some();
+                    let line = self.choose(l, seat, depth, responded, clean, &moves, false, more.is_some());
+                    if whole_set {
                         *picks = self.picks;
                     }
                     return match line {
@@ -530,17 +531,18 @@ impl Explorer<'_, '_> {
     /// passing counts toward `responses`. `more`: the next card of a set, whose first
     /// way on is paid for by the card before.
     #[allow(clippy::too_many_arguments)]
-    fn choose(&mut self, l: &Layer, seat: u8, depth: u32, responded: u32, clean: bool, moves: &[Move], at_priority: bool, more: bool) -> Line {
+    fn choose(&mut self, l: Layer, seat: u8, depth: u32, responded: u32, clean: bool, moves: &[Move], at_priority: bool, more: bool) -> Line {
         let mine = seat == self.me;
         let mut got: Option<End> = None;
         let (mut seen, mut again, mut free, mut unread) = (0, 0, more, false);
         // As many are picked of each set: one that begins with a card too few follow is tried
         // in the other order.
         let mut further = None;
-        let whole = !at_priority && moves.iter().all(|m| card(l, m).is_some());
+        let whole = !at_priority && moves.iter().all(|m| card(&l, m).is_some());
         // Orders of triggers cost no depth: phase doesn't ask for those of triggers that are
         // alike, and after many deaths no line came to its end.
         let deeper = u32::from(!more && l.waiting() != Waiting::OrderTriggers);
+        let mut left = Some(l);
         for (k, m) in moves.iter().enumerate() {
             if whole && further.is_some_and(|n| moves.len() - k - 1 < n) {
                 (seen, again) = (seen + 1, again + 1);
@@ -559,9 +561,11 @@ impl Explorer<'_, '_> {
                 self.budget -= 1;
             }
             seen += 1;
-            let mut branch = l.clone();
+            let l = left.as_ref().expect("only the last option takes it");
+            let picked = if at_priority { None } else { Picked::new(l, seat, moves, k) };
+            // The last goes on with this copy itself.
+            let mut branch = if k + 1 == moves.len() { left.take().expect("still there") } else { l.clone() };
             let end = if take(&mut branch, m, self.trouble) {
-                let picked = if at_priority { None } else { Picked::new(l, seat, moves, k) };
                 let line = self.node(branch, depth + deeper, responded + u32::from(respond), clean && !(respond && mine), picked);
                 further.get_or_insert(self.picks);
                 line

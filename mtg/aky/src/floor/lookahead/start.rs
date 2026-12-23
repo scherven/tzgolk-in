@@ -133,8 +133,12 @@ fn find(all: &[Thing], serial: Serial) -> Option<&Thing> {
 fn things(s: &GameState) -> Vec<Thing> {
     let chars = s.battlefield_chars();
     let hosts: SmallVec<[ObjId; 16]> = s.battlefield.iter().filter_map(|&id| s.objects[id].attached_to).collect();
-    let mut all: Vec<Thing> = Vec::with_capacity(s.objects.len());
-    for (id, o) in s.objects.iter().filter(|(_, o)| o.kind != ObjKind::Ability) {
+    // The numbers are put in order, not the things, which are ten times as large.
+    let mut order: Vec<(Serial, ObjId)> = s.objects.iter().filter(|(_, o)| o.kind != ObjKind::Ability).map(|(id, o)| (o.serial, id)).collect();
+    order.sort_unstable_by_key(|x| x.0);
+    let mut all: Vec<Thing> = Vec::with_capacity(order.len());
+    for (serial, id) in order {
+        let o = &s.objects[id];
         let zone = if o.zone == Zone::PhasedOut { Zone::Battlefield } else { o.zone };
         let mut counters = o.counters.clone();
         counters.retain(|c| c.1 > 0);
@@ -157,9 +161,8 @@ fn things(s: &GameState) -> Vec<Thing> {
                 source: land || c.abilities.iter().any(|a| cards().ability(*a).mana_source),
             }
         });
-        all.push(Thing { serial: o.serial, id, zone, controller: o.controller.0, tapped: o.tapped, counters, on });
+        all.push(Thing { serial, id, zone, controller: o.controller.0, tapped: o.tapped, counters, on });
     }
-    all.sort_unstable_by_key(|t| t.serial);
     all
 }
 

@@ -1,9 +1,9 @@
 //! phase's name for each of the engine's questions, and its action for each option
 //! (engine-decisions.md 10, inputs.md 3.2, 6.4 and 8).
 
-use std::fmt::Write;
+use std::sync::OnceLock;
 
-use antikythera_core::card::{AbilityDef, AbilityId, CardRef, Effect, Subtype};
+use antikythera_core::card::{AbilityDef, AbilityId, CardPool, CardRef, Effect, Subtype};
 use antikythera_core::decision::{Choice, Decision, DecisionKind};
 use antikythera_core::ids::{ObjId, PlayerId};
 use antikythera_core::mana::Color;
@@ -65,23 +65,55 @@ fn asking(layer: &Layer, d: &Decision) -> Option<CardRef> {
     }
 }
 
-/// What the effect that asks says, as the engine writes it: which kinds of effects are in
-/// it. (Asked for a question or two a game.)
-fn effects(layer: &Layer) -> String {
-    let state = eng::shown(&layer.engine);
-    let mut out = String::new();
-    let Some(o) = eng::resolving(&layer.engine).and_then(|id| state.objects.get(id)) else { return out };
-    let mut say = |a: &AbilityDef| write!(out, "{a:?}").expect("a text");
-    match o.ability {
-        Some(a) => say(state.pool.ability(a.ability)),
-        None => state.pool.get(o.def).abilities.iter().filter(|a| matches!(a, AbilityDef::Spell { .. } | AbilityDef::Modal(_))).for_each(say),
-    }
-    out
+/// Which kinds of effects are in what asks, read off the text the engine writes of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Says {
+    /// "Unless": what is paid for not to suffer an effect.
+    unless: bool,
+    dig: bool,
+    search: bool,
+    /// Scry or surveil.
+    arranges: bool,
+    /// Something enters, or a copy is made.
+    brings: bool,
 }
 
-/// "Unless": what is paid for not to suffer an effect.
-fn unless(effects: &str) -> bool {
-    ["UnlessPays", "UnlessSacrifices"].iter().any(|x| effects.contains(x))
+impl Says {
+    fn of(a: &AbilityDef) -> Says {
+        let text = format!("{a:?}");
+        let any = |l: &[&str]| l.iter().any(|x| text.contains(x));
+        Says {
+            unless: any(&["UnlessPays", "UnlessSacrifices"]),
+            dig: any(&["Dig {"]),
+            search: any(&["Search"]),
+            arranges: any(&["Scry", "Surveil"]),
+            brings: any(&["Battlefield", "CreateTokenCopy", "Dig {"]),
+        }
+    }
+
+    fn and(self, o: Says) -> Says {
+        Says { unless: self.unless || o.unless, dig: self.dig || o.dig, search: self.search || o.search, arranges: self.arranges || o.arranges, brings: self.brings || o.brings }
+    }
+}
+
+/// [`Says`] of the pool's abilities, by `AbilityId`: each is written out once.
+fn says(pool: &CardPool, a: AbilityId) -> Says {
+    static SAID: OnceLock<Vec<OnceLock<Says>>> = OnceLock::new();
+    let said = SAID.get_or_init(|| cards().abilities.iter().map(|_| OnceLock::new()).collect());
+    *said[a.0 as usize].get_or_init(|| Says::of(pool.ability(a)))
+}
+
+/// What the effect that asks says; nothing if none is resolving.
+fn effects(layer: &Layer) -> Says {
+    let state = eng::shown(&layer.engine);
+    let Some(o) = eng::resolving(&layer.engine).and_then(|id| state.objects.get(id)) else { return Says::default() };
+    match o.ability {
+        Some(a) => says(&state.pool, a.ability),
+        None => {
+            let spell = |a: &&AbilityId| matches!(state.pool.ability(**a), AbilityDef::Spell { .. } | AbilityDef::Modal(_));
+            state.pool.get(o.def).ability_ids.iter().filter(spell).map(|a| says(&state.pool, *a)).fold(Says::default(), Says::and)
+        }
+    }
 }
 
 /// `ChooseCard` and `ChooseOption` by the card, where the kind doesn't say what
@@ -163,7 +195,7 @@ pub fn waiting(layer: &Layer, d: &Decision) -> Result<Waiting, Waiting> {
             } else if d.options.iter().any(|c| matches!(c, Choice::Discard { card, .. } if eng::shown(&layer.engine).objects.get(*card).is_some_and(|o| o.owner != whose(layer, d)))) {
                 // A card picked from the other's hand.
                 Waiting::RevealChoice
-            } else if unless(&effects(layer)) {
+            } else if effects(layer).unless {
                 Waiting::WardDiscardChoice
             } else {
                 Waiting::DiscardChoice
@@ -181,10 +213,10 @@ pub fn waiting(layer: &Layer, d: &Decision) -> Result<Waiting, Waiting> {
         K::Surveil { .. } => Waiting::SurveilChoice,
         K::ChooseColor => if resolves_to_mana(layer) { Waiting::ChooseManaColor } else { Waiting::NamedChoice },
         K::ChooseType => Waiting::NamedChoice,
-        K::Edict => if unless(&effects(layer)) { Waiting::WardSacrificeChoice } else { Waiting::EffectZoneChoice },
+        K::Edict => if effects(layer).unless { Waiting::WardSacrificeChoice } else { Waiting::EffectZoneChoice },
         K::SearchLibrary => {
             let e = effects(layer);
-            match (e.contains("Dig {"), e.contains("Search")) {
+            match (e.dig, e.search) {
                 (true, false) => Waiting::DigChoice,
                 (false, true) => Waiting::SearchChoice,
                 _ => return Err(Waiting::SearchChoice),
@@ -228,7 +260,7 @@ pub fn waiting(layer: &Layer, d: &Decision) -> Result<Waiting, Waiting> {
         K::ChooseOption { .. } => {
             if let Some(w) = by_card(layer, d, true) {
                 w
-            } else if unless(&effects(layer)) {
+            } else if effects(layer).unless {
                 Waiting::UnlessPaymentChooseCost
             } else if labels(d, "cast ") {
                 Waiting::ModalFaceChoice
@@ -274,7 +306,7 @@ fn attacks(state: &GameState, id: ObjId) -> bool {
 /// The order of the cards that stay on top after scry or surveil.
 fn arranges(layer: &Layer, d: &Decision) -> bool {
     let (state, e) = (eng::shown(&layer.engine), effects(layer));
-    (e.contains("Scry") || e.contains("Surveil"))
+    e.arranges
         && d.options.iter().all(|c| matches!(c, Choice::Target(Target::Object(id)) if state.objects.get(*id).is_some_and(|o| o.zone == Zone::Library && o.owner == whose(layer, d))))
 }
 
@@ -284,7 +316,7 @@ fn arranges(layer: &Layer, d: &Decision) -> bool {
 fn hosts(layer: &Layer, d: &Decision) -> bool {
     let state = eng::shown(&layer.engine);
     d.options.iter().all(|c| matches!(c, Choice::Target(Target::Object(id)) if state.objects.get(*id).is_some_and(|o| o.zone == Zone::Battlefield)))
-        && (comes_back(layer, d) || { let e = effects(layer); ["Battlefield", "CreateTokenCopy", "Dig {"].iter().any(|x| e.contains(x)) })
+        && (comes_back(layer, d) || effects(layer).brings)
 }
 
 /// Whether an Aura exiled "until this leaves" is on its way back, whatever made the
