@@ -465,6 +465,7 @@ impl AkyGame {
             if d.choose(i) {
                 p.steps.push(i);
                 p.decision.step_to(d);
+                self.rest.unnamed += p.decision.unnamed;
                 self.rest.pending = Some(p);
                 self.clocked(|c| c.ids += since(t));
                 return self.floor_check();
