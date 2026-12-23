@@ -113,7 +113,7 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
 - `check games --a X --b Y --engine aky|phase` lays the same players in both engines side by side. Read it with two things in mind: phase counts a cast when it begins, so `random` players, who take casts back, seem to cast more (`quick_not_taken_back` is the number to compare); and phase asks who starts (`a_starts`).
 - `check show --seed N --a X --b Y` prints a game in words; `check sound` names a failed game's number and players, and where the first unknown question came up.
 - `check sound` fails for an option without an id only while a place is free. On boards with more than 63 targets options have no place, on phase neither: counted (`unnamed`, `games_unnamed`), noted in the game, no fault. Limits met are counted too, and are a fault from one game in 100. `leaks` and `replay` go by the same rule.
-- `check sound` isn't clean yet: Run Away Together can be cast without two legal targets and is taken back, about one game in 1,000. The mend is on `tzgolk/base` (424c5b29) and not in `tzgolk/layer`; after that merge no such game may be left.
+- `check sound` must be clean: on the merged engine (`tzgolk/merge`) no game of 5,000 fails, and Run Away Together, once cast without two legal targets, is only offered with them.
 
 **W5 Look-ahead**: `floor/lookahead.rs`
 - Read: floor 0, 2, 3, 8.2 to 8.6, 8.8, 8.10, 8.11.

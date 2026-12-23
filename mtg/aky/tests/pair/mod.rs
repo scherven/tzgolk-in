@@ -77,7 +77,7 @@ impl Seen {
 
 /// Cards that do something else on phase, against the rules or by the way they are asked, and
 /// whether they can come up as an answer to anything.
-const APART: [(&str, &str, bool); 10] = [
+const APART: [(&str, &str, bool); 9] = [
     ("Vivien Reid", "phase destroys only what flies (rules-gaps.md 2.1)", false),
     ("Broken Wings", "phase destroys only what flies (rules-gaps.md 2.1)", true),
     ("Make Your Move", "phase destroys only what has power 4 (rules-gaps.md 2.1)", true),
@@ -86,7 +86,6 @@ const APART: [(&str, &str, bool); 10] = [
     ("Etali, Primal Storm", "one free cast at a time here", false),
     ("Squad Rallier", "what it looks at next was put on the bottom at random", false),
     ("Witness Protection", "phase leaves a land that has become a creature as it is (CR 613.7)", false),
-    ("Run Away Together", "offered here though all creatures have one controller (engine, known)", true),
     ("Time Stop", "phase stops in the cleanup step, here the next turn begins", true),
 ];
 

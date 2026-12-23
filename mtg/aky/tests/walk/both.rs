@@ -579,8 +579,8 @@ fn known(wrong: &[String], theirs: &View, ours: &View) -> Option<&'static str> {
     if only(&stolen) {
         return Some("Nine-Lives Familiar: phase gives it back to its owner, not to who controlled it as it died");
     }
-    // Asked for in engine-requests.md; each to go when it is there.
-    // And here only what an Electroduplicate made a copy of: it is no Nightmare.
+    // Asked for in engine-requests.md (12); to go when it is there. Only what an
+    // Electroduplicate made a copy of: it is no Nightmare.
     if has(ours, "Abyssal Harvester") && ours.objs.iter().any(|o| o.name.text == "Electroduplicate" && matches!(o.zone, Zone::Graveyard | Zone::Exile)) && cards(ours) == cards(theirs) + 1 && ours.objs.iter().filter(|o| o.token).count() == theirs.objs.iter().filter(|o| o.token).count() + 1 {
         return Some("Electroduplicate: ours makes the copy of a Nightmare no Nightmare, and Abyssal Harvester leaves it");
     }
