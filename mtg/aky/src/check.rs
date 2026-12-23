@@ -12,7 +12,7 @@
 //! | `reader` | the positions of `tests/positions.json` give equal views from both engines | `--only NAME` (no seed or threads) |
 //! | `leaks` | a world with other hidden cards, read anew from the engine, looks the same to the seat, at every decision of N games ([`leaks`]) | `--games N --bots random,floor_random` |
 //! | `replay` | the same seed and actions give the same decisions, inputs and end; and a game from its action ids alone ([`replay`]) | `--games N --bots random,floor_random` |
-//! | `sound` | N games: no panic, no unforeseen question, nothing unknown, no option without id, no refusal, under 1% cut off ([`sound`]); its `hash` is the same on every computer | `--games N --pairs A/B,C/D` |
+//! | `sound` | N games: no panic, no unforeseen question, nothing unknown, no option without id while there is a free place, no refusal, under 1% cut off ([`sound`]); its `hash` is the same on every computer | `--games N --pairs A/B,C/D` |
 //! | `rules` | on phase's games and with phase's look-aheads the floor's rules here say what phase's floor says (`floor/against.rs`) | `--games N` |
 //! | `floors` | both floors on the same positions: facts and advice side by side | `--only NAME` |
 //! | `games` | questions by kind, win rates, length and combat of the same players here and on phase | `--games N --a SPEC --b SPEC --engine aky or phase` |
@@ -460,7 +460,7 @@ pub fn sound(deal: u64, players: [&Agent<AkyGame>; 2]) -> (Sound, Result<(), Str
             wrong = Some(format!("notes: {bad:?}{}", unknown.told()));
         } else if s.refused > 0 {
             wrong = Some("an option was refused".into());
-        } else if let Some(why) = strange_win(&stats) {
+        } else if let Some(why) = strange_win(&g, &stats) {
             wrong = Some(why);
         } else if g.scores().iter().sum::<f32>() != 0.0 || decided != (end == "game_over" && !stats["winner"].is_null()) {
             wrong = Some(format!("scores {:?} after {end}, winner {}", g.scores(), stats["winner"]));
@@ -470,13 +470,22 @@ pub fn sound(deal: u64, players: [&Agent<AkyGame>; 2]) -> (Sound, Result<(), Str
     (s, wrong.map_or(Ok(()), Err))
 }
 
-/// A game won at no life by a player whose opponent has some: possible only where the
-/// winner can't lose by it (Herald of Eternal Dawn) or by decking the other, so rare that
-/// each is to be looked at.
-fn strange_win(stats: &serde_json::Value) -> Option<String> {
+/// The cards of the formats played that keep their player from losing.
+const CANNOT_LOSE: [&str; 1] = ["Herald of Eternal Dawn"];
+
+/// A game won at no life by a player whose opponent has some: right only for one who
+/// can't lose as long as they have such a card (the other has drawn from an empty library,
+/// say). Anything else would be winner and loser mixed up, or a rule missing.
+fn strange_win(g: &AkyGame, stats: &serde_json::Value) -> Option<String> {
     let winner = stats["winner"].as_u64()? as usize;
     let life = |s: usize| stats["life"][s].as_i64().expect("a life total");
-    (life(winner) <= 0 && life(1 - winner) > 0).then(|| format!("seat {winner} won at {} life against {}", life(winner), life(1 - winner)))
+    let safe = || {
+        g.with_layer(|l| {
+            let state = l.engine.state();
+            state.battlefield.iter().any(|&o| usize::from(state.objects[o].controller.0) == winner && CANNOT_LOSE.contains(&state.name_of(o)))
+        })
+    };
+    (life(winner) <= 0 && life(1 - winner) > 0 && !safe()).then(|| format!("seat {winner} won at {} life against {}", life(winner), life(1 - winner)))
 }
 
 /// Who plays in `check sound` if it isn't said: pairs by the game's number.
@@ -488,9 +497,9 @@ const PAIRS: &str = "random/random,bot:floor_random/bot:floor_random,bot:heurist
 fn all_sound(args: &[String]) -> bool {
     let given = Given::of(args, &[("games", "2000"), ("seed", "0"), ("threads", "2"), ("pairs", PAIRS)]);
     let games = given.num("games");
-    let pairs: Vec<[Agent<AkyGame>; 2]> = given
-        .text("pairs")
-        .split(',')
+    let names: Vec<&str> = given.text("pairs").split(',').collect();
+    let pairs: Vec<[Agent<AkyGame>; 2]> = names
+        .iter()
         .map(|p| p.split_once('/').map(|(a, b)| [player(a), player(b)]).unwrap_or_else(|| selfplay::cli::die(&format!("check: --pairs {p}? It takes A/B"))))
         .collect();
     let (mut total, mut faults) = (Sound::default(), Faults::default());
@@ -503,11 +512,11 @@ fn all_sound(args: &[String]) -> bool {
         match r {
             Ok((s, r)) => {
                 total.add(&s);
-                r.unwrap_or_else(|e| faults.add(deal, e));
+                r.unwrap_or_else(|e| faults.add(deal, format!("{}: {e}", names[(deal % names.len() as u64) as usize])));
             }
             Err(e) => {
                 total.games += 1;
-                faults.add(deal, e);
+                faults.add(deal, format!("{}: {e}", names[(deal % names.len() as u64) as usize]));
             }
         }
         if total.games % 1000 == 0 {
