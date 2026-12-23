@@ -295,10 +295,10 @@ pub fn act(layer: &Layer, d: &Decision, choice: &Choice, w: Waiting) -> Act {
         Choice::Trigger(_) => {
             let i = d.options.iter().position(|c| c == choice).expect("one of the options");
             let mut order = layer.memory.order.clone();
-            order.push(layer.unordered().nth(i).expect("as many places as triggers"));
-            let left: Vec<u32> = (0..layer.memory.triggers).filter(|n| !order.contains(n)).collect();
-            if let [last] = left[..] {
-                order.push(last);
+            order.push(layer.unordered(i).expect("as many places as triggers"));
+            if order.len() as u32 + 1 == layer.memory.triggers {
+                // The one that is left: what is missing of 0 + 1 + ... + n.
+                order.push((0..layer.memory.triggers).sum::<u32>() - order.iter().sum::<u32>());
             }
             Act::OrderTriggers(order)
         }

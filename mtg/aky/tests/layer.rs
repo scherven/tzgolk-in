@@ -239,6 +239,8 @@ mod games {
         pub unknown: BTreeMap<String, u32>,
         pub counts: Counts,
         pub by_card: BTreeMap<String, u32>,
+        /// The longest list of options.
+        pub most: (usize, String),
     }
 
     impl Seen {
@@ -249,6 +251,7 @@ mod games {
             for (a, b) in [(&mut self.asked, o.asked), (&mut self.unknown, o.unknown), (&mut self.by_card, o.by_card)] {
                 b.into_iter().for_each(|(k, n)| *a.entry(k).or_default() += n);
             }
+            self.most = self.most.max(o.most);
             let (a, b) = (&mut self.counts, o.counts);
             (a.steps, a.silent, a.forced, a.repaired) = (a.steps + b.steps, a.silent + b.silent, a.forced + b.forced, a.repaired + b.repaired);
             self
@@ -259,6 +262,7 @@ mod games {
         fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
             let per = |n: u32| f64::from(n) / f64::from(self.games);
             writeln!(f, "{} games, {:.1} turns; per game {:.1} steps of the engine, {:.1} silent, {:.1} forced, {:.3} repaired", self.games, per(self.turns), per(self.counts.steps), per(self.counts.silent), per(self.counts.forced), per(self.counts.repaired))?;
+            writeln!(f, "most options: {:?}", self.most)?;
             self.asked.iter().try_for_each(|(k, n)| writeln!(f, "  {k}: {:.3}", per(*n)))?;
             self.by_card.iter().try_for_each(|(k, n)| writeln!(f, "  {k}: {n}"))
         }
@@ -351,6 +355,9 @@ mod games {
                 continue;
             }
             let o = l.options();
+            if o.len() > seen.most.0 {
+                seen.most = (o.len(), format!("{w:?} in game {seed}"));
+            }
             assert!(o.len() > 1, "game {seed}: {w:?} with {} options", o.len());
             assert!(matches!(w, Waiting::AssignCombatDamage | Waiting::AssignBlockerDamage) || o.windows(2).all(|x| x[0].act < x[1].act), "game {seed}, {w:?}: {o:?}");
             let mv = o.choose(&mut r).expect("options").mv.clone();
@@ -358,7 +365,7 @@ mod games {
         }
         assert_eq!(*eng::unforeseen(&l.engine), Default::default());
         if began.elapsed().as_secs() > 1 {
-            println!("game {seed}: {:?}, {} steps, {} objects", began.elapsed(), l.counts.steps, l.engine.state().objects.len());
+            println!("game {seed}: {:?}, {} steps, {} objects, most options {:?}", began.elapsed(), l.counts.steps, l.engine.state().objects.len(), seen.most);
         }
         seen.turns = l.engine.state().turn_number;
         seen.unknown = l.counts.unknown.clone();

@@ -527,7 +527,7 @@ impl Layer {
                 self.memory.before = target.or(self.memory.before);
             }
             (DecisionKind::OrderTriggers, _) => {
-                let place = self.unordered().nth(k as usize).ok_or("no such trigger")?;
+                let place = self.unordered(k as usize).ok_or("no such trigger")?;
                 self.memory.order.push(place);
                 if self.memory.order.len() as u32 + 1 >= self.memory.triggers {
                     (self.memory.order, self.memory.triggers) = (Vec::new(), 0);
@@ -549,9 +549,19 @@ impl Layer {
         }
     }
 
-    /// The places of the triggers not yet ordered.
-    fn unordered(&self) -> impl Iterator<Item = u32> + '_ {
-        (0..self.memory.triggers).filter(|n| !self.memory.order.contains(n))
+    /// The `k`-th place, from 0, of the triggers not yet ordered. Hundreds can come at
+    /// once, and each is asked about at every step: no search for each place.
+    fn unordered(&self, k: usize) -> Option<u32> {
+        let mut taken = self.memory.order.clone();
+        taken.sort_unstable();
+        let mut place = u32::try_from(k).ok()?;
+        for t in taken {
+            if t > place {
+                break;
+            }
+            place += 1;
+        }
+        (place < self.memory.triggers).then_some(place)
     }
 
     /// At a first question of an order, or when others have triggered since the last one
