@@ -11,10 +11,7 @@ use mtg_aky::{eng, from_aky, from_phase};
 
 /// Puzzles that can't be solved here, and why. One that is solved after all, or
 /// that phase doesn't solve either, has to leave the list.
-const NOT_HERE: [(&str, &str); 2] = [
-    ("F20-tutor-to-top", "Cruel Tutor isn't in the engine"),
-    ("F23-skip-combat", "Empty City Ruse isn't in the engine"),
-];
+const NOT_HERE: [(&str, &str); 0] = [];
 
 type Results = BTreeMap<String, u64>;
 
@@ -69,7 +66,7 @@ fn puzzles_start_from_phases_board() {
             }
         }
     }
-    assert_eq!(n, 98);
+    assert_eq!(n, 100);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 

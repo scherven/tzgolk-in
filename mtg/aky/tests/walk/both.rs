@@ -547,11 +547,6 @@ fn known(wrong: &[String], theirs: &View, ours: &View) -> Option<&'static str> {
     if has(ours, "Imprisoned in the Moon") && ours.objs.iter().any(moon) && only(&|w| w.contains(").keys")) {
         return Some("Imprisoned in the Moon: phase goes on giving what Gnarlid Colony or Inspiring Paladin gave");
     }
-    // Asked for in engine-requests.md; to go when it is there.
-    let first = |o: &Obj| o.zone == Zone::Battlefield && o.controller != ours.active && o.keys.has(Keys::FIRST_STRIKE);
-    if ours.step == Step::CombatDamage && theirs.step == Step::CombatDamage && ours.objs.iter().any(first) && only(&|w| w.contains("].life: ")) {
-        return Some("a blocker with first strike whose attacker has left combat: ours has no first-strike damage step for it");
-    }
     if has(ours, "Legitimate Businessperson") && only(&|w| w.contains(").keys")) {
         return Some("Witness Protection: phase goes on giving what Gnarlid Colony gave, ours leaves Skyknight Squire the flying it gives itself");
     }

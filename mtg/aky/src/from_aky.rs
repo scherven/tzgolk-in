@@ -454,10 +454,12 @@ impl<'a> Look<'a> {
         rule |= self.told.iter().any(|(of, k)| of.map_or_else(|| RULES.intersects(k.difference(k.difference(c.keywords))), |of| of == id));
         rule |= !types.has(Types::LAND) && state.replacements.iter().any(|r| r.target == Some(Target::Object(id)));
         let (mut power, mut toughness) = (c.power.into(), c.toughness.into());
-        if matches!(at, Zone::Graveyard | Zone::Stack) && table.card(o.def).counted == Counted::TheirGraveyard {
-            // In hand, exile and library phase leaves it at what is printed: 0.
+        if at != Zone::Battlefield && table.card(o.def).counted == Counted::TheirGraveyard {
+            // In hand, exile and library phase leaves it at what is printed, 0; the engine
+            // counts in every zone (CR 604.3).
             let owner = if at == Zone::Stack { o.controller } else { o.owner };
-            power = state.players[1 - owner.index()].graveyard.len() as i32;
+            let counts = matches!(at, Zone::Graveyard | Zone::Stack);
+            power = if counts { state.players[1 - owner.index()].graveyard.len() as i32 } else { 0 };
             toughness = power;
         }
         let laid_by = matches!(at, Zone::Graveyard | Zone::Exile);

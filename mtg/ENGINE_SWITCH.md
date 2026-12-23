@@ -33,7 +33,6 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | An Aura that isn't cast, while what it enters attached to is asked | on the battlefield already, attached to nothing | where it comes from still (exile, graveyard, library) | it hasn't entered yet; one question in about 1,000 games |
 | Curator of Destinies' two piles | the opponent picks one of 4 fixed splits | card by card | phase leaves out legal choices |
 | Etali's free casts | one question: none or one of the cards, again after each | yes or no per card, then the order | same choices |
-| "You may pay" when I can't (Flamewake Phoenix) | not asked | asked, and yes does nothing | the engine's fault, not wished: it goes when `engine-requests.md` 4 is in |
 | "Unless" with several costs (Perforating Artist) | "no" first | the engine's order | same choices |
 | Sacrifices of several players (Blasphemous Edict, Liliana) | what is picked leaves at once | everything leaves together once all have chosen | the rules |
 | Permanents cast with Muldrotha | the type used up isn't asked | asked if two are open | the rules |

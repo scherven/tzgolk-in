@@ -19,10 +19,10 @@ fn the_engine_has_every_card_of_the_positions() {
 
 /// Puzzles that can't be played for want of a card. Take a line out when the
 /// engine gets the card (rules team), and the puzzle out of `NOT_HERE` in `puzzles.rs`.
-const CANT_PLAY: [&str; 2] = ["floor F20-tutor-to-top: {\"Cruel Tutor\"}", "floor F23-skip-combat: {\"Empty City Ruse\"}"];
+const CANT_PLAY: [&str; 0] = [];
 
 #[test]
-fn the_engine_has_the_cards_of_the_puzzles_but_two() {
+fn the_engine_has_the_cards_of_the_puzzles() {
     let mut gone = Vec::new();
     for file in ["floor", "flash", "easy", "medium", "hard", "open"] {
         let path = format!("{}/../puzzles/{file}.json", env!("CARGO_MANIFEST_DIR"));

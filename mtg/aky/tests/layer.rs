@@ -317,7 +317,6 @@ fn three_triggers_are_ordered_one_by_one() {
 
 /// "Search ... for a card" has to find one: no option to take none.
 #[test]
-#[ignore = "waits for the rules branch (engine-api-changes.md 4) in the engine we build with, which still lets the search fail"]
 fn a_search_for_any_card_has_no_way_out() {
     let me = Side { library: ["Forest", "Island", "Forest"].map(String::from).to_vec(), ..side(&["Grim Tutor"], &["Swamp", "Swamp", "Swamp"]) };
     let l = at(me, side(&[], &["Forest"]), vec![Do::Cast("Grim Tutor".into()), Do::Resolve]);
@@ -344,7 +343,6 @@ fn ward_asks_whether_to_pay() {
 
 /// Flamewake Phoenix comes back for {R}: whoever can't pay isn't asked.
 #[test]
-#[ignore = "waits for the engine (engine-requests.md 4): it offers `you may pay` to who can't"]
 fn what_cannot_be_paid_is_not_asked() {
     for (land, asked) in [("Mountain", true), ("Forest", false)] {
         let me = Side { graveyard: vec!["Flamewake Phoenix".into()], ..side(&["Shock", "Giant Growth"], &[land, "Craw Wurm"]) };
