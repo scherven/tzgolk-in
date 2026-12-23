@@ -42,6 +42,7 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | Combat | whole declarations or one creature at a time | one creature at a time only | the only way still trained |
 | A creature that must attack | not asked if every proposal comes to one attack; else a choice against it is corrected | the same, corrections counted | |
 | Creatures that may block beside one that must | not asked if all of phase's proposals come to the least block | asked | phase leaves out legal choices; no FDN card demands a block |
+| Two creatures that "can't attack or block alone" and may do it together | not asked, unless all together may, too | asked | phase leaves out legal choices; one such card in DSK (Toby, Beastie Befriender's token), none in FDN (test `two_that_do_nothing_alone_are_asked_together`) |
 | Attackers or blockers that cost mana | never declared in steps | never declared | phase doesn't pay in steps; legal choices lost, but no FDN card asks for such mana |
 | Priority after an empty attack, and in turn 1's draw step | not asked | passed silently | nothing is lost, same rhythm |
 | Priority once all attackers have left combat | asked in the two steps that follow | the same, and in the attackers step itself (until 12-23 the layer took that step for an empty attack and passed it silently) | rules 508.2, 508.8 |

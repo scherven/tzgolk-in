@@ -115,6 +115,28 @@ fn joins(l: &Layer) -> bool {
     !eng::block_demands(s).is_empty() && !proposals.iter().any(legal) && proposals.iter().any(|p| block(p) != least)
 }
 
+/// No creature can attack or block alone, nor all together, but two can.
+fn only_two_together(l: &Layer) -> bool {
+    let s = l.engine.state();
+    let asks = from_aky::declare(l);
+    let object = |id: Id| l.object(s, id).expect("a card");
+    let you = Target::Player(s.opponent(s.active_player));
+    let singles: Vec<(Id, Option<Id>)> = asks.asks.iter().flat_map(|(x, to)| to.iter().map(move |a| (*x, *a))).collect();
+    let legal = |p: &[(Id, Option<Id>)]| {
+        if asks.blocking {
+            let p: Vec<_> = p.iter().map(|(b, a)| (object(*b), object(a.expect("an attacker")))).collect();
+            eng::check_blockers(&l.engine, &p).is_ok() && eng::block_tax(s, &p) == 0
+        } else {
+            let p: Vec<_> = p.iter().map(|(x, a)| (object(*x), a.map_or(you, |a| Target::Object(object(a))))).collect();
+            eng::check_attackers(&l.engine, &p).is_ok() && eng::attack_tax(s, &p) == 0
+        }
+    };
+    let two = singles.iter().enumerate().flat_map(|(i, x)| singles[i + 1..].iter().map(move |y| [*x, *y])).filter(|p| p[0].0 != p[1].0);
+    // (Two in front of one attacker that wants two are proposed by phase, too.)
+    let new = |p: &[(Id, Option<Id>); 2]| legal(p) && !(asks.blocking && p[0].1 == p[1].1 && eng::min_blockers(s, object(p[0].1.expect("an attacker"))) == 2);
+    singles.iter().all(|x| !legal(&[*x])) && two.into_iter().any(|p| new(&p))
+}
+
 #[test]
 #[ignore = "needs MTG_FORMAT and the card data"]
 fn a_declaration_is_put_right_as_on_phase() {
@@ -155,6 +177,11 @@ fn a_declaration_is_put_right_as_on_phase() {
                         // makes two. Here one more creature that may join is a choice.
                         if !declares && b.here.waiting() == Waiting::DeclareBlockers && joins(&b.here) {
                             add("asked here alone: who may join those that must block".into());
+                            break;
+                        }
+                        // Nor does phase propose two that can't alone (Mogg Flunkies).
+                        if !declares && only_two_together(&b.here) {
+                            add("asked here alone: two that can do nothing alone".into());
                             break;
                         }
                         let line = format!("asked on one side only: {:?} here, declares there {declares}: {e}", b.here.waiting());
