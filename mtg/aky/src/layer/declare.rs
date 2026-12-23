@@ -110,6 +110,13 @@ impl Layer {
         same(proposals.map(|p| self.block(&p))).map(Move::Block)
     }
 
+    /// Cards in the order of their numbers.
+    fn by_number(&self, cards: impl Iterator<Item = ObjId>) -> Vec<ObjId> {
+        let mut v: Vec<ObjId> = cards.collect();
+        v.sort_by_key(|id| self.id(self.engine.state(), *id));
+        v
+    }
+
     fn attack_ok(&self, set: &[Attack]) -> bool {
         eng::attack_tax(self.engine.state(), set) == 0 && eng::check_attackers(&self.engine, set).is_ok()
     }
@@ -124,7 +131,7 @@ impl Layer {
         if self.attack_ok(&wish) {
             return Ok(wish);
         }
-        let mut made = self.least_attack(&wish)?;
+        let mut made = self.least_attack()?;
         for a in &wish {
             if made.iter().all(|m| m.0 != a.0) {
                 let mut more = made.clone();
@@ -138,21 +145,23 @@ impl Layer {
         Ok(made)
     }
 
-    /// The fewest attackers that are legal: those that must attack, each at what the wish
-    /// says if it can, and as many more as it takes ("can't attack alone").
-    fn least_attack(&self, wish: &[Attack]) -> Result<Vec<Attack>, String> {
+    /// The fewest attackers that are legal: those that must attack, each at the player if it
+    /// can without mana (whatever the wish says of it, as on phase), and as many more as it
+    /// takes ("can't attack alone"), those with the lowest numbers.
+    fn least_attack(&self) -> Result<Vec<Attack>, String> {
         let state = self.engine.state();
         let fits = |set: &[Attack], free: bool| if free { self.attack_ok(set) } else { eng::check_attackers(&self.engine, set).is_ok() };
         let must = eng::must_attack(state);
-        // What a creature attacks: first as wished, then what costs nothing.
+        // What a creature attacks: first what costs nothing.
         let targets = |id: ObjId| {
             let mut t = eng::attack_targets(state, id);
-            t.sort_by_key(|t| (!wish.contains(&(id, *t)), eng::attack_tax(state, &[(id, *t)])));
+            t.sort_by_key(|t| eng::attack_tax(state, &[(id, *t)]));
             t
         };
         let base: Vec<Attack> = must.iter().filter_map(|id| targets(*id).first().map(|t| (*id, *t))).collect();
-        let others: Vec<Attack> = creatures(state, state.active_player)
-            .filter(|id| !must.contains(id) && eng::can_attack(state, *id))
+        let more = creatures(state, state.active_player).filter(|id| !must.contains(id) && eng::can_attack(state, *id));
+        let others: Vec<Attack> = self.by_number(more)
+            .into_iter()
             .flat_map(|id| targets(id).into_iter().map(move |t| (id, t)))
             .collect();
         for free in [true, false] {
@@ -203,16 +212,17 @@ impl Layer {
         Ok(made)
     }
 
-    /// The fewest blocks that obey as many demands as can be obeyed.
+    /// The fewest blocks that obey as many demands as can be obeyed; of equals, by the
+    /// numbers of the cards.
     fn least_block(&self) -> Result<Vec<Block>, String> {
         let state = self.engine.state();
         if self.block_ok(&[]) {
             return Ok(Vec::new());
         }
         let demands = eng::block_demands(state);
-        let attackers = attackers(state);
-        let blockers: Vec<(ObjId, Vec<ObjId>, usize)> = creatures(state, state.opponent(state.active_player))
-            .filter(|b| eng::can_block(state, *b))
+        let attackers = self.by_number(attackers(state).into_iter());
+        let blockers: Vec<(ObjId, Vec<ObjId>, usize)> = self.by_number(creatures(state, state.opponent(state.active_player)).filter(|b| eng::can_block(state, *b)))
+            .into_iter()
             .map(|b| (b, attackers.iter().filter(|a| eng::can_block_pair(state, b, **a)).copied().collect(), eng::block_capacity(state, b)))
             .collect();
         let mut sets: Vec<Vec<Block>> = vec![Vec::new()];
@@ -225,7 +235,9 @@ impl Layer {
             sets = sets.iter().flat_map(|s| ways.iter().map(|w| [s.clone(), w.clone()].concat())).collect();
         }
         if !sets.is_empty() {
-            sets.sort_by_key(|s| (std::cmp::Reverse(demands.obeyed(s)), s.len()));
+            // Each set is in the order of the numbers of its cards.
+            let numbers = |s: &[Block]| s.iter().map(|(b, a)| (self.id(state, *b), self.id(state, *a))).collect::<Vec<_>>();
+            sets.sort_by_cached_key(|s| (std::cmp::Reverse(demands.obeyed(s)), s.len(), numbers(s)));
             let found = sets.iter().find(|s| self.block_ok(s)).or_else(|| sets.iter().find(|s| eng::check_blockers(&self.engine, s).is_ok()));
             return found.cloned().ok_or_else(|| "no legal block found".into());
         }
@@ -250,8 +262,8 @@ impl Layer {
                             set.push((*c, *a));
                         }
                     }
-                    let better = |than: &[Block]| demands.obeyed(&set) > demands.obeyed(than);
-                    if better(&now) && next.as_ref().is_none_or(|n| better(n)) && free(&set) {
+                    let worth = |s: &[Block]| (demands.obeyed(s), std::cmp::Reverse(s.len()));
+                    if demands.obeyed(&set) > demands.obeyed(&now) && next.as_ref().is_none_or(|n| worth(&set) > worth(n)) && free(&set) {
                         next = Some(set);
                     }
                 }

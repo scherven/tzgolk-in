@@ -20,10 +20,11 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | How many cards are still to be picked | in the sets | not in the inputs, unless the hand's size says it | the engine doesn't tell, and no byte of phase's holds it |
 | Copies of a card in a library search | every copy | one of them, the one with the lowest number | the library is shuffled afterwards; naming the first from the top would say where it lies |
 | Triggers to order | the whole order at once | the next one, until one is left | the same choices; for two triggers the same two options |
+| Triggers whose order can't matter (two of the same kind) | not asked | asked | the engine doesn't tell them from others; nothing is lost |
 | The other player's triggers while I order mine | not on the stack yet | on the stack, if it is their turn | theirs go there first (CR 603.3b); phase asks both before it puts any; rare |
 | Targets, kicker, extra costs, X | targets first | the engine's order | same choices |
 | Counters to remove as a cost (Quilled Greatwurm from the graveyard) | phase's own question, not compared yet | one counter at a time, six in all | the engine's way |
-| X | up to what can be paid | the same, at most 30 | the engine's list ends there |
+| X | up to what can be paid | the same, at most 30 | the engine's list ends there; where a newer engine's goes on, the layer cuts it and counts |
 | Dividing a spell's damage (Chandra) | not asked, a known fault | asked | the rules |
 | A creature type to name (Banner of Kinship, Secluded Courtyard) | all of them, over 400, of which 63 have a place | those in my deck, then those on the battlefield, mine first, 63 at most; what is left out is counted | the rest can't matter, and which 63 of 400 had a place was the alphabet |
 | Banner of Kinship while its creature type is asked | on the battlefield already | on the stack still (in the library, if Genesis Wave puts it in), as Heraldic Banner in both engines while its colour is asked | it hasn't entered yet; this one card, one question |
@@ -37,6 +38,7 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | Splitting the damage of my creature that blocks several | phase's one split and ours, as `AssignBlockerDamage` | the same | |
 | Combat | whole declarations or one creature at a time | one creature at a time only | the only way still trained |
 | A creature that must attack | not asked if every proposal comes to one attack; else a choice against it is corrected | the same, corrections counted | |
+| Creatures that may block beside one that must | not asked if all of phase's proposals come to the least block | asked | phase leaves out legal choices; no FDN card demands a block |
 | Attackers or blockers that cost mana | never declared in steps | never declared | phase doesn't pay in steps; legal choices lost, but no FDN card asks for such mana |
 | Priority after an empty attack, and in turn 1's draw step | not asked | passed silently | nothing is lost, same rhythm |
 | Priority once all attackers have left combat | asked in the two steps that follow | those steps end at once | the engine's way; two windows fewer, nothing to do in them |

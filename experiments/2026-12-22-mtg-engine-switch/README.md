@@ -107,6 +107,14 @@ Started 2026-12-22, about 15:00.
 - Two more deliberate differences got a row in `mtg/ENGINE_SWITCH.md`: Banner of Kinship while its type is asked, and the other player's triggers while I order mine.
 - Tests: `mtg/aky/tests/{tables,reader,boards,reading}.rs`.
 
+**Layer: questions and options** (W3, 23:00, commits 0f12b08 to the one with this text). Whole random games run through it, with every question known. Not yet checked by another agent.
+- 1,000 random games (half with people's decks, half with any 24 cards), and 3,000 with people's decks: every move accepted, no unknown question, a look-ahead copy with the same moves at every seventh question. 27.4 turns and 662 engine steps a game (reading notes: 26.3 and 633). Counts by kind, and why some differ: `mtg/aky/README.md`, W3.
+- The 1,000 games found nothing more; the 3,000 found one card outside the table (Sun-Blessed Healer returning an Aura), mended by asking what the effect does, not which card it is.
+- Attacks and blocks that aren't legal as wished: 1,500 boards of awkward creatures on both engines, 9,987 such attacks and 1,045 such blocks, all made into what phase makes of them. The first run differed in 82 declarations of 11,926 (300 boards), three faults of ours, mended. With FDN's cards only one of them can come up: two creatures that must attack (Flamewake Phoenix, Juggernaut) and a planeswalker to attack.
+- **Two tests wait for the engine** and are marked so: a search for "a card" can still find nothing, and Flamewake Phoenix's {R} is offered to a player who can't pay it.
+- Speed: 13.4 us to go on to a question and list it, computer busy, so no valid figure; the target was 3. By the count, 4.6 steps of the engine for each question.
+- Three more deliberate differences got a row in `mtg/ENGINE_SWITCH.md`: the unpayable offer, triggers whose order can't matter, blocks beside a creature that must block.
+
 **Rules, before the first full round** (17:20). Six readers checked all 286 FDN cards against their text; a tester (`code/rules/`) plays random boards in both engines.
 - Fixed on `tzgolk/base` (189b40e7 to 6b1d48ca): "artifact, enchantment, or creature with ..." (13 cards wrong in the whole pool), searches for "a card" that could find nothing (63 searches), Temporal Manipulation added, an adjective said once before a list of subtypes (8 cards, none of ours). Antikythera's tests: same 164 pass; scenarios 32,038 before, 32,081 after, 0 failed. One of its own scenarios relied on the last fault and was corrected. Scripts: `code/rules-known-faults`.
 - Tester, 9,000 positions (seeds 100, 200, 201), about 196,000 end positions: nine more faults of Antikythera, first among them lifelink on several creatures counted as several gains; five of phase. The readers found 34 suspects, some of them the same. None of these counts as fixed until a round says so.
