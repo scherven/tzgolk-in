@@ -109,7 +109,10 @@ pub fn finished(d: &Declaration) -> (Vec<(Id, Option<Id>)>, Vec<(Id, Id)>) {
 /// - ours: `mtg_ai::combat::other_kills(power, slots)`, those not equal to the
 ///   first, in its order. The trample damage is 0 in them.
 ///
-/// A creature that blocks several gives `BlockerDamage` in the same way.
+/// `blocker`: the damage of a creature that blocks several, as `BlockerDamage`. phase's
+/// one split is another there: all on the first attacker, named alone (candidates.rs,
+/// `AssignBlockerDamage`). Ours after it start with the split in order above, since the
+/// damage may be enough to kill more. Where two do the same, the first stays.
 /// `tramples`: what isn't needed goes through. The list is not sorted.
 pub fn splits(split: &Split, blocker: bool, tramples: bool, may_ignore_blockers: bool) -> Vec<Act> {
     let act = |to, trample| if blocker { Act::BlockerDamage(to) } else { Act::Damage { unblocked: false, to, trample } };
@@ -125,18 +128,35 @@ pub fn splits(split: &Split, blocker: bool, tramples: bool, may_ignore_blockers:
             last.1 += std::mem::take(&mut left);
         }
     }
-    let mut out = vec![act(to, if tramples { left } else { 0 })];
+    let in_order = act(to, if tramples { left } else { 0 });
+    let mut out = match (blocker, split.slots.first()) {
+        (true, first) => vec![act(first.map(|(x, _)| (*x, split.power)).into_iter().collect(), 0)],
+        (false, _) => vec![],
+    };
+    let add = |out: &mut Vec<Act>, new: Act| {
+        if out.iter().all(|x| dealt(x) != dealt(&new)) {
+            out.push(new);
+        }
+    };
+    add(&mut out, in_order);
     if may_ignore_blockers {
         out.push(Act::Damage { unblocked: true, to: Vec::new(), trample: 0 });
     }
     let slots: Vec<DamageSlot> = split.slots.iter().map(|(x, lethal)| DamageSlot { blocker_id: oid(*x), lethal_minimum: *lethal }).collect();
     for kills in other_kills(split.power, &slots) {
-        let other = act(kills.into_iter().map(|(x, n)| (id(x), n)).collect(), 0);
-        if other != out[0] {
-            out.push(other);
-        }
+        add(&mut out, act(kills.into_iter().map(|(x, n)| (id(x), n)).collect(), 0));
     }
     out
+}
+
+/// What a split does: the damage of each creature that gets some, what goes through.
+fn dealt(a: &Act) -> (Vec<(Id, u32)>, u32, bool) {
+    let some = |to: &[(Id, u32)]| to.iter().copied().filter(|x| x.1 > 0).collect();
+    match a {
+        Act::Damage { unblocked, to, trample } => (some(to), *trample, *unblocked),
+        Act::BlockerDamage(to) => (some(to), 0, false),
+        _ => unreachable!("{a:?} is no split"),
+    }
 }
 
 #[cfg(test)]
@@ -145,6 +165,8 @@ mod tests {
     use crate::names::tests::plain;
     use crate::view::tests::empty;
     use crate::view::{creature_order, Attacker, Combat, Declare, Zone};
+    use engine::ai_support::AiDecisionContract;
+    use engine::types::game_state::{GameState, WaitingFor};
 
     fn creature(id: u32, owner: u8, power: i32) -> Obj {
         Obj { types: Types(Types::CREATURE), power, toughness: 2, ..Obj::plain(Id(id), plain("Bear"), Zone::Battlefield, owner) }
@@ -195,6 +217,29 @@ mod tests {
         assert_eq!(all(&split(4, &[2, 3]), true), [(vec![2, 2], 0), (vec![1, 3], 0)]);
         assert_eq!(all(&split(2, &[3]), true), [(vec![2], 0)]);
         assert_eq!(splits(&split(4, &[2, 3]), false, false, true)[1], Act::Damage { unblocked: true, to: vec![], trample: 0 });
-        assert_eq!(splits(&split(4, &[2, 3]), true, false, false), [Act::BlockerDamage(vec![(Id(0), 2), (Id(1), 2)]), Act::BlockerDamage(vec![(Id(0), 1), (Id(1), 3)])]);
+    }
+
+    /// The first option at a blocker's damage is phase's own; ours after it kill what
+    /// all the damage on one attacker doesn't.
+    #[test]
+    fn a_blockers_damage_goes_to_the_first_as_phase_has_it_then_to_others() {
+        let all = |power, lethal: &[u32]| splits(&split(power, lethal), true, false, false).iter().map(amounts).map(|x| x.0).collect::<Vec<_>>();
+        assert_eq!(all(4, &[2, 3]), [vec![4], vec![2, 2], vec![1, 3]]);
+        assert_eq!(all(5, &[2, 3]), [vec![5], vec![2, 3]]);
+        assert_eq!(all(2, &[3, 1]), [vec![2], vec![1, 1]]);
+        assert_eq!(all(1, &[3, 3]), [vec![1]]);
+        assert_eq!(all(3, &[1]), [vec![3]]);
+        for power in 0..6 {
+            for n in 1..4 {
+                let s = split(power, &vec![2; n]);
+                let mut there = GameState::default();
+                there.waiting_for = WaitingFor::AssignBlockerDamage { player: PlayerId(0), blocker_id: oid(s.source), total_damage: power, attackers: s.slots.iter().map(|x| oid(x.0)).collect() };
+                let phase = AiDecisionContract::issue(&there, PlayerId(0)).candidates;
+                let theirs: Vec<Act> = phase.iter().map(|c| crate::from_phase::act(&there, &c.action).expect("a split")).collect();
+                let ours = splits(&s, true, false, false);
+                assert_eq!(theirs, ours[..1], "{power} damage, {n} attackers");
+                assert!(ours.iter().all(|a| dealt(a).0.iter().map(|x| x.1).sum::<u32>() == power), "{ours:?}");
+            }
+        }
     }
 }
