@@ -13,7 +13,7 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 |---|---|---|---|
 | Backing out of a cast (`CancelCast`) | offered at most steps | never | only castable spells are offered; it only invites loops |
 | Several ways to cast one card | asked after the cast is chosen; under Omniscience always for free, without asking | asked after the cast is chosen; under Omniscience too | the same question as on phase, and every way legal |
-| Who starts | asked, always answered "me" by the floor | decided by the deal | no real choice |
+| Who starts | asked; the floor advises "me", so a player by chance (`floor_random`) gives it away half the time | decided by the deal | no real choice; when a floor player meets a random one the better player starts 3 of 4 games on phase, half of them here |
 | Mulligans | first player finishes, then the second | the engine's order | neither sees more |
 | Scry, surveil | keep none, all or one | every subset (still encoded as "cards kept on top"), then the order of what stays, if two different cards do | phase leaves out legal choices |
 | Several cards to pick (discard 2, bottom, sacrifice 2) | sets, capped | one at a time | complete, and options stay few |
