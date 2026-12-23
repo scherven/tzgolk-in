@@ -5,7 +5,7 @@ The same inputs, actions, floor and command line as `mtg/ai` has on phase, so th
 - Why, and every deliberate difference: `mtg/ENGINE_SWITCH.md`. It is decided and wins over everything else.
 - What each byte means and where the engines differ: the reading notes in `mtg/data.nosync/engines/notes/` (not in git): `inputs.md`, `engine-decisions.md`, `engine-state.md`, `combat.md`, `floor.md`, `tooling.md`, `patches.md`. Sections marked CORRECTED win over older text.
 
-**State (2026-12-22, evening): a skeleton, checked once by a critic and mended.** Types, signatures and contracts are real; bodies are `todo!("Wn")`, where Wn is the work package that fills them. Written and tested already: the plain types, `eng.rs` (but for `deal`, which waits for the engine's patch 3), `differences.rs`, the positions. Written but never run, because the parts below them are missing: the loop of `game.rs`, `check::leaks` and `check::replay`, and most of `support.rs`.
+**State (2026-12-22, 23:00):** every part is written, no `todo!` is left. How far each is proved stands in its work package below.
 
 ## Map
 
