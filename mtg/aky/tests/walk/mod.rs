@@ -55,7 +55,9 @@ pub fn settle(e: &mut Engine) -> Result<(), String> {
         let real: Vec<usize> = (0..d.options.len()).filter(|&i| !makes_mana(s, &d.options[i])).collect();
         let nobody = s.step == antikythera_core::turn::Step::DeclareAttackers && s.combat.as_ref().is_none_or(|c| c.attackers.is_empty());
         let silent = d.kind == DecisionKind::PriorityAction && s.stack.is_empty() && nobody;
-        if real.len() > 1 && !silent {
+        // Too many ways to list: the engine lists one, or a few.
+        let split = matches!(d.kind, DecisionKind::AssignCombatDamage { .. }) && eng::damage_question(s).is_some_and(|q| q.slots.len() > 1);
+        if (real.len() > 1 || split) && !silent {
             return Ok(());
         }
         let k = if silent { real.iter().copied().find(|&i| d.options[i] == Choice::Pass).ok_or("no pass")? } else { real[0] };

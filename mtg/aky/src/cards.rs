@@ -102,6 +102,8 @@ pub struct Cards {
     pub names: Vec<Name>,
     /// The name of what a seat may not see.
     pub hidden: Name,
+    /// phase's name of every emblem.
+    pub emblem: Name,
 }
 
 /// The tables of the built-in cards. Needs `mtg_ai::ctx` (the vocabulary).
@@ -120,7 +122,7 @@ impl Cards {
         let text = |n: u16| pool.name_text(NameId(std::num::NonZeroU16::new(n).expect("from 1")));
         let last = (1..u16::MAX).rev().find(|&n| !text(n).is_empty()).unwrap_or(0);
         let names = (1..=last).map(|n| name(text(n))).collect();
-        Cards { pool, cards, abilities, names, hidden: name(HIDDEN) }
+        Cards { pool, cards, abilities, names, hidden: name(HIDDEN), emblem: name("Emblem") }
     }
 
     pub fn card(&self, c: CardRef) -> &CardInfo {

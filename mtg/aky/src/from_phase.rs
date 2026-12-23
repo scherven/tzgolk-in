@@ -291,7 +291,8 @@ fn combat_of(c: &engine::game::combat::CombatState) -> Combat {
         })
         .collect();
     attackers.sort_by_key(|a| a.id);
-    Combat { attackers, blockers: ascending(c.blocker_to_attacker.keys().copied()), blocks_declared: !c.blockers_declared_by.is_empty() }
+    let blocks_declared = !attackers.is_empty() && !c.blockers_declared_by.is_empty();
+    Combat { attackers, blockers: ascending(c.blocker_to_attacker.keys().copied()), blocks_declared }
 }
 
 /// The declaration's fixed parts, as `Declaration::start` has read them.

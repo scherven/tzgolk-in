@@ -290,7 +290,8 @@ pub struct Combat {
     /// Every creature that is blocking, ascending: also one whose attacker has
     /// left the combat (phase's `blocker_to_attacker`).
     pub blockers: Vec<Id>,
-    /// The blockers of this combat have been declared, even if there were none.
+    /// The blockers of this combat have been declared, even if there were none; false once
+    /// no attacker is left (phase asks for no blocks then, and nothing reads it).
     pub blocks_declared: bool,
 }
 

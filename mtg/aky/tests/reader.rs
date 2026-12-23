@@ -163,3 +163,30 @@ fn the_reader_alone_sees_nothing_hidden() {
     println!("{dealt} worlds, another hand in {changed}");
     assert!(changed > 0, "no world had another hand: nothing was dealt");
 }
+
+/// Flashback that an effect gave (Sphinx of Forgotten Lore) counts while the card lies in the
+/// graveyard, and while it is being cast from there, as flashback printed on it does; phase's
+/// view says so only of what is printed, which is why this is no position.
+#[test]
+#[ignore = "needs the card data"]
+fn flashback_given_counts_until_the_card_is_cast() {
+    use mtg_aky::support::Do;
+    use mtg_aky::view::Zone;
+    let side = |v: serde_json::Value| serde_json::from_value(v).expect("a side");
+    let me = side(serde_json::json!({"battlefield": ["Mountain", "Mountain", "Sphinx of Forgotten Lore"], "hand": [], "graveyard": ["Shock", "Giant Growth"]}));
+    let opp = side(serde_json::json!({"battlefield": ["Forest", "Runeclaw Bear"], "hand": []}));
+    let word = |s: &str| s.to_string();
+    let mut p = Position::new(me, opp, vec![Do::PassTo(word("DeclareAttackers")), Do::Attack(vec![word("Sphinx of Forgotten Lore")]), Do::Target(word("Shock")), Do::Resolve]);
+    let mut seen = |more: Option<Do>| {
+        p.moves.extend(more);
+        let mut engine = p.engine(&mtg_aky::cards::cards().pool).expect("a position");
+        walk::go(&p, &mut engine).expect("its moves");
+        let v = from_aky::read(&Layer::new(engine), Waiting::Priority, Vec::new(), &p.deck(0));
+        let of = |n: &str| v.objs.iter().find(|o| o.name.text == n).map(|o| (o.zone, o.usable_there)).expect("in the view");
+        (of("Shock"), of("Giant Growth"))
+    };
+    let not = (Zone::Graveyard, false);
+    assert_eq!(seen(None), ((Zone::Graveyard, true), not), "given");
+    assert_eq!(seen(Some(Do::Cast(word("Shock")))), ((Zone::Graveyard, true), not), "its target asked for");
+    assert_eq!(seen(Some(Do::Target(word("Runeclaw Bear")))).0, (Zone::Exile, false), "cast, and exiled");
+}

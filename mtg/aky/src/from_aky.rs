@@ -11,9 +11,9 @@
 
 use std::sync::Arc;
 
-use antikythera_core::card::{AbilityDef, CardType, CounterKind, Keyword, KeywordSet, Subtype, TypeSet};
+use antikythera_core::card::{AbilityDef, CardType, CounterKind, Keyword, KeywordSet, Modification, Subtype, TypeSet};
 use antikythera_core::ids::{ObjId, PlayerId};
-use antikythera_core::state::{AltCast, Characteristics, Flow, GameObject, GameState, ObjKind, Target, Zone as Z};
+use antikythera_core::state::{Affected, AltCast, Characteristics, Flow, GameObject, GameState, ObjKind, Target, Zone as Z};
 use smallvec::SmallVec;
 
 use crate::act::Act;
@@ -67,21 +67,16 @@ pub fn read(layer: &Layer, waiting: Waiting, options: Vec<Act>, deck: &Arc<Vec<(
         }
     }
 
-    let mut stack = Vec::with_capacity(state.stack.len());
-    for &id in &state.stack {
-        if Some(id) == resolving || announced.ability == Some(id) {
-            continue;
-        }
-        let o = &state.objects[id];
-        let source = o.ability.map_or(Some(id), |a| state.current_object(a.source));
-        // The source may lie where `me` can't look, in the opponent's hand or a library:
-        // then it is no card of the view, and "Hidden Card" by name.
-        let known = source.filter(|&s| !look.is_hidden(&state.objects[s]));
-        stack.push(Entry { controller: o.controller.0, source: known.map(|s| look.id(s)), name: source.map(|s| look.name(s)) });
-    }
-
     all.sort_unstable_by_key(|x| x.0);
     all.dedup_by_key(|x| x.0);
+    if waiting == Waiting::ChooseLegend {
+        // A token or a copy of a spell that has left ceases to be together with this rule
+        // (CR 704.3): phase has let it go, the engine asks first.
+        all.retain(|x| {
+            let o = &state.objects[x.1];
+            o.kind != ObjKind::Token && !o.cast.copy() || !matches!(o.zone, Z::Hand | Z::Graveyard | Z::Exile)
+        });
+    }
     let mut objs: Vec<Obj> = Vec::with_capacity(all.len() + 8);
     objs.extend(all.iter().map(|&(_, id)| look.object(id)));
 
@@ -101,6 +96,16 @@ pub fn read(layer: &Layer, waiting: Waiting, options: Vec<Act>, deck: &Arc<Vec<(
         }
         let k = objs.binary_search_by_key(&look.id(id), |o| o.id).expect("a card on the stack is in the list");
         objs[k] = look.make(id, &state.objects[id], &state.characteristics(id).expect("an object of the state"), zone);
+        if matches!(zone, Zone::Graveyard | Zone::Exile) {
+            // As it lay there: under a number of its own in the engine, by which an effect let
+            // it be cast, and with the counters it had.
+            let (was, last) = state.lki.iter().find(|(_, l)| l.moved_to == Some(id)).expect("a card just moved is remembered");
+            objs[k].usable_there |= look.given_way(*was);
+            objs[k].counters = last.object.counters(CounterKind::Any);
+            // The permission is gone already; only what a stash counter lets one do
+            // (Tinybones, Bauble Burglar) is no permission of the card's own.
+            objs[k].permitted = zone == Zone::Exile && last.object.counters(CounterKind::Stash) == 0;
+        }
     }
 
     let declares = matches!(waiting, Waiting::DeclareAttackers | Waiting::DeclareBlockers);
@@ -114,6 +119,21 @@ pub fn read(layer: &Layer, waiting: Waiting, options: Vec<Act>, deck: &Arc<Vec<(
             missing.push(id);
         }
     }
+    let mut stack = Vec::with_capacity(state.stack.len());
+    for &id in &state.stack {
+        if Some(id) == resolving || announced.ability == Some(id) {
+            continue;
+        }
+        let o = &state.objects[id];
+        let source = o.ability.map_or(Some(id), |a| state.current_object(a.source));
+        // The source may lie where `me` can't look, in the opponent's hand or a library:
+        // then it is no card of the view, and "Hidden Card" by name, unless this very
+        // question shows it (put on top, and then surveil).
+        let shown = source.is_some_and(|s| missing.contains(&look.id(s)));
+        let known = source.filter(|&s| shown || !look.is_hidden(&state.objects[s]));
+        stack.push(Entry { controller: o.controller.0, source: known.map(|s| look.id(s)), name: source.map(|s| if shown { look.true_name(s, &state.objects[s]) } else { look.name(s) }) });
+    }
+
     for id in missing {
         let object = layer.object(state, id).expect("an option names an object of the state");
         let at = &state.objects[object];
@@ -269,6 +289,31 @@ struct Look<'a> {
     me: PlayerId,
     /// What each attached permanent is on.
     hosts: SmallVec<[ObjId; 8]>,
+    /// "Can't be blocked this turn" and the like, said by something that has resolved: of
+    /// which object (None: of all that have it now), and what. See [`RULES`].
+    told: SmallVec<[(Option<ObjId>, KeywordSet); 4]>,
+}
+
+/// What the engine keeps with the keywords and phase as a static ability. Said by an Aura or
+/// Equipment it is an ability of that one alone, in both; said by something that has resolved
+/// phase writes it on the creature.
+const RULES: KeywordSet = KeywordSet::NONE
+    .with(Keyword::CantAttack).with(Keyword::CantBlock).with(Keyword::MustAttack).with(Keyword::MustBlock).with(Keyword::MustBeBlocked).with(Keyword::Lure)
+    .with(Keyword::Unblockable).with(Keyword::CantAttackAlone).with(Keyword::CantBlockAlone).with(Keyword::AttackDespiteDefender).with(Keyword::DoesntUntap)
+    .with(Keyword::CantBecomeUntapped).with(Keyword::CantActivate).with(Keyword::CantActivateNonMana).with(Keyword::BlockAdditional).with(Keyword::BlockAny);
+
+/// [`Look::told`]: nearly always nothing.
+fn told(state: &GameState) -> SmallVec<[(Option<ObjId>, KeywordSet); 4]> {
+    let mut out = SmallVec::new();
+    for e in &state.effects {
+        for k in e.parts.iter().filter_map(|p| if let Modification::AddKeywords(k) = p { Some(*k) } else { None }).filter(|k| k.intersects(RULES)) {
+            match &e.affected {
+                Affected::Objects(ids) => out.extend(ids.iter().map(|id| (Some(*id), k))),
+                Affected::Filter { .. } => out.push((None, k)),
+            }
+        }
+    }
+    out
 }
 
 /// The engine's keywords by our bits.
@@ -308,7 +353,7 @@ fn zone(z: Z) -> Zone {
 impl<'a> Look<'a> {
     fn new(layer: &'a Layer, state: &'a GameState, me: u8) -> Look<'a> {
         let hosts = state.battlefield.iter().filter_map(|&id| state.objects[id].attached_to).collect();
-        Look { layer, state, table: cards(), me: PlayerId(me), hosts }
+        Look { layer, state, table: cards(), me: PlayerId(me), hosts, told: told(state) }
     }
 
     fn id(&self, id: ObjId) -> Id {
@@ -332,6 +377,9 @@ impl<'a> Look<'a> {
     /// The same for a card `me` is shown.
     fn true_name(&self, id: ObjId, o: &GameObject) -> Name {
         let (state, table) = (self.state, self.table);
+        if o.kind == ObjKind::Emblem {
+            return table.emblem;
+        }
         let there = zone(o.zone) == Zone::Battlefield;
         if there && table.pool.is_face_down(o.def) {
             return state.face_down_card_for(self.me, id).map_or(table.hidden, |c| table.card(c).name);
@@ -385,6 +433,7 @@ impl<'a> Look<'a> {
         }
         // A spell's effect that waits for something to happen to this very object: "prevent
         // all combat damage that would be dealt to it", "if it would die, exile it instead".
+        rule |= self.told.iter().any(|(of, k)| of.map_or_else(|| RULES.intersects(k.difference(k.difference(c.keywords))), |of| of == id));
         rule |= !types.has(Types::LAND) && state.replacements.iter().any(|r| r.target == Some(Target::Object(id)));
         let (mut power, mut toughness) = (c.power.into(), c.toughness.into());
         if matches!(at, Zone::Graveyard | Zone::Stack) && table.card(o.def).counted == Counted::TheirGraveyard {
@@ -461,7 +510,7 @@ impl<'a> Look<'a> {
         // One whose attacker has left still blocks.
         let there = |id: &ObjId| self.state.objects.get(*id).is_some_and(|o| o.zone == Z::Battlefield);
         let blockers = up(&mut c.attackers.iter().chain(&c.left_attackers).flat_map(|a| a.blockers.iter().copied()).filter(there));
-        let blocks_declared = step(self.state.step) >= crate::view::Step::DeclareBlockers && !matches!(self.state.flow, Flow::DeclareBlockers { .. });
+        let blocks_declared = !attackers.is_empty() && step(self.state.step) >= crate::view::Step::DeclareBlockers && !matches!(self.state.flow, Flow::DeclareBlockers { .. });
         Some(Combat { attackers, blockers, blocks_declared })
     }
 
