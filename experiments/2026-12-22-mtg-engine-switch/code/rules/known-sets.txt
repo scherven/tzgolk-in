@@ -1,0 +1,89 @@
+# Duskmourn and Kaldheim (--cards): differences already judged. Use together with known.txt:
+# cat known.txt known-sets.txt > FILE; diff.py run ... --ignore FILE. The format is that of known.txt.
+# Reasons: notes/rules/phase-faults.md, 27 and up.
+# phase lists only some of the creatures that can crew
+only in A | activate Hedge Shredder
+only in A | activate Unidentified Hovership
+only in A | activate Gilded Assault Cart
+only in A | activate Raiders' Karve
+only in A | activate Colossal Plow
+only in A | activate Esika's Chariot
+only in A | activate Funeral Longboat
+# phase tries at most 14 of the pairs of discards
+only in A | activate Ripchain Razorkin
+# 27 Kaito's loyalty abilities on his own turn
+option only in A | activate Kaito, Bane of Nightmares
+# 28 Nashi: no counter
+both differ | attack with | Nashi, Searcher in the Dark
+only in P | attack with | Nashi, Searcher in the Dark
+only in A | attack with | Nashi, Searcher in the Dark
+# 29 Valgavoth's Onslaught: counters twice
+both differ | cast Valgavoth's Onslaught
+only in P | cast Valgavoth's Onslaught
+# 30 Hedge Shredder: one of two lands
+both differ |  | Hedge Shredder
+# 37 Misty Salon
+both differ | cast Smoky Lounge
+# another creature type is offered first (Antikythera lists fewer types)
+only in P | cast Leyline of Transformation
+# 40 Narfi
+start differs |  | Narfi, Betrayer King
+both differ |  | Narfi, Betrayer King
+# 39 changelings
+option only in P | blocks | Sigrid, God-Favored
+option only in A | cast Glimpse the Cosmos
+only in A | Glimpse the Cosmos
+option only in A | cast Giant's Grasp
+# 41 Elderfang Ritualist
+both differ |  | Elderfang Ritualist
+only in P |  | Elderfang Ritualist
+# 42 Frost Augur
+only in P | activate Frost Augur
+# 43 Skull Raid
+both differ | cast Skull Raid
+# 46 Surtland Flinger
+only in P | attack with | Surtland Flinger
+both differ | attack with | Surtland Flinger
+# 54 stun counter
+both differ | cast Wings of the Cosmos
+# 52 Cosmos Charger: price and time of foretelling
+paid amount differs |  | Cosmos Charger
+option only in A | activate | Cosmos Charger
+both differ | mana | Cosmos Charger
+# 55 Tormentor's Helm
+both differ | attack with | Tormentor's Helm
+only in P | attack with | Tormentor's Helm
+# Craven Hulk can't block alone: phase refuses the block, Antikythera doesn't list it
+both differ | block refused
+# Arni's boast without another creature: phase leaves out one answer
+only in A | activate Arni Brokenbrow
+# Giant's Grasp enchants a Giant, the setup puts it on anything
+start differs |  | Giant's Grasp
+# 51 Quakebringer in the graveyard
+both differ |  | Quakebringer
+option only in P |  | Quakebringer
+# a wish of which mana sources pay
+aky problem |  | Jaspera Sentinel
+phase problem |  | Jaspera Sentinel
+option only in P |  | Jaspera Sentinel
+# 49 Battle Mammoth
+both differ | cast Bind the Monster | Battle Mammoth
+# 50 one spell with two modes at a permanent
+only in P | cast Run Ashore
+# 38 must be blocked if able
+option only in P | blocks | Fear of Being Hunted
+# 31 Impossible Inferno
+both differ | exile | Impossible Inferno
+option only in P | from Graveyard
+# 66 colours of a Room with both doors unlocked
+both differ | //
+# 44 Withercrown
+both differ | to the next turn | Withercrown
+# 48 Karfell Harbinger's restricted mana
+only in P |  | Karfell Harbinger
+option only in P | plays | Karfell Harbinger
+# 56 Bound in Gold and crewing
+both differ | activate | Bound in Gold
+# Sigrid has protection from God creatures, changelings are Gods
+only in P | attack with | Sigrid, God-Favored
+both differ | attack with | Sigrid, God-Favored

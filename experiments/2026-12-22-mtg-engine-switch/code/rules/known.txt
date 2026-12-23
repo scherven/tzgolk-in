@@ -155,3 +155,6 @@ start differs | | Inspiring Paladin; Witness Protection
 # phase 4 with the other Aura
 both differ, none shared | cast | Inspiring Paladin; Imprisoned in the Moon
 both differ | cast | Inspiring Paladin; Imprisoned in the Moon
+# phase 5: Elenda keeps her own +1/+1 under Witness Protection (seed 3011)
+start differs | | Elenda, Saint of Dusk; Witness Protection
+both differ | Legitimate Businessperson | Elenda, Saint of Dusk; Witness Protection

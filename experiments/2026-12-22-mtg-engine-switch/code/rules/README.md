@@ -61,7 +61,12 @@ An end position is one line: step, life, hands, graveyards, libraries (count, ha
 - Later stages start only from end positions that both engines have.
 - An option is known by its name ("activate X"): a missing second ability of X shows only in the end positions.
 - `aky-play` is built with `debug_assert` on: a question the engine didn't foresee, which in a normal build is answered with the first option without asking, stops the position with a message (`aky panic`).
+- Some cards are only cast, never set up in play: Rooms, Sagas, Auras for a player or a land, cards that can't enter the battlefield (`c.setup` in `generate.py`). Their later chapters and doors are met only through the stages.
+- Names are made alike by hand: a face-down permanent has none, a Room is named by its unlocked doors, a split card by its first half. Plays of foretell, suspend, plot, turning face up and unlocking are "activate NAME" in both.
 - Only cards both engines have. `skip.txt`: cards left out (none now).
 - `known.txt`: `KIND | TEXT | CARDS`. A line hides everything of its kind with TEXT in the play or the difference; with CARDS only if the shrunk position holds all of them. A real fault of A in such a position stays hidden. Take a line out when the fault is fixed. Reasons: `notes/rules/phase-faults.md`.
+- `known-sets.txt`: the same for Duskmourn and Kaldheim cards. With `--cards` of those sets use both: `cat known.txt known-sets.txt > FILE`, `--ignore FILE`.
+- When several end positions differ only in what was paid (Genesis Wave with different X), the next stage may start from different ones in the two engines and then list options of one only.
+- "Can't block alone" (Craven Hulk) shows as "block refused" in phase.
 - Two permanents that look the same are one choice, unless a spell aims at one, one is in combat, or they wear Auras or Equipment of different players or in different number.
 - Setup: phase counts what the setup did as done this turn, so `phase_play` clears those histories; Auras keep their place's timestamp; creatures sized by graveyards get graveyards.
