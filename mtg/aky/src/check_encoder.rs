@@ -476,12 +476,21 @@ impl Tally {
     /// The floor's verdict asked for again and put on our decision.
     fn compare_judged(&mut self, g: &PlayGame, d: &PlayDecision, o: &Decision, at: &str) {
         let verdict = g.verdict();
-        let mut ours = Decision::new(Arc::clone(&o.view), o.mode, o.step.clone());
-        ours.judged(&verdict);
-        let more = |i: usize| ours.ids[i] != d.ids[i] && d.ids[i] == u16::MAX && verdict.struck.iter().all(|s| s.0 != i);
-        if ours.advice == d.advice && ours.ids == d.ids {
+        let put_on = |gone: &dyn Fn(usize) -> bool| {
+            let mut ours = Decision::new(Arc::clone(&o.view), o.mode, o.step.clone());
+            (0..ours.ids.len()).filter(|&i| gone(i)).for_each(|i| ours.ids[i] = u16::MAX);
+            ours.judged(&verdict);
+            ours
+        };
+        let same = |ours: &Decision| ours.advice == d.advice && ours.ids == d.ids;
+        let ours = put_on(&|_| false);
+        // What is gone and not by the floor's doing was gone before it (a cast taken back)
+        // or since (the engine refused it). A forced option still there took the others.
+        let forced = verdict.forced.is_some_and(|f| d.ids[f.0] != u16::MAX);
+        let besides = |i: usize| d.ids[i] == u16::MAX && verdict.struck.iter().all(|s| s.0 != i);
+        if same(&ours) {
             self.judged += 1;
-        } else if ours.advice == d.advice && (0..d.ids.len()).all(|i| ours.ids[i] == d.ids[i] || more(i)) {
+        } else if !forced && same(&put_on(&besides)) {
             self.refused += 1;
         } else {
             self.fail(&format!("{at}, judged"), vec![format!("{verdict:?}: ids {:?} | {:?}, advice {:?} | {:?}", ours.ids, d.ids, ours.advice, d.advice)]);
