@@ -229,6 +229,9 @@ pub(super) struct Start<'a> {
     alone: bool,
     /// Something of the opponent's was.
     threatened: bool,
+    /// The question comes up while something resolves: what the rest of it does can't be
+    /// told from what the answer does.
+    resolving: bool,
 }
 
 /// The end of a line, read once.
@@ -307,6 +310,7 @@ impl<'a> Start<'a> {
             mana: mana(&things, me),
             grave: s.players[usize::from(me)].graveyard.len() + usize::from(from(view::Zone::Graveyard).is_some_and(|o| o.owner.0 == me)),
             alone: others().next().is_none(),
+            resolving: resolving.is_some(),
             threatened: others().any(|id| s.objects[id].controller != PlayerId(me)),
             state: s,
             things,
@@ -345,7 +349,9 @@ impl<'a> Start<'a> {
     /// What changed besides the cost. Seen: anything on the table, damage prevention once
     /// there are attackers, what the ability did for its own source. Hidden: a library
     /// was looked through or put in order (what was found depends on cards the seat
-    /// can't see), or something changed that shows on no card.
+    /// can't see), or something changed that shows on no card. In the middle of a
+    /// resolution always at least that, as on phase, whose state then holds what resolves:
+    /// so declining an offer is never called nothing.
     pub(super) fn effect(&self, a: &After) -> Effect {
         if !self.alone {
             return Effect::None;
@@ -357,7 +363,7 @@ impl<'a> Start<'a> {
         let untaps = self.things.iter().any(|b| b.controller == self.me && b.on.is_some() && b.tapped && find(&a.things, b.serial).is_some_and(|n| n.on.is_some() && !n.tapped));
         if self.shows(a) || untaps || (attacked && more_shields) || self.source_better(a) {
             Effect::Seen
-        } else if self.libraries_differ(a) || self.differs(a) {
+        } else if self.resolving || self.libraries_differ(a) || self.differs(a) {
             Effect::Hidden
         } else if more_shields {
             Effect::Shield
