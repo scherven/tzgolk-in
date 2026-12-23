@@ -2,10 +2,6 @@
 
 Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-engine-switch`. Reading notes with file and line: `mtg/data.nosync/engines/notes/*.md` (not in git).
 
-> **Who has which files, since 2026-12-22, 21:00.** W3 (`layer.rs`, `eng.rs`, `tests/layer.rs`), W4 (`game.rs`, `check.rs`, `bin/aky-play.rs`) and W5 (`floor/lookahead.rs`) are being written by three agents of a second team.
-> If your task says "implement work package W3" and you are not of that team: don't edit those files. Look every few minutes until this note is gone; then run W3's acceptance tests, mend only what fails, and report.
-> Checkers of W1, W2 and W6 keep their files.
-
 ## What stays the same, and what doesn't
 
 **Same meaning, same place.** For the same position, every input byte, sparse id and hidden input is what `mtg/ai/src/play.rs` writes on phase. For the same option, the action id and the option's features are the same. `spec()` is the same apart from
@@ -33,6 +29,7 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | Banner of Kinship while its creature type is asked | on the battlefield already | on the stack still (in the library, if Genesis Wave puts it in), as Heraldic Banner in both engines while its colour is asked | it hasn't entered yet; this one card, one question |
 | Curator of Destinies' two piles | the opponent picks one of 4 fixed splits | card by card | phase leaves out legal choices |
 | Etali's free casts | one question: none or one of the cards, again after each | yes or no per card, then the order | same choices |
+| "You may pay" when I can't (Flamewake Phoenix) | not asked | asked, and yes does nothing | the engine's fault, not wished: it goes when `engine-requests.md` 4 is in |
 | "Unless" with several costs (Perforating Artist) | "no" first | the engine's order | same choices |
 | Sacrifices of several players (Blasphemous Edict, Liliana) | what is picked leaves at once | everything leaves together once all have chosen | the rules |
 | Permanents cast with Muldrotha | the type used up isn't asked | asked if two are open | the rules |

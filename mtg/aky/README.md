@@ -21,7 +21,7 @@ game = all of it as selfplay::Game;  puzzle, check and bin/aky-play use game
 | `view.rs` | `View`: what a seat may know and may do, plain data | done |
 | `act.rs` | `Act`: an option as data; its group, primary card, semantic id, cards named | done |
 | `waiting.rs`, `names.rs` | phase's question names with their bytes; card names with vocabulary id and features | done |
-| `eng.rs` | the one door to our patches of the engine; only `deal` still ends in `missing(..)` | done, `deal` W3 |
+| `eng.rs` | the one door to our patches of the engine; none is missing any more | done |
 | `differences.rs` | the deliberate differences in options, by name; brings a view from phase to what ours must be (tests only) | done |
 | `cards.rs` | tables per card and ability, made at the start | done |
 | `from_aky.rs` | engine to `View`: `view` from the layer; `read` with the question's name and options given | done; through the layer not run yet |
@@ -30,7 +30,7 @@ game = all of it as selfplay::Game;  puzzle, check and bin/aky-play use game
 | `encode.rs`, `answers.rs`, `heuristic.rs`, `steps.rs` | `View` to bytes, ids, rows; combat one creature at a time | done |
 | `check_encoder.rs` | `check encoder` and `check golden`: phase's games, its inputs against ours | done, checked |
 | `bend.rs` | for `check encoder`: phase's decisions with their position changed at random | done |
-| `layer.rs` | which engine questions reach the seat, options and moves, silent and forced ones | W3 |
+| `layer.rs`, `layer/asks.rs`, `layer/declare.rs` | which engine questions reach the seat, options and moves, silent and forced ones; phase's names for them; attacks and blocks made whole | done, not checked by another yet |
 | `game.rs`, `check.rs`, `bin/aky-play.rs` | the game, large checks, the program | loop, worlds, `leaks`, `replay` written; the rest W4 |
 | `floor/lookahead.rs` | playing an option out in dealt worlds | W5 |
 | `floor/mod.rs`, `floor/rules.rs`, `floor/doom.rs`, `floor/against.rs`, `puzzle.rs`, `words.rs` | the floor's rules, sure losses, puzzles, options in words | W6 |
@@ -74,8 +74,8 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
 **W1 Reader**: `cards.rs`, `from_aky.rs`, `Position::phase_start`, `phase_play` in `support.rs`, `tests/positions.json`
 - Read: inputs 2, 3, 4.1; engine-state 2, 3; combat 5; patches 1, 2, 4.
 - Accepted: `tests/reader.rs`: every position equal field by field in both engines but for the differences it names, nothing hidden in a view. Where a position is wrong on phase, correct the position, not the comparison. Ability numbers equal phase's for every FDN card.
-- **State: written; two of its acceptance tests wait for W3.** `both_engines_give_the_same_view` and `a_view_holds_nothing_hidden` go through the layer and stop at its `todo!`. Everything that doesn't need the layer passes:
-  - `tests/reader.rs`: phase asks what each of the 74 positions with a phase side says; all 74 views are equal (`the_reader_alone_sees_what_phase_shows`). There the question's name, the options, the mulligans and `ask.before` come from phase, so those four are proved only once the layer gives them. `the_reader_alone_sees_nothing_hidden`: 380 worlds from `Engine::deal`, no view changed (few have hidden cards, so the hand changed in 14 only; the boards below are the strong test).
+- **State: written, its acceptance tests pass.** `both_engines_give_the_same_view` (84 positions, with the layer's own names and options) and `a_view_holds_nothing_hidden` too, since W3. What passed before without the layer:
+  - `tests/reader.rs`: phase asks what each of the 74 positions with a phase side says; all 74 views are equal (`the_reader_alone_sees_what_phase_shows`). There the question's name, the options, the mulligans and `ask.before` come from phase, so those four are proved by `both_engines_give_the_same_view`. `the_reader_alone_sees_nothing_hidden`: 380 worlds from `Engine::deal`, no view changed (few have hidden cards, so the hand changed in 14 only; the boards below are the strong test).
   - `tests/tables.rs`: 285 cards equal in play, hand, graveyard and exile; 228 abilities have phase's number. One card is named as different: Quilled Greatwurm's `usable_there`.
   - `tests/boards.rs`: 3,000 crowded boards of random cards, at the main phase, attack, block and after: no difference. 4,000 boards on which seat 0 casts its hand: 27,600 views at 21 kinds of question, no difference; a world dealt at each, 20,559 with another hand, and no view changed. By default each does 300 boards. 2,513 of the 4,000 came to their end; the others stopped where the engines ask different things, counted by reason in the output.
   - `tests/reading.rs`: 200 random whole games, 27,207 questions, no fault. 2.9 us a view (target 3), and 0.5 us for `shown`, on a busy Mac.
@@ -90,6 +90,14 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
 - Read: engine-decisions 3 to 11; combat 4.5, 6; patches.
 - Read also: the rules team's `notes/rules/engine-api-changes.md`; not all of it is in our branch yet.
 - Accepted: `tests/layer.rs` with the cases listed at its end; 1,000 random games with `Counts::unknown` empty and every move accepted; questions per game and kind as in engine-decisions 12, or explained. Verify with a full table (position "the cheap way for a full table") as what the engine asks for Blasphemous Edict's cheap way: the notes don't say.
+- **State: written; two cases wait for the engine, marked so in `tests/layer.rs`**: a search for "a card" can still find nothing (the rules branch has the fix), and Flamewake Phoenix's {R} is offered to who can't pay it (`engine-requests.md` 4). Everything else listed passes.
+  - Random games, every move accepted, no question unknown, options sorted and none twice, a look-ahead copy with the same moves at every seventh question: 1,000 with decks half of people's, half of any 24 cards of the format, and 3,000 with people's decks alone. The first 3,000 found one card outside the table (Sun-Blessed Healer returning an Aura), so what an entering Aura is attached to is now told by the effect, not by the card.
+  - Questions a game, people's decks (notes, 12, in brackets; theirs count forced ones too): turns 27.4 (26.3), engine steps 662 (633), of them silent 36 and forced 501, asked 125. Surveil 1.11 (1.04), effect discards with "unless" and revealed 1.87 (1.46), to hand size 0.51 (0.57), searches 1.13 (0.78), you may 0.72 (0.69), top or bottom 0.28 (0.23), X 0.07 (0.16), modes 0.62 (0.92: one mode possible is forced), targets 9.9 (11.9: one target is forced). OrderTriggers 2.1 (0.91) is one game with a thousand copies of a token; mulligans 6.0 because these players take them half the time, and bottom one card at a time.
+  - Blasphemous Edict's cheap way: the engine lists two ways to cast; asked after the card as OptionalCostChoice, 0 the cheap one, then each player sacrifices one at a time.
+  - Vehicles and stations, not in FDN: tested with one card each. Not seen in any game, so by code alone: Muldrotha's slots, Quilled Greatwurm's counters, the order of Etali's casts and of cards kept on top (these come with the rules branch), and every kind the notes never saw.
+  - Speed, computer busy (load 31): 13.4 us for settle and list per question asked, **target 3 missed**. A question asked takes 4.6 steps of the engine, and nearly all of it is those; listing and naming is about a tenth. `take` 5.5 us, one step.
+  - One game in 1,000 grows to thousands of tokens and takes minutes (seed 230 of the test: 14,432 steps). The time is the engine's; games need their limit.
+- `Memory::doing` is new: the play last made, until the next priority; it says whose cost a question in the middle of paying is for.
 
 **W4 Game and program**: `game.rs`, `check.rs`, `bin/aky-play.rs`
 - Read: play.md; engine-state 5 to 7; tooling 1.
