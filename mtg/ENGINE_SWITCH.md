@@ -2,7 +2,7 @@
 
 Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-engine-switch`. Reading notes with file and line: `mtg/data.nosync/engines/notes/*.md` (not in git).
 
-> **Merged 2026-12-22, 23:25:** the PC's five new pieces of floor advice (free_block, free_attack, lost_attacker, needless_chump, small_target). Four come through `mtg_ai::floor::combat_step`; small_target is carried over in `floor/rules.rs`. Results of comparisons with phase from before this merge don't cover them. Seat mode 5 (attack menu) is phase only.
+> **Merged 2026-12-22, 23:25:** the PC's five new pieces of floor advice (free_block, free_attack, lost_attacker, needless_chump, small_target). Four come through `mtg_ai::floor::combat_step`; small_target is carried over in `floor/rules.rs`. `check rules` (300 games) and `check encoder` (200) were repeated with them: no difference. Seat mode 5 (attack menu) is phase only.
 
 ## What stays the same, and what doesn't
 
@@ -77,7 +77,7 @@ Each part is checked by someone who didn't write it.
 
 What travels: this repository, phase, and the Antikythera checkout that `mtg/Cargo.toml` builds from (now `mtg/antikythera-layer.nosync`, branch `tzgolk/layer`). The tools read the folder's name from there, so merging the layer into `tzgolk/base` needs no change in them: change the two paths, commit, update and build on both computers. The PC then gets the other folder beside the old one.
 
-**State on 2026-12-22, 23:40:** step 1 is done (the Mac's server restarted, it reports `antikythera@84ec2a51`). The PC session has been asked to do step 2. Step 3, the PC's own server, needs the user at the PC; until then every switch is refused ("doesn't report antikythera at all").
+**State on 2026-12-22, 23:35:** step 1 is done (the Mac's server restarted, it reports `antikythera@84ec2a51`). The PC session has been asked to do step 2. Step 3, the PC's own server, needs the user at the PC; until then every switch is refused ("doesn't report antikythera at all").
 
 1. **Mac, when nothing is being switched or copied.** Commit everything in the three checkouts. Restart the server from the repository's folder: `kill 5513`, then `nohup python3.12 selfplay/tools/trainctl.py serve >> ~/.trainctl-serve.log 2>&1 &`. (Runs aren't its children: they go on. A new server refuses to start while the old one has the port.) `trainctl.py status` must now show `antikythera@` with the commit of `git -C mtg/antikythera-layer.nosync rev-parse HEAD`, and no line "isn't as committed".
 2. **Still on the Mac, with the PC on and nothing training there:** `python3.12 selfplay/tools/trainctl.py start pc-update --machine pc`, **twice**. The first time the PC's old tools bring only the new ones; it then ends with "failed while building", because the new `mtg/Cargo.toml` needs a folder that isn't there yet. The second time sets Antikythera up and builds everything, about 10 minutes. It must end with "up to date at ... and built": the programs were asked, and they are from this code. If the note says "NOT IN IT", the Mac had edits that weren't committed: commit and start it again. (No `pc-update` on the PC: `py -3.12 selfplay\tools\pc_update.py setup --peer mac` there, once.)

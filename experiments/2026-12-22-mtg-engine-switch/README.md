@@ -120,6 +120,8 @@ Started 2026-12-22, about 15:00.
 - Tester, 9,000 positions (seeds 100, 200, 201), about 196,000 end positions: nine more faults of Antikythera, first among them lifelink on several creatures counted as several gains; five of phase. The readers found 34 suspects, some of them the same. None of these counts as fixed until a round says so.
 - A usage limit stopped the work from about 16:25 to 17:20. Five more fixes were committed before it (eaace83f to abd9c382).
 
+**After the merge of the PC's floor advice** (2026-12-22, 23:40; `results/floor-merge.txt`): the floor's rules say what phase's say in all 30,252 decisions of 300 new phase games, on phase's own look-aheads, and the inputs are equal in all 23,227 decisions of 200 more. The five new hints came up 448 times or more each. First 200 games for the Mac/PC comparison, on the engine before its corrections: hash 8e07fc122a4ffe6d.
+
 ## Verdict
 
 
