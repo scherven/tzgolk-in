@@ -231,26 +231,27 @@ fn all_leaks(args: &[String]) -> bool {
         }
     });
     println!("{}", serde_json::json!({"games": n, "failed": faults.games, "seen": seen}));
-    faults.end(games, seen.proves_something().err().into_iter().collect())
+    let limits = too_many_limits(seen.limits as u64, games + seen.played as u64);
+    faults.end(games, seen.proves_something().err().into_iter().chain(limits).collect())
 }
 
 /// `check replay`, options as `check leaks`.
 fn all_replays(args: &[String]) -> bool {
     let given = Given::of(args, &[("games", "200"), ("seed", "0"), ("threads", "2"), BOTS]);
     let (games, bots) = (given.num("games"), bots(&given));
-    let (mut decisions, mut faults, mut n) = (0, Faults::default(), 0);
+    let (mut decisions, mut limits, mut faults, mut n) = (0, 0, Faults::default(), 0);
     in_parts(given.num("seed"), games, given.num("threads"), |deal| replay(deal, bots[(deal % bots.len() as u64) as usize]), |deal, r| {
         n += 1;
         match r.and_then(|r| r) {
-            Ok(k) => decisions += k,
+            Ok((k, limited)) => (decisions, limits) = (decisions + k, limits + u64::from(limited)),
             Err(e) => faults.add(deal, e),
         }
         if n % 100 == 0 {
             eprintln!("{n} games, {} failed, {decisions} decisions", faults.games);
         }
     });
-    println!("{}", serde_json::json!({"games": n, "failed": faults.games, "decisions": decisions}));
-    faults.end(games, Vec::new())
+    println!("{}", serde_json::json!({"games": n, "failed": faults.games, "decisions": decisions, "limits": limits}));
+    faults.end(games, too_many_limits(limits, games).into_iter().collect())
 }
 
 /// The random streams of one game's players.
@@ -455,7 +456,7 @@ pub fn sound(deal: u64, players: [&Agent<AkyGame>; 2]) -> (Sound, Result<(), Str
     s.cut_off = notes.iter().filter(|n| n.contains("_cap\"")).cloned().collect();
     let decided = g.scores().iter().any(|x| *x != 0.0);
     if wrong.is_none() {
-        let bad: Vec<&String> = notes.iter().filter(|n| !n.contains("_cap\"") && !n.contains("\"unnamed\"")).collect();
+        let bad = faulty(&notes);
         if !bad.is_empty() {
             wrong = Some(format!("notes: {bad:?}{}", unknown.told()));
         } else if s.refused > 0 {
@@ -468,6 +469,19 @@ pub fn sound(deal: u64, players: [&Agent<AkyGame>; 2]) -> (Sound, Result<(), Str
     }
     s.ends.insert(end, 1);
     (s, wrong.map_or(Ok(()), Err))
+}
+
+/// The notes that tell of a fault: not that a limit was met, nor that a crowded board had
+/// more options than places. Both are counted where they are left out here.
+fn faulty(notes: &[String]) -> Vec<&String> {
+    let kind = |n: &String| serde_json::from_str::<serde_json::Value>(n).ok().and_then(|n| Some(n["kind"].as_str()?.to_string()));
+    notes.iter().filter(|n| !kind(n).is_some_and(|k| k.ends_with("_cap") || k == "unnamed")).collect()
+}
+
+/// `check leaks` and `check replay`: limits met, and boards with more options than places,
+/// are a fault from one game in a hundred on.
+fn too_many_limits(limits: u64, games: u64) -> Option<String> {
+    (limits > 0 && limits * 100 >= games).then(|| format!("{limits} of {games} games met a limit or had options without a place; it must be under 1%"))
 }
 
 /// The cards of the formats played that keep their player from losing.
@@ -891,9 +905,10 @@ impl FirstUnknown {
 /// One random game played twice at once, the second changed for a copy of itself now
 /// and then (which must give the same decision when it is made anew from its engine),
 /// and then from its action ids alone: the same decisions with the same
-/// inputs, to the order of the sparse ids, and the same end. A clean game leaves no
-/// note. Returns the number of decisions.
-pub fn replay(deal: u64, bot: &str) -> Result<usize, String> {
+/// inputs, to the order of the sparse ids, and the same end. No note tells of a
+/// fault. Returns the number of decisions, and whether a note tells of a limit met or of
+/// options without a place.
+pub fn replay(deal: u64, bot: &str) -> Result<(usize, bool), String> {
     let mut rng = SmallRng::seed_from_u64(deal);
     let (mut g, mut again) = (game(deal, bot), game(deal, bot));
     let (mut actions, mut unknown) = (Vec::new(), FirstUnknown::default());
@@ -922,9 +937,10 @@ pub fn replay(deal: u64, bot: &str) -> Result<usize, String> {
             return Err(format!("played {how} it ends otherwise: {:?} | {:?}", g.stats(), other.stats()));
         }
     }
-    match g.take_notes().as_slice() {
-        [] => Ok(actions.len()),
-        notes => Err(format!("notes: {notes:?}{}", unknown.told())),
+    let notes = g.take_notes();
+    match faulty(&notes) {
+        bad if bad.is_empty() => Ok((actions.len(), !notes.is_empty())),
+        bad => Err(format!("notes: {bad:?}{}", unknown.told())),
     }
 }
 
@@ -941,6 +957,9 @@ pub struct Leaks {
     /// Worlds played on in, and decisions made there.
     pub played: usize,
     pub played_decisions: usize,
+    /// Games, and worlds played on in, with a note of a limit met or of options without a
+    /// place: no fault, and no leak.
+    pub limits: usize,
 }
 
 impl Leaks {
@@ -951,6 +970,7 @@ impl Leaks {
         self.undealt += o.undealt;
         self.played += o.played;
         self.played_decisions += o.played_decisions;
+        self.limits += o.limits;
     }
 
     /// A check in which nothing hidden ever changed finds no leak, whatever leaks.
@@ -1004,8 +1024,9 @@ pub fn leaks(deal: u64, bot: &str, seen: &mut Leaks) -> Result<(), String> {
                     seen.played_decisions += 1;
                 }
                 let notes = world.take_notes();
-                if !notes.is_empty() {
-                    return Err(format!("decision {k}: played on in the world: {notes:?}"));
+                seen.limits += usize::from(notes.len() > faulty(&notes).len());
+                if !faulty(&notes).is_empty() {
+                    return Err(format!("decision {k}: played on in the world: {:?}", faulty(&notes)));
                 }
             }
         }
@@ -1013,9 +1034,12 @@ pub fn leaks(deal: u64, bot: &str, seen: &mut Leaks) -> Result<(), String> {
         g.apply(a);
         k += 1;
     }
-    match g.take_notes().into_iter().filter(|n| !n.contains("\"undealt\"")).collect::<Vec<_>>() {
-        notes if notes.is_empty() => Ok(()),
-        notes => Err(format!("notes: {notes:?}")),
+    let notes = g.take_notes();
+    seen.limits += usize::from(notes.len() > faulty(&notes).len());
+    // Worlds that couldn't be dealt are counted above, and judged in `proves_something`.
+    match faulty(&notes).into_iter().filter(|n| !n.contains("\"undealt\"")).collect::<Vec<_>>() {
+        bad if bad.is_empty() => Ok(()),
+        bad => Err(format!("notes: {bad:?}")),
     }
 }
 
@@ -1075,8 +1099,16 @@ mod tests {
     }
 
     #[test]
+    fn a_limit_met_is_no_fault_and_all_else_is() {
+        let notes: Vec<String> = ["object_cap", "unnamed", "panic", "unknown_question"].iter().map(|k| serde_json::json!({"kind": k, "text": "step_cap"}).to_string()).chain(["no JSON _cap\"".into()]).collect();
+        assert_eq!(faulty(&notes), [&notes[2], &notes[3], &notes[4]]);
+        assert!(faulty(&notes[..2]).is_empty());
+        assert!(too_many_limits(0, 10).is_none() && too_many_limits(1, 101).is_none() && too_many_limits(1, 100).is_some());
+    }
+
+    #[test]
     fn a_leak_check_that_changes_nothing_fails() {
-        let good = Leaks { decisions: 100, worlds: 100, changed: 90, undealt: 0, played: 5, played_decisions: 60 };
+        let good = Leaks { decisions: 100, worlds: 100, changed: 90, undealt: 0, played: 5, played_decisions: 60, limits: 0 };
         assert_eq!(good.proves_something(), Ok(()));
         for weak in [Leaks { changed: 0, ..good.clone() }, Leaks { undealt: 50, ..good.clone() }, Leaks { played: 0, ..good.clone() }, Leaks::default()] {
             assert!(weak.proves_something().is_err(), "{weak:?}");

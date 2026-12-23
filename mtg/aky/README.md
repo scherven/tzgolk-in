@@ -31,7 +31,7 @@ game = all of it as selfplay::Game;  puzzle, check and bin/aky-play use game
 | `check_encoder.rs` | `check encoder` and `check golden`: phase's games, its inputs against ours | done, checked |
 | `bend.rs` | for `check encoder`: phase's decisions with their position changed at random | done |
 | `layer.rs`, `layer/asks.rs`, `layer/declare.rs` | which engine questions reach the seat, options and moves, silent and forced ones; phase's names for them; attacks and blocks made whole | done, not checked by another yet |
-| `game.rs`, `check.rs`, `bin/aky-play.rs` | the game, large checks, the program | loop, worlds, `leaks`, `replay` written; the rest W4 |
+| `game.rs`, `check.rs`, `bin/aky-play.rs` | the game, large checks, the program | done, not checked by another yet |
 | `floor/lookahead.rs` | playing an option out in dealt worlds | W5 |
 | `floor/mod.rs`, `floor/rules.rs`, `floor/doom.rs`, `floor/against.rs`, `puzzle.rs`, `words.rs` | the floor's rules, sure losses, puzzles, options in words | W6 |
 | `speed.rs` | random games on the bare engine, to time builds | done |
@@ -105,8 +105,12 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
 
 **W4 Game and program**: `game.rs`, `check.rs`, `bin/aky-play.rs`
 - Read: play.md; engine-state 5 to 7; tooling 1.
-- The loop, the worlds, the notes, `leaks` and `replay` are written and unproved: they are yours from the first run on. `decks`, `with_decks`, `from_layer`, `action_name`, the program and the other checks are to write.
 - Accepted: `tests/game.rs`; `check leaks` (it must also prove that hidden cards changed), `check replay` (selfplay's `replay-check` compares scores only), `check sound --games 100000`; `check speed`; a short `ppo.py` run with `aky-play`; `stats` readable by `run_analyze.py` and `game_length_check.py`; an old net (mode 4) loads and plays.
+- **State: written, its tests pass (22 in `tests/game.rs` and the unit tests of `game.rs`, `check.rs`); not yet checked by another agent.** Results and scripts: the experiment record, "Game and program". Open: 100,000 games, a `ppo.py` run, the speed on a quiet computer, Mac against PC (the `hash` of `check sound` is for that).
+- `check games --a X --b Y --engine aky|phase` lays the same players in both engines side by side. Read it with two things in mind: phase counts a cast when it begins, so `random` players, who take casts back, seem to cast more (`quick_not_taken_back` is the number to compare); and phase asks who starts (`a_starts`).
+- `check show --seed N --a X --b Y` prints a game in words; `check sound` names a failed game's number and players, and where the first unknown question came up.
+- `check sound` fails for an option without an id only while a place is free. On boards with more than 63 targets options have no place, on phase neither: counted (`unnamed`, `games_unnamed`), noted in the game, no fault. Limits met are counted too, and are a fault from one game in 100. `leaks` and `replay` go by the same rule.
+- `check sound` isn't clean yet: Run Away Together can be cast without two legal targets and is taken back, about one game in 1,000. The mend is on `tzgolk/base` (424c5b29) and not in `tzgolk/layer`; after that merge no such game may be left.
 
 **W5 Look-ahead**: `floor/lookahead.rs`
 - Read: floor 0, 2, 3, 8.2 to 8.6, 8.8, 8.10, 8.11.

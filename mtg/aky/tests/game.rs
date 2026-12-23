@@ -157,14 +157,21 @@ fn nothing_hidden_shows() {
 fn games_are_sound_and_the_same_again() {
     let agent = |s: &str| Agent::<AkyGame>::parse(s, &AkyGame::spec());
     let players = ["random", "bot:heuristic", "bot:floor", "bot:floor_random"].map(agent);
-    let mut hashes = BTreeSet::new();
+    let (mut hashes, mut longest) = (BTreeSet::new(), 0);
     for deal in 0..32 {
         let pair = [&players[deal % 4], &players[deal / 4 % 4]];
         let (s, r) = check::sound(deal as u64, pair);
         r.unwrap_or_else(|e| panic!("deal {deal}: {e}"));
         assert_eq!(s.hash, check::sound(deal as u64, pair).0.hash, "deal {deal}");
+        assert!(s.cut_off.is_empty(), "deal {deal}: {:?}", s.cut_off);
+        longest = longest.max(s.engine_steps);
         hashes.insert(s.hash);
     }
+    // The limit is there for games without an end. One near what games take would cut
+    // off the longest, too few for `check sound` to call it a fault.
+    let limit = mtg_aky::game::caps::STEPS as usize;
+    println!("the longest took {longest} steps of {limit}");
+    assert!(longest > 0 && longest as usize * 20 < limit, "{longest} steps, the limit is {limit}");
     assert_eq!(hashes.len(), 32, "different games have different numbers");
 }
 
