@@ -12,7 +12,9 @@ use antikythera_core::decision::{Choice, Decision, DecisionKind, StepResult};
 use antikythera_core::engine::Engine;
 use antikythera_core::ids::ObjId;
 use antikythera_core::state::{GameState, Target};
+use mtg_aky::act::Act;
 use mtg_aky::support::{Do, Position};
+use mtg_aky::view::{Id, View, Zone};
 use mtg_aky::{eng, from_aky};
 
 pub fn pool() -> &'static Arc<CardPool> {
@@ -43,7 +45,7 @@ fn makes_mana(s: &GameState, c: &Choice) -> bool {
 }
 
 /// Goes on to a question with a choice, as the layer does.
-fn settle(e: &mut Engine) -> Result<(), String> {
+pub fn settle(e: &mut Engine) -> Result<(), String> {
     for _ in 0..5_000 {
         open(e)?;
         e.list_options();
@@ -104,7 +106,7 @@ fn fits(m: &Do, c: &Choice, d: &Decision, s: &GameState) -> bool {
     }
 }
 
-fn play(e: &mut Engine, m: &Do) -> Result<(), String> {
+pub fn play(e: &mut Engine, m: &Do) -> Result<(), String> {
     loop {
         settle(e)?;
         let s = eng::shown(e);
@@ -178,4 +180,17 @@ pub fn go(p: &Position, e: &mut Engine) -> Result<(), String> {
         play(e, m).map_err(|x| format!("move {k} {m:?}: {x}"))?;
     }
     settle(e)
+}
+
+/// phase's options with the numbers our cards have: the cards seen without the options go by
+/// their place (later ones, and all after a shuffle, have other numbers here), those
+/// that only an option shows by the numbers they were paired by.
+pub fn renumbered(options: &[Act], theirs: &View, ours: &View) -> Vec<Act> {
+    let seen = |v: &View| v.objs.iter().filter(|o| o.zone != Zone::Library && (o.zone != Zone::Hand || o.owner == v.me)).map(|o| o.id).collect::<Vec<_>>();
+    let (a, b) = (seen(theirs), seen(ours));
+    // Cards on their way out of a library while the options name them: no other numbers.
+    let map: Vec<(Id, Id)> = if a.len() == b.len() { a.into_iter().zip(b).collect() } else { Vec::new() };
+    let mut options = options.to_vec();
+    options.iter_mut().for_each(|a| a.each_id(&mut |id| *id = map.iter().find(|m| m.0 == *id).map_or(*id, |m| m.1)));
+    options
 }

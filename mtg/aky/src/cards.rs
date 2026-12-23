@@ -7,7 +7,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use antikythera_core::card::{AbilityDef, AbilityId, CardDef, CardPool, CardRef, Effect, GrantedWay, Keyword, Layout, NameId, TriggerSpec, TriggeredAbility};
+use antikythera_core::card::{AbilityDef, AbilityId, CardDef, CardPool, CardRef, CdaSets, CountExpr, Effect, GrantedWay, Keyword, Layout, Modification, NameId, TriggerSpec, TriggeredAbility};
 use antikythera_core::card::{WATCH_ATTACK, WATCH_DAMAGE};
 use antikythera_core::mana::Mana;
 use antikythera_core::state::Characteristics;
@@ -73,6 +73,20 @@ pub struct CardInfo {
     pub basics: u8,
     /// `CardDef::mana_cost`'s mana value: X counts 0, a back face has its own.
     pub mana_value: u32,
+    /// Its power and toughness are counted, in every zone (CR 604.3). The engine counts
+    /// on the battlefield alone; elsewhere the reader does.
+    pub counted: Counted,
+}
+
+/// What a card's power and toughness are both equal to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Counted {
+    #[default]
+    No,
+    /// The cards in its opponents' graveyards (Consuming Aberration).
+    TheirGraveyard,
+    /// Something the reader can't count: no deck may have the card ([`Cards::deck`]).
+    Unknown,
 }
 
 pub struct Cards {
@@ -119,14 +133,14 @@ impl Cards {
         self.names[usize::from(n.0.get()) - 1]
     }
 
-    /// A deck list as the engine wants it. `Err`: the names it has no card for,
-    /// each once. A two-part card is found by its whole name or its front.
+    /// A deck list as the engine wants it. `Err`: the names it has no card for, or whose
+    /// card the reader can't read (`Counted::Unknown`; none in FDN), each once. A two-part card is found by its whole name or its front.
     pub fn deck(&self, names: &[String]) -> Result<Vec<CardRef>, Vec<String>> {
         let mut missing: Vec<String> = Vec::new();
         let mut out = Vec::with_capacity(names.len());
         for n in names {
             // A token or an emblem is no card.
-            let card = |n: &str| self.pool.lookup(n).filter(|&r| !self.pool.get(r).token && !self.pool.get(r).emblem);
+            let card = |n: &str| self.pool.lookup(n).filter(|&r| !self.pool.get(r).token && !self.pool.get(r).emblem && self.card(r).counted != Counted::Unknown);
             match card(n).or_else(|| card(n.split(" // ").next().expect("a first part"))) {
                 Some(c) => out.push(c),
                 None if missing.contains(n) => {}
@@ -145,7 +159,17 @@ impl CardInfo {
             _ => full,
         };
         let basics = d.printed.as_ref().map_or(0, |c| basic_types(c)) | full.basic;
-        CardInfo { name: front, full, usable_there: usable_there(d), rule: d.self_cost.is_some() || d.target_cost.is_some() || d.cond_cost.is_some(), basics, mana_value: d.mana_cost.mana_value() }
+        CardInfo { name: front, full, usable_there: usable_there(d), rule: d.self_cost.is_some() || d.target_cost.is_some() || d.cond_cost.is_some(), basics, mana_value: d.mana_cost.mana_value(), counted: counted(pool, d) }
+    }
+}
+
+fn counted(pool: &CardPool, d: &CardDef) -> Counted {
+    let parts = d.printed.iter().flat_map(|c| c.abilities.iter()).filter_map(|a| if let AbilityDef::Static(s) = pool.ability(*a) { Some(&s.parts) } else { None });
+    let mut counts = parts.flat_map(|p| p.iter()).filter(|m| matches!(m, Modification::CdaPt { .. }));
+    match (counts.next(), counts.next()) {
+        (None, _) => Counted::No,
+        (Some(Modification::CdaPt { count: CountExpr::CardsInOpponentsGraveyards(None), sets: CdaSets::Both, plus_toughness: 0, .. }), None) => Counted::TheirGraveyard,
+        _ => Counted::Unknown,
     }
 }
 

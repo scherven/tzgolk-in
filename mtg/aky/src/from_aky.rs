@@ -17,7 +17,7 @@ use antikythera_core::state::{AltCast, Characteristics, Flow, GameObject, GameSt
 use smallvec::SmallVec;
 
 use crate::act::Act;
-use crate::cards::{basic_types, cards, Cards};
+use crate::cards::{basic_types, cards, Cards, Counted};
 use crate::eng;
 use crate::layer::Layer;
 use crate::names::Name;
@@ -100,7 +100,7 @@ pub fn read(layer: &Layer, waiting: Waiting, options: Vec<Act>, deck: &Arc<Vec<(
             _ => {}
         }
         let k = objs.binary_search_by_key(&look.id(id), |o| o.id).expect("a card on the stack is in the list");
-        (objs[k].zone, objs[k].controller) = (zone, owner);
+        objs[k] = look.make(id, &state.objects[id], &state.characteristics(id).expect("an object of the state"), zone);
     }
 
     let declares = matches!(waiting, Waiting::DeclareAttackers | Waiting::DeclareBlockers);
@@ -376,12 +376,19 @@ impl<'a> Look<'a> {
         let (state, table) = (self.state, self.table);
         let (there, types) = (at == Zone::Battlefield, types(c.types));
         let name = self.true_name(id, o);
-        let (mut fight_trigger, mut activates, mut rule, mut elsewhere) = (false, false, table.card(o.def).rule, false);
+        let (mut fight_trigger, mut activates, mut rule, mut elsewhere) = (false, false, there && table.card(o.def).rule && self.keeps_its_text(o, c), false);
         for a in c.abilities.iter().map(|a| table.ability(*a)) {
             fight_trigger |= a.fight_trigger;
             activates |= a.activates;
             rule |= a.rule && !(a.rule_not_on_land && types.has(Types::LAND));
             elsewhere |= a.elsewhere;
+        }
+        let (mut power, mut toughness) = (c.power.into(), c.toughness.into());
+        if matches!(at, Zone::Graveyard | Zone::Stack) && table.card(o.def).counted == Counted::TheirGraveyard {
+            // In hand, exile and library phase leaves it at what is printed: 0.
+            let owner = if at == Zone::Stack { o.controller } else { o.owner };
+            power = state.players[1 - owner.index()].graveyard.len() as i32;
+            toughness = power;
         }
         let laid_by = matches!(at, Zone::Graveyard | Zone::Exile);
         Obj {
@@ -394,8 +401,8 @@ impl<'a> Look<'a> {
             keys: keys(c.keywords),
             basics: name.basic | basic_types(c),
             aura: c.has_subtype(Subtype::AURA),
-            power: c.power.into(),
-            toughness: c.toughness.into(),
+            power,
+            toughness,
             damage: o.damage,
             loyalty: if there && types.has(Types::PLANESWALKER) { o.counters(CounterKind::Loyalty) } else { 0 },
             counters: o.counters(CounterKind::Any),
@@ -412,6 +419,14 @@ impl<'a> Look<'a> {
             usable_there: laid_by && (elsewhere || table.card(o.def).usable_there || self.given_way(id)),
             permitted: at == Zone::Exile && self.permitted(id, o),
         }
+    }
+
+    /// It hasn't lost all abilities. Told by what is printed on it and still there, so
+    /// only for a card with an ability or keyword that shows (`tests/tables.rs`: all with
+    /// `CardInfo::rule`).
+    fn keeps_its_text(&self, o: &GameObject, c: &Characteristics) -> bool {
+        let Some(printed) = &self.table.pool.get(o.def).printed else { return true };
+        printed.abilities.iter().any(|a| c.abilities.contains(a)) || printed.keywords.intersects(c.keywords)
     }
 
     /// An effect gave it a way to be used from the graveyard.
@@ -508,6 +523,7 @@ impl<'a> Look<'a> {
             }
             needs.extend(mine.iter().chain(&theirs).filter(|(o, _)| o.keys.has(Keys::MENACE)).map(|(o, _)| (o.id, 2)));
         }
+        needs.sort_unstable();
         Declare { blocking, asks, stops_mine, stops_theirs, needs }
     }
 }

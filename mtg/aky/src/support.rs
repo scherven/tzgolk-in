@@ -239,6 +239,11 @@ impl Position {
         there::play(state, m)
     }
 
+    /// On to the next question there.
+    pub fn phase_settle(state: &mut GameState) -> Result<(), String> {
+        there::settle(state).map(|_| ())
+    }
+
     /// phase's state at the question, and before the moves.
     pub fn to_phase(&self) -> Result<(GameState, GameState), String> {
         let start = self.phase_start()?;
@@ -319,7 +324,7 @@ fn library(side: &Side) -> Vec<String> {
     mtg_room::puzzle::deck(side).split_off(n)
 }
 
-/// A card of a position before the first move.
+/// A card of a position before the first move, by its printed name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Placed {
     pub owner: u8,
@@ -340,7 +345,7 @@ pub fn placed(engine: &Engine) -> Vec<Placed> {
         let field: Vec<_> = s.battlefield.iter().copied().filter(|&id| usize::from(s.objects[id].owner.0) == owner).collect();
         let library = p.library.iter().rev().copied().collect::<Vec<_>>();
         for (zone, ids) in [(Z::Hand, &p.hand), (Z::Battlefield, &field), (Z::Graveyard, &p.graveyard), (Z::Exile, &p.exile), (Z::Library, &library)] {
-            out.extend(ids.iter().map(|&id| Placed { owner: owner as u8, zone, name: s.name_of(id).into(), tapped: s.objects[id].tapped, id: s.objects[id].serial }));
+            out.extend(ids.iter().map(|&id| Placed { owner: owner as u8, zone, name: s.pool.get(s.objects[id].card).name.clone(), tapped: s.objects[id].tapped, id: s.objects[id].serial }));
         }
     }
     out
@@ -360,7 +365,7 @@ pub fn placed_there(state: &GameState) -> Vec<Placed> {
         for (zone, ids) in zones {
             out.extend(ids.iter().map(|id| {
                 let o = &state.objects[id];
-                Placed { owner: p.id.0, zone, name: o.name.clone(), tapped: o.tapped, id: u32::try_from(o.id.0).expect("a small id") }
+                Placed { owner: p.id.0, zone, name: o.base_name.clone(), tapped: o.tapped, id: u32::try_from(o.id.0).expect("a small id") }
             }));
         }
     }

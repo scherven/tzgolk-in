@@ -12,7 +12,7 @@ use engine::types::ability::{AbilityCost, AbilityKind};
 use engine::types::game_state::GameState;
 use engine::types::identifiers::ObjectId;
 use engine::types::player::PlayerId;
-use mtg_aky::cards::{ability_index, cards, grants_way};
+use mtg_aky::cards::{ability_index, cards, grants_way, Counted};
 use mtg_aky::layer::{Layer, Numbers};
 use mtg_aky::support::{pair, placed, placed_there, More, Position};
 use mtg_aky::view::{Id, Obj, Zone};
@@ -181,17 +181,24 @@ fn ability_numbers() {
     assert!(wrong.is_empty() && seen > 0, "{} cards and zones (phase | here):\n{}", wrong.len(), wrong.join("\n"));
 }
 
-/// `Obj::usable_there` knows what an effect gave a single card. A permanent that gives
+/// What the reader relies on and can't see for itself. `Obj::usable_there` knows what an effect gave a single card. A permanent that gives
 /// all cards of a graveyard flashback or the like isn't looked for: no card of the
-/// format does. With another format this test tells.
+/// format does. Power that is counted must be of a kind it can count. With another
+/// format this test tells.
 #[test]
 #[ignore = "needs MTG_FORMAT and the card data"]
-fn no_permanent_gives_ways_to_cast() {
+fn no_card_is_beyond_the_reader() {
     let pool = &cards().pool;
     let mut wrong = Vec::new();
     for name in list() {
         let d = pool.get(pool.lookup(&name).expect("a card"));
+        if cards().card(pool.lookup(&name).expect("a card")).rule && d.printed.as_ref().is_none_or(|c| c.abilities.is_empty() && c.keywords.is_empty()) {
+            wrong.push(format!("{name}: nothing shows whether it lost its abilities"));
+        }
         for a in d.printed.iter().flat_map(|c| c.abilities.iter()) {
+            if cards().card(pool.lookup(&name).expect("a card")).counted == Counted::Unknown {
+                wrong.push(format!("{name}: power and toughness"));
+            }
             if matches!(pool.ability(*a), AbilityDef::CardGrant(g) if grants_way(&g.grant)) {
                 wrong.push(name.clone());
             }

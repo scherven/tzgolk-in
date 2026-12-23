@@ -80,7 +80,7 @@ pub fn start(p: &Position) -> Result<GameState, String> {
         }
         s.players[k].library = order.into_iter().collect();
         let on = |s: &GameState, n: &String| {
-            let mine = s.battlefield.iter().find(|id| s.objects[id].owner == me && s.objects[id].name == *n);
+            let mine = s.battlefield.iter().find(|id| s.objects[id].owner == me && s.objects[id].base_name == *n);
             mine.copied().ok_or_else(|| format!("no {n} on that side"))
         };
         for (n, kind, count) in &more.counters {
@@ -100,7 +100,7 @@ pub fn start(p: &Position) -> Result<GameState, String> {
     for (k, more) in p.more.iter().enumerate() {
         for (n, to) in &more.attached {
             let named = |s: &GameState, n: &String, seat: Option<usize>| {
-                let it = s.battlefield.iter().find(|id| seat.is_none_or(|k| usize::from(s.objects[id].owner.0) == k) && s.objects[id].name == *n);
+                let it = s.battlefield.iter().find(|id| seat.is_none_or(|k| usize::from(s.objects[id].owner.0) == k) && s.objects[id].base_name == *n);
                 it.copied().ok_or_else(|| format!("no {n} to attach"))
             };
             let (object_id, host) = (named(&s, n, Some(k))?, named(&s, to, None)?);

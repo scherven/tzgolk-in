@@ -3,11 +3,10 @@
 //! together is told at the top of `support.rs`.
 #![recursion_limit = "1024"]
 
-use mtg_aky::act::Act;
 use mtg_aky::differences::{agreed, Difference};
 use mtg_aky::layer::{Layer, Numbers};
 use mtg_aky::support::{diff, pair, placed, placed_there, positions, Position};
-use mtg_aky::view::{Id, View, Zone};
+use mtg_aky::view::View;
 use mtg_aky::{eng, from_aky, from_phase};
 
 mod walk;
@@ -91,19 +90,6 @@ fn phase_asks_what_the_positions_say() {
     assert!(wrong.is_empty(), "{} positions:\n{}", wrong.len(), wrong.join("\n"));
 }
 
-/// phase's options with the numbers our cards have: the cards seen without the options go by
-/// their place (later ones, and all after a shuffle, have other numbers here), those
-/// that only an option shows by the numbers they were paired by.
-fn renumbered(options: &[Act], theirs: &View, ours: &View) -> Vec<Act> {
-    let seen = |v: &View| v.objs.iter().filter(|o| o.zone != Zone::Library && (o.zone != Zone::Hand || o.owner == v.me)).map(|o| o.id).collect::<Vec<_>>();
-    let (a, b) = (seen(theirs), seen(ours));
-    // Cards on their way out of a library while the options name them: no other numbers.
-    let map: Vec<(Id, Id)> = if a.len() == b.len() { a.into_iter().zip(b).collect() } else { Vec::new() };
-    let mut options = options.to_vec();
-    options.iter_mut().for_each(|a| a.each_id(&mut |id| *id = map.iter().find(|m| m.0 == *id).map_or(*id, |m| m.1)));
-    options
-}
-
 /// `both_engines_give_the_same_view` for the reader alone, without the layer: the
 /// name of the question, its options, mulligans and `before` are taken from phase, all
 /// else is read here.
@@ -121,7 +107,7 @@ fn compare_reader(p: &Position) -> Result<Vec<String>, String> {
     let options = agreed(&theirs, &theirs).0.options;
     let deck = p.deck(seat);
     let bare = from_aky::read(&layer, theirs.ask.waiting, Vec::new(), &deck);
-    let ours = from_aky::read(&layer, theirs.ask.waiting, renumbered(&options, &theirs, &bare), &deck);
+    let ours = from_aky::read(&layer, theirs.ask.waiting, walk::renumbered(&options, &theirs, &bare), &deck);
     // Only the layer knows which creature types to offer: those of phase, all.
     let (wanted, used) = agreed(&theirs, &ours);
     let mut wrong: Vec<String> = ours.faults().into_iter().map(|f| format!("our view: {f}")).collect();

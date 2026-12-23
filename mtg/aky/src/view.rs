@@ -315,6 +315,7 @@ pub struct Declare {
     pub stops_theirs: Vec<u128>,
     /// Attackers that take more than one blocker, and how many. When attacking:
     /// 2 for every creature with menace on either side and nothing else (as phase).
+    /// By id.
     pub needs: Vec<(Id, u32)>,
 }
 
