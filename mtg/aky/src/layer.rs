@@ -46,7 +46,7 @@
 //! - **Priority**: mana abilities are left out (`AbilityInfo::mana`). The
 //!   engine lists one `Activate` per card that could pay; the seat gets one per
 //!   (source, ability). Taking it when there are several payments steps nothing:
-//!   the next question is `PayCost` with one `Select` per card ([`Paying`]),
+//!   the next question is `PayCost` (`StationTarget` for a station) with one `Select` per card ([`Paying`]),
 //!   first what to sacrifice, then what to discard, where both are asked.
 //! - **Ways to cast**: one `Cast` per card. A card with several (`Cast`, `CastFree`,
 //!   `CastFace`, `CastEvoke`, ...) is `Move::Way`, which steps nothing either: the
@@ -123,7 +123,7 @@ use crate::waiting::Waiting;
 mod asks;
 mod declare;
 
-pub use asks::{act, waiting};
+pub use asks::{act, cards_named, waiting};
 
 /// How an option is taken. Valid at the question it was listed for, and at the
 /// same question of every world dealt from it.
@@ -398,7 +398,7 @@ impl Layer {
             Move::Damage(_) | Move::Attack(_) | Move::Block(_) => unreachable!("{mv:?} is not listed here"),
         };
         if let Some(p) = &self.memory.paying {
-            return asks::paid_with(self, &d.options[k as usize], p.discard);
+            return asks::paid_with(self, &d.options[k as usize], p.discard, w);
         }
         if let Some(c) = &self.memory.casting {
             return ways(self.engine.state(), d, c).acts(self, d, k);
@@ -408,8 +408,8 @@ impl Layer {
 
     /// The name of the open question, and whether it is sure.
     fn named(&self) -> (Waiting, bool) {
-        if self.memory.paying.is_some() {
-            return (Waiting::PayCost, true);
+        if let Some(p) = &self.memory.paying {
+            return (asks::payment(self.engine.state(), &self.decision().options[p.left[0] as usize]), true);
         }
         if let Some(c) = &self.memory.casting {
             return (ways(self.engine.state(), self.decision(), c).name(), true);

@@ -102,6 +102,11 @@ const BY_CARD: &[(&str, bool, Waiting)] = &[
     ("Muldrotha, the Gravetide", true, Waiting::ChoosePermanentTypeSlot),
 ];
 
+/// The cards the table names, for the test that they exist.
+pub fn cards_named() -> impl Iterator<Item = &'static str> {
+    BY_CARD.iter().map(|x| x.0)
+}
+
 fn by_card(layer: &Layer, d: &Decision, option: bool) -> Option<Waiting> {
     let name = &cards().pool.get(asking(layer, d)?).name;
     BY_CARD.iter().find(|x| x.1 == option && x.0 == name).map(|x| x.2)
@@ -200,8 +205,7 @@ pub fn waiting(layer: &Layer, d: &Decision) -> Result<Waiting, Waiting> {
                 match crewing(layer).map(|c| c.1) {
                     Some(Crews::Crew) => return Ok(Waiting::CrewVehicle),
                     Some(Crews::Saddle) => return Ok(Waiting::SaddleMount),
-                    Some(Crews::Station) => return Ok(Waiting::StationTarget),
-                    None => {}
+                    Some(Crews::Station) | None => {}
                 }
             }
             match by_card(layer, d, false) {
@@ -252,10 +256,21 @@ fn resolves_to_mana(layer: &Layer) -> bool {
     }
 }
 
-/// The card that pays, at `PayCost`.
-pub(super) fn paid_with(layer: &Layer, c: &Choice, discard: bool) -> Act {
-    let Choice::Activate { sacrifice, discard: thrown, .. } = c else { unreachable!("{c:?} is no payment") };
-    Act::Select(if discard { *thrown } else { *sacrifice }.into_iter().map(|o| id(layer, o)).collect())
+/// phase's name for the choice of what pays for an ability. A station taps a creature,
+/// which the engine offers like a sacrifice; crew and saddle it asks for themselves.
+pub(super) fn payment(state: &GameState, c: &Choice) -> Waiting {
+    let Choice::Activate { ability, .. } = c else { unreachable!("{c:?} is no payment") };
+    if let Some(Crews::Station) = crews(state.pool.ability(*ability)) { Waiting::StationTarget } else { Waiting::PayCost }
+}
+
+/// The card that pays, at a question of that name.
+pub(super) fn paid_with(layer: &Layer, c: &Choice, discard: bool, w: Waiting) -> Act {
+    let Choice::Activate { source, sacrifice, discard: thrown, .. } = c else { unreachable!("{c:?} is no payment") };
+    let with = if discard { *thrown } else { *sacrifice }.map(|o| id(layer, o));
+    match w {
+        Waiting::StationTarget => Act::Station { of: id(layer, *source), with },
+        _ => Act::Select(with.into_iter().collect()),
+    }
 }
 
 /// phase's action for one of the engine's options at a question named `w`.
@@ -266,12 +281,11 @@ pub fn act(layer: &Layer, d: &Decision, choice: &Choice, w: Waiting) -> Act {
         let c = o.map(|o| id(layer, o));
         match w {
             Waiting::CastOffer => Act::FreeCast(c),
-            Waiting::CrewVehicle | Waiting::SaddleMount | Waiting::StationTarget if c.is_some() => {
+            Waiting::CrewVehicle | Waiting::SaddleMount if c.is_some() => {
                 let of = id(layer, layer.memory.doing.expect("an ability is being paid for").0);
                 match w {
                     Waiting::CrewVehicle => Act::Crew { of, with: c },
-                    Waiting::SaddleMount => Act::Saddle { of, with: c },
-                    _ => Act::Station { of, with: c },
+                    _ => Act::Saddle { of, with: c },
                 }
             }
             Waiting::TargetSelection | Waiting::TriggerTargetSelection | Waiting::CopyTargetChoice | Waiting::CopyRetarget | Waiting::ReturnAsAuraTarget => Act::Target(c.map(Tgt::Card)),
@@ -312,6 +326,7 @@ pub fn act(layer: &Layer, d: &Decision, choice: &Choice, w: Waiting) -> Act {
                 None => {
                     let c = state.characteristics(*source).expect("the source of an ability");
                     let has: SmallVec<[AbilityId; 8]> = c.abilities.iter().copied().collect();
+                    assert!(has.contains(ability), "an ability offered that its source doesn't have: {ability:?} of {source:?}");
                     Act::Activate { source: of, index: ability_index(&has, *ability) }
                 }
             }
