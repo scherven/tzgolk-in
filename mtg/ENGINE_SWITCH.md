@@ -23,6 +23,7 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | Copies of a card in a library search | every copy | one of them, the one with the lowest number | the library is shuffled afterwards; naming the first from the top would say where it lies |
 | Triggers to order | the whole order at once | the next one, until one is left | the same choices; for two triggers the same two options |
 | Triggers whose order can't matter (two of the same kind) | not asked | asked | the engine doesn't tell them from others; nothing is lost |
+| The same triggers a second time | put in the order chosen the last time, not asked again | asked again | the order may matter another time; the look-ahead tries it, as phase's does the first time |
 | The other player's triggers while I order mine | not on the stack yet | on the stack, if it is their turn | theirs go there first (CR 603.3b); phase asks both before it puts any; rare |
 | Targets, kicker, extra costs, X | targets first | the engine's order | same choices |
 | Counters to remove as a cost (Quilled Greatwurm from the graveyard) | phase's own question, not compared yet | one counter at a time, six in all | the engine's way |

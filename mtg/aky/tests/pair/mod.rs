@@ -153,7 +153,8 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
             s.resolving_modal_instruction = None;
             // phase counts what it notes on the card used: its mode, its leave to come at any time,
             // and the turn a card was discarded in.
-            let noted = |c: &str| c.starts_with("at ") || [".chosen_modes:", ".cast_timing_permission:", ".played_from_zone:", ".discarded_turn:", ".player_actions_this_way:", ".resolving_modal_instruction:", ".departed_stack_spells:", ".pending_trigger_order:", ".pending_trigger_construction_priority_recipient:", ".completed_hidden_search_audiences:"].iter().any(|n| c.contains(n));
+            let split = q.ours.ask.waiting == Waiting::AssignCombatDamage;
+            let noted = |c: &str| c.starts_with("at ") || split && c.starts_with(".combat:") || [".chosen_modes:", ".cast_timing_permission:", ".played_from_zone:", ".discarded_turn:", ".player_actions_this_way:", ".resolving_modal_instruction:", ".departed_stack_spells:", ".pending_trigger_order:", ".pending_trigger_construction_priority_recipient:", ".completed_hidden_search_audiences:"].iter().any(|n| c.contains(n));
             if changes(&clean, q, o).iter().all(|c| noted(c)) {
                 return Some("phase: what it notes on a card counts as changed".into());
             }
@@ -171,11 +172,12 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
                 return Some("here the order of the cards left on top is still to be chosen, and another order counts as something gained".into());
             }
         }
-        if b.ordered_before(o) {
-            return Some("phase puts triggers in the order they got the last time, here it is asked again".into());
+        if b.order_asked_here(o) {
+            return Some("the order of triggers is asked here, not on phase: they are alike, or were put in order before".into());
         }
         let mut after = Pair { p: b.p.clone(), there: b.there.clone(), here: b.here.clone() };
-        if after.play(o).is_ok() && (after.tapped_lands() || after.question().is_err_and(|e| e.contains("tapped for mana"))) {
+        let paid = matches!(o.act, Act::Activate { .. } | Act::Cast { .. });
+        if after.play(o).is_ok() && (after.tapped_lands(paid) || after.question().is_err_and(|e| e.contains("tapped for mana"))) {
             return Some("other lands are tapped for it, and what can be done with the rest differs".into());
         }
         if seen.differs() == ["paid"] {
@@ -197,6 +199,9 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
         if all.iter().any(|x| *x < there.best) && all.iter().any(|x| *x >= there.best) || all.iter().any(|x| *x > there.best) && all.contains(&there.best) {
             return Some("a library is shuffled on the way (Evolving Wilds), and what lies on top then counts".into());
         }
+    }
+    if objs.iter().filter(|x| x.name.text == "Fishing Pole" && x.zone == Zone::Battlefield).count() > 1 && matches!(o.act, Act::Activate { .. }) {
+        return Some("two Fishing Poles on one creature: here it is asked which of them is tapped".into());
     }
     if on("Embercleave") && (on("Akroma's Memorial") || said.contains("Akroma's Memorial")) {
         return Some("Embercleave falls off a creature with protection from red, on phase its bonus stays (known, reader-check)".into());
@@ -316,13 +321,14 @@ impl Pair {
 
     /// Whether other lands are tapped on phase than here, right after a play: that is how it
     /// was paid, before anyone else is asked.
-    fn tapped_lands(&self) -> bool {
+    /// `paid`: it is, so more of them count too (phase leaves mana in the pool).
+    fn tapped_lands(&self, paid: bool) -> bool {
         let s = eng::shown(&self.here.engine);
         let mut ours: Vec<u64> = s.battlefield.iter().filter(|&&id| s.objects[id].tapped).filter_map(|&id| self.here.id(s, id)).map(|id| u64::from(id.0)).collect();
         let mut theirs: Vec<u64> = self.there.battlefield.iter().filter(|id| self.there.objects.get(id).is_some_and(|o| o.tapped)).map(|id| id.0).collect();
         ours.sort_unstable();
         theirs.sort_unstable();
-        ours.len() == theirs.len() && ours != theirs
+        (paid || ours.len() == theirs.len()) && ours != theirs
     }
 
     /// The same order in both libraries after each shuffled by itself.
@@ -379,10 +385,12 @@ impl Pair {
         Ok([("does nothing", nothing), ("wins surely", sure), ("wins by luck", here.wins && alone && !sure), ("wins unless answered", here.wins && !alone)].into_iter().filter(|x| x.1).map(|x| x.0).collect())
     }
 
-    /// phase keeps the order the same triggers got before, and doesn't ask again: we do.
-    pub fn ordered_before(&self, o: &Both) -> bool {
+    /// phase asks for no order of triggers that are alike, or that it has put in order
+    /// before (`decision_templates`): we do (ENGINE_SWITCH.md).
+    pub fn order_asked_here(&self, o: &Both) -> bool {
         let mut a = Pair { p: self.p.clone(), there: self.there.clone(), here: self.here.clone() };
-        !self.there.decision_templates.is_empty() && a.play(o).is_ok() && a.question().is_err_and(|e| e.contains("OrderTriggers here"))
+        a.play(o).is_ok() && a.question().is_err()
+            && a.here.waiting() == Waiting::OrderTriggers && !matches!(a.there.waiting_for, WaitingFor::OrderTriggers { .. })
     }
 
     /// How many cards could be cast after this land: phase's number and ours.

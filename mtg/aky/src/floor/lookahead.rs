@@ -17,6 +17,7 @@
 //! - Cards discarded, sacrificed, found or taken one by one are one question on phase
 //!   ("two of these"): each set of them is counted once, against the budget and the depth,
 //!   and tried once where the order can't matter ([`Picked`]). So is each order of triggers.
+//!   Where all there are have to go it is no question.
 //! - An attack, block or damage split that comes up inside a line: attack and
 //!   block none; the split is phase's own, the first of `steps::splits`.
 //! - "Is the stack empty" and "before" leave out an activated ability being
@@ -352,6 +353,28 @@ impl Picked {
     }
 }
 
+/// `l` with every card on offer discarded or sacrificed, if as many have to go: the engine asks
+/// for each, phase for none.
+fn all_go(l: &Layer, seat: u8, trouble: &mut Trouble) -> Option<Layer> {
+    let StepResult::Decision(d) = l.engine.current() else { return None };
+    // An offer to stop is a choice.
+    let cards = d.options.iter().all(|c| matches!(c, Choice::Discard { .. } | Choice::Sacrifice(_)));
+    if !matches!(d.kind, DecisionKind::Discard | DecisionKind::Edict) || !cards || d.options.len() < 2 {
+        return None;
+    }
+    let mut l = l.clone();
+    for left in (1..d.options.len()).rev() {
+        if !take(&mut l, &Move::Engine(0), trouble) {
+            return None;
+        }
+        let goes_on = matches!(l.engine.current(), StepResult::Decision(now) if now.kind == d.kind && now.options.len() == left);
+        if !goes_on || eng::seat(&l.engine) != Some(seat) {
+            return None;
+        }
+    }
+    Some(l)
+}
+
 /// The triggers to go on with: each of up to four; of more only the order they are listed in
 /// and its reverse are tried, as on phase (`order_triggers_candidates`), which asks for a
 /// whole order at once.
@@ -446,6 +469,10 @@ impl Explorer<'_, '_> {
                 Waiting::AssignCombatDamage => l.moves().into_iter().next(),
                 _ => {
                     let more = picked.filter(|p| p.goes_on(&l, seat));
+                    if let (true, Some(gone)) = (more.is_none(), all_go(&l, seat, self.trouble)) {
+                        l = gone;
+                        continue;
+                    }
                     if depth > DEPTH && more.is_none() {
                         return self.lost();
                     }

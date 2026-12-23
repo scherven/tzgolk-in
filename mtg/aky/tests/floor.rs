@@ -309,11 +309,14 @@ fn play_on(seed: u64, tell: bool, count: &mut Count, differ: &mut Vec<String>, s
         for o in &q.options {
             // What the floor asks of a land, and nothing of passing with an empty stack.
             if let Act::PlayLand(_) = o.act {
-                let known = b.ordered_before(o);
+                let known = b.order_asked_here(o);
+                if tell && std::env::var("CHANGES").is_ok() {
+                    println!("   {}:\n      {}", o.words, pair::apart(&b, o).join("\n      "));
+                }
                 let (a, b) = b.lands(&q, o);
                 *count.entry(format!("lands, castable after {}", a.is_some())).or_default() += 1;
                 if a != b && known {
-                    *count.entry("lands, phase puts triggers in the order they got the last time".into()).or_default() += 1;
+                    *count.entry("lands, the order of triggers is asked only here".into()).or_default() += 1;
                 } else if a != b {
                     *count.entry("DIFFERENT castable after".into()).or_default() += 1;
                     differ.push(format!("board {seed}, {}: castable after it {a:?} on phase, {b:?} here", o.words));
