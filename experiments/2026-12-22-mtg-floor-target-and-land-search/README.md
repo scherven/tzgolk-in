@@ -3,9 +3,9 @@ id: 2026-12-22-mtg-floor-target-and-land-search
 title: Two candidate pieces of advice measured before writing: dominated targets, and finding a land when stuck
 area: mtg
 kind: probe
-status: running
+status: done
 started: 2026-12-22 22:15
-ended: 
+ended: 2026-12-22 22:20
 machine: pc
 asked_by: user
 recorded: live
@@ -35,9 +35,36 @@ by more than 2 standard errors. If "biggest" and "not dominated" both pass, writ
 differ by less than 2 s.e., the narrower one (not dominated), which is wrong less often.
 
 ## Results
+20,000 games, both seats together (`results/measure.txt`). "With" and "against" are the mean of result minus V (win +2, loss -2).
+
+| rule | comes up, a game | net goes against it, a game | with | against | with minus against | 2 s.e. |
+|---|---|---|---|---|---|---|
+| target the biggest | 0.415 | 0.122 (29%) | +0.07 | -0.11 | +0.18 | 0.07 |
+| target one that isn't dominated | 0.307 | 0.069 (23%) | +0.06 | -0.18 | +0.25 | 0.09 |
+| biggest among those not dominated | 0.415 | 0.130 (31%) | +0.08 | -0.11 | +0.19 | 0.07 |
+| find a land: use the card, against anything else | 2.61 | 1.74 (66%) | +0.04 | +0.07 | -0.04 | 0.03 |
+| find a land: use the card, against passing | 1.91 | 1.03 (54%) | +0.04 | +0.05 | -0.01 | 0.03 |
+| the same with 4 lands or fewer (added after the first result) | 0.97 | 0.70 (72%) | -0.09 | -0.03 | -0.06 | 0.05 |
+| 4 lands or fewer, against passing (added after) | 0.71 | 0.43 (61%) | -0.09 | -0.05 | -0.04 | 0.06 |
+
+A first version of the land-search count matched "scry" inside a field name of the card file and called 286 of 287 cards
+finders; its numbers are discarded. The table uses rules text only: 38 cards (listed in the results file).
 
 ## Verdict
+- **Target the biggest: passes** (0.12 a game against, +0.18 with 2 s.e. 0.07). The narrower "not dominated" has the larger
+  difference but comes up against the rule only 0.07 times a game, under the 0.1 bar; the two differences are within noise
+  of each other. By the rule: write "biggest" as soft advice.
+- **Find a land when stuck: fails.** Using the draw or search card did no better than not using it, and slightly worse
+  (-0.04, 2 s.e. 0.03), also with four lands or fewer. Not written.
+
+Limits: not a controlled test (the net chose). Target decisions where all options are the opponent's creatures include
+effects that aren't removal (tap, bounce, -X/-X); size is power plus toughness, without counters' origin or auras. The
+land-search test reads 38 cards by text; most are creatures or spells that cost a turn's mana, so "use it" often means not
+developing the board, which may be why it doesn't pay.
 
 ## Next
+- Write "biggest target" as soft advice in the floor (weight 1), with a counter of how often it fires.
+- Land search: nothing. If it comes back, look only at cheap cards (mana value 2 or less).
 
 ## Sources
+- `mtg/data.nosync/lab/sp-steps80` (games and `tok.*`), `lab/credit/crit-q` (V); `mtg/research/bridge2/EXTRAS.md` (columns).

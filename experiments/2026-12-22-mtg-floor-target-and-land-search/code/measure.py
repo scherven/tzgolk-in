@@ -8,12 +8,21 @@ from shards import load_iteration
 from ppo import margin_rel
 from departures import vocab
 data, crit = Path(sys.argv[1]), Path(sys.argv[2]); spec = json.loads((data / "spec.json").read_text()); V = vocab(spec)
-db = json.loads((REPO / "mtg/phase.nosync/client/public/card-data.json").read_text())
+db = json.loads((REPO / "mtg/phase.nosync/client/public/card-data.json").read_text(encoding="utf-8"))
 db = db if isinstance(db, dict) else {c["name"]: c for c in db}
-text = lambda n: json.dumps(db.get(n) or db.get(n.lower()) or {}).lower()
-FIND = re.compile(r"draw (a|two|three|x|that many) cards?|search your library|look at the top|scry|surveil|explore")
-finder = np.array([bool(FIND.search(text(n))) and "land" not in (db.get(n) or db.get(n.lower()) or {}).get("type_line", "").lower() for n in V])
-print("cards", len(V), "with a way to find a land by text:", int(finder.sum()), "e.g.", [V[i] for i in np.flatnonzero(finder)[:8]])
+card = lambda n: db.get(n) or db.get(n.lower()) or {}
+FIND = re.compile(r"draws? (a|two|three|x|that many) cards?|search your library|look at the top|scry|surveil|explore")
+def finds(n):
+    """By the card's rules text only (a first version matched "scry" in "scryfall_oracle_id": 286 of 287 cards; discarded).
+    A spell: any sentence. A permanent: a sentence about entering, or an activated ability (it has a colon)."""
+    c = card(n); types = (c.get("card_type") or {}).get("core_types") or []
+    if "Land" in types: return False
+    spell = "Instant" in types or "Sorcery" in types
+    for s in re.split(r"[.\n]", re.sub(r"\([^)]*\)", "", (c.get("oracle_text") or "").lower())):
+        if FIND.search(s) and (spell or "enters" in s or ":" in s): return True
+    return False
+finder = np.array([finds(n) for n in V])
+print("cards", len(V), "with a way to find a land by text:", int(finder.sum()), [V[i] for i in np.flatnonzero(finder)])
 G = {}
 def add(name, applies, against, adv):
     g = G.setdefault(name, [[], [], 0]); g[0].append(adv[applies & ~against]); g[1].append(adv[applies & against])
@@ -25,7 +34,7 @@ for d in sorted(data.glob("c[0-9][0-9][0-9]")):
     tid = rd("tok.id.u16", np.uint16); tf = rd("tok.f.i8", np.int8).reshape(-1, 26); ta = rd("tok.act.i8", np.int8).reshape(-1, 2); assert len(ta) == off[-1]
     toff = np.r_[0, np.cumsum(tn)]
     adv = margin_rel(b["score_rel"], b["n"]) - np.load(crit / f"{d.name}.npy"); af = b["afeat"]; act = b["act"].astype(np.int64); kind = b["kind"]; obs = b["obs"]
-    A = {k: np.zeros(n, bool) for k in ("t", "t_dom", "pick_dom", "pick_small", "pick_small_ok", "ls", "ls_use", "ls_pass")}
+    A = {k: np.zeros(n, bool) for k in ("t", "t_dom", "pick_dom", "pick_small", "pick_small_ok", "ls", "ls_use", "ls_pass", "few")}
     # targets
     for i in np.flatnonzero((kind == 4) & (nl >= 2)):
         tg = ta[off[i]:off[i + 1], 1].astype(np.int64)
@@ -51,11 +60,13 @@ for d in sorted(data.glob("c[0-9][0-9][0-9]")):
         if not play.any(): continue
         isf = np.zeros(len(rows), bool); isf[play] = finder[tid[toff[i] + tk[play]]]
         if not isf.any(): continue
-        A["ls"][i] = True; A["ls_use"][i] = isf[act[i]]; A["ls_pass"][i] = rows[act[i], 0] == 1
+        A["ls"][i] = True; A["few"][i] = int((mine & land & (f[:, 0] == 1)).sum()) <= 4; A["ls_use"][i] = isf[act[i]]; A["ls_pass"][i] = rows[act[i], 0] == 1
     add("find a land: use it or not", A["ls"], ~A["ls_use"], adv); add("find a land: use it or pass", A["ls"] & (A["ls_use"] | A["ls_pass"]), A["ls_pass"], adv)
+    # added after the first result: the same with four lands or fewer on the battlefield
+    add("find a land, 4 lands or fewer: use or not", A["ls"] & A["few"], ~A["ls_use"], adv); add("find a land, 4 lands or fewer: use or pass", A["ls"] & A["few"] & (A["ls_use"] | A["ls_pass"]), A["ls_pass"], adv)
     print(d.name, flush=True)
 print("games", games)
-print(f"{'rule':30s} {'comes up, a game':>17s} {'against, a game':>16s} {'share':>6s} {'with':>7s} {'against':>8s} {'with - against':>15s} {'2 s.e.':>7s}")
+print(f"{'rule':44s} {'comes up, a game':>17s} {'against, a game':>16s} {'share':>6s} {'with':>7s} {'against':>8s} {'with - against':>15s} {'2 s.e.':>7s}")
 for k, (w, a, _) in G.items():
     w, a = np.concatenate(w), np.concatenate(a); se = np.sqrt(w.var() / max(len(w), 1) + a.var() / max(len(a), 1))
-    print(f"{k:30s} {(len(w) + len(a)) / games:17.3f} {len(a) / games:16.3f} {100 * len(a) / max(len(w) + len(a), 1):5.0f}% {w.mean():+7.3f} {a.mean():+8.3f} {w.mean() - a.mean():+15.3f} {2 * se:7.3f}")
+    print(f"{k:44s} {(len(w) + len(a)) / games:17.3f} {len(a) / games:16.3f} {100 * len(a) / max(len(w) + len(a), 1):5.0f}% {w.mean():+7.3f} {a.mean():+8.3f} {w.mean() - a.mean():+15.3f} {2 * se:7.3f}")

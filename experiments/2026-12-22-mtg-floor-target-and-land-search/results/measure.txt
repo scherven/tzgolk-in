@@ -1,0 +1,10 @@
+cards 287 with a way to find a land by text: 38 ['Arcane Epiphany', 'Burnished Hart', 'Bushwhack', 'Campus Guide', 'Cephalid Inkmage', 'Curator of Destinies', 'Dreadwing Scavenger', 'Fiend Artisan', 'Fleeting Distraction', "Garruk's Uprising", 'Grim Tutor', 'Grow from the Ashes', 'Gutless Plunderer', 'Helpful Hunter', 'Icewind Elemental', 'Incinerating Blast', 'Inspiring Call', 'Kiora, the Rising Tide', 'Lightshell Duo', 'Loot, Exuberant Explorer', 'Lunar Insight', 'Micromancer', 'Ravenous Amulet', 'Refute', 'Rune-Scarred Demon', 'Rune-Sealed Wall', 'Skyship Buccaneer', 'Solemn Simulacrum', 'Spectral Sailor', "Sphinx's Tutelage", 'Squad Rallier', 'Strix Lookout', 'Tatyova, Benthic Druid', 'Think Twice', 'Thrill of Possibility', 'Uncharted Voyage', 'Vivien Reid', 'Wary Thespian']
+games 20000
+rule                                          comes up, a game  against, a game  share    with  against  with - against  2 s.e.
+biggest                                                  0.415            0.122    29%  +0.070   -0.109          +0.179   0.074
+not dominated                                            0.307            0.069    23%  +0.064   -0.182          +0.246   0.092
+biggest not dominated                                    0.415            0.130    31%  +0.076   -0.110          +0.185   0.073
+find a land: use it or not                               2.613            1.735    66%  +0.039   +0.074          -0.035   0.027
+find a land: use it or pass                              1.909            1.031    54%  +0.039   +0.051          -0.012   0.031
+find a land, 4 lands or fewer: use or not                0.973            0.697    72%  -0.087   -0.029          -0.058   0.050
+find a land, 4 lands or fewer: use or pass               0.708            0.432    61%  -0.087   -0.047          -0.040   0.055
