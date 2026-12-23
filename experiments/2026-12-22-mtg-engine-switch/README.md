@@ -134,6 +134,15 @@ Started 2026-12-22, about 15:00.
 - Speed, computer busy, so no valid figure: 1.3 to 1.5 ms a random game (target 2.5); settling and listing 4.2 to 4.6 us (target 3, missed). By the count, 19 million instructions a random game with inputs, about 200 million a floor game.
 - Not done: the 100,000 games, a `ppo.py` run, Mac against PC, speed on a quiet computer.
 
+**The corrected engine is in the player** (2026-12-23, 00:20; tzgolk/layer a238c266, which holds the rules rounds 1 and 2 and the fixes of the 12 points the review found). On the Mac:
+- sound: 200 games from seed 1, hash 5edfaab2b8663cab (for the PC to repeat); 1,500 games from seed 910000: none failed, cut off or refused. In 2 of the 200 games an option had no name of its own (5 target choices).
+- leaks: 5,151 dealt worlds of 40 games, none told the seat anything. replay: 100 games, none differ. reader: 91 of 91 positions alike. Floors: 91 of 91 alike.
+- puzzles: easy 20/20, flash 4/4, floor 28/30, medium 16/20, hard 16/20, open 6/6. phase's records are the same but for F13 and F21 of floor, which passed there before the PC's five hints were merged: both ask for "no advice" at an attack that free_attack now advises. Without that hint 30/30. The two goals are to be brought up to date.
+- training: three runs of two updates of 64 games (whole floor, no floor, facts only) go through; parity below 1e-6; in "facts only" just the facts' hints show.
+- Not yet done: the whole-game comparison with phase (condition 4), 100,000 games (5), a trial that learns (6), two clean rules rounds (1).
+
+**Tests on the PC from now on, before the conditions hold:** the user, 2026-12-23, about 00:05: "just give the pc the code so it can run them for now, I don't want it to be idle and the ak test is fast enough that it'll tell us more. continue to check everything on the mac here." So the floor parts test runs on Antikythera there now; its results are provisional until the conditions hold. The long run still waits for the user's yes.
+
 ## Verdict
 
 
