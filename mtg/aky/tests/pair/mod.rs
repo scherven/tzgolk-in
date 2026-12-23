@@ -154,7 +154,7 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
             // phase counts what it notes on the card used: its mode, its leave to come at any time,
             // and the turn a card was discarded in.
             let split = q.ours.ask.waiting == Waiting::AssignCombatDamage;
-            let noted = |c: &str| c.starts_with("at ") || split && c.starts_with(".combat:") || [".chosen_modes:", ".cast_timing_permission:", ".cost_x_paid:", ".played_from_zone:", ".discarded_turn:", ".player_actions_this_way:", ".resolving_modal_instruction:", ".departed_stack_spells:", ".pending_trigger_order:", ".pending_trigger_construction_priority_recipient:", ".completed_hidden_search_audiences:"].iter().any(|n| c.contains(n));
+            let noted = |c: &str| c.starts_with("at ") || split && c.starts_with(".combat:") || [".chosen_modes:", ".cast_timing_permission:", ".cost_x_paid:", ".departed_activated_abilities:", ".played_from_zone:", ".discarded_turn:", ".player_actions_this_way:", ".resolving_modal_instruction:", ".departed_stack_spells:", ".pending_trigger_order:", ".pending_trigger_construction_priority_recipient:", ".completed_hidden_search_audiences:"].iter().any(|n| c.contains(n));
             if changes(&clean, q, o).iter().all(|c| noted(c)) {
                 return Some("phase: what it notes on a card counts as changed".into());
             }
