@@ -102,6 +102,43 @@ fn who_must_attack_is_added() {
     assert_eq!((sent.len(), l.counts.repaired, l.counts.unknown.len()), (1, 1, 0));
 }
 
+/// Marvin has the crew abilities of two Vehicles that are creatures, crew 1 and crew 3: two
+/// options that must not look the same.
+#[test]
+fn two_ways_to_crew_the_same_thing_are_told_apart() {
+    let l = at(side(&[], &["Marvin, Murderous Mimic", "March of the Machines", "Smuggler's Copter", "Ballista Charger", "Craw Wurm"]), side(&[], &[]), vec![]);
+    assert_eq!(l.waiting(), Waiting::Priority);
+    let marvin: Vec<Act> = acts(&l).into_iter().filter(|a| a.primary().is_some_and(|x| name(&l, x).starts_with("Marvin"))).collect();
+    assert!(matches!(marvin[..], [Act::Activate { index: 1, .. } | Act::Crew { with: None, .. }, Act::Activate { .. } | Act::Crew { with: None, .. }]), "{marvin:?}");
+    assert_ne!(marvin[0], marvin[1]);
+    assert!(l.counts.unknown.is_empty(), "{:?}", l.counts.unknown);
+}
+
+/// Two creatures that can't attack or block alone can do it together: that is a choice,
+/// though neither has one by itself. One of them has none.
+#[test]
+fn two_that_do_nothing_alone_are_asked_together() {
+    let two = ["Jackal Familiar", "Jackal Familiar"];
+    let mut l = at(side(&["Shock"], &["Mountain", "Runeclaw Bear"]), side(&["Shock"], &["Mountain", two[0], two[1]]), vec![attack(), Do::Attack(vec!["Runeclaw Bear".into()])]);
+    while l.waiting() == Waiting::Priority {
+        l.take(&l.options()[0].mv.clone()).expect("pass");
+        l.settle(1000);
+    }
+    assert_eq!((l.waiting(), step(&l)), (Waiting::DeclareBlockers, Step::DeclareBlockers));
+    let asks = mtg_aky::from_aky::declare(&l).asks;
+    assert_eq!((asks.len(), asks[0].1.len(), &asks[0].1), (2, 1, &asks[1].1));
+    let bear = asks[0].1[0];
+    let blocks = asks.iter().map(|a| (a.0, bear.expect("the attacker"))).collect::<Vec<_>>();
+    assert_eq!(l.complete(&[], &blocks[..1]), Ok(Move::Block(vec![])), "one alone stays out");
+    assert!(matches!(l.declare(&[], &blocks), Ok(Move::Block(b)) if b.len() == 2));
+    assert_eq!(l.counts.repaired, 0);
+
+    let l = at(side(&[], &two), side(&[], &[]), vec![attack()]);
+    assert_eq!(l.waiting(), Waiting::DeclareAttackers);
+    let l = at(side(&[], &two[..1]), side(&["Shock"], &["Mountain"]), vec![Do::PassTo("EndCombat".into())]);
+    assert_eq!(l.counts.attackers, [0, 0], "nothing to ask");
+}
+
 /// One creature can't block a menace attacker alone. The layer asks (the question
 /// of steps is `Declaration`'s), and the caller declares nothing.
 #[test]
@@ -587,6 +624,28 @@ fn an_aura_that_enters_asks_for_its_host() {
         assert_eq!(l.settle(1000), Status::Ask(0));
     }
     assert_eq!(l.options().len(), 2);
+    assert!(l.counts.unknown.is_empty(), "{:?}", l.counts.unknown);
+}
+
+/// What DSK asks that FDN doesn't: which card manifests dread, which door, what an Aura put
+/// down from the hand enchants. The table names the rest, card by card.
+#[test]
+fn questions_of_dsk_have_names() {
+    let forests = ["Forest"; 6];
+    let library = || ["Craw Wurm", "Llanowar Elves", "Forest"].map(String::from).to_vec();
+    let me = Side { library: library(), ..side(&["Under the Skin"], &forests) };
+    let mut l = at(Side { graveyard: vec!["Runeclaw Bear".into(), "Serra Angel".into()], ..me }, side(&[], &[]), vec![Do::Cast("Under the Skin".into()), Do::Resolve]);
+    assert_eq!((l.waiting(), l.options().len()), (Waiting::ManifestDreadChoice, 2));
+    l.take(&l.options()[0].mv.clone()).expect("taken");
+    assert_eq!((l.settle(1000), l.waiting()), (Status::Ask(0), Waiting::OptionalEffectChoice));
+    l.take(&l.options().iter().find(|o| o.act == Act::Optional(true)).expect("yes").mv.clone()).expect("taken");
+    assert_eq!((l.settle(1000), l.waiting()), (Status::Ask(0), Waiting::EffectZoneChoice));
+    assert_eq!(l.options().len(), 3, "both, and the card dread was manifested past");
+    assert!(l.counts.unknown.is_empty(), "{:?}", l.counts.unknown);
+
+    let l = at(side(&[], &["Marina Vendrell", "Greenhouse // Rickety Gazebo"]), side(&[], &[]), vec![Do::Activate("Marina Vendrell".into()), Do::Resolve]);
+    assert_eq!(l.waiting(), Waiting::ChooseRoomDoor);
+    assert!(matches!(acts(&l)[..], [Act::Unlock { right: false, .. }, Act::Unlock { right: true, .. }]), "{:?}", acts(&l));
     assert!(l.counts.unknown.is_empty(), "{:?}", l.counts.unknown);
 }
 

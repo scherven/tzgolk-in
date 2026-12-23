@@ -61,7 +61,8 @@ fn asking(layer: &Layer, d: &Decision) -> Option<CardRef> {
         DecisionKind::YouMay { def } | DecisionKind::PayOrCounter { def } | DecisionKind::TopOrBottom { def } | DecisionKind::ChooseOption { def } => Some(def),
         DecisionKind::ChooseTarget { spell, .. } | DecisionKind::ChooseMode { spell } | DecisionKind::ChooseX { spell } | DecisionKind::ChooseSacrifice { spell }
         | DecisionKind::ChooseDiscardCost { spell } | DecisionKind::ChooseAdditionalCost { spell } | DecisionKind::Kicker { spell } | DecisionKind::Divide { spell } => of(spell),
-        _ => eng::resolving(&layer.engine).and_then(of).or_else(|| layer.memory.doing.and_then(|x| def_of(layer.engine.state(), x.0))),
+        // (Of a spell cast for free in the middle of an effect only the stack tells.)
+        _ => eng::resolving(&layer.engine).and_then(of).or_else(|| layer.memory.doing.and_then(|x| def_of(layer.engine.state(), x.0))).or_else(|| state.stack.last().and_then(|x| of(*x))),
     }
 }
 
@@ -76,6 +77,8 @@ struct Says {
     arranges: bool,
     /// Something enters, or a copy is made.
     brings: bool,
+    /// Manifest dread: one of the two top cards enters face down.
+    dread: bool,
 }
 
 impl Says {
@@ -87,12 +90,13 @@ impl Says {
             dig: any(&["Dig {"]),
             search: any(&["Search"]),
             arranges: any(&["Scry", "Surveil"]),
-            brings: any(&["Battlefield", "CreateTokenCopy", "Dig {"]),
+            brings: any(&["Battlefield", "CreateTokenCopy", "Dig {", "PutFromHand"]),
+            dread: any(&["ManifestDread"]),
         }
     }
 
     fn and(self, o: Says) -> Says {
-        Says { unless: self.unless || o.unless, dig: self.dig || o.dig, search: self.search || o.search, arranges: self.arranges || o.arranges, brings: self.brings || o.brings }
+        Says { unless: self.unless || o.unless, dig: self.dig || o.dig, search: self.search || o.search, arranges: self.arranges || o.arranges, brings: self.brings || o.brings, dread: self.dread || o.dread }
     }
 }
 
@@ -131,6 +135,29 @@ const BY_CARD: &[(&str, bool, Waiting)] = &[
     ("Etali, Primal Storm", false, Waiting::CastOffer),
     ("Quilled Greatwurm", false, Waiting::RemoveCountersChoice),
     ("Muldrotha, the Gravetide", true, Waiting::ChoosePermanentTypeSlot),
+    // DSK, by phase's card data and what its effects ask.
+    ("Abhorrent Oculus", false, Waiting::PayCost),
+    ("Collected Company", false, Waiting::DigBottomOrder),
+    ("Disturbing Mirth", false, Waiting::EffectZoneChoice),
+    ("Fear of Exposure", false, Waiting::PayCost),
+    ("Ghostly Dancers", false, Waiting::EffectZoneChoice),
+    ("Ghostly Dancers", true, Waiting::ChooseOneOfBranch),
+    ("Greenhouse // Rickety Gazebo", false, Waiting::EffectZoneChoice),
+    ("Rickety Gazebo", false, Waiting::EffectZoneChoice),
+    ("Kona, Rescue Beastie", false, Waiting::EffectZoneChoice),
+    ("Miasma Demon", false, Waiting::DiscardChoice),
+    ("Monstrous Emergence", false, Waiting::PayCost),
+    ("Nashi, Searcher in the Dark", false, Waiting::EffectZoneChoice),
+    ("Orphans of the Wheat", false, Waiting::EffectZoneChoice),
+    ("Overlord of the Balemurk", false, Waiting::EffectZoneChoice),
+    ("Saw", false, Waiting::EffectZoneChoice),
+    ("Say Its Name", false, Waiting::EffectZoneChoice),
+    ("Trial of Agony", false, Waiting::ChooseFromZoneChoice),
+    ("Under the Skin", false, Waiting::EffectZoneChoice),
+    ("Victor, Valgavoth's Seneschal", false, Waiting::EffectZoneChoice),
+    ("Anthropede", true, Waiting::ChooseOneOfBranch),
+    ("Osseous Sticktwister", true, Waiting::ChooseOneOfBranch),
+    ("Reluctant Role Model", true, Waiting::ChooseOneOfBranch),
 ];
 
 /// The cards the table names, for the test that they exist.
@@ -250,15 +277,20 @@ pub fn waiting(layer: &Layer, d: &Decision) -> Result<Waiting, Waiting> {
                     return Ok(Waiting::PayCost);
                 }
             }
+            if effects(layer).dread && in_library(layer, d) {
+                return Ok(Waiting::ManifestDreadChoice);
+            }
             match by_card(layer, d, false) {
                 _ if hosts(layer, d) => Waiting::ReturnAsAuraTarget,
+                _ if arranges(layer, d) => Waiting::LibraryTopArrangement,
                 Some(w) => w,
-                None if arranges(layer, d) => Waiting::LibraryTopArrangement,
                 None => return Err(Waiting::EffectZoneChoice),
             }
         }
         K::ChooseOption { .. } => {
-            if let Some(w) = by_card(layer, d, true) {
+            if d.options.iter().all(|c| matches!(c, Choice::Unlock { .. })) {
+                Waiting::ChooseRoomDoor
+            } else if let Some(w) = by_card(layer, d, true) {
                 w
             } else if effects(layer).unless {
                 Waiting::UnlessPaymentChooseCost
@@ -305,9 +337,13 @@ fn attacks(state: &GameState, id: ObjId) -> bool {
 
 /// The order of the cards that stay on top after scry or surveil.
 fn arranges(layer: &Layer, d: &Decision) -> bool {
-    let (state, e) = (eng::shown(&layer.engine), effects(layer));
-    e.arranges
-        && d.options.iter().all(|c| matches!(c, Choice::Target(Target::Object(id)) if state.objects.get(*id).is_some_and(|o| o.zone == Zone::Library && o.owner == whose(layer, d))))
+    effects(layer).arranges && in_library(layer, d)
+}
+
+/// Whether every option is a card of the library of whoever chooses.
+fn in_library(layer: &Layer, d: &Decision) -> bool {
+    let state = eng::shown(&layer.engine);
+    d.options.iter().all(|c| matches!(c, Choice::Target(Target::Object(id)) if state.objects.get(*id).is_some_and(|o| o.zone == Zone::Library && o.owner == whose(layer, d))))
 }
 
 /// What an Aura enters attached to that isn't cast: permanents to choose from while an
@@ -409,7 +445,10 @@ pub fn act(layer: &Layer, d: &Decision, choice: &Choice, w: Waiting) -> Act {
         Choice::Replacement { index, .. } => Act::Replacement(number(*index)),
         Choice::Activate { source, ability, .. } => {
             let (state, of) = (layer.engine.state(), card(source));
-            match crews(state.pool.ability(*ability)) {
+            // A second ability to crew (a Vehicle that has another's too) goes by its place.
+            let crew = |a: &AbilityId| crews(state.pool.ability(*a));
+            let first = || state.characteristics(*source).is_none_or(|c| c.abilities.iter().find(|a| crew(a).is_some()) == Some(ability));
+            match crew(ability).filter(|_| first()) {
                 Some(Crews::Crew) => Act::Crew { of, with: None },
                 Some(Crews::Saddle) => Act::Saddle { of, with: None },
                 Some(Crews::Station) => Act::Station { of, with: None },

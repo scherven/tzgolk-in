@@ -68,7 +68,8 @@ impl Layer {
     }
 
     /// The declaration to be made without asking, if all of phase's proposals come to
-    /// it. A declaration that can't be completed is left to be asked for, and fails there.
+    /// it, and any two creatures together, which may do what neither can alone ("can't
+    /// attack or block alone"; phase doesn't think of it). A declaration that can't be completed is left to be asked for, and fails there.
     pub(super) fn forced_declaration(&self) -> Option<Move> {
         let state = self.engine.state();
         if self.engine.current().decision().is_some_and(|d| d.kind == DecisionKind::DeclareAttackers) {
@@ -83,7 +84,7 @@ impl Layer {
             let mut at: Vec<Target> = Vec::new();
             singles.iter().for_each(|s| if !at.contains(&s.1) { at.push(s.1) });
             let all = at.iter().map(|t| singles.iter().filter(|s| s.1 == *t).copied().collect());
-            let proposals = std::iter::once(Vec::new()).chain(singles.iter().map(|s| vec![*s])).chain(all);
+            let proposals = std::iter::once(Vec::new()).chain(singles.iter().map(|s| vec![*s])).chain(all).chain(two_at_once(&singles));
             return same(proposals.map(|p: Vec<Attack>| self.attack(&p))).map(Move::Attack);
         }
         let attackers = attackers(state);
@@ -106,7 +107,7 @@ impl Layer {
             let by: Vec<Block> = pairs.iter().filter(|p| p.1 == *a).copied().collect();
             choose(&by, eng::min_blockers(state, *a))
         });
-        let proposals = std::iter::once(Vec::new()).chain(pairs.iter().map(|p| vec![*p])).chain(groups);
+        let proposals = std::iter::once(Vec::new()).chain(pairs.iter().map(|p| vec![*p])).chain(groups).chain(two_at_once(&pairs));
         same(proposals.map(|p| self.block(&p))).map(Move::Block)
     }
 
@@ -278,6 +279,11 @@ impl Layer {
 fn same<T: PartialEq>(mut proposals: impl Iterator<Item = Result<Vec<T>, String>>) -> Option<Vec<T>> {
     let first = proposals.next()?.ok()?;
     proposals.all(|p| p.is_ok_and(|p| p == first)).then_some(first)
+}
+
+/// What two different creatures do together.
+fn two_at_once<T: Copy>(singles: &[(ObjId, T)]) -> impl Iterator<Item = Vec<(ObjId, T)>> + '_ {
+    singles.iter().enumerate().flat_map(move |(i, x)| singles[i + 1..].iter().filter(move |y| y.0 != x.0).map(move |y| vec![*x, *y]))
 }
 
 fn creatures(state: &GameState, of: PlayerId) -> impl Iterator<Item = ObjId> + '_ {

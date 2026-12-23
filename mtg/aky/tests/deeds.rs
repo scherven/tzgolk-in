@@ -285,10 +285,16 @@ fn says(b: &Layer, o: &Opt, w: Waiting, a: &Layer) -> Claim {
                         (None, Some(y)) => sure(y[x.len().min(y.len())..].iter().all(|t| t.is_none()), "no target, and one more"),
                     }
                 }
-                K::CopyTarget { spell, index } => match aim {
-                    Some(t) => later(Box::new(move |l| eng::shown(&l.engine).objects.get(spell).is_none_or(|x| x.targets.get(index) == Some(&t)))),
-                    None => Err("a copy without a target".into()),
+                K::CopyTarget { spell, index } => match (aim, first) {
+                    // (What it was aimed at may be gone: it can keep it, by the same number.)
+                    (Some(t), Some(Choice::Target(t2))) if t == *t2 || matches!((t2, &o.act), (Target::Object(o), Act::Target(Some(Tgt::Card(id)))) if b.id(sb, *o) == Some(*id)) => {
+                        let t = *t2;
+                        later(Box::new(move |l| eng::shown(&l.engine).objects.get(spell).is_none_or(|x| x.targets.get(index) == Some(&t))))
+                    }
+                    _ => Err("a copy with another target, or without one".into()),
                 },
+                // The legend rule may take it at once.
+                K::ChooseCopy if t.and_then(|t| if let Tgt::Card(id) = t { b.object(sb, id) } else { None }).is_some_and(|o| sb.pool.get(sb.objects[o].card).printed.as_ref().is_some_and(|p| p.supertypes.contains(antikythera_core::card::Supertype::Legendary))) => Ok(None),
                 K::ChooseCopy => {
                     let def = t.and_then(|t| if let Tgt::Card(id) = t { at(b, sb, id).map(|x| x.def) } else { None });
                     let old = sb.battlefield.clone();
@@ -472,7 +478,8 @@ fn selects(b: &Layer, picked: &[Id], w: Waiting, a: &Layer, first: Option<&Choic
                 let library = &s.players[usize::from(owner.0)].library;
                 let depth = |id: Id| l.object(s, id).and_then(|o| library.iter().rev().position(|x| *x == o));
                 kept.iter().all(|k| depth(*k).is_none_or(|n| n < kept.len() || more))
-                    && go.iter().all(|x| depth(*x).is_none_or(|n| !surveil && (n + go.len() >= library.len() || more)))
+                    // (Progenitus is shuffled into the library instead.)
+                    && go.iter().all(|x| l.object(s, *x).is_some_and(|o| s.pool.get(s.objects[o].card).oracle_text.contains("graveyard from anywhere")) || depth(*x).is_none_or(|n| !surveil && (n + go.len() >= library.len() || more)))
             })))
         }
         (K::SearchLibrary, [id]) => {
@@ -897,6 +904,7 @@ fn play(seed: u64) -> Seen {
     let (mut owed, mut order): (Vec<Owed>, Order) = (Vec::new(), Order::default());
     // Some players use what they have, some pass a lot.
     let eager = [0.0, 0.5, 0.85][(seed / 3 % 3) as usize];
+    let tell_all = var("GAME").is_some();
     let mut tell = var("GAME").map(|_| Vec::<String>::new());
     let settle_owed = |owed: &mut Vec<Owed>, l: &Layer, seen: &mut Seen| {
         if !owed.is_empty() && at_rest(l) {
@@ -908,14 +916,24 @@ fn play(seed: u64) -> Seen {
         }
     };
     for n in 0u32.. {
-        let mut silent = Vec::new();
+        let (mut silent, mut late) = (Vec::new(), None);
         let status = go_on(&mut l, 20_000, |b, a| {
             match rightly_silent(b, a) {
                 Ok(what) => seen.count(what),
+                Err(e) if tell_all => {
+                    println!("SILENT {e}: {:?} {:?} {:?}", decision(b), listed(b).0, b.engine.state().combat);
+                    silent.push((e, String::new()));
+                }
                 Err(e) => silent.push((e, format!("game {seed}, question {n}, {}", asked_by(b)))),
             }
             settle_owed(&mut owed, a, &mut seen);
+            if eng::unforeseen(&b.engine) != eng::unforeseen(&a.engine) {
+                late = Some(format!("UNFORESEEN {:?} after {:?}, answered {:?}", eng::unforeseen(&a.engine), decision(b), a.engine.history().last()));
+            }
         });
+        if let (Some(x), Some(t)) = (late, &mut tell) {
+            t.push(x);
+        }
         silent.into_iter().for_each(|(e, w)| seen.fault(e, w));
         settle_owed(&mut owed, &l, &mut seen);
         match status {
@@ -1003,6 +1021,9 @@ fn play(seed: u64) -> Seen {
         let o = l.options();
         if o.len() < 2 || !matches!(w, Waiting::AssignCombatDamage | Waiting::AssignBlockerDamage) && o.windows(2).any(|x| x[0].act >= x[1].act) {
             seen.fault(format!("{w:?}, {by}: options out of order or too few"), wherever.clone());
+            if let Some(t) = &mut tell {
+                t.push(format!("ORDER {:?} {:?}", o, d.options));
+            }
         }
         let pick = if w == Waiting::Priority && r.random_bool(eager) { r.random_range(1..o.len()) } else { r.random_range(0..o.len()) };
         let opt = o[pick].clone();
@@ -1010,7 +1031,8 @@ fn play(seed: u64) -> Seen {
             order.see(&l);
         }
         if let Some(t) = &mut tell {
-            t.push(format!("{n}: seat {seat} {w:?} [{by}] {:?} {:?}, of {}", opt.act, opt.mv, o.len()));
+            let of = opt.act.primary().and_then(|x| at(&l, eng::shown(&l.engine), x)).map_or("", |x| &cards().pool.get(x.card).name);
+            t.push(format!("{n}: seat {seat} {w:?} [{by}] {:?} {of} {:?}, of {}", opt.act, opt.mv, o.len()));
         }
         let before = l.clone();
         if let Err(e) = l.take(&opt.mv) {
@@ -1022,6 +1044,9 @@ fn play(seed: u64) -> Seen {
             _ => by,
         };
         let act = variant_of(&opt.act);
+        if let (true, Some(t)) = (eng::unforeseen(&before.engine) != eng::unforeseen(&l.engine), &mut tell) {
+            t.push(format!("UNFORESEEN {:?}", eng::unforeseen(&l.engine)));
+        }
         let claim = match &opt.act {
             Act::OrderTriggers(list) => order.take(&before, list, &l).map(|()| None),
             _ => says(&before, &opt, w, &l),
