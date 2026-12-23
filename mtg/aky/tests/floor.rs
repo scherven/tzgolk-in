@@ -245,6 +245,21 @@ fn what_the_opponent_can_avoid_is_no_win() {
     }
 }
 
+/// Many deaths on both sides: each player puts triggers in order, then there are six
+/// questions. The orders cost no depth, or no line comes to its end and Day of Judgment is
+/// not judged at all.
+#[test]
+#[ignore = "needs the vocabulary (MTG_FORMAT)"]
+fn many_deaths_are_judged() {
+    let three = r#""Solemn Simulacrum", "Solemn Simulacrum", "Solemn Simulacrum""#;
+    let (p, l) = at(&format!(r#"{{"name": "deaths", "sides": [{{"battlefield": ["Plains", "Plains", "Plains", "Plains", {three}], "hand": ["Day of Judgment"]}}, {{"battlefield": ["Forest", {three}]}}]}}"#));
+    let view = from_aky::view(&l, &p.deck(0));
+    let k = option(&l, &view, "CastSpell: Day of Judgment, type=Auto");
+    let mut t = Trouble::default();
+    let out = lookahead::explore(&l, 0, &l.options()[k].mv, view.options[k].subject(), &mut t).expect("an outcome");
+    assert_eq!((say(&out).as_str(), t), ("Seen, gains, paid, in part", Trouble::default()));
+}
+
 /// Trap 2: at a question in the middle of a resolution a dealt world asks the same, and what
 /// comes out of an answer is what comes out in the game: nothing here hangs on hidden cards.
 #[test]

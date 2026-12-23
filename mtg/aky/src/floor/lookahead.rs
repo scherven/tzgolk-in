@@ -518,6 +518,9 @@ impl Explorer<'_, '_> {
         // in the other order.
         let mut further = None;
         let whole = !at_priority && moves.iter().all(|m| card(l, m).is_some());
+        // Orders of triggers cost no depth: phase doesn't ask for those of triggers that are
+        // alike, and after many deaths no line came to its end.
+        let deeper = u32::from(!more && l.waiting() != Waiting::OrderTriggers);
         for (k, m) in moves.iter().enumerate() {
             if whole && further.is_some_and(|n| moves.len() - k - 1 < n) {
                 (seen, again) = (seen + 1, again + 1);
@@ -539,7 +542,7 @@ impl Explorer<'_, '_> {
             let mut branch = l.clone();
             let end = if take(&mut branch, m, self.trouble) {
                 let picked = if at_priority { None } else { Picked::new(l, seat, moves, k) };
-                let line = self.node(branch, depth + u32::from(!more), responded + u32::from(respond), clean && !(respond && mine), picked);
+                let line = self.node(branch, depth + deeper, responded + u32::from(respond), clean && !(respond && mine), picked);
                 further.get_or_insert(self.picks);
                 line
             } else {
