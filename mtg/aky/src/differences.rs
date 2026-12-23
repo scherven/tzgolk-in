@@ -38,12 +38,15 @@ pub enum Difference {
     /// Triggers of both players at once: phase asks each for an order before any is on the
     /// stack; here those of the player whose turn it is are there when the other is asked.
     TriggersBelow,
+    /// Cards to be cast for free (Etali): phase asks for none or one of them, again after
+    /// each; here each is a question of its own.
+    CardByCard,
 }
 
 impl Difference {
-    pub const ALL: [Difference; 8] = [
+    pub const ALL: [Difference; 9] = [
         Difference::CancelCast, Difference::OneAtATime, Difference::EverySubset, Difference::OneCopy, Difference::XUpTo30, Difference::CreatureTypes,
-        Difference::Entering, Difference::TriggersBelow,
+        Difference::Entering, Difference::TriggersBelow, Difference::CardByCard,
     ];
 
     /// How its row in ENGINE_SWITCH.md begins.
@@ -57,6 +60,7 @@ impl Difference {
             Difference::CreatureTypes => "| A creature type to name (",
             Difference::Entering => "| Banner of Kinship while its creature type is asked |",
             Difference::TriggersBelow => "| The other player's triggers while I order mine |",
+            Difference::CardByCard => "| Etali's free casts |",
         }
     }
 }
@@ -66,8 +70,8 @@ pub const MOST_X: u32 = 30;
 
 /// The view our side should have, made from phase's: every difference that applies
 /// is applied, and named in the list (in the order of [`Difference::ALL`]). `ours` is
-/// asked for three things only: which of the creature types it offers, what is on the
-/// stack still as it enters, and the triggers of the player whose turn it is that came
+/// asked for four things only: which of the creature types it offers, which card it offers
+/// to cast for free, what is on the stack still as it enters, and the triggers of the player whose turn it is that came
 /// with those to be ordered.
 pub fn agreed(theirs: &View, ours: &View) -> (View, Vec<Difference>) {
     let mut v = theirs.clone();
@@ -121,6 +125,13 @@ pub fn agreed(theirs: &View, ours: &View) -> (View, Vec<Difference>) {
         // doesn't have stays a difference, and so does an empty list of ours.
         let kept: Vec<Act> = v.options.iter().filter(|a| ours.options.contains(a)).cloned().collect();
         now(Difference::CreatureTypes, kept, &mut v);
+    }
+
+    let free = |v: &View| v.options.iter().filter(|a| matches!(a, Act::FreeCast(Some(_)))).count();
+    if v.ask.waiting == Waiting::CastOffer && free(&v) > 1 && free(ours) == 1 {
+        // One of theirs: a card phase doesn't offer stays a difference.
+        let kept: Vec<Act> = v.options.iter().filter(|a| **a == Act::FreeCast(None) || ours.options.contains(a)).cloned().collect();
+        now(Difference::CardByCard, kept, &mut v);
     }
 
     if v.ask.waiting == Waiting::NamedChoice {
@@ -179,6 +190,16 @@ mod tests {
         for d in Difference::ALL {
             assert_eq!(table.lines().filter(|l| l.starts_with(d.row())).count(), 1, "{d:?}: {}", d.row());
         }
+    }
+
+    #[test]
+    fn one_card_at_a_time_is_offered_for_free() {
+        let free = |ids: &[u32]| view(Waiting::CastOffer, std::iter::once(None).chain(ids.iter().map(|&i| Some(Id(i)))).map(Act::FreeCast).collect());
+        let (v, used) = agreed(&free(&[2, 4]), &free(&[4]));
+        assert_eq!((v.options, used), (free(&[4]).options, vec![Difference::CardByCard]));
+        // Another card stays a difference, and so do two at once.
+        assert_ne!(agreed(&free(&[2, 4]), &free(&[5])).0.options, free(&[5]).options);
+        assert_eq!(agreed(&free(&[2, 4]), &free(&[2, 4])).1, []);
     }
 
     #[test]

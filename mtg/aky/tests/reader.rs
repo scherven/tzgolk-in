@@ -33,7 +33,7 @@ fn compare(p: &Position) -> Result<Vec<String>, String> {
 }
 
 #[test]
-#[ignore = "W3: needs the layer's questions and options, MTG_FORMAT and the card data"]
+#[ignore = "needs MTG_FORMAT and the card data"]
 fn both_engines_give_the_same_view() {
     let mut wrong = Vec::new();
     let list: Vec<Position> = positions().into_iter().filter(|p| p.only_here.is_none()).collect();
@@ -51,7 +51,7 @@ fn both_engines_give_the_same_view() {
 /// the same but for `opp_hand`. And the hidden cards do change, else this shows
 /// nothing.
 #[test]
-#[ignore = "W3: needs the layer and `Layer::deal`"]
+#[ignore = "needs MTG_FORMAT and the card data"]
 fn a_view_holds_nothing_hidden() {
     let mut changed = 0;
     for p in positions() {
@@ -112,7 +112,7 @@ fn compare_reader(p: &Position) -> Result<Vec<String>, String> {
     // Only the layer knows which creature types to offer: those of phase, all.
     let (wanted, used) = agreed(&theirs, &ours);
     let mut wrong: Vec<String> = ours.faults().into_iter().map(|f| format!("our view: {f}")).collect();
-    let named: Vec<_> = p.differs.iter().copied().filter(|d| *d != Difference::CreatureTypes).collect();
+    let named: Vec<_> = p.differs.iter().copied().filter(|d| !matches!(d, Difference::CreatureTypes | Difference::CardByCard)).collect();
     if used != named {
         wrong.push(format!("differences used: {used:?}, named: {named:?}"));
     }
