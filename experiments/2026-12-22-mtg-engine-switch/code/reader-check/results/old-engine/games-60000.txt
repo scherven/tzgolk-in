@@ -1,0 +1,296 @@
+
+running 1 test
+test games_read_the_same has been running for over 60 seconds
+    13  AbilityModeChoice on phase, OrderTriggers here
+     1  CastOffer on phase, YouMay here
+     1  CastingVariantChoice on phase, ChooseAdditionalCost here
+     3  CastingVariantChoice on phase, ChooseColor here
+     2  CastingVariantChoice on phase, ChooseDiscardCost here
+    12  CastingVariantChoice on phase, ChooseMode here
+    64  CastingVariantChoice on phase, ChooseTarget here
+     2  CastingVariantChoice on phase, ChooseType here
+     1  CastingVariantChoice on phase, ChooseX here
+     3  CastingVariantChoice on phase, DeclareAttackers here
+     2  CastingVariantChoice on phase, Discard here
+     7  CastingVariantChoice on phase, Kicker here
+     1  CastingVariantChoice on phase, LegendRule here
+     4  CastingVariantChoice on phase, OrderTriggers here
+     3  CastingVariantChoice on phase, PayOrCounter here
+   224  CastingVariantChoice on phase, PriorityAction here
+     2  CategoryChoice on phase, ChooseCard here
+     1  ChoosePermanentTypeSlot on phase, DeclareAttackers here
+    10  ChoosePermanentTypeSlot on phase, PriorityAction here
+     3  ChoosePermanentTypeSlot on phase, YouMay here
+     1  CopyRetarget on phase, ChooseTarget here
+    40  CopyRetarget on phase, CopyTarget here
+     5  CopyRetarget on phase, OrderTriggers here
+     5  CopyRetarget on phase, PriorityAction here
+     8  DIFFERENT
+     4  DeclareAttackers on phase, ChooseAttackTarget here
+    34  DeclareAttackers on phase, ChooseTarget here
+     1  DeclareAttackers on phase, Edict here
+    11  DeclareAttackers on phase, OrderTriggers here
+     3  DeclareAttackers on phase, PriorityAction here
+     1  DeclareAttackers on phase, SearchLibrary here
+    13  DeclareAttackers on phase, YouMay here
+     7  DeclareBlockers on phase, ChooseTarget here
+    10  DeclareBlockers on phase, OrderTriggers here
+    15  DeclareBlockers on phase, YouMay here
+     1  DigChoice on phase, ChooseTarget here
+     1  DigChoice on phase, DeclareAttackers here
+    13  DiscardChoice on phase, ChooseTarget here
+     1  DiscardChoice on phase, Discard here
+     5  DiscardChoice on phase, OrderTriggers here
+     1  EffectZoneChoice on phase, OrderTriggers here
+     2  ManaPayment on phase, DeclareAttackers here
+    52  ManaPayment on phase, PriorityAction here
+    65  ManaPayment on phase, SearchLibrary here
+     2  OptionalCostChoice on phase, ChooseTarget here
+     9  OptionalCostChoice on phase, Edict here
+     2  OptionalCostChoice on phase, OrderTriggers here
+     3  OptionalCostChoice on phase, PriorityAction here
+     2  OptionalEffectChoice on phase, ChooseTarget here
+     4  OptionalEffectChoice on phase, Edict here
+    33  OptionalEffectChoice on phase, OrderTriggers here
+     1  OptionalEffectChoice on phase, YouMay here
+     1  OrderTriggers on phase, ChooseOption here
+     7  OrderTriggers on phase, ChooseTarget here
+     4  OrderTriggers on phase, Discard here
+    10  OrderTriggers on phase, Edict here
+    49  OrderTriggers on phase, OrderTriggers here
+    86  OrderTriggers on phase, PriorityAction here
+     1  OrderTriggers on phase, YouMay here
+     1  Priority on phase, AssignCombatDamage here
+     1  Priority on phase, ChooseMode here
+     2  Priority on phase, ChooseOption here
+     4  Priority on phase, ChooseReplacement here
+   189  Priority on phase, ChooseTarget here
+    22  Priority on phase, DeclareAttackers here
+     1  Priority on phase, DeclareBlockers here
+    15  Priority on phase, Discard here
+   102  Priority on phase, Edict here
+   610  Priority on phase, OrderTriggers here
+    89  Priority on phase, PriorityAction here
+     2  Priority on phase, SearchLibrary here
+     4  Priority on phase, Surveil here
+    15  Priority on phase, YouMay here
+     1  ReplacementChoice on phase, OrderTriggers here
+     7  ReplacementChoice on phase, PriorityAction here
+    28  ReturnAsAuraTarget on phase, ChooseCard here
+     2  SearchChoice on phase, OrderTriggers here
+   115  SeparatePilesPartition on phase, ChooseCard here
+     2  SurveilChoice on phase, ChooseTarget here
+     4  SurveilChoice on phase, Edict here
+     6  SurveilChoice on phase, OrderTriggers here
+     1  SurveilChoice on phase, PriorityAction here
+   123  TargetSelection on phase, ChooseAdditionalCost here
+     1  TargetSelection on phase, ChooseMode here
+   151  TargetSelection on phase, ChooseX here
+    10  TargetSelection on phase, DeclareAttackers here
+     1  TargetSelection on phase, DeclareBlockers here
+     1  TargetSelection on phase, Edict here
+   257  TargetSelection on phase, Kicker here
+     2  TargetSelection on phase, OrderTriggers here
+     2  TargetSelection on phase, PayOrCounter here
+   155  TargetSelection on phase, PriorityAction here
+     1  TargetSelection on phase, SearchLibrary here
+     2  TargetSelection on phase, Surveil here
+     2  TargetSelection on phase, YouMay here
+     1  TriggerTargetSelection on phase, ChooseTarget here
+     1  TriggerTargetSelection on phase, DeclareBlockers here
+     1  TriggerTargetSelection on phase, Discard here
+     4  TriggerTargetSelection on phase, Edict here
+    53  TriggerTargetSelection on phase, OrderTriggers here
+     1  TriggerTargetSelection on phase, PriorityAction here
+     1  UnlessPayment on phase, AssignCombatDamage here
+     2  UnlessPayment on phase, ChooseColor here
+     1  UnlessPayment on phase, ChooseMode here
+     2  UnlessPayment on phase, ChooseTarget here
+     9  UnlessPayment on phase, DeclareAttackers here
+     1  UnlessPayment on phase, DeclareBlockers here
+     1  UnlessPayment on phase, Discard here
+     5  UnlessPayment on phase, OrderTriggers here
+    73  UnlessPayment on phase, PriorityAction here
+     2  UnlessPayment on phase, SearchLibrary here
+     2  UnlessPayment on phase, Surveil here
+     2  UnlessPayment on phase, YouMay here
+     1  UnlessPaymentChooseCost on phase, OrderTriggers here
+    62  WardSacrificeChoice on phase, Edict here
+     3  a Treasure spent in one of them
+    50  a split refused here: NoRecipient
+     3  another trigger to order here
+    10  no declaration both take
+   158  no such option here: FreeCast at CastFromExile
+    75  no such option here: Named at ChooseType
+     8  no such option here: Select at SearchLibrary
+     7  no such option here: Select at Surveil
+   242  no such option here: Target at ChooseTarget
+    57  no such option here: UnlessBranch at ChooseOption
+     1  other cards milled from a library just shuffled
+    38  other cards taken from a library just shuffled
+     3  phase: SelectCards 
+     2  rules: Authority of the Consuls: phase lets creatures from its player's own graveyard enter untapped
+     4  rules: Authority of the Consuls: phase taps what the opponent has enter under my control
+     7  rules: Cat Collector: phase counts from its own arrival whether life was gained for the first time this turn
+    11  rules: Embercleave: phase goes on counting its +1/+1 and double strike after protection from red took it off
+     1  rules: Fishing Pole: ours makes a Fish without a bait counter to remove
+     9  rules: Progenitus milled by Sphinx's Tutelage: phase counts it, and goes on
+    21  rules: Valkyrie's Call: ours makes no Angel of what enters (Giada, Font of Hope), and gives flying to a card that has gone back by itself
+     1  rules: Witness Protection: phase goes on giving Elenda, Saint of Dusk what her player's life gave her
+     2  rules: Witness Protection: phase goes on giving what Gnarlid Colony gave, ours leaves Skyknight Squire the flying it gives itself
+     1  rules: a fight: ours asks how to prevent one's damage when the other's is dealt already
+     1  rules: no rule: which of several of one name was tapped as a cost
+   322  the damage of different attackers
+  1889  the end, or 150 questions
+    36  triggers of one card put in another order, perhaps
+    10  two different triggers of one card to order
+285549 views compared, with
+    2819  (a library put in the same order)
+  259064  (dealt again, with another hand)
+    1610  (not played: Chandra, Flameshaper deals her 8 damage to each target on phase)
+    3629  (not played: Heartfire Immolator deals 2 on phase, whatever its power was as it was sacrificed)
+     103  (not played: Quilled Greatwurm from the graveyard: each engine picks the counters to remove by itself)
+    1691  (not played: sacrifices of several players: ENGINE_SWITCH.md)
+     337  (only on phase: Activate)
+     365  (only on phase: Cast)
+    1550  (other lands tapped)
+    1299  ask AbilityModeChoice
+    4197  ask AssignCombatDamage
+     158  ask CastOffer
+     320  ask ChooseFromZoneChoice
+     251  ask ChooseLegend
+     588  ask ChooseXValue
+   17610  ask DeclareAttackers
+   11401  ask DeclareBlockers
+    1310  ask DigChoice
+    2894  ask DiscardChoice
+      96  ask DiscardToHandSize
+     267  ask EffectZoneChoice
+     978  ask ModeChoice
+     482  ask NamedChoice
+     804  ask OptionalCostChoice
+    2043  ask OptionalEffectChoice
+    2855  ask OrderTriggers
+     435  ask PayCost
+  203182  ask Priority
+     115  ask RevealChoice
+     585  ask SearchChoice
+    1606  ask SurveilChoice
+   23452  ask TargetSelection
+     230  ask TopOrBottomChoice
+    6649  ask TriggerTargetSelection
+    1087  ask UnlessPayment
+     202  ask UnlessPaymentChooseCost
+     453  ask WardDiscardChoice
+    3898  has X over 1 in a declare: needs
+    4561  has a blocker without attacker
+       8  has a copy of a spell
+     115  has a hand card of theirs shown
+   66950  has a planeswalker
+    3853  has a planeswalker attacked
+  112105  has a token
+   17413  has a token with a card's name
+     356  has an ability whose source is gone
+      39  has an ability whose source is hidden
+      96  has an emblem
+   17159  has animated: a creature and land
+  241909  has attached
+    1127  has before
+    2393  has blocked without blockers
+   85545  has combat
+  239771  has counters
+    2752  has counters elsewhere
+   24554  has damage
+    2376  has may be played from exile
+    4880  has stolen
+   30117  has two on the stack
+   76130  has usable elsewhere
+   11799  step BeginCombat mine
+    5668  step BeginCombat theirs
+      96  step Cleanup mine
+       1  step Cleanup theirs
+    9828  step CombatDamage mine
+    2558  step CombatDamage theirs
+   27672  step DeclareAttackers mine
+    3483  step DeclareAttackers theirs
+    4551  step DeclareBlockers mine
+   13635  step DeclareBlockers theirs
+   12215  step Draw mine
+    1802  step Draw theirs
+    4324  step End mine
+    1557  step End theirs
+    4120  step EndCombat mine
+    2231  step EndCombat theirs
+   40754  step PostCombatMain mine
+    3598  step PostCombatMain theirs
+   95500  step PreCombatMain mine
+   24525  step PreCombatMain theirs
+   13160  step Upkeep mine
+    2472  step Upkeep theirs
+
+thread 'games_read_the_same' (1720788) panicked at aky/tests/games.rs:545:5:
+8 of 6000 games differ
+game 60332 (phase | here):
+  after 1:Pass ; 0:Target Empyrean Eagle; 1:Activate Shivan Dragon; 1:Pass ; 1:Activate Shivan Dragon; 1:Pass ; 1:Pass ; 1:Pass 
+  .objs[13](Empyrean Eagle).attachments: 1 | 0
+  .objs[13](Empyrean Eagle).keys: 69 | 1
+  .objs[13](Empyrean Eagle).power: 3 | 2
+  .objs[13](Empyrean Eagle).toughness: 4 | 3
+  .objs[24](Dauntless Veteran).attachments: 0 | 1
+  .objs[24](Dauntless Veteran).keys: 0 | 68
+  .objs[24](Dauntless Veteran).power: 2 | 3
+  .objs[24](Dauntless Veteran).toughness: 2 | 3
+  .order[0][0]: 13 | 11
+  .order[0][1]: 11 | 24
+  .order[0][4]: 24 | 13
+game 61954 (phase | here):
+  after 0:Target Reclamation Sage; 1:Pass ; 1:Pass ; 1:Pass ; 0:Pass ; 1:Activate Cathar Commando; 1:Target Witness Protection; 0:Cast Ghalta, Primal Hunger
+  1 more permanents tapped here: here Jungle Hollow, there Elvish Archdruid, here Forest
+game 62748 (phase | here):
+  after 0:Cast Bushwhack; 0:Modes ; 0:Pass ; 0:Select Mountain; 0:Cast Sylvan Scavenging; 0:Cast An Offer You Can't Refuse; 0:Pass ; 0:attack [Battlesong Berserker at player, Cat at player]
+  .objs[15](Dreadwing Scavenger).power: 3 | 2
+  .objs[15](Dreadwing Scavenger).toughness: 3 | 2
+game 62975 (phase | here):
+  after 0:attack [Ruby, Daring Tracker at player]; 1:Pass ; 1:Activate Sower of Chaos; 1:Target Exemplar of Light; 1:block [Sower of Chaos at Ruby, Daring Tracker]; 0:Pass ; 0:Activate Abyssal Harvester; 0:Pass 
+  our view: objs aren't ascending by id
+  our view: ids without a card: {Id(86), Id(87), Id(88), Id(123)}
+  .objs: 81 cards, of them only there () | 83, only here (Battlefield Abyssal Harvester, Graveyard Diregraf Ghoul)
+  .options[1].Activate.source: 80 | 4294967172
+  .order[0]: [80,21,2,23,20,13,1] | [82,21,2,23,81,20,13,1]
+game 64468 (phase | here):
+  after 0:Damage Arahbo, the First Fang+Goblin Boarders; 0:Pass ; 0:Activate Sphinx's Tutelage; 0:Pass ; 0:Select Battlesong Berserker; 0:Pass ; 0:Pass ; 0:Cast Rise of the Dark Realms
+  .objs[37](Goblin Boarders).counters: 0 | 1
+  .objs[37](Goblin Boarders).power: 3 | 4
+  .objs[37](Goblin Boarders).toughness: 2 | 3
+  .order[0][5]: 23 | 37
+  .order[0][6]: 57 | 23
+  .order[0][7]: 3 | 57
+  .order[0][8]: 37 | 3
+game 64499 (phase | here):
+  after 0:Pass ; 1:Pass ; 0:Activate Reassembling Skeleton; 0:Activate Reassembling Skeleton; 1:Pass ; 1:Pass ; 1:Pass ; 1:Pass 
+  .objs[19](Reassembling Skeleton).counters: 1 | 2
+  .objs[19](Reassembling Skeleton).power: 2 | 3
+  .objs[19](Reassembling Skeleton).toughness: 2 | 3
+  .order[0][0]: 21 | 19
+  .order[0][1]: 19 | 21
+game 65351 (phase | here):
+  after 0:Cast Etali, Primal Storm; 0:Cast Gnarlid Colony; 0:OptionalCost ; 0:Pass ; 1:Cast Valkyrie's Call; 1:Cast Niv-Mizzet, Visionary; 1:attack [Perforating Artist at player, Vampire Soulcaller at player, Youthful Valkyrie at player, Aegis Turtle at player]; 0:block [Mossborn Hydra at Aegis Turtle, Mischievous Mystic at Perforating Artist, Brineborn Cutthroat at Perforating Artist]
+  .objs[37](Youthful Valkyrie).counters: 2 | 0
+  .objs[37](Youthful Valkyrie).power: 3 | 1
+  .objs[37](Youthful Valkyrie).toughness: 5 | 3
+  .order[1][3]: 37 | 62
+  .order[1][4]: 62 | 37
+  .players[0].life: 31 | 33
+game 65569 (phase | here):
+  after 1:Activate Ravenous Amulet; 0:Pass ; 0:Pass ; 0:Pass ; 0:Pass ; 1:attack [Bloodthirsty Conqueror at player, Wardens of the Cycle at player]; 0:Pass ; 0:Pass 
+  .players[1].life: 39 | 34
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test games_read_the_same ... FAILED
+
+failures:
+
+failures:
+    games_read_the_same
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 611.28s
+

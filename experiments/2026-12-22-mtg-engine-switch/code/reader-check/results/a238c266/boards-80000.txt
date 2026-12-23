@@ -1,0 +1,102 @@
+
+running 3 tests
+another hand in 223 of 300
+test a_board_tells_nothing_hidden ... ok
+     1  after the block: Priority: Some(DiscardChoice) on phase, AssignCombatDamage here
+     4  after the block: Priority: Some(GameOver) on phase, AssignCombatDamage here
+     9  after the block: Priority: Some(OptionalEffectChoice) on phase, AssignCombatDamage here
+    25  after the block: Priority: Some(OrderTriggers) on phase, AssignCombatDamage here
+     4  after the block: Priority: Some(Priority) on phase, AssignCombatDamage here
+     3  after the block: Priority: Some(SurveilChoice) on phase, AssignCombatDamage here
+     2  after the block: Priority: Some(TriggerTargetSelection) on phase, AssignCombatDamage here
+     1  after the block: Priority: phase is in CombatDamage, we in PostCombatMain
+     2  after the block: Priority: phase is in CombatDamage, we in PreCombatMain
+     1  after the block: Priority: phase is in CombatDamage, we in Upkeep
+     6  after the block: Priority: phase is in End, we in CombatDamage
+   105  after the block: Priority: phase is in PostCombatMain, we in CombatDamage
+    74  after the block: Priority: phase is in PreCombatMain, we in CombatDamage
+    12  after the block: Priority: phase is in Upkeep, we in CombatDamage
+   175  after the block: equal at AssignCombatDamage
+    16  after the block: equal at ChooseMode
+     5  after the block: equal at ChooseOption
+     7  after the block: equal at ChooseTarget
+    22  after the block: equal at OrderTriggers
+     4  after the block: equal at Surveil
+    16  after the block: equal at YouMay
+    18  after the block: not here: the game is over
+     6  after the block: the damage of different attackers
+     4  the attack: equal at ChooseMode
+    66  the attack: equal at ChooseTarget
+     3  the attack: equal at OrderTriggers
+     2  the attack: equal at PriorityAction
+    16  the block: equal at ChooseMode
+     5  the block: equal at ChooseOption
+   187  the block: equal at ChooseTarget
+    15  the block: equal at DeclareAttackers
+   432  the block: equal at Discard
+     2  the block: equal at LegendRule
+    53  the block: equal at OrderTriggers
+   135  the block: equal at PriorityAction
+    58  the block: equal at YouMay
+     2  the block: no such move in either: DeclareAttackers  | ChooseAttackTarget 
+     1  the block: no such move in either: at DiscardToHandSize  | OrderTriggers asks seat 
+     1  the block: no such move in either: the game is over | the game is over
+    13  the block: not here: the game is over
+  1487  the end
+test crowded_boards_read_the_same ... ok
+     1  Some(AbilityModeChoice) on phase, ChooseTarget here
+     3  Some(CastingVariantChoice) on phase, ChooseMode here
+     9  Some(CastingVariantChoice) on phase, ChooseTarget here
+     2  Some(CastingVariantChoice) on phase, ChooseX here
+     3  Some(CastingVariantChoice) on phase, Kicker here
+    50  Some(CastingVariantChoice) on phase, PriorityAction here
+     4  Some(ChoosePermanentTypeSlot) on phase, ChooseOption here
+     8  Some(CopyRetarget) on phase, CopyTarget here
+     1  Some(CopyRetarget) on phase, PriorityAction here
+     4  Some(DeclareAttackers) on phase, ChooseTarget here
+     1  Some(DeclareAttackers) on phase, OrderTriggers here
+     2  Some(DeclareAttackers) on phase, SearchLibrary here
+     2  Some(DiscardChoice) on phase, ChooseTarget here
+     1  Some(OptionalCostChoice) on phase, PriorityAction here
+     1  Some(OptionalEffectChoice) on phase, Edict here
+     3  Some(OptionalEffectChoice) on phase, OrderTriggers here
+     9  Some(OrderTriggers) on phase, Edict here
+     1  Some(Priority) on phase, ChooseCard here
+    18  Some(Priority) on phase, ChooseTarget here
+     5  Some(Priority) on phase, Discard here
+    23  Some(Priority) on phase, Edict here
+    17  Some(Priority) on phase, OrderTriggers here
+    20  Some(Priority) on phase, PriorityAction here
+    12  Some(Priority) on phase, SearchLibrary here
+     3  Some(Priority) on phase, YouMay here
+    19  Some(SeparatePilesPartition) on phase, ChooseCard here
+     1  Some(SeparatePilesPartition) on phase, SearchLibrary here
+     1  Some(SurveilChoice) on phase, PriorityAction here
+    29  Some(TargetSelection) on phase, ChooseAdditionalCost here
+    27  Some(TargetSelection) on phase, ChooseX here
+    37  Some(TargetSelection) on phase, Kicker here
+     3  Some(TriggerTargetSelection) on phase, Edict here
+     1  Some(TriggerTargetSelection) on phase, SearchLibrary here
+     1  Some(UnlessPayment) on phase, ChooseColor here
+     1  Some(UnlessPayment) on phase, DeclareAttackers here
+    13  Some(UnlessPayment) on phase, PriorityAction here
+     1  Some(UnlessPayment) on phase, Surveil here
+     1  Some(UnlessPayment) on phase, YouMay here
+    34  no clear answer at ChooseLegend
+   188  no clear answer at DeclareAttackers
+   208  no clear answer at OrderTriggers
+     3  no clear answer at TargetSelection
+     1  not here: ChooseSacrifice 
+    20  not here: ChooseTarget 
+     8  not here: ChooseType asks seat 
+    17  not here: PriorityAction asks seat 
+    44  not on phase: at DiscardChoice 
+     3  rules: Embercleave: phase goes on counting its +1/+1 and double strike after protection from red took it off
+     1  rules: Witness Protection: phase goes on giving what Gnarlid Colony gave, ours leaves Skyknight Squire the flying it gives itself
+  2070  the end
+    65  two of one name to cast
+21550 views compared: {"(a library put in the same order)": 187, "(dealt again, with another hand)": 15698, "(other lands tapped)": 38, "AbilityModeChoice": 86, "ChooseLegend": 34, "ChooseXValue": 97, "DeclareAttackers": 188, "DigChoice": 26, "DiscardChoice": 142, "EffectZoneChoice": 21, "ModeChoice": 170, "NamedChoice": 70, "OptionalCostChoice": 155, "OptionalEffectChoice": 188, "OrderTriggers": 208, "PayCost": 58, "Priority": 17922, "RevealChoice": 17, "SearchChoice": 89, "SurveilChoice": 133, "TargetSelection": 1230, "TopOrBottomChoice": 27, "TriggerTargetSelection": 475, "UnlessPayment": 162, "WardDiscardChoice": 52}
+test spells_read_the_same ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 48.92s
+

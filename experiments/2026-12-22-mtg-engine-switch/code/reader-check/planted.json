@@ -1,0 +1,386 @@
+[
+[
+"sick off the battlefield",
+"from_aky.rs",
+"sick: there && !o.controlled",
+"sick: !o.controlled"
+],
+[
+"controller of a card not in play",
+"from_aky.rs",
+"controller: if there || at == Zone::Stack { o.controller.0 } else { o.owner.0 }",
+"controller: o.controller.0"
+],
+[
+"controller on the stack is the owner",
+"from_aky.rs",
+"controller: if there || at == Zone::Stack {",
+"controller: if there {"
+],
+[
+"no damage",
+"from_aky.rs",
+"damage: o.damage,",
+"damage: 0,"
+],
+[
+"one attachment at most",
+"from_aky.rs",
+"self.hosts.iter().filter(|h| **h == id).count() as u32",
+"u32::from(self.hosts.contains(&id))"
+],
+[
+"only +1/+1 counters",
+"from_aky.rs",
+"counters: o.counters(CounterKind::Any)",
+"counters: o.counters(CounterKind::PlusOnePlusOne)"
+],
+[
+"loyalty of anything",
+"from_aky.rs",
+"loyalty: if there && types.has(Types::PLANESWALKER) {",
+"loyalty: if there {"
+],
+[
+"no loyalty",
+"from_aky.rs",
+"{ o.counters(CounterKind::Loyalty) } else { 0 }",
+"{ 0 } else { 0 }"
+],
+[
+"nobody may play from exile",
+"from_aky.rs",
+"permitted: at == Zone::Exile && permitted(self.state, id, o)",
+"permitted: false"
+],
+[
+"a card being cast has left the hand",
+"from_aky.rs",
+"Zone::Hand => p.hand += 1,",
+"Zone::Hand => {}"
+],
+[
+"a card being cast has left the graveyard",
+"from_aky.rs",
+"Zone::Graveyard => p.graveyard += 1,",
+"Zone::Graveyard => {}"
+],
+[
+"what resolves is on the stack",
+"from_aky.rs",
+"if Some(id) == resolving || announced",
+"if announced"
+],
+[
+"an ability being announced is on the stack",
+"from_aky.rs",
+"Some(id) == resolving || announced.ability == Some(id)",
+"Some(id) == resolving"
+],
+[
+"a blocker whose attacker has left blocks no more",
+"from_aky.rs",
+"c.attackers.iter().chain(&c.left_attackers)",
+"c.attackers.iter()"
+],
+[
+"a blocker that has left blocks on",
+"from_aky.rs",
+"a.blockers.iter().copied()).filter(there))",
+"a.blockers.iter().copied()).filter(|x| there(x) || true))"
+],
+[
+"menace is no matter when blocking",
+"from_aky.rs",
+".filter(|n| n.1 > 1)",
+".filter(|n| n.1 > 2)"
+],
+[
+"only my menace when attacking",
+"from_aky.rs",
+"needs.extend(mine.iter().chain(&theirs)",
+"needs.extend(mine.iter()"
+],
+[
+"reach is defender",
+"from_aky.rs",
+"(Keyword::Reach, Keys::REACH)",
+"(Keyword::Reach, Keys::DEFENDER)"
+],
+[
+"the opponent's hand isn't hidden",
+"from_aky.rs",
+"o.zone == Z::Library || o.zone == Z::Hand && o.owner != self.me",
+"o.zone == Z::Library"
+],
+[
+"libraries aren't hidden",
+"from_aky.rs",
+"o.zone == Z::Library || o.zone == Z::Hand && o.owner != self.me",
+"o.zone == Z::Hand && o.owner != self.me"
+],
+[
+"a leak in the turn's number",
+"from_aky.rs",
+"turn: state.turn_number.max(1),",
+"turn: state.turn_number.max(1) + state.players[usize::from(1 - me)].library.last().map_or(0, |i| u32::from(state.objects[*i].def.0 % 97 == 0)),"
+],
+[
+"a card they cast isn't in their hand",
+"from_aky.rs",
+"if state.objects[id].owner.0 != me {",
+"if false {"
+],
+[
+"emblems by their own names",
+"from_aky.rs",
+"if o.kind == ObjKind::Emblem {",
+"if false {"
+],
+[
+"can't be blocked this turn is no rule",
+"from_aky.rs",
+"rule |= self.told",
+"rule |= false && self.told"
+],
+[
+"tokens that have left at a legend rule",
+"from_aky.rs",
+"if waiting == Waiting::ChooseLegend {",
+"if false {"
+],
+[
+"no counters on a card cast from exile",
+"from_aky.rs",
+"objs[k].counters = last.object.counters(CounterKind::Any);",
+""
+],
+[
+"a stashed card being cast is permitted",
+"from_aky.rs",
+"zone == Zone::Exile && last.object.counters(CounterKind::Stash) == 0",
+"zone == Zone::Exile"
+],
+[
+"a card being cast from exile isn't permitted",
+"from_aky.rs",
+"zone == Zone::Exile && last.object.counters(CounterKind::Stash) == 0",
+"false"
+],
+[
+"flashback given is gone while casting",
+"from_aky.rs",
+"objs[k].usable_there |= look.given_way(*was);",
+"let _ = was;"
+],
+[
+"a land from exile loses its counters",
+"from_aky.rs",
+"o.counters = before.objects[was].counters(CounterKind::Any);",
+""
+],
+[
+"a land from exile loses the permission",
+"from_aky.rs",
+"o.permitted = permitted(before, was, &before.objects[was]);",
+""
+],
+[
+"the source shown by the question is hidden",
+"from_aky.rs",
+"source.is_some_and(|s| missing.contains(&look.id(s)))",
+"false"
+],
+[
+"blocks declared without an attack",
+"from_aky.rs",
+"let blocks_declared = !attackers.is_empty() && step(",
+"let blocks_declared = step("
+],
+[
+"blocks declared before they are",
+"from_aky.rs",
+"&& !matches!(self.state.flow, Flow::DeclareBlockers { .. });",
+";"
+],
+[
+"a copy of a spell is no token",
+"from_aky.rs",
+"token: o.kind == ObjKind::Token || o.cast.copy()",
+"token: o.kind == ObjKind::Token"
+],
+[
+"a copy made without cost has one",
+"from_aky.rs",
+"if state.no_mana_cost_copy(o) { 0 } else {",
+"if false { 0 } else {"
+],
+[
+"nothing is pinned",
+"from_aky.rs",
+"eng::attack_bars(state, id).rule",
+"false && eng::attack_bars(state, id).rule"
+],
+[
+"exiled after the choice",
+"from_aky.rs",
+"let o = if exiles_first && at.zone == Z::Library {",
+"let o = if false && exiles_first && at.zone == Z::Library {"
+],
+[
+"nobody could stop my attackers",
+"from_aky.rs",
+"[(&mine, &theirs, me, &mut stops_mine), (&theirs, &mine, 1 - me, &mut stops_theirs)]",
+"[(&theirs, &mine, 1 - me, &mut stops_theirs)]"
+],
+[
+"a block that can't be counts",
+"from_aky.rs",
+"eng::can_block_pair(state, id, *a)).map",
+"true || eng::can_block_pair(state, id, *a)).map"
+],
+[
+"all attack the player",
+"from_aky.rs",
+"at: if let Target::Object(at) = a.attacking { self.layer.id(self.state, at) } else { None }",
+"at: None"
+],
+[
+"lethal damage one too many",
+"from_aky.rs",
+"Target::Object(id) => (self.id(*id), *n),",
+"Target::Object(id) => (self.id(*id), *n + 1),"
+],
+[
+"counted by the wrong graveyard",
+"from_aky.rs",
+"state.players[1 - owner.index()].graveyard.len() as i32",
+"state.players[owner.index()].graveyard.len() as i32"
+],
+[
+"fight triggers are any rules",
+"from_aky.rs",
+"fight_trigger |= a.fight_trigger;",
+"fight_trigger |= a.rule;"
+],
+[
+"renamed permanents keep their name",
+"from_aky.rs",
+"if state.renamed && o.zone == Z::Battlefield {",
+"if false {"
+],
+[
+"exile has no flashback",
+"from_aky.rs",
+"let laid_by = matches!(at, Zone::Graveyard | Zone::Exile);",
+"let laid_by = matches!(at, Zone::Graveyard);"
+],
+[
+"first strike is another step",
+"from_aky.rs",
+"S::FirstStrikeDamage | S::CombatDamage => V::CombatDamage,",
+"S::FirstStrikeDamage => V::DeclareBlockers, S::CombatDamage => V::CombatDamage,"
+],
+[
+"Auras aren't",
+"from_aky.rs",
+"aura: c.has_subtype(Subtype::AURA)",
+"aura: false"
+],
+[
+"a land's colours by its types alone",
+"from_aky.rs",
+"basics: name.basic | basic_types(c)",
+"basics: basic_types(c)"
+],
+[
+"triggers of a land are rules",
+"from_aky.rs",
+"!(a.rule_not_on_land && types.has(Types::LAND))",
+"true"
+],
+[
+"a replacement waiting for it is no rule",
+"from_aky.rs",
+"rule |= !types.has(Types::LAND) && state.replacements",
+"rule |= false && state.replacements"
+],
+[
+"a blocked attacker without blockers isn't",
+"from_aky.rs",
+"blocked: a.blocked,",
+"blocked: !a.blockers.is_empty(),"
+],
+[
+"a card that lost its text keeps its rule",
+"from_aky.rs",
+"table.card(o.def).rule && self.keeps_its_text(o, c)",
+"table.card(o.def).rule"
+],
+[
+"the active player is the one asked",
+"from_aky.rs",
+"active: state.active_player.0,",
+"active: me,"
+],
+[
+"what a question shows is hidden",
+"from_aky.rs",
+"look.open(object)",
+"look.object(object)"
+],
+[
+"mana abilities all have a place",
+"cards.rs",
+"n += u32::from(!(color && a.color));",
+"n += u32::from(PLANTED || !(color && a.color));"
+],
+[
+"mana abilities activate",
+"cards.rs",
+"activates: !mana_source,",
+"activates: PLANTED || !mana_source,"
+],
+[
+"ward is a rule",
+"cards.rs",
+"AbilityDef::Triggered(t) if is_ward(t) => none,",
+"AbilityDef::Triggered(t) if is_ward(t) && !PLANTED => none,"
+],
+[
+"batches are no fights",
+"cards.rs",
+"TriggerSpec::OnNextTurn(t) | TriggerSpec::YourTurn(t) => in_a_fight(t),",
+"TriggerSpec::OnNextTurn(t) | TriggerSpec::YourTurn(t) => !PLANTED && in_a_fight(t),"
+],
+[
+"nothing exiles first",
+"cards.rs",
+"effects.iter().any(|e| matches!(e, Effect::ExilePlayable { choose: true, .. }))",
+"!PLANTED && effects.iter().any(|e| matches!(e, Effect::ExilePlayable { choose: true, .. }))"
+],
+[
+"no flashback",
+"cards.rs",
+"d.flashback.is_some() || d.escape",
+"d.flashback.is_some() && !PLANTED || d.escape"
+],
+[
+"statics are no rules",
+"cards.rs",
+"_ => AbilityInfo { rule: true, ..none },",
+"_ => AbilityInfo { rule: !PLANTED, ..none },"
+],
+[
+"abilities for the graveyard don't count",
+"cards.rs",
+"elsewhere: a.from_hand || a.from_graveyard || a.from_exile,",
+"elsewhere: a.from_hand || a.from_graveyard && !PLANTED || a.from_exile,"
+],
+[
+"attacks and damage are no fights",
+"cards.rs",
+"t => t.watch_mask() & (WATCH_ATTACK | WATCH_DAMAGE) != 0,",
+"t => !PLANTED && t.watch_mask() & (WATCH_ATTACK | WATCH_DAMAGE) != 0,"
+]
+]

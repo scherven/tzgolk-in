@@ -11,7 +11,7 @@ use mtg_aky::cards::cards;
 use mtg_aky::differences::agreed;
 use mtg_aky::layer::{Layer, Numbers};
 use mtg_aky::support::{diff, pair, placed, placed_there, Do, More, Position};
-use mtg_aky::view::{Id, Keys, Obj, Step, Types, View, Zone};
+use mtg_aky::view::{Id, Obj, Types, View, Zone};
 use mtg_aky::waiting::Waiting;
 use mtg_aky::{eng, from_aky, from_phase};
 use mtg_room::puzzle::{Card, Side};
@@ -152,6 +152,8 @@ pub struct Both {
     /// Permanents tapped in only one of the two, over all views, and which they were.
     pub lands: u32,
     pub tapped: Vec<Id>,
+    /// Mana in the pools, ours less phase's, at the last view.
+    spare: i32,
     /// Cards that an effect gave flashback.
     pub given: Vec<Id>,
 }
@@ -176,7 +178,7 @@ impl Both {
         let there = p.phase_start()?;
         let mut here = Layer::new(p.engine(&cards().pool)?);
         here.number(Numbers::new(pair(&placed(&here.engine), &placed_there(&there))?)?);
-        Ok(Both { p, there, here, lands: 0, tapped: Vec::new(), given: Vec::new() })
+        Ok(Both { p, there, here, lands: 0, tapped: Vec::new(), spare: 0, given: Vec::new() })
     }
 
     /// Both views; the options are phase's, so that no card only they name is missing.
@@ -225,7 +227,8 @@ impl Both {
         }
         // Which of several sources of mana a cost taps is the engine's matter. Counted, and as
         // many must be tapped, unless one that makes several mana is among them (Bloom
-        // Tender with a land to spare) or a Treasure went in place of a land.
+        // Tender with a land to spare), what one of them had left over was spent, or a
+        // Treasure went in place of a land.
         let source = |o: &Obj, here: Id| {
             let id = self.here.object(s, here).filter(|_| o.zone == Zone::Battlefield);
             // One that was a land for a while (Imprisoned in the Moon) stays tapped after.
@@ -235,8 +238,9 @@ impl Both {
         if treasures(&wanted) != treasures(&ours) {
             return Err(Stop::Other("a Treasure spent in one of them".into()));
         }
-        // What it made may be spent after it has died.
-        let many = wanted.objs.iter().chain(&ours.objs).any(|o| (o.tapped || o.zone == Zone::Graveyard) && matches!(o.name.text, "Bloom Tender" | "Elvish Archdruid"));
+        // What it made may be spent after it has died, or has come back untapped.
+        let back = ours.objs.iter().any(|o| o.name.text == "Valkyrie's Call" && o.zone == Zone::Battlefield);
+        let many = wanted.objs.iter().chain(&ours.objs).any(|o| (o.tapped || back || o.zone == Zone::Graveyard) && matches!(o.name.text, "Bloom Tender" | "Elvish Archdruid"));
         let (mut other, mut which, mut seen) = (0i32, Vec::new(), Vec::new());
         // A token has another number here, but the same place.
         let same = wanted.objs.len() == ours.objs.len();
@@ -251,6 +255,12 @@ impl Both {
             }
         }
         self.tapped.extend(seen.iter().copied());
+        let pool = s.players.iter().map(|p| p.mana_pool.total() as i32).sum::<i32>() - self.there.players.iter().map(|p| p.mana_pool.total() as i32).sum::<i32>();
+        let before = std::mem::replace(&mut self.spare, pool);
+        if std::env::var("GAME").is_ok() && (before, pool) != (0, 0) {
+            println!("     mana left over, ours less phase's: {before}, now {pool}; tapped here more: {other} ({})", which.join(", "));
+        }
+        let many = many || other == pool - before;
         if !seen.is_empty() && (other == 0 || many) {
             // phase goes on with ours, and is read again: a land may be a creature too.
             // By number: the cards of a library are in one list only.
@@ -524,12 +534,15 @@ fn known(wrong: &[String], theirs: &View, ours: &View) -> Option<&'static str> {
     if only(&|w| w.contains("more permanents tapped here")) && ours.objs.iter().any(|o| o.name.text == "Soulstone Sanctuary" && o.zone == Zone::Graveyard) {
         return Some("no rule: a land tapped for mana in one of the two has died");
     }
+    if only(&|w| w.contains("1 more permanents tapped here")) && ours.objs.iter().any(|o| o.name.text == "Faebloom Trick" && o.zone != Zone::Battlefield) && ours.objs.iter().any(|o| o.name.text == "Soulstone Sanctuary" && o.zone == Zone::Battlefield && o.tapped) {
+        return Some("no rule: a land tapped for mana in one of the two has been tapped by Faebloom Trick in the other");
+    }
     if has(ours, "Cat Collector") && count(theirs, "Cat") > count(ours, "Cat") {
         return Some("Cat Collector: phase counts from its own arrival whether life was gained for the first time this turn");
     }
     for n in ["Dreadwing Scavenger", "Billowing Shriekmass"] {
         let six = ours.objs.iter().any(|o| o.name.text == n && o.zone == Zone::Battlefield && ours.players[usize::from(o.controller)].graveyard < 7);
-        if six && only(&|w| w.contains(&format!("]({n}).")) || w.contains(".order[")) {
+        if six && only(&|w| w.contains(&format!("]({n}).")) || w.contains(".order[") || w.contains(".declare.")) {
             return Some("threshold: phase counts a token on its way through the graveyard as the seventh card, and goes on doing so");
         }
     }
@@ -545,7 +558,9 @@ fn known(wrong: &[String], theirs: &View, ours: &View) -> Option<&'static str> {
     if has(ours, "Imprisoned in the Moon") && ours.objs.iter().any(moon) && only(&|w| w.contains(").keys")) {
         return Some("Imprisoned in the Moon: phase goes on giving what Gnarlid Colony or Inspiring Paladin gave");
     }
-    if has(ours, "Bloodthirsty Conqueror") && only(&|w| w.contains("].life: ")) {
+    // What puts a counter on itself whenever its player gains life.
+    let grows = |w: &str| ["Fiendish Panda", "Ajani's Pridemate", "Exemplar of Light"].iter().any(|n| ["counters", "power", "toughness"].iter().any(|x| w.contains(&format!("({n}).{x}: "))));
+    if has(ours, "Bloodthirsty Conqueror") && only(&|w| w.contains("].life: ") || grows(w) || w.contains(".order[")) {
         return Some("Bloodthirsty Conqueror: phase triggers once for each creature that deals damage");
     }
     let moon = |o: &Obj| o.name.text == "Dreadwing Scavenger" && o.zone == Zone::Battlefield && !o.is(Types::CREATURE);
@@ -554,6 +569,15 @@ fn known(wrong: &[String], theirs: &View, ours: &View) -> Option<&'static str> {
     }
     if has(ours, "Goblin Boarders") && ours.objs.iter().any(|o| o.name.text == "Rise of the Dark Realms" && o.zone == Zone::Graveyard) && only(&|w| w.contains("(Goblin Boarders).") || w.contains(".order[")) {
         return Some("Goblin Boarders: phase forgets raid when it comes from the opponent's graveyard");
+    }
+    let of = |card: &str, kind: &str| cards_table().pool.lookup(card).is_some_and(|c| cards_table().pool.get(c).subtypes.iter().any(|s| s == kind));
+    let angel = |w: &str| ours.objs.iter().any(|o| [".counters: 0 | ", ".power", ".toughness"].iter().any(|x| w.contains(&format!("({}){x}", o.name.text))) && of(o.name.text, "Angel"));
+    if has(ours, "Giada, Font of Hope") && ours.objs.iter().any(|o| o.name.text == "Rise of the Dark Realms" && o.zone == Zone::Graveyard) && only(&|w| angel(w) || w.contains(".order[")) {
+        return Some("Giada, Font of Hope: phase gives no counter to an Angel from the opponent's graveyard");
+    }
+    let stolen = |w: &str| w.contains("(Nine-Lives Familiar).controller: ") || w.contains("(Nine-Lives Familiar).sick: ") || w.contains(".order[");
+    if only(&stolen) {
+        return Some("Nine-Lives Familiar: phase gives it back to its owner, not to who controlled it as it died");
     }
     // Asked for in engine-requests.md; each to go when it is there.
     if has(ours, "Fishing Pole") && count(ours, "Fish") > count(theirs, "Fish") && cards(ours) - cards(theirs) == count(ours, "Fish") - count(theirs, "Fish") {
@@ -564,6 +588,10 @@ fn known(wrong: &[String], theirs: &View, ours: &View) -> Option<&'static str> {
     }
     if count(ours, "Abyssal Harvester") == count(theirs, "Abyssal Harvester") + 1 && cards(ours) == cards(theirs) + 1 {
         return Some("Abyssal Harvester: a token of itself that made another stays, ours takes only the rest for other Nightmares");
+    }
+    // And here only what an Electroduplicate made a copy of: it is no Nightmare.
+    if has(ours, "Abyssal Harvester") && ours.objs.iter().any(|o| o.name.text == "Electroduplicate" && matches!(o.zone, Zone::Graveyard | Zone::Exile)) && cards(ours) == cards(theirs) + 1 && ours.objs.iter().filter(|o| o.token).count() == theirs.objs.iter().filter(|o| o.token).count() + 1 {
+        return Some("Electroduplicate: ours makes the copy of a Nightmare no Nightmare, and Abyssal Harvester leaves it");
     }
     // Several of one name, each its own cost.
     if count(ours, "Fishing Pole") > 1 && only(&|w| w.contains("(Fishing Pole).tapped: ") || w.contains("(Fishing Pole).counters: ")) {
@@ -579,7 +607,7 @@ fn known(wrong: &[String], theirs: &View, ours: &View) -> Option<&'static str> {
     if has(ours, "Legitimate Businessperson") && only(&|w| w.contains(").keys")) {
         return Some("Witness Protection: phase goes on giving what Gnarlid Colony gave, ours leaves Skyknight Squire the flying it gives itself");
     }
-    if ["Fiendish Panda", "Ajani's Pridemate", "Exemplar of Light"].iter().any(|n| only(&|w| [".counters", ".power", ".toughness"].iter().any(|x| w.contains(&format!("({n}){x}"))))) {
+    if only(&grows) {
         return Some("lifelink over several creatures: phase gains life once for each, and triggers as often");
     }
     if count(theirs, "Soulstone Sanctuary") == count(ours, "Soulstone Sanctuary") + 1 && count(ours, "Legitimate Businessperson") == count(theirs, "Legitimate Businessperson") + 1 {

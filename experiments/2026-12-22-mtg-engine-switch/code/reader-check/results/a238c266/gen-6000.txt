@@ -1,0 +1,148 @@
+
+running 1 test
+test games_read_the_same has been running for over 60 seconds
+     2  AbilityModeChoice on phase, OrderTriggers here
+     2  CastingVariantChoice on phase, ChooseMode here
+     1  CastingVariantChoice on phase, ChooseOption here
+     3  CastingVariantChoice on phase, ChooseTarget here
+     1  CastingVariantChoice on phase, Kicker here
+     1  CastingVariantChoice on phase, OrderTriggers here
+     4  CastingVariantChoice on phase, PriorityAction here
+     2  ChoosePermanentTypeSlot on phase, ChooseOption here
+     4  CopyRetarget on phase, CopyTarget here
+     1  DeclareAttackers on phase, ChooseAttackTarget here
+     1  DeclareAttackers on phase, ChooseCard here
+    10  DeclareAttackers on phase, ChooseTarget here
+     2  DeclareAttackers on phase, Discard here
+     3  DeclareAttackers on phase, OrderTriggers here
+     1  DeclareAttackers on phase, YouMay here
+     1  DeclareBlockers on phase, OrderTriggers here
+     1  DigChoice on phase, PriorityAction here
+     1  DiscardChoice on phase, ChooseTarget here
+     1  ManaPayment on phase, DeclareAttackers here
+     8  ManaPayment on phase, PriorityAction here
+     5  ManaPayment on phase, SearchLibrary here
+     2  OptionalEffectChoice on phase, OrderTriggers here
+     1  OrderTriggers on phase, ChooseMode here
+     1  OrderTriggers on phase, Edict here
+     2  OrderTriggers on phase, OrderTriggers here
+    11  OrderTriggers on phase, PriorityAction here
+     1  Priority on phase, ChooseCard here
+     1  Priority on phase, ChooseReplacement here
+    23  Priority on phase, ChooseTarget here
+     5  Priority on phase, DeclareAttackers here
+     4  Priority on phase, Discard here
+     8  Priority on phase, Edict here
+    69  Priority on phase, OrderTriggers here
+     3  Priority on phase, PriorityAction here
+     2  SearchChoice on phase, DeclareAttackers here
+     4  SearchChoice on phase, PriorityAction here
+    10  SeparatePilesPartition on phase, ChooseCard here
+     7  TargetSelection on phase, ChooseAdditionalCost here
+     8  TargetSelection on phase, ChooseX here
+    51  TargetSelection on phase, Kicker here
+     1  TriggerTargetSelection on phase, ChooseTarget here
+     3  TriggerTargetSelection on phase, OrderTriggers here
+     2  UnlessPayment on phase, DeclareAttackers here
+     2  UnlessPayment on phase, PriorityAction here
+     1  UnlessPaymentChooseCost on phase, PriorityAction here
+     7  WardSacrificeChoice on phase, Edict here
+     1  a split refused here: NoRecipient
+    14  no such option here: FreeCast at CastFromExile
+     7  no such option here: Named at ChooseType
+    72  no such option here: Select at SearchLibrary
+     1  no such option here: Target at ChooseTarget
+     8  no such option here: UnlessBranch at ChooseOption
+     4  other cards taken from a library just shuffled
+     1  rules: Authority of the Consuls: phase taps what the opponent has enter under my control
+     1  rules: Fishing Pole: ours makes a Fish without a bait counter to remove
+     1  rules: Witness Protection: phase goes on giving what Gnarlid Colony gave, ours leaves Skyknight Squire the flying it gives itself
+    22  the damage of different attackers
+  1078  the end, or 150 questions
+     4  triggers of one card put in another order, perhaps
+     2  two different triggers of one card to order
+38470 views compared, with
+     279  (a library put in the same order)
+   25055  (dealt again, with another hand)
+      90  (not played: Chandra, Flameshaper deals her 8 damage to each target on phase)
+     250  (not played: Heartfire Immolator deals 2 on phase, whatever its power was as it was sacrificed)
+      12  (not played: Quilled Greatwurm from the graveyard: each engine picks the counters to remove by itself)
+      77  (not played: sacrifices of several players: ENGINE_SWITCH.md)
+       3  (only on phase: Activate)
+     700  (other lands tapped)
+      94  ask AbilityModeChoice
+     594  ask AssignCombatDamage
+      14  ask CastOffer
+      20  ask ChooseFromZoneChoice
+      55  ask ChooseLegend
+      51  ask ChooseXValue
+    3919  ask DeclareAttackers
+    1965  ask DeclareBlockers
+      73  ask DigChoice
+     216  ask DiscardChoice
+      22  ask DiscardToHandSize
+      29  ask EffectZoneChoice
+     102  ask ModeChoice
+      47  ask NamedChoice
+      74  ask OptionalCostChoice
+     230  ask OptionalEffectChoice
+     199  ask OrderTriggers
+      41  ask PayCost
+   27014  ask Priority
+       6  ask RevealChoice
+     206  ask SearchChoice
+     228  ask SurveilChoice
+    2315  ask TargetSelection
+      34  ask TopOrBottomChoice
+     847  ask TriggerTargetSelection
+      41  ask UnlessPayment
+      22  ask UnlessPaymentChooseCost
+      12  ask WardDiscardChoice
+     522  has X over 1 in a declare: needs
+     460  has a blocker without attacker
+       2  has a copy of a spell
+       6  has a hand card of theirs shown
+    3204  has a planeswalker
+     133  has a planeswalker attacked
+    9100  has a token
+    1010  has a token with a card's name
+      21  has an ability whose source is gone
+       6  has an ability whose source is hidden
+      17  has an emblem
+    2920  has animated: a creature and land
+    6668  has attached
+     135  has before
+     198  has blocked without blockers
+   14531  has combat
+   23587  has counters
+     138  has counters elsewhere
+    2076  has damage
+      91  has may be played from exile
+     234  has stolen
+    2367  has two on the stack
+    8728  has usable elsewhere
+    1940  step BeginCombat mine
+    1091  step BeginCombat theirs
+      22  step Cleanup mine
+    1066  step CombatDamage mine
+     294  step CombatDamage theirs
+    5352  step DeclareAttackers mine
+     672  step DeclareAttackers theirs
+     626  step DeclareBlockers mine
+    2343  step DeclareBlockers theirs
+    1701  step Draw mine
+     226  step Draw theirs
+     467  step End mine
+     317  step End theirs
+     673  step EndCombat mine
+     474  step EndCombat theirs
+    4113  step PostCombatMain mine
+     461  step PostCombatMain theirs
+   11632  step PreCombatMain mine
+    2814  step PreCombatMain theirs
+    1948  step Upkeep mine
+     238  step Upkeep theirs
+test games_read_the_same ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 84.75s
+
