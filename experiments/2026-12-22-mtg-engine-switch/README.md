@@ -194,3 +194,10 @@ Started 2026-12-22, about 15:00.
 
 ## Sources
 
+
+### The merged engine, from 2026-12-23, 04:45
+
+- **Open engine faults (engine-requests.md 7, 8, 8, 9, 11): fixed and checked by a second agent**, which found and fixed two faults the fixes themselves had made (an Aura that dies with its creature; the source of an ability shown while a price is asked). 10 (Fishing Pole) is no fault of the engine as far as found: phase's card data is wrong. Only 1 of the 9 cases behind it was looked at. Branches `tzgolk/requests` (af132620) and `tzgolk/requests-layer` (236aad8c). Their 200 games of seed 1 still give 5edfaab2b8663cab.
+- **Rules round 3 wasn't clean:** 72,000 positions, 10 new faults, 1 of them with FDN cards (the count of lands played by the player whose turn it isn't; only shown, no play was wrong). The last 12 FDN seeds showed none. The other 9 need Duskmourn or Kaldheim cards.
+- **Condition 1 is about FDN boards**, but the rounds had come to count faults of the two later sets too. From here the FDN rounds run apart, on the engine that will be trained on: branch `tzgolk/merge` (0991b55f: the layer, the mended requests, tzgolk/base at 7b29f6ea). Two testers at once with different seeds, a review of all engine changes and one of the comparison's blind spots; repeated until both testers find nothing that FDN cards can meet. Duskmourn and Kaldheim go on by themselves on `tzgolk/base` and don't hold up the first training.
+- `tzgolk/layer` stays at a238c266, which the PC's floor test uses, until the merge is proven.
