@@ -12,11 +12,12 @@ use engine::types::identifiers::ObjectId;
 use engine::types::player::PlayerId;
 use mtg_ai::floor::{self as phase, Effect, Outcome};
 use mtg_aky::act::Act;
-use mtg_aky::floor::{lookahead, Trouble};
+use mtg_aky::floor::{lookahead, rules, Trouble};
 use mtg_aky::layer::{Layer, Move, Status};
 use mtg_aky::support::Position;
 use mtg_aky::view::{Id, Types, View, Zone};
 use mtg_aky::{eng, from_aky, from_phase, words};
+use mtg_aky::waiting::Waiting;
 use rand::seq::IndexedRandom as _;
 use rand::Rng as _;
 use rand_chacha::ChaCha8Rng;
@@ -65,7 +66,8 @@ impl Seen {
             (Some(_), None) => return vec!["only on phase"],
             (None, Some(_)) => return vec!["only here"],
         };
-        let near = |x: f32, y: f32| (x - y).abs() < 0.01;
+        // Of two ways to win either will do.
+        let near = |x: f32, y: f32| (x - y).abs() < 0.01 || a.wins && b.wins;
         [
             ("wins", a.wins == b.wins), ("nothing", a.nothing == b.nothing), ("effect", a.effect == b.effect), ("best", near(a.best, b.best)), ("board", near(a.board, b.board)),
             ("gains", a.gains == b.gains), ("paid", a.paid == b.paid), ("complete", a.complete == b.complete),
@@ -87,7 +89,11 @@ const APART: [(&str, &str, bool); 9] = [
     ("Time Stop", "phase stops in the cleanup step, here the next turn begins", true),
 ];
 
-const MORE: u32 = 1000;
+/// The budget with which look-aheads cut short are done once more. MORE: another.
+fn more() -> u32 {
+    static MORE: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| std::env::var("MORE").map_or(1000, |v| v.parse().expect("a number")));
+    *MORE
+}
 
 /// Why the two differ, where that is known. What can be proved is: by asking again with the
 /// reason taken away. A card with a fault of its own counts only where it is acted with (`said`:
@@ -96,9 +102,9 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
     // Where the budget runs out each sees another part (among answers without saying so): with
     // more of it they have to agree.
     let whole = [seen.there, seen.here].iter().all(|o| o.is_some_and(|o| o.complete));
-    let more = b.look_within(q, o, MORE);
+    let more = b.look_within(q, o, more());
     if more.differs().is_empty() && [more.there, more.here].iter().all(|o| o.is_none_or(|o| o.complete)) {
-        return Some(format!("alike with a budget of {MORE}{}", if whole { ", though neither called itself incomplete" } else { "" }));
+        return Some(format!("alike with a budget of {}{}", self::more(), if whole { ", though neither called itself incomplete" } else { "" }));
     }
     if let (GameAction::OrderTriggers { .. }, 2) = (&o.action, q.options.len()) {
         // Neither says which trigger is its first: then the two options are just swapped.
@@ -126,6 +132,9 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
         }
     }
     if let (Some(there), Some(here)) = (seen.there, seen.here) {
+        if q.ours.ask.waiting == Waiting::ChooseFromZoneChoice && seen.differs() == ["effect"] && (there.effect, here.effect) == (Effect::Hidden, Effect::Seen) {
+            return Some("here the cards looked at are exiled once one is chosen, on phase before".into());
+        }
         if there.effect == Effect::Hidden && here.effect == Effect::None {
             // What the last resolution left behind is cleared by the next one, and phase's
             // comparison of whole states takes that for something the option did.
@@ -136,7 +145,7 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
             s.resolving_modal_instruction = None;
             // phase counts what it notes on the card used: its mode, its leave to come at any time,
             // and the turn a card was discarded in.
-            let noted = |c: &str| c.starts_with("at ") || [".chosen_modes:", ".cast_timing_permission:", ".discarded_turn:"].iter().any(|n| c.contains(n));
+            let noted = |c: &str| c.starts_with("at ") || [".chosen_modes:", ".cast_timing_permission:", ".discarded_turn:", ".player_actions_this_way:", ".resolving_modal_instruction:"].iter().any(|n| c.contains(n));
             if changes(&clean, q, o).iter().all(|c| noted(c)) {
                 return Some("phase: what it notes on a card counts as changed".into());
             }
@@ -148,7 +157,7 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
             }
         }
         let mut after = Pair { p: b.p.clone(), there: b.there.clone(), here: b.here.clone() };
-        if after.play(o).is_ok() && after.question().is_err_and(|e| e.contains("tapped for mana")) {
+        if after.play(o).is_ok() && (after.tapped_lands() || after.question().is_err_and(|e| e.contains("tapped for mana"))) {
             return Some("other lands are tapped for it, and what can be done with the rest differs".into());
         }
         if seen.differs() == ["paid"] {
@@ -163,7 +172,7 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
         let at = |z: &[Zone]| objs.iter().any(|x| x.name.text == *n && z.contains(&x.zone));
         if said.contains(n) || at(&[Zone::Stack]) {
             Some(format!("{n}: {why}"))
-        } else if *answers && at(&[Zone::Hand, Zone::Battlefield]) {
+        } else if *answers && (at(&[Zone::Hand, Zone::Battlefield]) || q.theirs.opp_hand.iter().any(|x| x.text == *n)) {
             Some(format!("{n} may be the answer: {why}"))
         } else {
             None
@@ -209,8 +218,9 @@ impl Pair {
             (Status::Ask(me), false) => me,
             (s, over) => return Err(format!("one is over: {s:?}, phase {over}")),
         };
-        let asked = from_phase::asked(&self.there, PlayerId(me), &self.p.names(me)).map_err(|e| format!("phase: {}", e.split(':').next().unwrap_or("")))?;
-        let theirs = from_phase::view(&asked).map_err(|e| format!("phase: {}", e.split(':').next().unwrap_or("")))?;
+        let short = |e: String| format!("phase: {}", if std::env::var("BOARD").is_ok() { &e } else { e.split(':').next().unwrap_or("") });
+        let asked = from_phase::asked(&self.there, PlayerId(me), &self.p.names(me)).map_err(short)?;
+        let theirs = from_phase::view(&asked).map_err(short)?;
         let ours = from_aky::view(&self.here, &self.p.deck(me));
         if theirs.ask.waiting != ours.ask.waiting {
             return Err(format!("{} on phase, {} here", theirs.ask.waiting.name(), ours.ask.waiting.name()));
@@ -253,6 +263,17 @@ impl Pair {
         Ok(())
     }
 
+    /// Whether other lands are tapped on phase than here, right after a play: that is how it
+    /// was paid, before anyone else is asked.
+    fn tapped_lands(&self) -> bool {
+        let s = eng::shown(&self.here.engine);
+        let mut ours: Vec<u64> = s.battlefield.iter().filter(|&&id| s.objects[id].tapped).filter_map(|&id| self.here.id(s, id)).map(|id| u64::from(id.0)).collect();
+        let mut theirs: Vec<u64> = self.there.battlefield.iter().filter(|id| self.there.objects.get(id).is_some_and(|o| o.tapped)).map(|id| id.0).collect();
+        ours.sort_unstable();
+        theirs.sort_unstable();
+        ours.len() == theirs.len() && ours != theirs
+    }
+
     /// The same order in both libraries after each shuffled by itself.
     pub fn shuffled(&mut self) {
         let s = eng::shown(&self.here.engine);
@@ -286,15 +307,17 @@ impl Pair {
 
     /// Bans and forced plays are facts: what does nothing here does nothing in worlds with
     /// other hidden cards, and a sure win wins in all of them, also with other libraries.
-    /// Nobody responds there: what the opponent then does isn't the option's doing. `Err`:
+    /// What does nothing is tried without responses: what the opponent then does isn't the
+    /// option's doing. A win is one only where the opponent can't answer. `Err`:
     /// the world that shows it to be no fact. Else the facts there are.
     pub fn facts(&self, q: &Question, o: &Both, here: &Outcome) -> Result<Vec<&'static str>, String> {
         let t = &mut Trouble::default();
         let nothing = here.nothing && here.effect == Effect::None;
-        let sure = here.wins && lookahead::wins_surely(&self.here, q.me, &o.mv, o.act.subject(), t);
+        let alone = !rules::can_answer(&q.ours, 1 - q.me);
+        let sure = here.wins && alone && lookahead::wins_surely(&self.here, q.me, &o.mv, o.act.subject(), t);
         for seed in 0..if nothing || sure { 8 } else { 0 } {
             let w = self.here.deal(q.me, seed)?;
-            let Some(out) = lookahead::explore_within(&w, q.me, &o.mv, o.act.subject(), (MORE, 0), t) else { return Err(format!("world {seed}: nothing resolved")) };
+            let Some(out) = lookahead::explore_within(&w, q.me, &o.mv, o.act.subject(), (more(), if sure { lookahead::RESPONSES } else { 0 }), t) else { return Err(format!("world {seed}: nothing resolved")) };
             if nothing && !(out.nothing && out.effect == Effect::None) || sure && !out.wins {
                 return Err(format!("world {seed}: {out:?}"));
             }
@@ -302,7 +325,7 @@ impl Pair {
         if *t != Trouble::default() {
             return Err(format!("{t:?}"));
         }
-        Ok([("does nothing", nothing), ("wins surely", sure), ("wins by luck", here.wins && !sure)].into_iter().filter(|x| x.1).map(|x| x.0).collect())
+        Ok([("does nothing", nothing), ("wins surely", sure), ("wins by luck", here.wins && alone && !sure), ("wins unless answered", here.wins && !alone)].into_iter().filter(|x| x.1).map(|x| x.0).collect())
     }
 
     /// How many cards could be cast after this land: phase's number and ours.

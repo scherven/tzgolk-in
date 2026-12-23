@@ -14,8 +14,9 @@
 //!   abilities. None at all when the player holds nothing quick and controls no
 //!   ability (`respond_options`).
 //! - A payment (`Move::Pay`) is a question of its own, the best payment counts.
-//! - Cards discarded or sacrificed one by one are one question on phase ("two of
-//!   these"): each set of them is tried once and counted once ([`Picked`]).
+//! - Cards discarded, sacrificed, found or taken one by one are one question on phase
+//!   ("two of these"): each set of them is counted once, against the budget and the depth,
+//!   and tried once where the order can't matter ([`Picked`]).
 //! - An attack, block or damage split that comes up inside a line: attack and
 //!   block none; the split is phase's own, the first of `steps::splits`.
 //! - "Is the stack empty" and "before" leave out an activated ability being
@@ -34,7 +35,7 @@ mod start;
 use antikythera_core::card::{AbilityDef, CardType, Keyword};
 use antikythera_core::decision::{Choice, DecisionKind, StepResult};
 use antikythera_core::ids::ObjId;
-use antikythera_core::state::{GameResult, GameState};
+use antikythera_core::state::{GameResult, GameState, Target};
 use mtg_ai::floor::{Effect, Outcome};
 
 use self::start::{After, Start};
@@ -297,11 +298,14 @@ enum Line {
     Again,
 }
 
-/// One of several cards picked, where only which ones counts, not the order: all go the
-/// same way (discarded, sacrificed).
+/// One of several cards picked.
 struct Picked {
     kind: DecisionKind,
     seat: u8,
+    /// Only which ones counts, not the order: all go the same way (discarded, sacrificed,
+    /// taken from the top of the library). Of cards searched for the first may be meant for
+    /// another place than the second.
+    alike: bool,
     /// What was offered besides it, and of that what was offered after it; sorted.
     others: Vec<Serial>,
     after: Vec<Serial>,
@@ -310,9 +314,11 @@ struct Picked {
 impl Picked {
     fn new(l: &Layer, seat: u8, moves: &[Move], k: usize) -> Option<Picked> {
         let StepResult::Decision(d) = l.engine.current() else { return None };
-        if !matches!(d.kind, DecisionKind::Discard | DecisionKind::Edict) {
-            return None;
-        }
+        let alike = match d.kind {
+            DecisionKind::Discard | DecisionKind::Edict => true,
+            DecisionKind::SearchLibrary => l.waiting() == Waiting::DigChoice,
+            _ => return None,
+        };
         card(l, &moves[k])?;
         let of = |m: &[Move]| {
             let mut c: Vec<Serial> = m.iter().filter_map(|m| card(l, m)).collect();
@@ -323,21 +329,27 @@ impl Picked {
         let mut others = of(&moves[..k]);
         others.extend(&after);
         others.sort_unstable();
-        Some(Picked { kind: d.kind.clone(), seat, others, after })
+        Some(Picked { kind: d.kind.clone(), seat, alike, others, after })
     }
 
-    /// Whether `l` asks for the next of them: the same question, one card fewer.
-    fn goes_on(&self, l: &Layer, seat: u8, moves: &[Move]) -> bool {
+    /// Whether `l`, the question right after, asks for the next of them.
+    fn goes_on(&self, l: &Layer, seat: u8) -> bool {
+        matches!(l.engine.current(), StepResult::Decision(d) if d.kind == self.kind) && seat == self.seat
+    }
+
+    /// Whether what was offered before the card picked needn't be picked after it: that set
+    /// is tried in the other order. The same is offered as before, less the card.
+    fn in_any_order(&self, l: &Layer, moves: &[Move]) -> bool {
         let mut offered: Vec<Serial> = moves.iter().filter_map(|m| card(l, m)).collect();
         offered.sort_unstable();
-        matches!(l.engine.current(), StepResult::Decision(d) if d.kind == self.kind) && seat == self.seat && offered == self.others
+        self.alike && offered == self.others
     }
 }
 
-/// The card a move discards or sacrifices.
+/// The card a move discards, sacrifices or takes from a library.
 fn card(l: &Layer, mv: &Move) -> Option<Serial> {
     match choice(l, mv)? {
-        Choice::Discard { card, .. } | Choice::Sacrifice(card) => eng::serial(eng::shown(&l.engine), *card),
+        Choice::Discard { card, .. } | Choice::Sacrifice(card) | Choice::Target(Target::Object(card)) => eng::serial(eng::shown(&l.engine), *card),
         _ => None,
     }
 }
@@ -402,7 +414,8 @@ impl Explorer<'_, '_> {
                 Waiting::DeclareAttackers | Waiting::DeclareBlockers => l.complete(&[], &[]).map_err(|why| self.trouble.add(format!("step refused: {why}"))).ok(),
                 Waiting::AssignCombatDamage => l.moves().into_iter().next(),
                 _ => {
-                    if depth > DEPTH {
+                    let more = picked.filter(|p| p.goes_on(&l, seat));
+                    if depth > DEPTH && more.is_none() {
                         return self.lost();
                     }
                     let mut moves = l.moves();
@@ -410,8 +423,7 @@ impl Explorer<'_, '_> {
                         self.trouble.add(format!("look-ahead: no answer at {}", l.waiting().name()));
                         return self.lost();
                     }
-                    let more = picked.filter(|p| p.goes_on(&l, seat, &moves));
-                    if let Some(p) = &more {
+                    if let Some(p) = more.as_ref().filter(|p| p.in_any_order(&l, &moves)) {
                         moves.retain(|m| card(&l, m).is_none_or(|c| p.after.binary_search(&c).is_ok()));
                     }
                     return match self.choose(&l, seat, depth, responded, clean, &moves, false, more.is_some()) {
@@ -453,7 +465,7 @@ impl Explorer<'_, '_> {
             let mut branch = l.clone();
             let end = if take(&mut branch, m, self.trouble) {
                 let picked = if at_priority { None } else { Picked::new(l, seat, moves, k) };
-                self.node(branch, depth + 1, responded + u32::from(respond), clean && !(respond && mine), picked)
+                self.node(branch, depth + u32::from(!more), responded + u32::from(respond), clean && !(respond && mine), picked)
             } else {
                 self.lost()
             };

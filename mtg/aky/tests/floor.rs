@@ -7,6 +7,7 @@
 //! first, BOARD: this one alone, with every step in words.
 #![recursion_limit = "1024"]
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
@@ -258,7 +259,7 @@ fn play_on(seed: u64, tell: bool, count: &mut Count, differ: &mut Vec<String>, s
             }
             let fields = seen.differs();
             match seen.here.map(|out| b.facts(&q, o, &out)) {
-                Some(Ok(facts)) => facts.into_iter().for_each(|f| *count.entry(format!("fact in 8 more worlds: {f}")).or_default() += 1),
+                Some(Ok(facts)) => facts.into_iter().for_each(|f| *count.entry(format!("fact: {f}")).or_default() += 1),
                 Some(Err(e)) => differ.push(format!("board {seed}, {}: NO FACT, {e} after {}", o.words, log.last().cloned().unwrap_or_default())),
                 None => {}
             }
@@ -313,7 +314,7 @@ fn random_boards_come_out_alike() {
     let (from, to) = number("BOARD").map_or((first, first + number("BOARDS").unwrap_or(100)), |b| (b, b + 1));
     let tell = number("BOARD").is_some();
     let next = AtomicU64::new(from);
-    let (counts, stops, differ, short) = (Mutex::new(Count::new()), Mutex::new(Count::new()), Mutex::new(Vec::new()), Mutex::new(Vec::new()));
+    let (counts, stops, differ, short) = (Mutex::new(Count::new()), Mutex::new(BTreeMap::<String, Vec<u64>>::new()), Mutex::new(Vec::new()), Mutex::new(Vec::new()));
     let work = || loop {
         let seed = next.fetch_add(1, Ordering::Relaxed);
         if seed >= to {
@@ -326,7 +327,7 @@ fn random_boards_come_out_alike() {
             Ok(Err(e)) => e,
             Err(e) => format!("PANIC on board {seed}: {}", mtg_aky::floor::panic_text(&*e)),
         };
-        *stops.lock().unwrap().entry(end).or_default() += 1;
+        stops.lock().unwrap().entry(end).or_default().push(seed);
         c.into_iter().for_each(|(k, n)| *counts.lock().unwrap().entry(k).or_default() += n);
         differ.lock().unwrap().extend(d);
         short.lock().unwrap().extend(e);
@@ -336,7 +337,6 @@ fn random_boards_come_out_alike() {
     println!("{}", differ.join("\n"));
     println!("cut short:\n{}", short.into_inner().unwrap().join("\n"));
     counts.iter().for_each(|(k, n)| println!("{n:>7} {k}"));
-    stops.iter().for_each(|(k, n)| println!("{n:>7} stopped: {k}"));
-    let bad = |c: &Count| c.keys().any(|k| k.starts_with("TROUBLE") || k.starts_with("PANIC"));
-    assert!(differ.is_empty() && !bad(&counts) && !bad(&stops), "{} options come out differently", differ.len());
+    stops.iter().for_each(|(k, n)| println!("{:>7} stopped: {k}, boards {:?}", n.len(), &n[..n.len().min(5)]));
+    assert!(differ.is_empty() && !counts.keys().any(|k| k.starts_with("TROUBLE")) && !stops.keys().any(|k| k.starts_with("PANIC")), "{} options come out differently", differ.len());
 }
