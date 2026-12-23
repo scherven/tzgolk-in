@@ -1,0 +1,109 @@
+# the same games with lanes 64 and 3, one process each
+largest difference of a log-probability: 2.384185791015625e-07 in 13 games
+same rows but for logp, by game: True | same log: True | only in one: 0 0
+same notes: True 0
+# net i00002 on both programs
+
+real	0m6.997s
+user	0m6.401s
+sys	0m0.228s
+
+real	0m1.693s
+user	0m1.483s
+sys	0m0.097s
+same entities
+spec differs in rules_version 1001 | 1
+spec differs in sources {'antikythera': {'branch': 'tzgolk/layer', 'code': 'da7ff8f4b0a47af9561132a98fa78a1f664ac3a2', 'commit': '41881b4e6213806dec6c84cb5d0c485c509169b2', 'edits': [], 'folder': 'mtg/antikythera-layer.nosyn | {'main': {'branch': 'main', 'code': '81a44e05b40e82a8f4e08e8d3740b2baf038163e', 'commit': '1d8619d39dbf68446143bb2d291d78d48b309b72', 'edits': ['mtg/ai/src/floor.rs', 'mtg/ai/src/play.rs'], 'folder': 
+a-4 p-4 same shard files True ['act.u16', 'afeat.u8', 'base.f32', 'game.u32', 'gaux.f32', 'gn.u8', 'gscore.f32', 'hid.u8', 'hsp.u32', 'kind.u8', 'legal.u16', 'logp.f32', 'mover.u8', 'nhsp.u16', 'nlegal.u16', 'nsp.u16', 'obs.u8', 'sp.u32', 'style.u8']
+done keys same True set()
+a-1 p-1 same shard files True ['act.u16', 'afeat.u8', 'base.f32', 'game.u32', 'gaux.f32', 'gn.u8', 'gscore.f32', 'hid.u8', 'hsp.u32', 'kind.u8', 'legal.u16', 'logp.f32', 'mover.u8', 'nhsp.u16', 'nlegal.u16', 'nsp.u16', 'obs.u8', 'sp.u32', 'style.u8']
+done keys same True set()
+p-4 rows 1464 games with rows 12 of 12 act in range True legal max 2357 of 2360 movers Counter({0: 773, 1: 691}) kinds {0: 956, 1: 286, 2: 92, 3: 31, 4: 99} styles {0: 1464} logp>0: 0 nan 0
+   nlegal=1 rows 0
+   log 12 stats 12 scores Counter({(1.0, -1.0): 7, (-1.0, 1.0): 5}) shard scores Counter({1.0: 7, -1.0: 5})
+   winner against score: 0 wrong; ends Counter({'game_over': 12})
+   game_length_check: {"games": 12, "finished": 12, "errors": 0, "turns_per_player": 11.833, "turns_p10": 8.5, "turns_median": 12.0, "turns_p90": 15.0, "turn_hist": {"8": 1, "9": 2, "10": 1, "12": 3, "13": 2, "14": 1, "15": 1, "18": 1}, "win_on_play": 0.5, "win_on_draw": 0.5, "draws": 0, "ends": {"game_over": 12}, "winner_life": 20.83, "loser_life": -5.58, "attackers_per_turn": 0.611, "blockers_per_turn": 0.174, "no_block_share": 0.377, "by_policy": {"0": {"attackers_per_turn": 0.616, "blockers_per_turn": 0.18, "no_block_share": 0.377, "seats": 24}}}
+   run_analyze: {"games": 12, "errors": 0, "mean_turns": 23.667, "turns": {"15": 1, "17": 1, "18": 1, "20": 1, "24": 3, "25": 2, "27": 1, "30": 2}, "win_on_play": 0.5, "win_on_draw": 0.5, "ends": {"game_over": 1.0}, "net_win": 0.5, "mulligans": {"0": 0.75, "1": 0.2083, "2": 0.0417}}
+p-1 rows 1258 games with rows 12 of 12 act in range True legal max 2353 of 2360 movers Counter({0: 630, 1: 628}) kinds {0: 822, 1: 250, 2: 82, 3: 27, 4: 77} styles {0: 1258} logp>0: 0 nan 0
+   nlegal=1 rows 0
+   log 12 stats 12 scores Counter({(1.0, -1.0): 7, (-1.0, 1.0): 5}) shard scores Counter({1.0: 7, -1.0: 5})
+   winner against score: 0 wrong; ends Counter({'game_over': 12})
+   game_length_check: {"games": 12, "finished": 12, "errors": 0, "turns_per_player": 8.75, "turns_p10": 6.5, "turns_median": 8.5, "turns_p90": 11.0, "turn_hist": {"6": 1, "7": 2, "8": 1, "9": 3, "10": 1, "11": 3, "12": 1}, "win_on_play": 0.8333, "win_on_draw": 0.1667, "draws": 0, "ends": {"game_over": 12}, "winner_life": 16.67, "loser_life": -8.08, "attackers_per_turn": 0.815, "blockers_per_turn": 0.162, "no_block_share": 0.509, "by_policy": {"0": {"attackers_per_turn": 0.857, "blockers_per_turn": 0.157, "no_block_share": 0.509, "seats": 24}}}
+   run_analyze: {"games": 12, "errors": 0, "mean_turns": 17.5, "turns": {"11": 1, "13": 2, "16": 1, "17": 3, "19": 1, "21": 2, "22": 1, "23": 1}, "win_on_play": 0.8333, "win_on_draw": 0.1667, "ends": {"game_over": 1.0}, "net_win": 0.5, "mulligans": {"0": 0.875, "1": 0.125}}
+a-4 rows 1493 games with rows 12 of 12 act in range True legal max 2358 of 2360 movers Counter({1: 777, 0: 716}) kinds {0: 1006, 1: 291, 2: 80, 3: 36, 4: 80} styles {0: 1493} logp>0: 0 nan 0
+   nlegal=1 rows 0
+   log 12 stats 12 scores Counter({(-1.0, 1.0): 9, (1.0, -1.0): 3}) shard scores Counter({-1.0: 9, 1.0: 3})
+   winner against score: 0 wrong; ends Counter({'game_over': 12})
+   game_length_check: {"games": 12, "finished": 12, "errors": 0, "turns_per_player": 12.542, "turns_p10": 7.0, "turns_median": 12.5, "turns_p90": 19.0, "turn_hist": {"6": 1, "7": 1, "8": 1, "11": 2, "12": 1, "13": 1, "14": 2, "15": 1, "19": 1, "23": 1}, "win_on_play": 0.4167, "win_on_draw": 0.5833, "draws": 0, "ends": {"game_over": 12}, "winner_life": 15.67, "loser_life": -3.83, "attackers_per_turn": 0.572, "blockers_per_turn": 0.17, "no_block_share": 0.226, "by_policy": {"0": {"attackers_per_turn": 0.575, "blockers_per_turn": 0.186, "no_block_share": 0.226, "seats": 24}}}
+   run_analyze: {"games": 12, "errors": 0, "mean_turns": 25.083, "turns": {"12": 1, "14": 1, "15": 1, "22": 2, "24": 1, "25": 1, "27": 1, "28": 1, "29": 1, "30": 2}, "win_on_play": 0.4167, "win_on_draw": 0.5833, "ends": {"game_over": 1.0}, "net_win": 0.5, "mulligans": {"0": 0.75, "1": 0.125, "2": 0.0833, "3": 0.0417}}
+a-1 rows 1458 games with rows 12 of 12 act in range True legal max 2351 of 2360 movers Counter({1: 766, 0: 692}) kinds {0: 995, 1: 267, 2: 70, 3: 28, 4: 98} styles {0: 1458} logp>0: 0 nan 0
+   nlegal=1 rows 0
+   log 12 stats 12 scores Counter({(1.0, -1.0): 7, (-1.0, 1.0): 5}) shard scores Counter({1.0: 7, -1.0: 5})
+   winner against score: 0 wrong; ends Counter({'game_over': 12})
+   game_length_check: {"games": 12, "finished": 12, "errors": 0, "turns_per_player": 10.042, "turns_p10": 8.0, "turns_median": 9.5, "turns_p90": 14.0, "turn_hist": {"8": 4, "9": 2, "10": 2, "11": 1, "12": 1, "14": 1, "16": 1}, "win_on_play": 0.4167, "win_on_draw": 0.5833, "draws": 0, "ends": {"game_over": 12}, "winner_life": 16.33, "loser_life": -5.75, "attackers_per_turn": 0.692, "blockers_per_turn": 0.177, "no_block_share": 0.265, "by_policy": {"0": {"attackers_per_turn": 0.689, "blockers_per_turn": 0.178, "no_block_share": 0.265, "seats": 24}}}
+   run_analyze: {"games": 12, "errors": 0, "mean_turns": 20.083, "turns": {"15": 1, "16": 3, "17": 1, "18": 1, "19": 1, "20": 1, "22": 1, "23": 1, "28": 1, "30": 1}, "win_on_play": 0.4167, "win_on_draw": 0.5833, "ends": {"game_over": 1.0}, "net_win": 0.5, "mulligans": {"0": 0.8333, "1": 0.1667}}
+mtg/data.nosync/runs/play-steps/state.pt
+/Users/simonchervenak/Library/Python/3.12/lib/python/site-packages/torch/nn/modules/linear.py:124: UserWarning: Initializing zero-element tensors is a no-op
+  init.kaiming_uniform_(self.weight, a=math.sqrt(5))
+rows 1464 games 12 legal per row 2.89 True
+largest |log-prob Rust - PyTorch| 4.76837158203125e-07 rows over 1e-3 0
+/Users/simonchervenak/Library/Python/3.12/lib/python/site-packages/torch/nn/modules/linear.py:124: UserWarning: Initializing zero-element tensors is a no-op
+  init.kaiming_uniform_(self.weight, a=math.sqrt(5))
+rows 1493 games 12 legal per row 2.78 True
+largest |log-prob Rust - PyTorch| 4.76837158203125e-07 rows over 1e-3 0
+# object limit 86
+60 games replayed, 0 mismatches
+60 games replayed, 0 mismatches
+cap2 rows 8258 games with rows 60 of 60 act in range True legal max 2358 of 2360 movers Counter({1: 4133, 0: 4125}) kinds {0: 5462, 1: 1591, 2: 566, 3: 170, 4: 469} styles {0: 8258} logp>0: 0 nan 0
+   nlegal=1 rows 0
+   log 60 stats 60 scores Counter({(-1.0, 1.0): 30, (1.0, -1.0): 27, (0.0, 0.0): 3}) shard scores Counter({-1.0: 30, 1.0: 27, 0.0: 3})
+   winner against score: 0 wrong; ends Counter({'game_over': 57, 'object_cap': 3})
+   game_length_check: {"games": 60, "finished": 60, "errors": 0, "turns_per_player": 13.15, "turns_p10": 9.0, "turns_median": 12.5, "turns_p90": 20.0, "turn_hist": {"6": 1, "7": 3, "8": 2, "9": 3, "10": 8, "11": 8, "12": 3, "13": 7, "14": 4, "15": 3, "16": 4, "17": 5, "18": 1, "19": 2, "20": 2, "22": 1, "23": 3}, "win_on_play": 0.4561, "win_on_draw": 0.5439, "draws": 3, "ends": {"game_over": 57, "object_cap": 3}, "winner_life": 14.95, "loser_life": -3.4, "attackers_per_turn": 0.628, "blockers_per_turn": 0.227, "no_block_share": 0.266, "by_policy": {"0": {"attackers_per_turn": 0.629, "blockers_per_turn": 0.238, "no_block_share": 0.266, "seats": 120}}}
+   run_analyze: {"games": 60, "errors": 0, "mean_turns": 26.3, "turns": {"12": 1, "13": 2, "14": 1, "15": 1, "16": 1, "18": 3, "19": 2, "20": 6, "21": 2, "22": 6, "23": 1, "24": 2, "25": 3, "26": 4, "27": 2, "28": 2, "29": 3, "30": 18}, "win_on_play": 0.4561, "win_on_draw": 0.5439, "ends": {"game_over": 0.95, "object_cap": 0.05}, "net_win": 0.5, "mulligans": {"0": 0.7167, "1": 0.2, "2": 0.05, "3": 0.0333}}
+cap3 rows 8258 games with rows 60 of 60 act in range True legal max 2358 of 2360 movers Counter({1: 4133, 0: 4125}) kinds {0: 5462, 1: 1591, 2: 566, 3: 170, 4: 469} styles {0: 8258} logp>0: 0 nan 0
+   nlegal=1 rows 0
+   log 60 stats 60 scores Counter({(-1.0, 1.0): 30, (1.0, -1.0): 27, (0.0, 0.0): 3}) shard scores Counter({-1.0: 30, 1.0: 27, 0.0: 3})
+   winner against score: 0 wrong; ends Counter({'game_over': 57, 'object_cap': 3})
+largest difference of a log-probability: 1.1920928955078125e-07 in 1 games
+same rows but for logp, by game: True | same log: True | only in one: 0 0
+same notes: True 3
+{"decisions":496,"kind":"object_cap","limit":86,"objects":87,"seed":11675085789820108275,"turn":22}
+{"decisions":537,"kind":"object_cap","limit":86,"objects":87,"seed":8890238600908622748,"turn":25}
+{"decisions":459,"kind":"object_cap","limit":86,"objects":87,"seed":6475369042159500216,"turn":20}
+       3 W/out/cap2/notes.jsonl
+{"decisions":774,"kind":"worlds","seed":952841254159466504,"seen":{"object_cap":6},"turn":33}
+same
+aky-play: MTG_FLOOR_QUICK is ignored: the floor always looks ahead in full here
+aky-play: MTG_MAX_GAME_SECS is ignored: the limits are counts here, not seconds
+{"asked":152,"cut":{},"cut_off":[],"decisions":652,"ends":{"game_over":1},"engine_steps":678,"failed":0,"games":1,"games_unnamed":0,"hash":"310df91d87239cd7","notes":{},"refused":0,"repaired":0,"turns":27,"unnamed":{}}
+ok
+cap2 {'object_cap': 3} 0.05
+cap-s2 {'worlds': 1} 0.0
+# whole test suite at a77b13d
+test result: ok. 79 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.45s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.10s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.02s
+test a_declaration_is_put_right_as_on_phase ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.97s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.79s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 28.86s
+test golden_decisions_encode_to_phases_bytes ... FAILED
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.64s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 100.47s
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.92s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 81.14s
+test two_ways_to_crew_the_same_thing_are_told_apart ... FAILED
+test result: FAILED. 39 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.66s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.11s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.12s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.36s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.87s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 127.09s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.73s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+ok
+{"asked":128576,"cut":{"ChooseType":3518},"cut_off":[],"decisions":595803,"ends":{"game_over":1000},"engine_steps":628969,"failed":0,"games":1000,"games_unnamed":0,"hash":"c4bd14be1ade40d3","notes":{},"refused":0,"repaired":39,"turns":26098,"unnamed":{}}
+{"asked":257986,"cut":{"ChooseType":7054},"cut_off":[],"decisions":1193864,"ends":{"game_over":2000},"engine_steps":1260253,"failed":0,"games":2000,"games_unnamed":2,"hash":"eac7b193882011cc","notes":{"unnamed":2},"refused":0,"repaired":54,"turns":52227,"unnamed":{"TargetSelection":153,"TriggerTargetSelection":1}}
+{"asked":257986,"cut":{"ChooseType":7054},"cut_off":[],"decisions":1193864,"ends":{"game_over":2000},"engine_steps":1260253,"failed":0,"games":2000,"games_unnamed":2,"hash":"eac7b193882011cc","notes":{"unnamed":2},"refused":0,"repaired":54,"turns":52227,"unnamed":{"TargetSelection":153,"TriggerTargetSelection":1}}
+ok

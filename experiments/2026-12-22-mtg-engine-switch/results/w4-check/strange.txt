@@ -1,0 +1,38 @@
++ W/aky-play check sound --games 3 --seed 18446744073709551000 --threads 1
+{"asked":359,"cut":{},"cut_off":[],"decisions":1715,"ends":{"game_over":3},"engine_steps":1805,"failed":0,"games":3,"games_unnamed":0,"hash":"e4204c12c55473e9","notes":{},"refused":0,"repaired":0,"turns":77,"unnamed":{}}
+ok
++ W/aky-play check sound --games 60 --seed 12345678901234567 --threads 1
+{"asked":7932,"cut":{},"cut_off":[],"decisions":35956,"ends":{"game_over":60},"engine_steps":37994,"failed":0,"games":60,"games_unnamed":1,"hash":"65730eb6e7d86ed6","notes":{"unnamed":1},"refused":0,"repaired":4,"turns":1582,"unnamed":{"TargetSelection":66}}
+ok
++ W/aky-play arena --a net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors --b bot:heuristic --deals 1 --threads 1 --quiet
+{"a":"net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors","b":"bot:heuristic","deals":1,"games":2,"margin":2.0,"margin_ci95":0.0,"players":2,"rules_version":1001,"win":1.0,"win_ci95":0.0}
++ W/aky-play arena --a bot:phase --b bot:heuristic --deals 1 --threads 1 --quiet
+error: no bot "phase" in mtg-play:set:FDN
++ echo 'exit 2'
+exit 2
++ W/aky-play arena --a 'net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors^3' --b random --deals 1 --threads 1 --quiet
+aky-play: a player in mode 3 can't play here. Mode 3 is phase's own AI, and this program runs on the Antikythera engine. It has modes 1 (attack and block one creature at a time) and 4 (the same, on the rules floor). For a net, write the mode into its name (net:PATH^4), or play it with mtg-play.
++ echo 'exit 2'
+exit 2
++ W/aky-play arena --a 'net:/Users/simonchervenak/Documents/GitHub/tzgolk-in/mtg/data.nosync/runs/play-steps/nets/i00080.safetensors^5' --b random --deals 1 --threads 1 --quiet
+aky-play: a player in mode 5 can't play here. Mode 5 is unknown, and this program runs on the Antikythera engine. It has modes 1 (attack and block one creature at a time) and 4 (the same, on the rules floor). For a net, write the mode into its name (net:PATH^4), or play it with mtg-play.
++ echo 'exit 2'
+exit 2
++ MTG_FLOOR_OFF=nonsense
++ W/aky-play arena --a bot:floor --b random --deals 1 --threads 1 --quiet
+error: MTG_FLOOR_OFF: no rule nonsense
++ echo 'exit 2'
+exit 2
++ MTG_FLOOR_RESPONSES=0
++ W/aky-play check sound --games 20 --seed 1 --threads 1
+{"asked":2614,"cut":{},"cut_off":[],"decisions":12240,"ends":{"game_over":20},"engine_steps":12929,"failed":0,"games":20,"games_unnamed":0,"hash":"c3cd6658451bfbe9","notes":{},"refused":0,"repaired":0,"turns":534,"unnamed":{}}
+ok
++ MTG_MAX_OBJECTS=abc
++ W/aky-play check sound --games 2 --seed 1 --threads 1
+{"asked":328,"cut":{},"cut_off":[],"decisions":1336,"ends":{"game_over":2},"engine_steps":1394,"failed":0,"games":2,"games_unnamed":0,"hash":"4f63ff22e2ef97cc","notes":{},"refused":0,"repaired":0,"turns":55,"unnamed":{}}
+ok
++ echo
+
++ W/aky-play check sound --games 200 --seed 1 --threads 1
+{"asked":26451,"cut":{"ChooseType":1567},"cut_off":[],"decisions":121741,"ends":{"game_over":200},"engine_steps":128602,"failed":0,"games":200,"games_unnamed":2,"hash":"8ba2dea4087d8f98","notes":{"unnamed":2},"refused":0,"repaired":4,"turns":5325,"unnamed":{"TargetSelection":5}}
+ok
