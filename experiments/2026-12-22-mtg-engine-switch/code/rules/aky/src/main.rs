@@ -190,7 +190,9 @@ fn canon(s: &GameState, c: &Choice) -> String {
             let mut worn: Vec<u8> = s.battlefield.iter().filter_map(|o| s.obj(*o)).filter(|o| o.attached_to == Some(x)).map(|o| o.controller.0).collect();
             worn.sort_unstable();
             let by = s.stack.iter().filter(|o| s.obj(**o).is_some_and(|o| o.ability.is_some_and(|a| a.source == x))).count();
-            format!("{}{role} worn{worn:?}{}", text(s, x, true), if aimed > 0 { format!(" aimed{aimed} by{by}") } else { String::new() })
+            // One that can't attack yet isn't the same either (which Clammy Prowler gets the counter).
+            let new = if s.obj(x).is_some_and(|o| o.zone == Zone::Battlefield && !o.controlled_since_turn_start) && s.characteristics(x).is_some_and(|c| c.is_creature()) { " new" } else { "" };
+            format!("{}{new}{role} worn{worn:?}{}", text(s, x, true), if aimed > 0 { format!(" aimed{aimed} by{by}") } else { String::new() })
         });
         rest = &tail[(end + 1).min(tail.len())..];
     }
@@ -367,6 +369,8 @@ struct Out {
     found: BTreeSet<String>,
     /// How many ways led to the place looked at.
     ways: usize,
+    /// Left before that place: cards were shuffled on the way, so what was drawn differs between the engines.
+    dealt: bool,
 }
 
 /// The objects meant by these texts: exact, or one of that name if an effect has changed it since.
@@ -503,6 +507,7 @@ fn walk(p: &Plan, w: &mut Out, mut e: Engine, mut done: bool, kinds: &BTreeSet<S
                 {
                     // In a later turn after a shuffle: what was drawn differs between the engines.
                     if p.mode == Mode::Pass && s.rng.get_word_pos() != p.rng {
+                        w.dealt = true;
                         return;
                     }
                     w.ways += 1;
@@ -749,11 +754,13 @@ fn unpaid(l: &str, mana: &[String], any: bool) -> String {
     if !any { return l.to_string() }
     let mut v: Vec<String> = Vec::new();
     let mut field: Vec<String> = Vec::new();
+    // "Other tapped creatures you control have hexproof."
+    let by_tapped = l.contains("The Wandering Rescuer");
     for f in l.split(" | ") {
         if let Some(b) = f.strip_prefix("board ") {
             for t in b.split("; ") {
                 let (t, n) = t.rsplit_once(" x").and_then(|(t, n)| Some((t, n.parse::<usize>().ok()?))).unwrap_or((t, 1));
-                field.extend(std::iter::repeat_n(if special(t, mana) { let t = t.replace(" tapped", ""); if t[1..].starts_with("Paradise Druid") { t.replace(" [hexproof]", "") } else { t } } else { t.to_string() }, n));
+                field.extend(std::iter::repeat_n(if special(t, mana) { let t = t.replace(" tapped", ""); if t[1..].starts_with("Paradise Druid") || by_tapped { t.replace(" [hexproof]", "") } else { t } } else { t.to_string() }, n));
             }
         } else if !f.starts_with("mana") {
             v.push(f.to_string());
@@ -802,6 +809,10 @@ fn compare_edge(lead: &Edge, w: &Out, mana: &[String], uniform: bool, base: &ser
     let gone = |v: &BTreeSet<String>| v.iter().all(|p| p.starts_with("not offered"));
     if !gone(&w.problems) || w.leaves.is_empty() && !w.problems.is_empty() && !lead.leaves.is_empty() {
         push(if w.cut { "search cut short in A" } else { "aky problem" }, serde_json::json!({"a": w.problems, "kinds": []}));
+        return;
+    }
+    if w.dealt {
+        push("random, not compared", serde_json::json!({"kinds": []}));
         return;
     }
     let random = lead.leaves.keys().chain(w.leaves.keys()).any(|l| l.contains(" ~ "));
@@ -971,7 +982,7 @@ fn one(pool: &Arc<CardPool>, p: &Pos, lead: &Lead, show: bool) -> Vec<Diff> {
             let of = |n: &str| r.edges.iter().find(|x| x.label == n);
             // A search cut short hasn't seen every option.
             let mut cut = false;
-            let mut found = |w: Out| { cut = w.cut; (w.found, w.ways) };
+            let mut found = |w: Out| { cut = w.cut || w.dealt; (w.found, w.ways) };
             let (got, ways) = if name == "plays" {
                 (mine.keys().cloned().collect(), 1)
             } else if name == "attackers" {

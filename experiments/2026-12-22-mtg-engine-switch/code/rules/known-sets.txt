@@ -87,3 +87,84 @@ both differ | activate | Bound in Gold
 # Sigrid has protection from God creatures, changelings are Gods
 only in P | attack with | Sigrid, God-Favored
 both differ | attack with | Sigrid, God-Favored
+# Round 4: the Kaldheim cards that had no card file in Antikythera
+# Valki's ability with no card to choose: Antikythera doesn't offer it (it does nothing)
+aky problem | activate Valki, God of Lies
+option only in P | activate Valki, God of Lies
+options differ | activate Valki, God of Lies
+option only in P | answers | Valki, God of Lies
+# 79 Aegar: no card for excess damage
+both differ | drew= | Aegar, the Freezing Flame
+only in P | drew= | Aegar, the Freezing Flame
+# 80 Alrund: the cards of the chosen type stay in the library
+only in A | hand | Alrund, God of the Cosmos
+# 81 Moritte: no counters on the copy of a creature
+both differ | every creature type | Moritte of the Frost
+only in P | every creature type | Moritte of the Frost
+# 82 Halvar: an Equipment attached to nothing
+only in P | doublestrike | Halvar, God of Battle
+option only in P | doublestrike | Halvar, God of Battle
+# 83 Draugr Necromancer: the exiled card can't be cast
+option only in A | from Exile | Draugr Necromancer
+# 84 Cosima: a land without counter or return
+both differ | voyage= | Cosima, God of the Voyage
+# 85 Reckless Crew: nothing attached
+only in A | cast Reckless Crew
+# 86 Resplendent Marshal: no counters
+both differ | p1p1= | Resplendent Marshal
+# 87 Kaya: a creature with a ghostform counter that is exiled stays there
+both differ | ghostform= | Kaya the Inexorable
+# 88 Tibalt: no permission for the exiled cards
+both differ | activate Tibalt, Cosmic Impostor
+# 89 Resplendent Marshal, dying: phase lets it exile itself ("another creature card")
+only in P | exile Resplendent Marshal
+# 90 Blessing of Frost: the mana of a land that is snow as Moritte's copy isn't counted
+both differ | cast Blessing of Frost | Moritte of the Frost
+# Ascent of the Worthy: the chosen creature isn't shown in the state, so the later stages can start from different ones
+both differ | attack with | Ascent of the Worthy
+# phase lists only some of the creatures that can crew
+only in A | activate The Omenkeel
+# 91 Toralf: no trigger for excess noncombat damage
+both differ | cast  | Toralf, God of Fury; Demon Bolt
+both differ | cast  | Toralf, God of Fury; Squash
+only in A | cast  | Toralf, God of Fury; Squash
+only in A | cast  | Toralf, God of Fury; Iron Verdict
+both differ | cast  | Toralf, God of Fury; Provoke the Trolls
+both differ | cast  | Toralf, God of Fury; Tundra Fumarole
+both differ | cast  | Toralf, God of Fury; Crush the Weak
+both differ | cast  | Toralf, God of Fury; Struggle for Skemfar
+both differ | cast  | Toralf, God of Fury; Arni Slays the Troll
+both differ | cast  | Toralf, God of Fury; Battle of Frost and Fire
+# 94 In Search of Greatness: no card may be cast
+only in A | to the next turn | In Search of Greatness
+# 95 King Harald's Revenge: the creature needn't be blocked
+option only in P | blocks | King Harald's Revenge
+# 35 Osseous Sticktwister: damage in spite of a sacrifice
+both differ | life | Osseous Sticktwister
+# 96 Paranormal Analyst returns another card than the one put into the graveyard
+only in P | hand | Paranormal Analyst
+# 46 again, 48 again, 65 again, 71 again
+only in A | attack with | Surtland Flinger
+option only in P | cast | Karfell Harbinger
+aky problem | cast | Karfell Harbinger
+both differ | activate Littjara Mirrorlake | Gladewalker Ritualist
+both differ | attack with | Fire Giant's Fury
+# 82 again: an Equipment of the opponent
+option only in P | attackers | Halvar, God of Battle
+# 54 again: untapping an untapped creature with a stun counter
+both differ | cast Vengeful Possession
+both differ | cast Shackles of Treachery
+# 73 again
+both differ | E: <Room>
+only in P | E: <Room>
+# Payment: phase leaves the snow land for later
+both differ | cast Blessing of Frost
+both differ | cast Search for Glory
+# Payment: the creature tapped for mana (Jaspera Sentinel, convoke) is chosen by the engine
+only in P | cast | Jaspera Sentinel
+option only in A |  | Jaspera Sentinel
+both differ | cast The Wandering Rescuer
+# Chance: its 7 damage go to a random creature
+both differ |  | Cinderheart Giant
+only in P |  | Cinderheart Giant
+only in A |  | Cinderheart Giant
