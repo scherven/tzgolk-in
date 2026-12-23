@@ -1,0 +1,65 @@
+{"name": "nothing", "caught_by": []}
+{"name": "sick off the battlefield", "caught_by": ["both_engines_give_the_same_view", "every_card_reads_the_same", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "controller of a card not in play", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "controller on the stack is the owner", "caught_by": ["games_read_the_same"]}
+{"name": "no damage", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "one attachment at most", "caught_by": ["crowded_boards_read_the_same", "spells_read_the_same"]}
+{"name": "only +1/+1 counters", "caught_by": ["both_engines_give_the_same_view", "every_card_reads_the_same", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "loyalty of anything", "caught_by": ["spells_read_the_same"]}
+{"name": "no loyalty", "caught_by": ["both_engines_give_the_same_view", "every_card_reads_the_same", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "nobody may play from exile", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "a card being cast has left the hand", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "a card being cast has left the graveyard", "caught_by": ["spells_read_the_same"]}
+{"name": "what resolves is on the stack", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "an ability being announced is on the stack", "caught_by": ["games_read_the_same"]}
+{"name": "a blocker whose attacker has left blocks no more", "caught_by": ["crowded_boards_read_the_same"]}
+{"name": "a blocker that has left blocks on", "caught_by": ["crowded_boards_read_the_same"]}
+{"name": "menace is no matter when blocking", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "only my menace when attacking", "caught_by": ["crowded_boards_read_the_same", "spells_read_the_same"]}
+{"name": "reach is defender", "caught_by": ["every_card_reads_the_same"]}
+{"name": "the opponent's hand isn't hidden", "caught_by": ["games_read_the_same"]}
+{"name": "libraries aren't hidden", "caught_by": ["games_read_the_same", "random_games_are_read_without_a_fault"]}
+{"name": "a leak in the turn's number", "caught_by": ["a_board_tells_nothing_hidden", "spells_read_the_same"]}
+{"name": "a card they cast isn't in their hand", "caught_by": []}
+{"name": "emblems by their own names", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "can't be blocked this turn is no rule", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "tokens that have left at a legend rule", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "no counters on a card cast from exile", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "a stashed card being cast is permitted", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "a card being cast from exile isn't permitted", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "flashback given is gone while casting", "caught_by": ["flashback_given_counts_until_the_card_is_cast"]}
+{"name": "a land from exile loses the permission", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "the source shown by the question is hidden", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "blocks declared without an attack", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "blocks declared before they are", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "a copy made without cost has one", "caught_by": []}
+{"name": "nothing is pinned", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "exiled after the choice", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "nobody could stop my attackers", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "a block that can't be counts", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "all attack the player", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "lethal damage one too many", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "counted by the wrong graveyard", "caught_by": ["every_card_reads_the_same"]}
+{"name": "fight triggers are any rules", "caught_by": ["both_engines_give_the_same_view", "every_card_reads_the_same", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "renamed permanents keep their name", "caught_by": ["crowded_boards_read_the_same", "spells_read_the_same"]}
+{"name": "exile has no flashback", "caught_by": ["both_engines_give_the_same_view", "every_card_reads_the_same", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "first strike is another step", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "Auras aren't", "caught_by": ["both_engines_give_the_same_view", "every_card_reads_the_same", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "triggers of a land are rules", "caught_by": ["every_card_reads_the_same"]}
+{"name": "a replacement waiting for it is no rule", "caught_by": ["spells_read_the_same"]}
+{"name": "a blocked attacker without blockers isn't", "caught_by": ["crowded_boards_read_the_same"]}
+{"name": "a card that lost its text keeps its rule", "caught_by": ["crowded_boards_read_the_same", "spells_read_the_same"]}
+{"name": "the active player is the one asked", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "what a question shows is hidden", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "mana abilities all have a place", "caught_by": []}
+{"name": "mana abilities activate", "caught_by": ["every_card_reads_the_same"]}
+{"name": "ward is a rule", "caught_by": ["every_card_reads_the_same"]}
+{"name": "batches are no fights", "caught_by": []}
+{"name": "nothing exiles first", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "no flashback", "caught_by": ["both_engines_give_the_same_view", "every_card_reads_the_same", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "statics are no rules", "caught_by": ["both_engines_give_the_same_view", "every_card_reads_the_same", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "abilities for the graveyard don't count", "caught_by": ["every_card_reads_the_same"]}
+{"name": "attacks and damage are no fights", "caught_by": ["both_engines_give_the_same_view", "every_card_reads_the_same", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "a land from exile loses its counters", "caught_by": []}
+{"name": "a copy of a spell is no token", "caught_by": ["both_engines_give_the_same_view", "the_reader_alone_sees_what_phase_shows"]}
+{"name": "a land's colours by its types alone", "caught_by": []}

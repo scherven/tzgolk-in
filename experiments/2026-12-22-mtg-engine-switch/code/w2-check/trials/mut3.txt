@@ -1,0 +1,4 @@
+dead_indestructible | new: CAUGHT 308 of 27309 decisions | old: ok | game 82001 decision 23 Priority { player: PlayerId(1) }, bent:   rows: 9 places, row 15 byte 84: Some(0) | Some(1), row 15 byte 97: Some(0) | Some(24), row 15 byte 99: So
+incoming_neg | new: CAUGHT 1 of 27365 decisions | old: ok | game 82212 decision 86 DeclareBlockers { player: PlayerId(1), valid_blocker_ids: [O, bent:   scores: [0.0, -2.0, 1.0, 3.0] | [0.0, 2.0, 1.0, 3.0]
+drop_in_game | new: CAUGHT 2162 of 27356 decisions | old: ok | game 82001 decision 14 Priority { player: PlayerId(0) }, bent, as in a game:   rows: 4 places, row 27 byte 170: Some(0) | Some(1), row 27 byte 171: Some(0) | Some(2), row
+forced_ignored | new: ok | old: ok | 

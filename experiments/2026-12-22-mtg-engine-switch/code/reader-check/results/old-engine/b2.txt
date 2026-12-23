@@ -1,0 +1,157 @@
+
+running 3 tests
+test a_board_tells_nothing_hidden ... another hand in 223 of 300
+ok
+test crowded_boards_read_the_same ...      1  after the block: Priority: Some(DiscardChoice) on phase, AssignCombatDamage here
+    10  after the block: Priority: Some(GameOver) on phase, AssignCombatDamage here
+    20  after the block: Priority: Some(OptionalEffectChoice) on phase, AssignCombatDamage here
+     1  after the block: Priority: Some(OptionalEffectChoice) on phase, OrderTriggers here
+    66  after the block: Priority: Some(OrderTriggers) on phase, AssignCombatDamage here
+     5  after the block: Priority: Some(OrderTriggers) on phase, OrderTriggers here
+    25  after the block: Priority: Some(Priority) on phase, AssignCombatDamage here
+     1  after the block: Priority: Some(ReturnAsAuraTarget) on phase, ChooseCard here
+    10  after the block: Priority: Some(SurveilChoice) on phase, AssignCombatDamage here
+     4  after the block: Priority: Some(TriggerTargetSelection) on phase, AssignCombatDamage here
+     2  after the block: Priority: phase is in CombatDamage, we in End
+    11  after the block: Priority: phase is in CombatDamage, we in PostCombatMain
+     6  after the block: Priority: phase is in CombatDamage, we in PreCombatMain
+     1  after the block: Priority: phase is in DeclareBlockers, we in PostCombatMain
+    26  after the block: Priority: phase is in End, we in CombatDamage
+   365  after the block: Priority: phase is in PostCombatMain, we in CombatDamage
+   230  after the block: Priority: phase is in PreCombatMain, we in CombatDamage
+    22  after the block: Priority: phase is in Upkeep, we in CombatDamage
+     1  after the block: Priority: phase is in Upkeep, we in PreCombatMain
+   644  after the block: equal at AssignCombatDamage
+    31  after the block: equal at ChooseMode
+    10  after the block: equal at ChooseOption
+    39  after the block: equal at ChooseTarget
+     1  after the block: equal at DeclareBlockers
+    65  after the block: equal at OrderTriggers
+    25  after the block: equal at Surveil
+    44  after the block: equal at YouMay
+    55  after the block: not here: the game is over
+     2  after the block: phase: unknown: seat 0 is asked, not 1
+     1  after the block: rules: Valkyrie's Call: ours makes no Angel of what enters (Giada, Font of Hope), and gives flying to a card that has gone back by itself
+    20  after the block: the damage of different attackers
+     2  the attack: DeclareAttackers: Some(DeclareAttackers) on phase, ChooseAttackTarget here
+    19  the attack: equal at ChooseMode
+     1  the attack: equal at ChooseOption
+   193  the attack: equal at ChooseTarget
+     2  the attack: equal at Discard
+     8  the attack: equal at OrderTriggers
+     6  the attack: equal at PriorityAction
+    10  the attack: equal at YouMay
+     1  the attack: no such move in either: the game is over | the game is over
+    26  the attack: not here: YouMay 
+    76  the block: equal at ChooseMode
+     5  the block: equal at ChooseOption
+   598  the block: equal at ChooseTarget
+    66  the block: equal at DeclareAttackers
+  1465  the block: equal at Discard
+   174  the block: equal at OrderTriggers
+   481  the block: equal at PriorityAction
+     1  the block: equal at SearchLibrary
+     1  the block: equal at Surveil
+   186  the block: equal at YouMay
+     1  the block: no such move in either: DeclareAttackers  | ChooseAttackTarget 
+     1  the block: no such move in either: DeclareAttackers  | YouMay 
+     1  the block: no such move in either: at AbilityModeChoice  | YouMay 
+     4  the block: no such move in either: at DiscardToHandSize  | OrderTriggers asks seat 
+     3  the block: no such move in either: at DiscardToHandSize  | YouMay 
+     1  the block: no such move in either: at OrderTriggers  | ChooseOption 
+     3  the block: no such move in either: at OrderTriggers  | Discard asks seat 
+     1  the block: no such move in either: at OrderTriggers  | Surveil 
+     1  the block: no such move in either: at TriggerTargetSelection  | OrderTriggers asks seat 
+     1  the block: no such move in either: the game is over | OrderTriggers asks seat 
+     5  the block: no such move in either: the game is over | the game is over
+     1  the block: not here: OrderTriggers asks seat 
+    38  the block: not here: the game is over
+  4874  the end
+ok
+test spells_read_the_same ...      3  Some(AbilityModeChoice) on phase, ChooseTarget here
+     1  Some(CastingVariantChoice) on phase, ChooseAdditionalCost here
+    13  Some(CastingVariantChoice) on phase, ChooseMode here
+    28  Some(CastingVariantChoice) on phase, ChooseTarget here
+     3  Some(CastingVariantChoice) on phase, ChooseX here
+    10  Some(CastingVariantChoice) on phase, Kicker here
+     1  Some(CastingVariantChoice) on phase, OrderTriggers here
+   231  Some(CastingVariantChoice) on phase, PriorityAction here
+     1  Some(CastingVariantChoice) on phase, SearchLibrary here
+     1  Some(CastingVariantChoice) on phase, Surveil here
+     1  Some(CastingVariantChoice) on phase, YouMay here
+     1  Some(ChoosePermanentTypeSlot) on phase, ChooseTarget here
+     4  Some(ChoosePermanentTypeSlot) on phase, PriorityAction here
+    18  Some(CopyRetarget) on phase, CopyTarget here
+     6  Some(DeclareAttackers) on phase, ChooseTarget here
+     1  Some(DeclareAttackers) on phase, Discard here
+     4  Some(DeclareAttackers) on phase, SearchLibrary here
+     6  Some(DeclareAttackers) on phase, YouMay here
+     1  Some(DeclareBlockers) on phase, SearchLibrary here
+     3  Some(DiscardChoice) on phase, ChooseTarget here
+     1  Some(OptionalCostChoice) on phase, Edict here
+     9  Some(OptionalEffectChoice) on phase, Edict here
+     4  Some(OptionalEffectChoice) on phase, OrderTriggers here
+     1  Some(OptionalEffectChoice) on phase, SearchLibrary here
+     1  Some(OptionalEffectChoice) on phase, YouMay here
+     3  Some(OrderTriggers) on phase, ChooseTarget here
+     2  Some(OrderTriggers) on phase, Discard here
+    10  Some(OrderTriggers) on phase, Edict here
+     1  Some(OrderTriggers) on phase, OrderTriggers here
+     1  Some(Priority) on phase, ChooseReplacement here
+    85  Some(Priority) on phase, ChooseTarget here
+    21  Some(Priority) on phase, Discard here
+    63  Some(Priority) on phase, Edict here
+    79  Some(Priority) on phase, OrderTriggers here
+    81  Some(Priority) on phase, PriorityAction here
+    42  Some(Priority) on phase, SearchLibrary here
+     1  Some(Priority) on phase, Surveil here
+    11  Some(Priority) on phase, YouMay here
+     1  Some(ReplacementChoice) on phase, ChooseReplacement here
+     1  Some(ReturnAsAuraTarget) on phase, ChooseCard here
+    98  Some(SeparatePilesPartition) on phase, ChooseCard here
+     4  Some(SurveilChoice) on phase, Edict here
+     1  Some(SurveilChoice) on phase, OrderTriggers here
+   102  Some(TargetSelection) on phase, ChooseAdditionalCost here
+   108  Some(TargetSelection) on phase, ChooseX here
+   112  Some(TargetSelection) on phase, Kicker here
+    54  Some(TargetSelection) on phase, PriorityAction here
+     4  Some(TriggerTargetSelection) on phase, Edict here
+     2  Some(TriggerTargetSelection) on phase, SearchLibrary here
+     3  Some(UnlessPayment) on phase, ChooseCard here
+     3  Some(UnlessPayment) on phase, ChooseTarget here
+     2  Some(UnlessPayment) on phase, DeclareAttackers here
+     2  Some(UnlessPayment) on phase, LegendRule here
+     1  Some(UnlessPayment) on phase, OrderTriggers here
+    52  Some(UnlessPayment) on phase, PriorityAction here
+     1  Some(UnlessPayment) on phase, SearchLibrary here
+     1  Some(UnlessPayment) on phase, YouMay here
+   114  no clear answer at ChooseLegend
+   582  no clear answer at DeclareAttackers
+     2  no clear answer at DeclareBlockers
+     1  no clear answer at DiscardChoice
+   698  no clear answer at OrderTriggers
+     1  no clear answer at PayCost
+     7  no clear answer at TargetSelection
+     1  no clear answer at TriggerTargetSelection
+     1  no clear answer at WardDiscardChoice
+     2  no such move in either: the game is over | the game is over
+     1  not here: ChooseAdditionalCost 
+   131  not here: ChooseTarget 
+    22  not here: ChooseType asks seat 
+    47  not here: PriorityAction asks seat 
+    11  not here: the game is over
+   120  not on phase: at DiscardChoice 
+     8  one has resolved more than the other
+     2  other cards taken from a library just shuffled
+     2  rules: Authority of the Consuls: phase lets creatures from its player's own graveyard enter untapped
+     1  rules: Authority of the Consuls: phase taps what the opponent has enter under my control
+     5  rules: Embercleave: phase goes on counting its +1/+1 and double strike after protection from red took it off
+     1  rules: Progenitus milled by Sphinx's Tutelage: phase counts it, and goes on
+     2  rules: Valkyrie's Call: ours makes no Angel of what enters (Giada, Font of Hope), and gives flying to a card that has gone back by itself
+  6683  the end
+   250  two of one name to cast
+70935 views compared: {"(a library put in the same order)": 536, "(dealt again, with another hand)": 51804, "(other lands tapped)": 103, "AbilityModeChoice": 277, "ChooseLegend": 114, "ChooseXValue": 335, "DeclareAttackers": 582, "DeclareBlockers": 2, "DigChoice": 76, "DiscardChoice": 564, "EffectZoneChoice": 55, "ModeChoice": 557, "NamedChoice": 234, "OptionalCostChoice": 535, "OptionalEffectChoice": 713, "OrderTriggers": 698, "PayCost": 167, "Priority": 58900, "RevealChoice": 52, "SearchChoice": 278, "SurveilChoice": 448, "TargetSelection": 3980, "TopOrBottomChoice": 93, "TriggerTargetSelection": 1570, "UnlessPayment": 537, "WardDiscardChoice": 168}
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 287.22s
+

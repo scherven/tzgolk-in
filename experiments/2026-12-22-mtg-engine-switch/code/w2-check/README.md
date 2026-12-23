@@ -8,3 +8,4 @@ What was run, by agents that hadn't written it. Results: "Check of W2" in the re
 - `c.sh`, `sm.py`: helpers (cargo in a private folder, a short view of a result).
 - `union.py 'runs/*.json'` adds them up; `union.txt` is its output (without the first run of 102000).
 - `build.py`, `mut.py`, `unitmut.py`: planted errors, one after the other, in a private copy; `planted.txt`: which were noticed. "new" is the check with changed positions, "old" without. The names at its end are the runs of `unitmut.py` (unit tests).
+- `helpers/`: the small scripts of single steps (one game told, builds, the edits as they were made); `trials/`: first runs, before the faults were mended, and the logs behind `planted.txt`.

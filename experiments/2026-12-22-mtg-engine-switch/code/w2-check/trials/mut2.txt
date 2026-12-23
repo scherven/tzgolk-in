@@ -1,0 +1,5 @@
+dead_indestructible | new: ok | old: ok | 
+attacking_off | new: CAUGHT 1 of 5532 decisions | old: ok | game 82026 decision 107 Priority { player: PlayerId(1) }, bent:   rows: 1 places, row 0 byte 182: Some(1) | Some(0)
+attack_clamped | new: CAUGHT 3 of 5541 decisions | old: ok | game 82047 decision 79 DeclareAttackers { player: PlayerId(1), valid_attacker_ids: , bent:   scores: [0.0, 0.0, 0.0] | [0.0, -23.2, -23.2]
+incoming_neg | new: ok | old: ok | 
+drop_in_game | new: ok | old: ok | 

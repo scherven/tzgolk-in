@@ -1,0 +1,297 @@
+life_no_offset_clamp | new: CAUGHT 367 of 5541 decisions | old: ok | game 82001 decision 40 Priority { player: PlayerId(1) }, bent:   observation: 2 places, byte 48: Some(0) | Some(255), byte 72: Some(64) | Some(255)
+sat_library | new: CAUGHT 168 of 5541 decisions | old: ok | game 82001 decision 25 Priority { player: PlayerId(0) }, bent:   observation: 1 places, byte 49: Some(32) | Some(255)
+exile_controller | new: CAUGHT 62 of 5541 decisions | old: ok | game 82005 decision 47 DiscardToHandSize { player: PlayerId(1), count: 1, cards: [O, bent:   observation: 2 places, byte 52: Some(1) | Some(0), byte 76: Some(1) | Some(2)
+exile_slot_controller | new: CAUGHT 62 of 5535 decisions | old: ok | game 82005 decision 47 DiscardToHandSize { player: PlayerId(1), count: 1, cards: [O, bent:   sparse ids: [3, 5, 11, 137, 375, 732, 935, 935, 949, 1092, 1162, 1281, 1435, 
+grave_slot_controller | new: CAUGHT 732 of 5535 decisions | old: ok | game 82001 decision 16 Priority { player: PlayerId(1) }, bent:   sparse ids: [11, 165, 809, 819, 1187, 1243, 1257, 1341, 1537, 1537, 1582, 1750, 1761, 2097, 2128, 2129, 2
+neg_toughness_sum | new: CAUGHT 72 of 5539 decisions | old: ok | game 82000 decision 21 DeclareAttackers { player: PlayerId(1), valid_attacker_ids: , bent:   observation: 1 places, byte 58: Some(8) | Some(2)
+sum_minus_damage BUILD FAILED xtern crate `rand_chacha` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use rand_chacha as _;` to the crate root
+
+warning: extern crate `serde` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use serde as _;` to the crate root
+
+warning: extern crate `serde_json` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use serde_json as _;` to the crate root
+
+warning: extern crate `smallvec` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use smallvec as _;` to the crate root
+
+error: aborting due to 1 previous error; 11 warnings emitted
+
+For more information about this error, try `rustc --explain E0463`.
+
+sick_any_permanent BUILD FAILED error: extern location for `antikythera_core` does not exist at `/private/tmp/claude-501/s/891920145250/scratchpad/w2check/target/release/build/antikythera-core/d6b4bd762a023f35/out/libantikythera_core-d6b4bd762a023f35.rmeta`
+  --> /private/tmp/claude-501/s/891920145250/scratchpad/w2check/mut/src/eng.rs:15:5
+   |
+15 | use antikythera_core::card::CardPool;
+   |     ^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
+
+loyalty_creatures_too BUILD FAILED error: extern location for `antikythera_core` does not exist at `/private/tmp/claude-501/s/891920145250/scratchpad/w2check/target/release/build/antikythera-core/d6b4bd762a023f35/out/libantikythera_core-d6b4bd762a023f35.rmeta`
+  --> /private/tmp/claude-501/s/891920145250/scratchpad/w2check/mut/src/eng.rs:15:5
+   |
+15 | use antikythera_core::card::CardPool;
+   |     ^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
+
+turn_wraps BUILD FAILED error: extern location for `antikythera_core` does not exist at `/private/tmp/claude-501/s/891920145250/scratchpad/w2check/target/release/build/antikythera-core/d6b4bd762a023f35/out/libantikythera_core-d6b4bd762a023f35.rmeta`
+  --> /private/tmp/claude-501/s/891920145250/scratchpad/w2check/mut/src/eng.rs:15:5
+   |
+15 | use antikythera_core::card::CardPool;
+   |     ^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
+
+stack_count_wraps BUILD FAILED error: extern location for `antikythera_core` does not exist at `/private/tmp/claude-501/s/891920145250/scratchpad/w2check/target/release/build/antikythera-core/d6b4bd762a023f35/out/libantikythera_core-d6b4bd762a023f35.rmeta`
+  --> /private/tmp/claude-501/s/891920145250/scratchpad/w2check/mut/src/eng.rs:15:5
+   |
+15 | use antikythera_core::card::CardPool;
+   |     ^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
+
+options_live BUILD FAILED error: extern location for `antikythera_core` does not exist at `/private/tmp/claude-501/s/891920145250/scratchpad/w2check/target/release/build/antikythera-core/d6b4bd762a023f35/out/libantikythera_core-d6b4bd762a023f35.rmeta`
+  --> /private/tmp/claude-501/s/891920145250/scratchpad/w2check/mut/src/eng.rs:15:5
+   |
+15 | use antikythera_core::card::CardPool;
+   |     ^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
+
+options_live_row BUILD FAILED error: extern location for `antikythera_core` does not exist at `/private/tmp/claude-501/s/891920145250/scratchpad/w2check/target/release/build/antikythera-core/d6b4bd762a023f35/out/libantikythera_core-d6b4bd762a023f35.rmeta`
+  --> /private/tmp/claude-501/s/891920145250/scratchpad/w2check/mut/src/eng.rs:15:5
+   |
+15 | use antikythera_core::card::CardPool;
+   |     ^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
+
+place_among_live BUILD FAILED error: extern location for `antikythera_core` does not exist at `/private/tmp/claude-501/s/891920145250/scratchpad/w2check/target/release/build/antikythera-core/d6b4bd762a023f35/out/libantikythera_core-d6b4bd762a023f35.rmeta`
+  --> /private/tmp/claude-501/s/891920145250/scratchpad/w2check/mut/src/eng.rs:15:5
+   |
+15 | use antikythera_core::card::CardPool;
+   |     ^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
+
+first_target_card BUILD FAILED error: extern location for `antikythera_core` does not exist at `/private/tmp/claude-501/s/891920145250/scratchpad/w2check/target/release/build/antikythera-core/d6b4bd762a023f35/out/libantikythera_core-d6b4bd762a023f35.rmeta`
+  --> /private/tmp/claude-501/s/891920145250/scratchpad/w2check/mut/src/eng.rs:15:5
+   |
+15 | use antikythera_core::card::CardPool;
+   |     ^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
+
+target_owner BUILD FAILED error: extern location for `antikythera_core` does not exist at `/private/tmp/claude-501/s/891920145250/scratchpad/w2check/target/release/build/antikythera-core/d6b4bd762a023f35/out/libantikythera_core-d6b4bd762a023f35.rmeta`
+  --> /private/tmp/claude-501/s/891920145250/scratchpad/w2check/mut/src/eng.rs:15:5
+   |
+15 | use antikythera_core::card::CardPool;
+   |     ^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
+
+row69_owner BUILD FAILED error: extern location for `antikythera_core` does not exist at `/private/tmp/claude-501/s/891920145250/scratchpad/w2check/target/release/build/antikythera-core/d6b4bd762a023f35/out/libantikythera_core-d6b4bd762a023f35.rmeta`
+  --> /private/tmp/claude-501/s/891920145250/scratchpad/w2check/mut/src/eng.rs:15:5
+   |
+15 | use antikythera_core::card::CardPool;
+   |     ^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
+
+dead_indestructible BUILD FAILED error: extern location for `antikythera_core` does not exist at `/private/tmp/claude-501/s/891920145250/scratchpad/w2check/target/release/build/antikythera-core/d6b4bd762a023f35/out/libantikythera_core-d6b4bd762a023f35.rmeta`
+  --> /private/tmp/claude-501/s/891920145250/scratchpad/w2check/mut/src/eng.rs:15:5
+   |
+15 | use antikythera_core::card::CardPool;
+   |     ^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
+
+index_wraps BUILD FAILED error: extern location for `antikythera_core` does not exist at `/private/tmp/claude-501/s/891920145250/scratchpad/w2check/target/release/build/antikythera-core/d6b4bd762a023f35/out/libantikythera_core-d6b4bd762a023f35.rmeta`
+  --> /private/tmp/claude-501/s/891920145250/scratchpad/w2check/mut/src/eng.rs:15:5
+   |
+15 | use antikythera_core::card::CardPool;
+   |     ^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
+
+noncreature_target BUILD FAILED error: extern location for `antikythera_core` does not exist at `/private/tmp/claude-501/s/891920145250/scratchpad/w2check/target/release/build/antikythera-core/d6b4bd762a023f35/out/libantikythera_core-d6b4bd762a023f35.rmeta`
+  --> /private/tmp/claude-501/s/891920145250/scratchpad/w2check/mut/src/eng.rs:15:5
+   |
+15 | use antikythera_core::card::CardPool;
+   |     ^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
+
+defender_opponent BUILD FAILED at `/private/tmp/claude-501/s/891920145250/scratchpad/w2check/target/release/build/antikythera-dsl/4c9d47ce7d9ef3b3/out/libantikythera_dsl-4c9d47ce7d9ef3b3.rmeta`
+   --> /private/tmp/claude-501/s/891920145250/scratchpad/w2check/mut/src/cards.rs:110:46
+    |
+110 |     CARDS.get_or_init(|| Cards::new(Arc::new(antikythera_dsl::builtin_pool())))
+    |                                              ^^^^^^^^^^^^^^^
+
+warning: extern crate `mimalloc` is unused in crate `mtg_aky`
+ |
+ = help: remove the dependency or add `use mimalloc as _;` to the crate root
+ = note: requested on the command line with `--force-warn unused-crate-dependencies`
+
+error: aborting due to 1 previous error; 1 warning emitted
+
+
+no_combat_without_step BUILD FAILED at `/private/tmp/claude-501/s/891920145250/scratchpad/w2check/target/release/build/antikythera-dsl/4c9d47ce7d9ef3b3/out/libantikythera_dsl-4c9d47ce7d9ef3b3.rmeta`
+   --> /private/tmp/claude-501/s/891920145250/scratchpad/w2check/mut/src/cards.rs:110:46
+    |
+110 |     CARDS.get_or_init(|| Cards::new(Arc::new(antikythera_dsl::builtin_pool())))
+    |                                              ^^^^^^^^^^^^^^^
+
+warning: extern crate `mimalloc` is unused in crate `mtg_aky`
+ |
+ = help: remove the dependency or add `use mimalloc as _;` to the crate root
+ = note: requested on the command line with `--force-warn unused-crate-dependencies`
+
+error: aborting due to 1 previous error; 1 warning emitted
+
+
+blocks_declared_step BUILD FAILED n crate `aky_play`
+ |
+ = help: remove the dependency or add `use rand_chacha as _;` to the crate root
+
+warning: extern crate `serde` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use serde as _;` to the crate root
+
+warning: extern crate `serde_json` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use serde_json as _;` to the crate root
+
+warning: extern crate `smallvec` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use smallvec as _;` to the crate root
+
+error: crate `antikythera_core` required to be available in rlib format, but was not found in this form
+
+error: aborting due to 1 previous error; 11 warnings emitted
+
+
+combat_side_owner BUILD FAILED n crate `aky_play`
+ |
+ = help: remove the dependency or add `use rand_chacha as _;` to the crate root
+
+warning: extern crate `serde` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use serde as _;` to the crate root
+
+warning: extern crate `serde_json` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use serde_json as _;` to the crate root
+
+warning: extern crate `smallvec` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use smallvec as _;` to the crate root
+
+error: crate `antikythera_core` required to be available in rlib format, but was not found in this form
+
+error: aborting due to 1 previous error; 11 warnings emitted
+
+
+emblem_deduced BUILD FAILED n crate `aky_play`
+ |
+ = help: remove the dependency or add `use rand_chacha as _;` to the crate root
+
+warning: extern crate `serde` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use serde as _;` to the crate root
+
+warning: extern crate `serde_json` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use serde_json as _;` to the crate root
+
+warning: extern crate `smallvec` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use smallvec as _;` to the crate root
+
+error: crate `antikythera_core` required to be available in rlib format, but was not found in this form
+
+error: aborting due to 1 previous error; 11 warnings emitted
+
+
+command_deduced BUILD FAILED n crate `aky_play`
+ |
+ = help: remove the dependency or add `use rand_chacha as _;` to the crate root
+
+warning: extern crate `serde` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use serde as _;` to the crate root
+
+warning: extern crate `serde_json` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use serde_json as _;` to the crate root
+
+warning: extern crate `smallvec` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use smallvec as _;` to the crate root
+
+error: crate `antikythera_core` required to be available in rlib format, but was not found in this form
+
+error: aborting due to 1 previous error; 11 warnings emitted
+
+
+hidden_creature_land BUILD FAILED n crate `aky_play`
+ |
+ = help: remove the dependency or add `use rand_chacha as _;` to the crate root
+
+warning: extern crate `serde` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use serde as _;` to the crate root
+
+warning: extern crate `serde_json` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use serde_json as _;` to the crate root
+
+warning: extern crate `smallvec` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use smallvec as _;` to the crate root
+
+error: crate `antikythera_core` required to be available in rlib format, but was not found in this form
+
+error: aborting due to 1 previous error; 11 warnings emitted
+
+
+advice_shift BUILD FAILED n crate `aky_play`
+ |
+ = help: remove the dependency or add `use rand_chacha as _;` to the crate root
+
+warning: extern crate `serde` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use serde as _;` to the crate root
+
+warning: extern crate `serde_json` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use serde_json as _;` to the crate root
+
+warning: extern crate `smallvec` is unused in crate `aky_play`
+ |
+ = help: remove the dependency or add `use smallvec as _;` to the crate root
+
+error: crate `antikythera_core` required to be available in rlib format, but was not found in this form
+
+error: aborting due to 1 previous error; 11 warnings emitted
+
+
