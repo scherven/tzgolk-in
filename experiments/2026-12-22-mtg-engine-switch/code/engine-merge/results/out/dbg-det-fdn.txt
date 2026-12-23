@@ -1,0 +1,28 @@
+3715 decks, 0 with a card not in the pool
+det: 0 of 500, 0 s, 0 kinds of fault
+det: 25 of 500, 0 s, 0 kinds of fault
+det: 50 of 500, 0 s, 0 kinds of fault
+det: 75 of 500, 1 s, 0 kinds of fault
+det: 100 of 500, 1 s, 0 kinds of fault
+det: 125 of 500, 1 s, 0 kinds of fault
+det: 150 of 500, 1 s, 0 kinds of fault
+det: 175 of 500, 2 s, 0 kinds of fault
+det: 200 of 500, 2 s, 0 kinds of fault
+det: 225 of 500, 2 s, 0 kinds of fault
+det: 250 of 500, 2 s, 0 kinds of fault
+det: 275 of 500, 3 s, 0 kinds of fault
+det: 300 of 500, 3 s, 0 kinds of fault
+det: 325 of 500, 3 s, 0 kinds of fault
+det: 350 of 500, 3 s, 0 kinds of fault
+det: 375 of 500, 4 s, 0 kinds of fault
+det: 400 of 500, 4 s, 0 kinds of fault
+det: 425 of 500, 4 s, 0 kinds of fault
+det: 450 of 500, 4 s, 0 kinds of fault
+det: 475 of 500, 5 s, 0 kinds of fault
+hash of all games b6c8b4f7b311676c
+-- counts
+       487  clones moved between threads
+       500  games
+       500  games to the end
+    337275  questions
+-- faults: 0 kinds

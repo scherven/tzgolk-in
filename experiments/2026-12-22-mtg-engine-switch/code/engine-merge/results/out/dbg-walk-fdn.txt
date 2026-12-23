@@ -1,0 +1,94 @@
+3715 decks, 0 with a card not in the pool
+25479 cards for random decks
+walk: 0 of 400, 0 s, 0 kinds of fault
+walk: 20 of 400, 0 s, 2 kinds of fault
+walk: 40 of 400, 1 s, 5 kinds of fault
+walk: 60 of 400, 1 s, 5 kinds of fault
+walk: 80 of 400, 2 s, 5 kinds of fault
+walk: 100 of 400, 2 s, 6 kinds of fault
+walk: 120 of 400, 3 s, 6 kinds of fault
+walk: 140 of 400, 3 s, 7 kinds of fault
+walk: 160 of 400, 4 s, 7 kinds of fault
+walk: 180 of 400, 4 s, 7 kinds of fault
+walk: 200 of 400, 4 s, 7 kinds of fault
+walk: 220 of 400, 5 s, 8 kinds of fault
+walk: 240 of 400, 5 s, 8 kinds of fault
+walk: 260 of 400, 6 s, 8 kinds of fault
+walk: 280 of 400, 6 s, 8 kinds of fault
+walk: 300 of 400, 7 s, 8 kinds of fault
+walk: 320 of 400, 7 s, 8 kinds of fault
+walk: 340 of 400, 7 s, 9 kinds of fault
+walk: 360 of 400, 8 s, 9 kinds of fault
+walk: 380 of 400, 8 s, 9 kinds of fault
+-- counts
+      2540  deals mid
+     26844  deals ordinary
+       400  games
+     57779  groups dealt (about as many should have kept)
+   1483805  hidden places
+     57380  hidden places that kept their card
+        24  mid questions CastFromExile
+       160  mid questions ChooseCard
+        23  mid questions ChooseColor
+        56  mid questions ChooseOption
+        11  mid questions ChooseType
+       921  mid questions Discard
+        77  mid questions Edict
+        20  mid questions LegendRule
+        29  mid questions PayOrCounter
+       439  mid questions SearchLibrary
+       385  mid questions Surveil
+        95  mid questions TopOrBottom
+       300  mid questions YouMay
+       570  ordinary questions AssignCombatDamage
+       808  ordinary questions Bottom
+        25  ordinary questions ChooseAdditionalCost
+       104  ordinary questions ChooseAttackTarget
+        49  ordinary questions ChooseDiscardCost
+       330  ordinary questions ChooseMode
+       125  ordinary questions ChooseSacrifice
+      4984  ordinary questions ChooseTarget
+        35  ordinary questions ChooseX
+      6457  ordinary questions DeclareAttackers
+      3101  ordinary questions DeclareBlockers
+       211  ordinary questions Discard
+         4  ordinary questions Divide
+       105  ordinary questions Kicker
+      1608  ordinary questions Mulligan
+       399  ordinary questions OrderTriggers
+    248204  ordinary questions PriorityAction
+         4  ordinary questions YouMay
+     55598  serials followed through a move
+     10479  serials new
+      1103  shuffles seen
+    269663  steps
+-- faults: 9 kinds
+       1  field empty in shown, not before nor after: stack at LegendRule no stack
+            [ObjId(35v5)] | [] | [ObjId(82v73)] [seed 34123 step 723 turn 28]
+      44  known in a library just shuffled: 1 card(s)
+            player 0 knows ["Mountain"] of 1's, place Some(22) of 23 [seed 34002 step 477 turn 20]
+            player 1 knows ["Mountain"] of 1's, place Some(22) of 23 [seed 34002 step 477 turn 20]
+            player 0 knows ["Mountain"] of 1's, place Some(29) of 30 [seed 34004 step 157 turn 8]
+       1  option names an object not in shown: ChooseCard ability of Etali, Primal Storm
+            (gone) Bake into a Pie serial Some(72) [seed 34327 step 364 turn 17]
+       5  shown stack lacks another entry of before: Discard now Some(Exile)
+            Self-Reflection resolving Refute [seed 34100 step 733 turn 30]
+            Uncharted Voyage resolving Refute [seed 34120 step 615 turn 24]
+            Electroduplicate resolving Refute [seed 34169 step 543 turn 25]
+      96  shown stack lacks another entry of before: Discard now Some(Graveyard)
+            Balmor, Battlemage Captain resolving Refute [seed 34033 step 592 turn 26]
+            Gutless Plunderer resolving Refute [seed 34049 step 467 turn 20]
+            Icewind Elemental resolving Refute [seed 34060 step 597 turn 23]
+      23  shown stack lacks the top entry of before: ChooseColor now Some(Stack)
+            Heraldic Banner resolving Heraldic Banner [seed 34009 step 384 turn 18]
+            Heraldic Banner resolving Heraldic Banner [seed 34036 step 151 turn 8]
+            Heraldic Banner resolving Heraldic Banner [seed 34085 step 500 turn 20]
+       2  shown stack lacks the top entry of before: LegendRule now None
+            Extravagant Replication resolving no stack [seed 34017 step 942 turn 36]
+            Abyssal Harvester resolving Bushwhack [seed 34311 step 655 turn 27]
+      17  shown stack lacks the top entry of before: LegendRule now Some(Battlefield)
+            Ruby, Daring Tracker resolving no stack [seed 34026 step 532 turn 22]
+            Dwynen, Gilt-Leaf Daen resolving no stack [seed 34048 step 349 turn 18]
+            Balmor, Battlemage Captain resolving no stack [seed 34060 step 125 turn 7]
+       1  shown stack lacks the top entry of before: LegendRule now Some(Graveyard)
+            Self-Reflection resolving no stack [seed 34203 step 539 turn 24]

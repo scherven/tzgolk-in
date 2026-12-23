@@ -141,6 +141,17 @@ Started 2026-12-22, about 15:00.
 - training: three runs of two updates of 64 games (whole floor, no floor, facts only) go through; parity below 1e-6; in "facts only" just the facts' hints show.
 - Not yet done: the whole-game comparison with phase (condition 4), 100,000 games (5), a trial that learns (6), two clean rules rounds (1).
 
+**Engine: the review's 12 points, the rules branch and the wishes merged** (2026-12-23; `tzgolk/layer` a238c266, holding `tzgolk/base` 793970aa). Scripts and counts in `code/engine-merge/`; what changed for the play layer is at the top of `mtg/data.nosync/engines/notes/patches.md`.
+- All 12 points of the review are fixed or shown to be meant, but for what is open below. Main changes: a cast or activation that can't be finished isn't offered (each option of a card that needs it is tried on a copy), "you may pay" isn't asked of who can't, and what was seen of a card stays known in a dealt world.
+- Debug build: 2,000 random games with any cards of the pool and 500 with FDN decks, 1.8 million questions, no unforeseen one. All engine tests and the scenario corpus pass.
+- Release, random walks with deals: 4,000 games, one cast taken back, which no player had been offered (Spelltwine's copy of Cancel).
+- The walks found what the tests didn't: Molten Exhale castable off the opponent's Dragon, legendary sorceries off the opponent's legend, a Phantasmal Image dealt away. Each has a test now.
+- Fifteen scenarios of the corpus had answered "you may pay" without the mana, or begun what can't be finished; their impossible answers went, all their checks stay.
+- Object ids still tell which card a hidden one is, and a search lists the library in its true order. The layer must not use either. It sorts searches itself (`tests/layer.rs`); its use of ids wasn't gone through, and dealt worlds can't show such a leak, since ids stay with the place.
+- Speed by instructions, against 84ec2a51: random games +3%, greedy games +4%, a look at every option +11%. 3, 2 and 6 points of it come with the rules branch.
+- `mtg/aky`: all tests pass but `the_floor_solves_what_it_solves_on_phase` (F13 and F21, as above, not the engine's doing).
+- Open: 157 of the 355 payments that differed from phase in the review's games aren't explained one by one. In 3 million payments with any cards of the pool, 9 tap more than needed (Gilded Lotus with lands that make two mana); none with FDN's cards.
+
 **Tests on the PC from now on, before the conditions hold:** the user, 2026-12-23, about 00:05: "just give the pc the code so it can run them for now, I don't want it to be idle and the ak test is fast enough that it'll tell us more. continue to check everything on the mac here." So the floor parts test runs on Antikythera there now; its results are provisional until the conditions hold. Reported by the PC's session: built from 743afc14 and a238c266, the same 200 games give the Mac's hash (5edfaab2b8663cab), its server restarted at 00:24, and the test runs since 00:28 (job fq-lab, record `2026-12-23-mtg-floor-parts-test-aky`, on the PC until the next merge). In its pilots one game of 10,000 without the floor met a question the layer doesn't know; to be looked at. The long run still waits for the user's yes.
 
 ## Verdict

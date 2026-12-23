@@ -1,0 +1,80 @@
+     Running unittests src/lib.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-agents/f49051a74d37db61/out/antikythera_agents-f49051a74d37db61)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/main.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-bench/7c2c5bf26c1a9888/out/aky_bench-7c2c5bf26c1a9888)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-cards/d0b83657767b8b05/out/antikythera_cards-d0b83657767b8b05)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/main.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-cards/dff19a5dbfd32983/out/aky_cards-dff19a5dbfd32983)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/gate.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-cards/73c1dbcd1934962b/out/gate-73c1dbcd1934962b)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/main.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-cli/4a9bb98d2d07f26b/out/aky-4a9bb98d2d07f26b)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/split_cards.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-cli/10c84914885070dc/out/split_cards-10c84914885070dc)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.28s
+     Running unittests src/lib.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-core/85c1c8bf5a215d7f/out/antikythera_core-85c1c8bf5a215d7f)
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+     Running unittests src/lib.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-dsl/8a29616f34af5b05/out/antikythera_dsl-8a29616f34af5b05)
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/bugs18.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-dsl/3bea483765c214b8/out/bugs18-3bea483765c214b8)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/corpus.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-dsl/3cbf336596288fa4/out/corpus-3cbf336596288fa4)
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.22s
+     Running tests/counts15.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-dsl/c3678f9eb4893f7f/out/counts15-c3678f9eb4893f7f)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/nested21.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-dsl/a63478129d398b08/out/nested21-a63478129d398b08)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/refusals16.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-dsl/55ef1e37a6237573/out/refusals16-55ef1e37a6237573)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-formats/0d99d3e68ae2a0c4/out/antikythera_formats-0d99d3e68ae2a0c4)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/formats.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-formats/ac78fa50d1845aaa/out/formats-ac78fa50d1845aaa)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.08s
+     Running unittests src/lib.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-mcp/ec226aa39f064715/out/antikythera_mcp-ec226aa39f064715)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/main.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-mcp/261e3f012aa82c7c/out/aky_mcp-261e3f012aa82c7c)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/play.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-mcp/abd0f5931cbf9034/out/play-abd0f5931cbf9034)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.09s
+     Running unittests src/lib.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-review/458a2c58c907b760/out/antikythera_review-458a2c58c907b760)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.11s
+     Running unittests src/main.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-review/9c3ef2a122d81f19/out/aky_review-9c3ef2a122d81f19)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/review/main.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-review/4263e66468c69ac1/out/review-4263e66468c69ac1)
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.31s
+     Running unittests src/lib.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-scenario/b7c56d091eb22acc/out/antikythera_scenario-b7c56d091eb22acc)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.73s
+     Running tests/corpus.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-scenario/6cb848fc8e14d0fa/out/corpus-6cb848fc8e14d0fa)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.77s
+     Running tests/dead_ends.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-scenario/0c4e1dd7a89abfdf/out/dead_ends-0c4e1dd7a89abfdf)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.66s
+     Running tests/deal.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-scenario/165284b228be69b2/out/deal-165284b228be69b2)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.03s
+     Running tests/declare.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-scenario/74f211b19f823b8a/out/declare-74f211b19f823b8a)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.59s
+     Running tests/discard_order.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-scenario/77afa84310392ada/out/discard_order-77afa84310392ada)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.11s
+     Running tests/look_first.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-scenario/241d1b764e99d025/out/look_first-241d1b764e99d025)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.30s
+     Running tests/many_blockers.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-scenario/c4faab374d09f6a5/out/many_blockers-c4faab374d09f6a5)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.25s
+     Running tests/paying.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-scenario/09beff3f45d810a8/out/paying-09beff3f45d810a8)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.83s
+     Running tests/shown_state.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-scenario/57f465812a14cdce/out/shown_state-57f465812a14cdce)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.47s
+     Running tests/test_cards.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-scenario/04280cbcad91c606/out/test_cards-04280cbcad91c606)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.07s
+     Running unittests src/lib.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-sim/a4121d73c6501bd5/out/antikythera_sim-a4121d73c6501bd5)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 36.62s
+     Running tests/seats.rs (/private/tmp/claude-501/s/891920145250/scratchpad/eng3/target-dev/release/build/antikythera-sim/985bf9e23d62f073/out/seats-985bf9e23d62f073)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.30s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+exit 0

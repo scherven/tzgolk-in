@@ -1,0 +1,32 @@
+slots.py: waiting 60 s for 2 of 7 slots
+slots.py: waiting 121 s for 2 of 7 slots
+slots.py: waiting 181 s for 2 of 7 slots
+det: 0 of 2000, 0 s, 0 kinds of fault
+det: 100 of 2000, 2 s, 0 kinds of fault
+det: 200 of 2000, 3 s, 0 kinds of fault
+det: 300 of 2000, 5 s, 0 kinds of fault
+det: 400 of 2000, 8 s, 0 kinds of fault
+det: 500 of 2000, 11 s, 0 kinds of fault
+det: 600 of 2000, 14 s, 0 kinds of fault
+slow: det game 304, 81 s
+det: 700 of 2000, 87 s, 0 kinds of fault
+det: 800 of 2000, 90 s, 0 kinds of fault
+det: 900 of 2000, 93 s, 0 kinds of fault
+det: 1000 of 2000, 96 s, 0 kinds of fault
+det: 1100 of 2000, 99 s, 0 kinds of fault
+det: 1200 of 2000, 103 s, 0 kinds of fault
+det: 1300 of 2000, 107 s, 0 kinds of fault
+det: 1400 of 2000, 110 s, 0 kinds of fault
+det: 1500 of 2000, 113 s, 0 kinds of fault
+det: 1600 of 2000, 116 s, 0 kinds of fault
+det: 1700 of 2000, 119 s, 0 kinds of fault
+det: 1800 of 2000, 124 s, 0 kinds of fault
+det: 1900 of 2000, 127 s, 0 kinds of fault
+slow: det game 668, 123 s
+hash of all games 32b954aa9ae64ecb
+-- counts
+      1955  clones moved between threads
+      2000  games
+      1980  games to the end
+   1470924  questions
+-- faults: 0 kinds

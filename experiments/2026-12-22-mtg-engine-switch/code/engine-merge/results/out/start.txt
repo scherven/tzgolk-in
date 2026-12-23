@@ -1,0 +1,3 @@
+slots.py: waiting 61 s for 2 of 7 slots
+3715 decks, 0 with a card not in the pool
+starting player: 4000 seeds, 2004 drawn for player 0, 0 with other shuffles or another starter than given

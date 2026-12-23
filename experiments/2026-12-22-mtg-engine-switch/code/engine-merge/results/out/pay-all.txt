@@ -1,0 +1,91 @@
+pay: 0 of 600000, 0 s, 0 kinds of fault
+pay: 30000 of 600000, 1 s, 11 kinds of fault
+pay: 60000 of 600000, 1 s, 12 kinds of fault
+pay: 90000 of 600000, 2 s, 13 kinds of fault
+pay: 120000 of 600000, 2 s, 13 kinds of fault
+pay: 150000 of 600000, 3 s, 13 kinds of fault
+pay: 180000 of 600000, 3 s, 13 kinds of fault
+pay: 210000 of 600000, 4 s, 14 kinds of fault
+pay: 240000 of 600000, 5 s, 14 kinds of fault
+pay: 270000 of 600000, 5 s, 15 kinds of fault
+pay: 300000 of 600000, 6 s, 15 kinds of fault
+pay: 330000 of 600000, 6 s, 15 kinds of fault
+pay: 360000 of 600000, 7 s, 15 kinds of fault
+pay: 390000 of 600000, 7 s, 17 kinds of fault
+pay: 420000 of 600000, 8 s, 17 kinds of fault
+pay: 450000 of 600000, 9 s, 18 kinds of fault
+pay: 480000 of 600000, 9 s, 18 kinds of fault
+pay: 510000 of 600000, 10 s, 19 kinds of fault
+pay: 540000 of 600000, 10 s, 19 kinds of fault
+pay: 570000 of 600000, 11 s, 19 kinds of fault
+-- counts
+   3000000  casts judged
+   1444793  casts paid
+     39573  generic payments held against the order
+-- faults: 19 kinds
+      84  generic mana: another order than the rule's: tapped ["Birds of Paradise"] in place of ["Mana Confluence"]
+            [pay 2366] Ballista Charger {5} with ["Birds of Paradise", "Island", "Mana Confluence", "Manalith", "Island", "Swamp(T)", "Rogue's Passage"] tapped ["Birds of Paradise", "Island", "Manalith", "Island", "Rogue's Passage"] wanted ["Island", "Mana Confluence", "Manalith", "Island", "Rogue's
+            [pay 5021] Runed Servitor {2} with ["Mana Confluence", "Birds of Paradise", "Birds of Paradise", "Manalith"] tapped ["Birds of Paradise", "Manalith"] wanted ["Mana Confluence", "Manalith"]
+            [pay 9249] Dancing Scimitar {4} with ["Plains", "Swamp", "Rogue's Passage", "Mana Confluence", "Birds of Paradise", "Copper Myr"] tapped ["Plains", "Swamp", "Rogue's Passage", "Birds of Paradise"] wanted ["Plains", "Swamp", "Rogue's Passage", "Mana Confluence"]
+      16  generic mana: another order than the rule's: tapped ["City of Brass"] in place of ["Mana Confluence"]
+            [pay 60089] Friendly Teddy {2} with ["Mountain", "Copper Myr", "Mana Confluence", "City of Brass", "Dryad Arbor"] tapped ["Mountain", "City of Brass"] wanted ["Mountain", "Mana Confluence"]
+            [pay 102894] Ferropede {3} with ["Mana Confluence", "Rogue's Passage", "Forest", "Manalith(T)", "City of Brass"] tapped ["Rogue's Passage", "Forest", "City of Brass"] wanted ["Mana Confluence", "Rogue's Passage", "Forest"]
+            [pay 105037] Shambling Suit {3} with ["Boreal Druid", "Swamp(T)", "Mana Confluence", "Mountain", "Lotus Petal", "Copper Myr", "City of Brass"] tapped ["Boreal Druid", "Mountain", "City of Brass"] wanted ["Boreal Druid", "Mana Confluence", "Mountain"]
+       1  generic mana: another order than the rule's: tapped ["Copper Myr", "Manalith"] in place of ["Mana Confluence", "Mana Confluence"]
+            [pay 370830] Coiled Tinviper {3} with ["Manalith", "Mana Confluence", "Copper Myr", "Mana Confluence", "Swamp", "Rogue's Passage(T)"] tapped ["Manalith", "Copper Myr", "Swamp"] wanted ["Mana Confluence", "Mana Confluence", "Swamp"]
+      55  generic mana: another order than the rule's: tapped ["Copper Myr"] in place of ["Mana Confluence"]
+            [pay 1272] Luxurious Locomotive {5} with ["Treasure", "Darksteel Ingot", "Plains", "Mana Confluence", "Island", "Thornwood Falls", "Copper Myr"] tapped ["Darksteel Ingot", "Plains", "Island", "Thornwood Falls", "Copper Myr"] wanted ["Darksteel Ingot", "Plains", "Mana Confluence", "Island
+            [pay 45099] Silent Arbiter {4} with ["Mana Confluence", "Mind Stone", "Forest", "Copper Myr", "Swamp", "Swamp(T)"] tapped ["Mind Stone", "Forest", "Copper Myr", "Swamp"] wanted ["Mana Confluence", "Mind Stone", "Forest", "Swamp"]
+            [pay 66802] Night Market Guard {3} with ["Manalith", "Mana Confluence", "Savai Triome", "Dryad Arbor", "Copper Myr", "Underground Sea(T)"] tapped ["Manalith", "Savai Triome", "Copper Myr"] wanted ["Manalith", "Mana Confluence", "Savai Triome"]
+      29  generic mana: another order than the rule's: tapped ["Darksteel Ingot"] in place of ["Mana Confluence"]
+            [pay 660] Sanctuary Raptor {3} with ["Plains", "Karplusan Forest(T)", "Drossforge Bridge", "Darksteel Ingot", "Mana Confluence"] tapped ["Plains", "Drossforge Bridge", "Darksteel Ingot"] wanted ["Plains", "Drossforge Bridge", "Mana Confluence"]
+            [pay 25285] Blazethorn Scarecrow {5} with ["Swamp", "Mana Confluence", "Copper Myr", "Mind Stone", "Darksteel Ingot", "Forest", "Savai Triome"] tapped ["Swamp", "Mind Stone", "Darksteel Ingot", "Forest", "Savai Triome"] wanted ["Swamp", "Mana Confluence", "Mind Stone", "Forest", "Savai T
+            [pay 61158] Ovalchase Dragster {4} with ["Mind Stone", "Darksteel Ingot", "Mana Confluence", "Mutavault", "Mountain"] tapped ["Mind Stone", "Darksteel Ingot", "Mutavault", "Mountain"] wanted ["Mind Stone", "Mana Confluence", "Mutavault", "Mountain"]
+       1  generic mana: another order than the rule's: tapped ["Dimir Guildgate", "Manalith"] in place of ["Mana Confluence", "Mana Confluence"]
+            [pay 371831] Living Brain, Mechanical Marvel {4} with ["Manalith", "Mana Confluence", "Mana Confluence", "Mind Stone", "Island", "Dimir Guildgate", "Treasure"] tapped ["Manalith", "Mind Stone", "Island", "Dimir Guildgate"] wanted ["Mana Confluence", "Mana Confluence", "Mind Stone", "Isla
+      55  generic mana: another order than the rule's: tapped ["Dimir Guildgate"] in place of ["Mana Confluence"]
+            [pay 13698] Scrawling Crawler {3} with ["Rogue's Passage", "Swamp", "Llanowar Elves", "Mana Confluence", "Dimir Guildgate", "Treasure"] tapped ["Rogue's Passage", "Swamp", "Dimir Guildgate"] wanted ["Rogue's Passage", "Swamp", "Mana Confluence"]
+            [pay 17097] Iron Golem {4} with ["Mana Confluence", "Dimir Guildgate", "Wastes", "Mind Stone", "Soulstone Sanctuary"] tapped ["Dimir Guildgate", "Wastes", "Mind Stone", "Soulstone Sanctuary"] wanted ["Mana Confluence", "Wastes", "Mind Stone", "Soulstone Sanctuary"]
+            [pay 20360] Boulderborn Dragon {5} with ["Island", "Karplusan Forest", "Plains", "Mana Confluence", "Dimir Guildgate", "Llanowar Elves(T)", "Island"] tapped ["Island", "Karplusan Forest", "Plains", "Dimir Guildgate", "Island"] wanted ["Island", "Karplusan Forest", "Plains", "Mana Conflue
+      30  generic mana: another order than the rule's: tapped ["Drossforge Bridge"] in place of ["Mana Confluence"]
+            [pay 5735] Hovermyr {2} with ["Mana Confluence", "Azorius Chancery(T)", "Lotus Petal(T)", "Forest", "Llanowar Elves", "Drossforge Bridge"] tapped ["Forest", "Drossforge Bridge"] wanted ["Mana Confluence", "Forest"]
+            [pay 24110] Arcbound Ravager {2} with ["Mana Confluence", "Swamp", "Llanowar Elves", "Drossforge Bridge"] tapped ["Swamp", "Drossforge Bridge"] wanted ["Mana Confluence", "Swamp"]
+            [pay 116629] Sleek Schooner {3} with ["Birds of Paradise", "Llanowar Wastes", "Island", "Mana Confluence", "Drossforge Bridge"] tapped ["Llanowar Wastes", "Island", "Drossforge Bridge"] wanted ["Llanowar Wastes", "Island", "Mana Confluence"]
+       1  generic mana: another order than the rule's: tapped ["Dryad Arbor", "Manalith"] in place of ["Mana Confluence", "Mana Confluence"]
+            [pay 247737] Living Brain, Mechanical Marvel {4} with ["Manalith", "Simic Growth Chamber(T)", "Swamp", "Mana Confluence", "Plains", "Mana Confluence", "Dryad Arbor"] tapped ["Manalith", "Swamp", "Plains", "Dryad Arbor"] wanted ["Swamp", "Mana Confluence", "Plains", "Mana Confluence"]
+      37  generic mana: another order than the rule's: tapped ["Dryad Arbor"] in place of ["Mana Confluence"]
+            [pay 17078] Thermal Navigator {3} with ["Llanowar Wastes", "Treasure", "Mana Confluence", "Swamp", "Dryad Arbor", "Lotus Petal"] tapped ["Llanowar Wastes", "Swamp", "Dryad Arbor"] wanted ["Llanowar Wastes", "Mana Confluence", "Swamp"]
+            [pay 17387] Drill-Skimmer {4} with ["Mind Stone", "Mana Confluence", "Llanowar Wastes", "Mountain", "Dryad Arbor", "Underground Sea(T)"] tapped ["Mind Stone", "Llanowar Wastes", "Mountain", "Dryad Arbor"] wanted ["Mind Stone", "Mana Confluence", "Llanowar Wastes", "Mountain"]
+            [pay 43444] Anodet Lurker {5} with ["Mountain", "Mountain", "Mana Confluence", "Thornwood Falls", "Dryad Arbor", "Island"] tapped ["Mountain", "Mountain", "Thornwood Falls", "Dryad Arbor", "Island"] wanted ["Mountain", "Mountain", "Mana Confluence", "Thornwood Falls", "Island"]
+       1  generic mana: another order than the rule's: tapped ["Llanowar Elves", "Savai Triome"] in place of ["Mana Confluence", "Mana Confluence"]
+            [pay 438165] Fire Nation Warship {3} with ["Mana Confluence", "Rogue's Passage", "Llanowar Elves", "Llanowar Elves", "Mana Confluence", "Savai Triome"] tapped ["Rogue's Passage", "Llanowar Elves", "Savai Triome"] wanted ["Mana Confluence", "Rogue's Passage", "Mana Confluence"]
+     127  generic mana: another order than the rule's: tapped ["Llanowar Elves"] in place of ["Mana Confluence"]
+            [pay 2045] Armored Transport {3} with ["Llanowar Elves", "Mana Confluence", "Plains(T)", "Dimir Guildgate", "Copper Myr", "Llanowar Elves", "Dimir Guildgate"] tapped ["Llanowar Elves", "Dimir Guildgate", "Dimir Guildgate"] wanted ["Mana Confluence", "Dimir Guildgate", "Dimir Guildgate"]
+            [pay 2954] Marching Duodrone {2} with ["Birds of Paradise", "Llanowar Elves", "Mana Confluence"] tapped ["Birds of Paradise", "Llanowar Elves"] wanted ["Birds of Paradise", "Mana Confluence"]
+            [pay 3181] Filigree Crawler {4} with ["Llanowar Elves", "Mana Confluence", "Rogue's Passage", "Swamp", "Plains"] tapped ["Llanowar Elves", "Rogue's Passage", "Swamp", "Plains"] wanted ["Mana Confluence", "Rogue's Passage", "Swamp", "Plains"]
+       1  generic mana: another order than the rule's: tapped ["Manalith", "Savai Triome"] in place of ["Mana Confluence", "Mana Confluence"]
+            [pay 495582] Tatterkite {3} with ["Mana Confluence", "Mana Confluence", "Manalith", "Thornwood Falls", "Savai Triome"] tapped ["Manalith", "Thornwood Falls", "Savai Triome"] wanted ["Mana Confluence", "Mana Confluence", "Thornwood Falls"]
+      52  generic mana: another order than the rule's: tapped ["Manalith"] in place of ["Mana Confluence"]
+            [pay 2366] Galvanic Juggernaut {4} with ["Birds of Paradise", "Island", "Mana Confluence", "Manalith", "Island", "Swamp(T)", "Rogue's Passage"] tapped ["Island", "Manalith", "Island", "Rogue's Passage"] wanted ["Island", "Mana Confluence", "Island", "Rogue's Passage"]
+            [pay 4649] Lockjaw Snapper {4} with ["Manalith", "Treasure", "Mana Confluence", "Savai Triome", "Birds of Paradise", "Forest", "Karplusan Forest"] tapped ["Manalith", "Savai Triome", "Forest", "Karplusan Forest"] wanted ["Mana Confluence", "Savai Triome", "Forest", "Karplusan Forest"]
+            [pay 6338] Crystalline Giant {3} with ["Plains(T)", "Mana Confluence(T)", "Manalith", "Forest", "Birds of Paradise", "Mana Confluence", "Rogue's Passage"] tapped ["Manalith", "Forest", "Rogue's Passage"] wanted ["Forest", "Mana Confluence", "Rogue's Passage"]
+      23  generic mana: another order than the rule's: tapped ["Restless Anchorage"] in place of ["Mana Confluence"]
+            [pay 701] Lodestone Myr {4} with ["Mana Confluence", "Soulstone Sanctuary", "Llanowar Elves", "Restless Anchorage", "Island", "Swamp"] tapped ["Soulstone Sanctuary", "Restless Anchorage", "Island", "Swamp"] wanted ["Mana Confluence", "Soulstone Sanctuary", "Island", "Swamp"]
+            [pay 31067] Brute Suit {3} with ["Mana Confluence", "Island", "Plains", "Dryad Arbor", "Llanowar Elves", "Restless Anchorage"] tapped ["Island", "Plains", "Restless Anchorage"] wanted ["Mana Confluence", "Island", "Plains"]
+            [pay 54443] Fell Flagship {3} with ["Mana Confluence", "Dryad Arbor", "Forest", "Restless Anchorage", "Dryad Arbor", "Mountain"] tapped ["Forest", "Restless Anchorage", "Mountain"] wanted ["Mana Confluence", "Forest", "Mountain"]
+      25  generic mana: another order than the rule's: tapped ["Savai Triome"] in place of ["Mana Confluence"]
+            [pay 3956] Teferi's Sentinel {5} with ["Restless Anchorage", "Forest", "Underground Sea", "Mana Confluence", "Savai Triome", "Swamp", "Manalith"] tapped ["Restless Anchorage", "Forest", "Underground Sea", "Savai Triome", "Swamp"] wanted ["Restless Anchorage", "Forest", "Underground Sea",
+            [pay 17467] Shambling Suit {3} with ["Mana Confluence", "Boreal Druid", "Savai Triome", "Darksteel Ingot", "Restless Anchorage", "Island"] tapped ["Boreal Druid", "Savai Triome", "Island"] wanted ["Mana Confluence", "Boreal Druid", "Island"]
+            [pay 25309] Jangling Automaton {3} with ["Mountain(T)", "Island", "Mana Confluence", "Soulstone Sanctuary", "Savai Triome", "Treasure(T)"] tapped ["Island", "Soulstone Sanctuary", "Savai Triome"] wanted ["Island", "Mana Confluence", "Soulstone Sanctuary"]
+      65  generic mana: another order than the rule's: tapped ["Thornwood Falls"] in place of ["Mana Confluence"]
+            [pay 11982] Dancing Scimitar {4} with ["Island", "Mana Confluence", "Swamp", "Rogue's Passage", "Thornwood Falls"] tapped ["Island", "Swamp", "Rogue's Passage", "Thornwood Falls"] wanted ["Island", "Mana Confluence", "Swamp", "Rogue's Passage"]
+            [pay 18275] Rust Elemental {4} with ["Restless Anchorage(T)", "Mana Confluence", "Mountain", "Drossforge Bridge", "Plains", "Thornwood Falls"] tapped ["Mountain", "Drossforge Bridge", "Plains", "Thornwood Falls"] wanted ["Mana Confluence", "Mountain", "Drossforge Bridge", "Plains"]
+            [pay 20205] Watchwing Scarecrow {4} with ["Mana Confluence", "Llanowar Wastes", "Island", "Wastes", "Thornwood Falls", "Thornwood Falls"] tapped ["Llanowar Wastes", "Island", "Wastes", "Thornwood Falls"] wanted ["Mana Confluence", "Llanowar Wastes", "Island", "Wastes"]
+      26  generic mana: another order than the rule's: tapped ["Underground Sea"] in place of ["Mana Confluence"]
+            [pay 54233] Etched Champion {3} with ["Mana Confluence", "Thornwood Falls", "Mind Stone", "Lotus Petal", "Underground Sea", "Llanowar Elves"] tapped ["Thornwood Falls", "Mind Stone", "Underground Sea"] wanted ["Mana Confluence", "Thornwood Falls", "Mind Stone"]
+            [pay 55969] Razorgrass Screen {1} with ["Mana Confluence", "Underground Sea", "City of Brass"] tapped ["Underground Sea"] wanted ["Mana Confluence"]
+            [pay 57097] Night Market Guard {3} with ["Mana Confluence", "Forest", "Underground Sea", "Mountain"] tapped ["Forest", "Underground Sea", "Mountain"] wanted ["Mana Confluence", "Forest", "Mountain"]
+       9  more tapped than needed
+            [pay 209464] Waveskimmer Aven {2}{G}{W}{U} with ["Mana Confluence", "Gilded Lotus", "Mountain", "Thornwood Falls", "Lotus Petal", "Azorius Chancery"] tapped ["Gilded Lotus", "Thornwood Falls", "Azorius Chancery"] left 1
+            [pay 274067] Winged Hive Tyrant {3}{U}{R} with ["Gilded Lotus", "Manalith", "Simic Growth Chamber"] tapped ["Gilded Lotus", "Manalith", "Simic Growth Chamber"] left 1
+            [pay 286974] Temmet, Naktamun's Will {2}{W}{U}{B} with ["Simic Growth Chamber", "Gilded Lotus", "Mind Stone", "Treasure", "Swamp", "Swamp(T)", "Azorius Chancery"] tapped ["Gilded Lotus", "Swamp", "Azorius Chancery"] left 1

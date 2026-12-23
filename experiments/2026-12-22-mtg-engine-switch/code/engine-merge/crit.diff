@@ -1,0 +1,56 @@
+diff --git a/experiments/2026-12-22-mtg-engine-switch/code/critic-patches/src/combat.rs b/private/tmp/claude-501/s/891920145250/scratchpad/eng3/crit/src/combat.rs
+index cb669ff..7e5ba81 100644
+--- a/experiments/2026-12-22-mtg-engine-switch/code/critic-patches/src/combat.rs
++++ b/private/tmp/claude-501/s/891920145250/scratchpad/eng3/crit/src/combat.rs
+@@ -187,6 +187,8 @@ fn one_by_one_b(e: &Engine, r: &mut R, at: &dyn Fn() -> String, b: &mut Book) {
+         let got: Blk = x.shown_state().combat.as_ref().map(|c| c.attackers.iter().flat_map(|a| a.blockers.iter().map(|b| (*b, a.id)).collect::<Vec<_>>()).collect()).unwrap_or_default();
+         let reached = why.is_empty() && norm_b(&got) == norm_b(&v);
+         b.count("blockers: one by one compared", 1);
++        // A creature that blocks one of a band blocks all of it (CR 702.22h): compare what comes of it.
++        if !reached && why.is_empty() && ok.is_ok() { let mut y = e.clone(); y.declare_blockers(&v).unwrap(); if same(&x, &y).is_none() { b.count("blockers: one by one, same game after, blocks added by the engine", 1); continue; } }
+         if reached != ok.is_ok() { b.add(format!("block one by one: {} but direct {}", if reached { "possible".into() } else { format!("not possible ({why})") }, match &ok { Ok(()) => "accepted".into(), Err(x) => format!("{x:?}").split(['(', ' ']).next().unwrap().to_string() }), || format!("[{}] got [{}] demands {:?} {}", bput(&v), bput(&got), s.block_demands_now(), at())); }
+         else if reached { let mut y = e.clone(); y.declare_blockers(&v).unwrap(); if let Some(w) = same(&x, &y) { b.add("block: another game than one by one", || format!("{w} {}", at())); } else { b.count("blockers: one by one, same game after", 1); } }
+     }
+diff --git a/experiments/2026-12-22-mtg-engine-switch/code/critic-patches/src/main.rs b/private/tmp/claude-501/s/891920145250/scratchpad/eng3/crit/src/main.rs
+index 3e4d5c4..e8e9a37 100644
+--- a/experiments/2026-12-22-mtg-engine-switch/code/critic-patches/src/main.rs
++++ b/private/tmp/claude-501/s/891920145250/scratchpad/eng3/crit/src/main.rs
+@@ -5,7 +5,7 @@ use util::*;
+ thread_local!(static LAST: RefCell<String> = const { RefCell::new(String::new()) });
+ pub fn last_panic() -> String { LAST.with(|l| l.borrow().clone()) }
+ fn main() {
+-    std::panic::set_hook(Box::new(|i| { let m = i.payload().downcast_ref::<String>().cloned().or_else(|| i.payload().downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default(); let l = i.location().map(|l| format!("{}:{}", l.file().rsplit('/').next().unwrap(), l.line())).unwrap_or_default(); LAST.with(|x| *x.borrow_mut() = format!("{} at {l}", m.chars().take(140).collect::<String>())); }));
++    std::panic::set_hook(Box::new(|i| { if std::env::var_os("BT").is_some() { eprintln!("{}", std::backtrace::Backtrace::force_capture()); } let m = i.payload().downcast_ref::<String>().cloned().or_else(|| i.payload().downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default(); let l = i.location().map(|l| format!("{}:{}", l.file().rsplit('/').next().unwrap(), l.line())).unwrap_or_default(); LAST.with(|x| *x.borrow_mut() = format!("{} at {l}", m.chars().take(140).collect::<String>())); }));
+     let a: Vec<String> = std::env::args().collect();
+     let num = |i: usize, d: u64| a.get(i).and_then(|x| x.parse().ok()).unwrap_or(d);
+     let pool = Arc::new(antikythera_dsl::builtin_pool());
+diff --git a/experiments/2026-12-22-mtg-engine-switch/code/critic-patches/src/walk.rs b/private/tmp/claude-501/s/891920145250/scratchpad/eng3/crit/src/walk.rs
+index 74c21d7..e767ffe 100644
+--- a/experiments/2026-12-22-mtg-engine-switch/code/critic-patches/src/walk.rs
++++ b/private/tmp/claude-501/s/891920145250/scratchpad/eng3/crit/src/walk.rs
+@@ -29,7 +29,7 @@ pub fn check_shown(e: &Engine, at: &dyn Fn() -> String, b: &mut Book) {
+     let mut null = 0u64; let mut gone = Vec::new(); let mut unknown = Vec::new();
+     for o in &d.options { ids_of(o, &mut |id| match s.objects.get(id) {
+         None => if format!("{id:?}") != "ObjId(4294967295v1)" { gone.push(id) } else { null += 1 },
+-        Some(o) => if !matches!(o.zone, Zone::Battlefield | Zone::Stack) && !s.identity_known(d.player, id) { unknown.push(id) },
++        Some(o) => if !matches!(o.zone, Zone::Battlefield | Zone::Stack) && !s.identity_known(d.player, id) && !e.controlled_player().is_some_and(|c| s.identity_known(c, id)) { unknown.push(id) },
+     }); }
+     if null > 0 { b.count("questions whose options name no object (null id)", 1); }
+     if !gone.is_empty() { b.add(format!("option names an object not in shown: {} {}", kind(d), culprit(e)), || format!("{} serial {:?} {}", name(s, gone[0]), s.serial(gone[0]), at())); }
+@@ -202,13 +202,15 @@ pub fn game(pool: &P, a: Vec<CardRef>, d2: Vec<CardRef>, seed: u64, opt: &Opt, b
+         if opt.look.is_some_and(|(x, y)| n >= x && n <= y) { println!("   -> {}", d.options[c].describe(e.shown_state())); }
+         let before = mid.then(|| e.clone());
+         if let Some(l) = &mut lazy { l.step(&e, c as u32, &mut rc, &at, b); }
++        let undone = e.unforeseen().undone_casts; let undone_at = match e.current() { StepResult::Decision(d) => kind(d), _ => String::new() };
+         e.step(c as u32).unwrap();
++        if e.unforeseen().undone_casts > undone { b.add(format!("a cast offered couldn't be made, at {}: {:?}", undone_at, e.unforeseen().last_undone.map(|c| e.state().pool.get(c).name.clone())), || at()); }
+         if let Some(l) = &lazy && n % 7 == 0 && let Some(w) = crate::combat::same(&e, &l.e) && !w.starts_with("question") { b.add("lazy: another state", || format!("{w} {}", at())); }
+         if let Some(x) = before { check_fields(&x, &e, &at, b); }
+         check_shuffle(&libs, &e, &at, b);
+         check_serials(&first, &was, turn, &mut maxs, &e, &at, b);
+         n += 1;
+     }
+-    let u = e.unforeseen(); if u != &Unforeseen::default() { b.add("unforeseen isn't zero", || format!("{u:?} seed {seed}")); }
++    let mut u = e.unforeseen().clone(); (u.undone_casts, u.last_undone) = (0, None); let u = &u; if u != &Unforeseen::default() { b.add("unforeseen isn't zero", || format!("{u:?} seed {seed}")); }
+     b.count("games", 1); b.count("steps", n as u64);
+ }

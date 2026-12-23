@@ -1,0 +1,76 @@
+11309 plain 3390 fight 60 other 220 walkers
+boards: 0 of 3000, 0 s, 0 kinds of fault
+boards: 150 of 3000, 0 s, 1 kinds of fault
+boards: 300 of 3000, 1 s, 5 kinds of fault
+boards: 450 of 3000, 1 s, 5 kinds of fault
+boards: 600 of 3000, 1 s, 6 kinds of fault
+boards: 750 of 3000, 1 s, 6 kinds of fault
+boards: 900 of 3000, 2 s, 6 kinds of fault
+boards: 1050 of 3000, 2 s, 6 kinds of fault
+boards: 1200 of 3000, 2 s, 6 kinds of fault
+boards: 1350 of 3000, 2 s, 6 kinds of fault
+boards: 1500 of 3000, 3 s, 6 kinds of fault
+boards: 1650 of 3000, 3 s, 6 kinds of fault
+boards: 1800 of 3000, 3 s, 6 kinds of fault
+boards: 1950 of 3000, 4 s, 6 kinds of fault
+boards: 2100 of 3000, 4 s, 6 kinds of fault
+boards: 2250 of 3000, 4 s, 6 kinds of fault
+boards: 2400 of 3000, 4 s, 6 kinds of fault
+boards: 2550 of 3000, 5 s, 6 kinds of fault
+boards: 2700 of 3000, 5 s, 6 kinds of fault
+boards: 2850 of 3000, 5 s, 6 kinds of fault
+-- counts
+    288756  attackers: declarations judged
+      2774  attackers: questions compared
+      5548  attackers: same game after
+         2  attackers: too many or not told
+       112  blockers: asked one at a time
+   1159250  blockers: declarations judged
+      1344  blockers: one by one compared
+       203  blockers: one by one, same game after
+      2565  blockers: questions compared
+      5130  blockers: same game after
+      4099  board questions BeginningOfCombat
+      8906  board questions CombatDamage
+     14319  board questions DeclareAttackers
+      9276  board questions DeclareBlockers
+      6829  board questions End
+      6460  board questions EndOfCombat
+       695  board questions FirstStrikeDamage
+      6719  board questions PostcombatMain
+         4  board questions Upkeep
+      3000  boards
+      2998  boards to the end of the turn
+    199276  damage: divisions judged
+       109  damage: list of one
+      1795  damage: questions compared
+      1795  damage: same game after
+      7156  lazy: lists left out
+-- faults: 7 kinds
+       6  attack_targets isn't what the lists give
+            Duergar Assailant {(1, 4294967333)} {(0, 1), (1, 4294967333)} [board 400455 question 2]
+            Nahiri, Forged in Fury {(1, 4294967333)} {(0, 1), (1, 4294967333)} [board 400455 question 2]
+            Pugnacious Hammerskull {(1, 4294967331), (1, 4294967332)} {(0, 1), (1, 4294967331), (1, 4294967332)} [board 401031 question 2]
+      24  can_attack_now true but in no listed attack
+            Okk bars AttackBars { no_creature: false, tapped: false, sick: false, defender: false, rule: false, nothing_to_attack: false } tax 0 [board 400180 question 2]
+            Bonded Horncrest bars AttackBars { no_creature: false, tapped: false, sick: false, defender: false, rule: false, nothing_to_attack: false } tax 0 [board 400214 question 2]
+            Illvoi Infiltrator bars AttackBars { no_creature: false, tapped: false, sick: false, defender: false, rule: false, nothing_to_attack: false } tax 2 [board 400319 question 2]
+      54  can_block_pair and now true but in no listed block (min 1 max None tax false)
+            Mogg Flunkies blocks Forgehammer Centurion demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 400198 question 7]
+            Rhovanion Rampager blocks Callous Sell-Sword demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [(ObjId(37v1), ObjId(20v1))] } [board 400461 question 11]
+            Malamet Brawler blocks Shadowfax, Lord of Horses demands BlockDemands { must_block: [], must_be_blocked: [], lure: [ObjId(18v1)], pairs: [] } [board 400501 question 8]
+       5  can_block_pair and now true but in no listed block (min 1 max None tax true)
+            Qal Sisma Behemoth blocks Mounted Archers demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 400291 question 12]
+            Qal Sisma Behemoth blocks Attercop demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 400291 question 12]
+            Qal Sisma Behemoth blocks Akuta, Born of Ash demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 400364 question 5]
+      70  can_block_pair and now true but in no listed block (min 2 max None tax false)
+            Greenbelt Guardian blocks Ayara's Oathsworn demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 400036 question 5]
+            Rinoa Heartilly blocks Kunoros, Hound of Athreos demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 400061 question 5]
+            Seedpod Squire blocks Green Goblin, Revenant demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 400062 question 7]
+       2  can_block_pair and now true but in no listed block (min 2 max Some(1) tax false)
+            Inspiring Unicorn blocks Defiler of Flesh demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 402972 question 5]
+            Greater Werewolf blocks Defiler of Flesh demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 402972 question 5]
+       7  can_block_pair and now true but in no listed block (min 3 max None tax false)
+            Hired Torturer blocks Underworld Cerberus demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 400205 question 5]
+            Redrock Sentinel blocks Underworld Cerberus demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 400205 question 5]
+            Vengeful Townsfolk blocks Underworld Cerberus demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 401408 question 10]

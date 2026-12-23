@@ -1,0 +1,32 @@
+det: 0 of 2000, 0 s, 0 kinds of fault
+det: 100 of 2000, 1 s, 0 kinds of fault
+slow: det game 193, 10 s
+det: 200 of 2000, 15 s, 0 kinds of fault
+det: 300 of 2000, 18 s, 0 kinds of fault
+det: 400 of 2000, 24 s, 0 kinds of fault
+slow: det game 114, 29 s
+det: 500 of 2000, 31 s, 0 kinds of fault
+det: 600 of 2000, 36 s, 0 kinds of fault
+det: 700 of 2000, 40 s, 0 kinds of fault
+det: 800 of 2000, 42 s, 0 kinds of fault
+det: 900 of 2000, 49 s, 0 kinds of fault
+det: 1000 of 2000, 52 s, 0 kinds of fault
+det: 1100 of 2000, 55 s, 0 kinds of fault
+det: 1200 of 2000, 64 s, 0 kinds of fault
+det: 1300 of 2000, 69 s, 0 kinds of fault
+det: 1400 of 2000, 78 s, 0 kinds of fault
+slow: det game 497, 53 s
+det: 1500 of 2000, 82 s, 0 kinds of fault
+slow: det game 1616, 42 s
+det: 1700 of 2000, 128 s, 0 kinds of fault
+det: 1800 of 2000, 131 s, 0 kinds of fault
+slow: det game 1600, 49 s
+det: 1600 of 2000, 132 s, 0 kinds of fault
+det: 1900 of 2000, 135 s, 0 kinds of fault
+hash of all games 92c1e27cf3ff3827
+-- counts
+      1951  clones moved between threads
+      2000  games
+      1981  games to the end
+   1470441  questions
+-- faults: 0 kinds
