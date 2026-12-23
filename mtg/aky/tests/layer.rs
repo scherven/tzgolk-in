@@ -92,6 +92,25 @@ fn a_lone_juggernaut_attacks_without_a_question() {
     assert_eq!((l.counts.attackers, l.counts.repaired), ([1, 0], 0));
 }
 
+/// An attack that costs mana is never declared, though the lands are there to pay for it:
+/// beside a planeswalker, which costs nothing to attack, the player isn't attacked.
+#[test]
+fn an_attack_that_costs_mana_is_not_made() {
+    let field = ["Mountain", "Mountain", "Mountain", "Runeclaw Bear"];
+    let mut l = at(side(&["Shock"], &field), side(&["Shock"], &["Mountain", "Ghostly Prison"]), vec![Do::PassTo("BeginCombat".into())]);
+    while l.settle(1000) != Status::Over(None) && l.waiting() == Waiting::Priority && step(&l) == Step::BeginCombat {
+        l.take(&l.options()[0].mv.clone()).expect("pass");
+    }
+    assert_ne!(l.waiting(), Waiting::DeclareAttackers, "nothing is free to attack");
+    assert_eq!(l.counts.attackers, [0, 0]);
+    let l = at(side(&["Shock"], &field), side(&["Shock"], &["Mountain", "Ghostly Prison", "Kaito, Cunning Infiltrator"]), vec![attack()]);
+    assert_eq!(l.waiting(), Waiting::DeclareAttackers);
+    let asks = mtg_aky::from_aky::declare(&l).asks;
+    let (bear, kaito) = (asks[0].0, asks[0].1.iter().flatten().next().copied());
+    assert_eq!(l.complete(&[(bear, None)], &[]), Ok(Move::Attack(vec![])));
+    assert!(kaito.is_some() && matches!(l.complete(&[(bear, kaito)], &[]), Ok(Move::Attack(a)) if a.len() == 1), "{asks:?}");
+}
+
 /// With another creature beside it there is a choice; one that leaves the
 /// Juggernaut at home is put right, and counted, and that is all.
 #[test]
