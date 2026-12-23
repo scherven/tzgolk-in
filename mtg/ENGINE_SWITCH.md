@@ -46,6 +46,7 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | Priority after an empty attack, and in turn 1's draw step | not asked | passed silently | nothing is lost, same rhythm |
 | Priority once all attackers have left combat | asked in the two steps that follow | those steps end at once | the engine's way; two windows fewer, nothing to do in them |
 | A win that hangs on a card of the library, a shuffle, a coin | played by force if it comes in four worlds and nobody can answer | advice, never forced; no win either while an answer of the opponent couldn't be played out | only what is certain is forced |
+| A loop a player could leave | goes on until the clock stops the game | in a turn with 500 resolutions or 2,000 actions, what a player has done 100 times isn't offered any more until the turn ends; a "may" is then declined by the engine | the rules want a number of repetitions (CR 732.2a); no ordinary turn comes near it |
 | Limits per game | 5 s engine, 5 s floor, on the clock | counts of steps | the same game on every computer, exact replay |
 | Mana payment | automatic; about 0.3% of the casts stop to ask before a Treasure is used up, and some abilities ask for a colour | automatic, sources sorted by phase's rule, never asked | games stay comparable |
 | A number that equals the id of a card the option names (X = 7 beside card 7) | left out of the option's bytes | written | an accident of numbering |

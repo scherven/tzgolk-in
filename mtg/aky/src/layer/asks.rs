@@ -236,6 +236,9 @@ pub fn waiting(layer: &Layer, d: &Decision) -> Result<Waiting, Waiting> {
                 // Its own flashback cost or the one given to it (Think Twice beside Sphinx
                 // of Forgotten Lore).
                 Waiting::CastingVariantChoice
+            } else if granted(layer, d) {
+                // Which permanent's alternative cost (Leyline of Mutation beside Warped Space).
+                Waiting::CastingVariantChoice
             } else if labels(d, "remove a ") {
                 // Which kind of counter pays (Quilled Greatwurm).
                 Waiting::RemoveCountersChoice
@@ -249,6 +252,14 @@ pub fn waiting(layer: &Layer, d: &Decision) -> Result<Waiting, Waiting> {
 /// Whether every option is labelled so.
 fn labels(d: &Decision, start: &str) -> bool {
     !d.labels.is_empty() && d.labels.iter().all(|l| l.starts_with(start))
+}
+
+/// Whether each option is a cost some permanent gives a spell, labelled with its name:
+/// "Warped Space, {0}".
+fn granted(layer: &Layer, d: &Decision) -> bool {
+    let state = eng::shown(&layer.engine);
+    let named = |l: &String| state.battlefield.iter().any(|id| l.strip_prefix(state.name_of(*id)).is_some_and(|rest| rest.is_empty() || rest.starts_with(", ")));
+    !d.labels.is_empty() && d.labels.iter().all(named)
 }
 
 /// Whose question it is, when another decides for them.

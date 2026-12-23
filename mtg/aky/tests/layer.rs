@@ -730,3 +730,65 @@ mod games {
         seen
     }
 }
+
+/// Which permanent's cost pays for a spell, where two offer one (Leyline of Mutation
+/// beside Warped Space, engine-api-changes.md 24).
+#[test]
+fn whose_cost_pays_is_asked_by_name() {
+    let lands = ["Mountain", "Mountain", "Mountain", "Plains", "Island", "Swamp", "Forest"];
+    let board: Vec<&str> = lands.into_iter().chain(["Leyline of Mutation", "Warped Space"]).collect();
+    let me = Side { library: vec!["Runeclaw Bear".into(), "Serra Angel".into()], ..side(&["Reckless Impulse"], &board) };
+    let mut l = at(me, side(&[], &["Forest"]), vec![Do::Cast("Reckless Impulse".into()), Do::No, Do::Resolve]);
+    let cast = l.options().iter().find(|o| matches!(o.act, Act::Cast(c) if name(&l, c) == "Serra Angel")).expect("the Angel can be cast").mv.clone();
+    l.take(&cast).expect("a cast");
+    assert_eq!((l.settle(1000), l.waiting()), (Status::Ask(0), Waiting::CastingVariantChoice));
+    assert_eq!(acts(&l), [Act::CastVariant(0), Act::CastVariant(1)]);
+    // The Leyline's: five lands beside the Impulse's two; nobody can answer, so it is there.
+    l.take(&l.options()[0].mv.clone()).expect("a cost");
+    assert_eq!(l.settle(1000), Status::Ask(0));
+    let s = l.engine.state();
+    let there = |n: &str| s.battlefield.iter().any(|o| s.name_of(*o) == n);
+    assert_eq!((there("Serra Angel"), s.battlefield.iter().filter(|o| s.objects[**o].tapped).count()), (true, 7));
+    assert!(l.counts.unknown.is_empty(), "{:?}", l.counts.unknown);
+}
+
+/// What a player could repeat for ever isn't offered for ever in one turn
+/// (engine-api-changes.md 23): the option goes, everything else stays, in a dealt world
+/// and in a look-ahead too, and the game goes on.
+#[test]
+fn a_loop_runs_out_of_options() {
+    let mut l = at(side(&["Runeclaw Bear"], &["Forest", "Forest", "Shuko", "Craw Wurm"]), side(&[], &["Forest"]), vec![]);
+    let free = |l: &Layer| l.options().iter().find(|o| matches!(o.act, Act::Activate { .. })).map(|o| o.mv.clone());
+    let (mut equips, turn) = (0, l.engine.state().turn_number);
+    loop {
+        let main = l.waiting() == Waiting::Priority && l.engine.state().stack.is_empty();
+        let mv = match free(&l) {
+            Some(equip) if main => {
+                equips += 1;
+                equip
+            }
+            None if main => break,
+            // The pass comes first, and otherwise any answer will do.
+            _ => l.options().iter().find(|o| o.act == Act::Pass).unwrap_or(&l.options()[0]).mv.clone(),
+        };
+        l.take(&mv).expect("taken");
+        assert_eq!(l.settle(100_000), Status::Ask(0));
+        assert!(equips < 5000);
+    }
+    assert!(equips > 500, "{equips}");
+    let casts = |l: &Layer| l.options().iter().filter(|o| matches!(o.act, Act::Cast(_))).count();
+    assert_eq!((casts(&l), l.engine.state().turn_number), (1, turn));
+    assert_eq!(acts(&l.deal(0, 7).expect("a world")), acts(&l));
+    assert_eq!(l.look_ahead().moves().len(), l.options().len());
+    // Next turn it is there again.
+    while l.engine.state().turn_number < turn + 2 || !l.engine.state().stack.is_empty() || step(&l) != Step::PreCombatMain {
+        if matches!(l.waiting(), Waiting::DeclareAttackers | Waiting::DeclareBlockers) {
+            l.declare(&[], &[]).expect("nothing declared");
+        } else {
+            let pass = l.options().iter().find(|o| o.act == Act::Pass).unwrap_or(&l.options()[0]).mv.clone();
+            l.take(&pass).expect("passed");
+        }
+        assert!(matches!(l.settle(100_000), Status::Ask(_)));
+    }
+    assert!(free(&l).is_some(), "{:?}", l.options());
+}
