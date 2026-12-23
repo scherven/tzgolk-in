@@ -3,9 +3,9 @@ id: 2026-12-22-mtg-floor-open-measures
 title: Open questions about the floor that existing games and one floor run can answer
 area: mtg
 kind: probe
-status: running
+status: done
 started: 2026-12-22 21:50
-ended: 
+ended: 2026-12-22 23:20
 machine: pc
 asked_by: user
 recorded: live
@@ -73,7 +73,18 @@ written.
 
 **Changed again 22:35, before the run started:** the program also has the biggest-target advice (`2026-12-22-mtg-floor-target-and-land-search`).
 
+**Floor run stopped at update 15 of 100 (23:06), by me.** The user asked for the floor test tonight, and its arm A is this
+run with a match plan (`2026-12-22-mtg-floor-parts-test`); the PC can't hold both. What the 15 updates show, for information:
+- Entropy by kind at update 15, floor run against the no-floor run `cl-g85-s1` at the same update: priority 0.61 against 0.56; attack 0.34 against 0.31; block 0.53 against 0.49; target 0.83 against 0.79.
+- Advice in the inputs at update 15 (decisions a game with it, share where the net took an advised-against option): play_first 0.9 a game, taken 74%, mulligan 0.3 a game, taken 32%, keep 1.8 a game, taken 3%, wins_now 0.1 a game, taken 61%, idle_step 14.9 a game, taken 13%, land 13.6 a game, taken 63%, land_first 8.7 a game, taken 31%, land_colour 2.4 a game, taken 18%, does_nothing 1.0 a game, taken 4%, harmful 5.5 a game, taken 4%, unused_mana 1.4 a game, taken 26%, lethal_attack 3.2 a game, taken 10%, swing_back 0.4 a game, taken 17%, survive 0.0 a game, taken 85%, free_block 1.6 a game, taken 8%, free_attack 5.1 a game, taken 12%, lost_attacker 1.4 a game, taken 18%, needless_chump 1.8 a game, taken 20%, small_target 0.8 a game, taken 18%.
+- 73 s an update against 19 s without the floor.
+
 ## Verdict
+
+
+The counts above stand (questions 1 and 2, and the candidate rules, all five since written as advice). Questions 3 and 4, whether a
+floor-trained net overrules advice and whether it grows certain too early, are not answered here: the run was stopped early.
+They move to `2026-12-22-mtg-floor-parts-test`, whose arm A logs the same numbers.
 
 ## Next
 
