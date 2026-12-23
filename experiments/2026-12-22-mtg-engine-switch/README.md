@@ -141,7 +141,7 @@ Started 2026-12-22, about 15:00.
 - training: three runs of two updates of 64 games (whole floor, no floor, facts only) go through; parity below 1e-6; in "facts only" just the facts' hints show.
 - Not yet done: the whole-game comparison with phase (condition 4), 100,000 games (5), a trial that learns (6), two clean rules rounds (1).
 
-**Tests on the PC from now on, before the conditions hold:** the user, 2026-12-23, about 00:05: "just give the pc the code so it can run them for now, I don't want it to be idle and the ak test is fast enough that it'll tell us more. continue to check everything on the mac here." So the floor parts test runs on Antikythera there now; its results are provisional until the conditions hold. The long run still waits for the user's yes.
+**Tests on the PC from now on, before the conditions hold:** the user, 2026-12-23, about 00:05: "just give the pc the code so it can run them for now, I don't want it to be idle and the ak test is fast enough that it'll tell us more. continue to check everything on the mac here." So the floor parts test runs on Antikythera there now; its results are provisional until the conditions hold. Reported by the PC's session: built from 743afc14 and a238c266, the same 200 games give the Mac's hash (5edfaab2b8663cab), its server restarted at 00:24, and the test runs since 00:28 (job fq-lab, record `2026-12-23-mtg-floor-parts-test-aky`, on the PC until the next merge). In its pilots one game of 10,000 without the floor met a question the layer doesn't know; to be looked at. The long run still waits for the user's yes.
 
 ## Verdict
 
