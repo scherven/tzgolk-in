@@ -810,3 +810,23 @@ fn a_loop_runs_out_of_options() {
     }
     assert!(free(&l).is_some(), "{:?}", l.options());
 }
+
+/// Tokens that would take a game past the limit of its objects aren't made, and the
+/// game is given up there and then; one card fewer, and all four are made.
+#[test]
+fn tokens_beyond_the_limit_end_the_game() {
+    // The objects once the spell has resolved (nobody can answer it), or why not.
+    let dogs = |lands: usize| {
+        let me = side(&["Release the Dogs"], &vec!["Plains"; lands]);
+        let l = Position::new(me, side(&[], &["Forest"]), vec![Do::Cast("Release the Dogs".into())]).to_aky(None)?;
+        let s = l.engine.state();
+        assert_eq!(s.battlefield.iter().filter(|o| s.name_of(**o) == "Dog").count(), 4);
+        Ok::<usize, String>(s.objects.len())
+    };
+    // The engine leaves room for one more than the limit.
+    let most = mtg_aky::game::caps::objects() + 1;
+    let others = dogs(10).expect("a small table") - 10;
+    assert_eq!(dogs(most - others), Ok(most));
+    let end = dogs(most - others + 1).expect_err("one too many");
+    assert!(end.contains("TooMany"), "{end}");
+}
