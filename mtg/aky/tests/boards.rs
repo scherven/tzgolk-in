@@ -4,7 +4,7 @@
 //! on each other (what anthems, Auras, Equipment, counters and "can't block" make of
 //! a creature, and whom it may attack or block).
 //!
-//! Needs MTG_FORMAT and the card data (README). BOARDS: how many (300), BOARD: this
+//! Needs MTG_FORMAT and the card data (README). BOARDS: how many (300), BOARD (SPELL): this
 //! one alone, in words; LIST: which boards stopped with this text.
 //! `cargo test --release -p mtg-aky -j 4 --test boards -- --include-ignored --nocapture`.
 #![recursion_limit = "1024"]
@@ -16,11 +16,13 @@ use std::sync::Mutex;
 use antikythera_core::card::{CardType, Subtype};
 use antikythera_core::decision::DecisionKind;
 use engine::types::game_state::GameState;
+use engine::types::identifiers::ObjectId;
+use mtg_aky::act::{Act, Tgt};
 use mtg_aky::cards::cards;
 use mtg_aky::differences::agreed;
 use mtg_aky::layer::{Layer, Numbers};
 use mtg_aky::support::{diff, pair, placed, placed_there, Do, More, Position};
-use mtg_aky::view::{Id, View, Zone};
+use mtg_aky::view::{Id, Obj, Step, Types, View, Zone};
 use mtg_aky::waiting::Waiting;
 use mtg_aky::{eng, from_aky, from_phase};
 use mtg_room::puzzle::{Card, Side};
@@ -158,6 +160,9 @@ struct Both {
     p: Position,
     there: GameState,
     here: Layer,
+    /// Permanents tapped in only one of the two, over all views, and which they were.
+    lands: u32,
+    tapped: Vec<Id>,
 }
 
 /// Why a board is left before its end: not a fault, but counted.
@@ -172,7 +177,7 @@ impl Both {
         let there = p.phase_start()?;
         let mut here = Layer::new(p.engine(&cards().pool)?);
         here.number(Numbers::new(pair(&placed(&here.engine), &placed_there(&there))?)?);
-        Ok(Both { p, there, here })
+        Ok(Both { p, there, here, lands: 0, tapped: Vec::new() })
     }
 
     /// Both views; the options are phase's, so that no card only they name is missing.
@@ -201,7 +206,34 @@ impl Both {
         let s = eng::shown(&self.here.engine);
         let given: Vec<Id> = s.granted_flashback.iter().filter_map(|&id| self.here.id(s, id)).collect();
         wanted.objs.iter_mut().filter(|o| given.contains(&o.id)).for_each(|o| o.usable_there = true);
+        // Which of several sources of mana a cost taps is the engine's matter. Counted, and as
+        // many must be tapped, unless one that makes several mana is among them (Bloom
+        // Tender with a land to spare) or a Treasure went in place of a land.
+        let source = |o: &&mut Obj| {
+            let id = self.here.object(s, o.id).filter(|_| o.zone == Zone::Battlefield);
+            // One that was a land for a while (Imprisoned in the Moon) stays tapped after.
+            self.tapped.contains(&o.id) || id.and_then(|id| s.characteristics(id)).is_some_and(|c| o.types.has(Types::LAND) || c.abilities.iter().any(|a| cards().ability(*a).mana))
+        };
+        let treasures = |v: &View| v.objs.iter().filter(|o| o.name.text == "Treasure" && o.zone == Zone::Battlefield).count();
+        if treasures(&wanted) != treasures(&ours) {
+            return Err(Stop::Other("a Treasure spent in one of them".into()));
+        }
+        let many = ours.objs.iter().any(|o| o.tapped && matches!(o.name.text, "Bloom Tender" | "Elvish Archdruid"));
+        let (mut other, mut which, mut seen) = (0i32, Vec::new(), Vec::new());
+        for o in wanted.objs.iter_mut().filter(source) {
+            if let Some(q) = ours.obj(o.id).filter(|q| q.tapped != o.tapped && q.zone == Zone::Battlefield) {
+                other += if q.tapped { 1 } else { -1 };
+                which.push(format!("{} {}", if q.tapped { "here" } else { "there" }, o.name.text));
+                self.lands += 1;
+                seen.push(o.id);
+                o.tapped = q.tapped;
+            }
+        }
+        self.tapped.extend(seen);
         let mut wrong: Vec<String> = ours.faults().into_iter().map(|f| format!("our view: {f}")).collect();
+        if other != 0 && !many {
+            wrong.push(format!("{other} more permanents tapped here: {}", which.join(", ")));
+        }
         wrong.extend(diff(&wanted, &ours));
         if wrong.is_empty() { Ok(ours) } else { Err(Stop::Wrong(wrong)) }
     }
@@ -212,6 +244,16 @@ impl Both {
         if there.is_err() || here.is_err() {
             self.meet()?;
         }
+        Self::both(there, here)
+    }
+
+    /// The same without looking where a move doesn't fit.
+    fn play_on(&mut self, m: &Do) -> Result<(), Stop> {
+        let there = Position::phase_play(&mut self.there, m).and_then(|_| Position::phase_settle(&mut self.there));
+        Self::both(there, walk::play(&mut self.here.engine, m).and_then(|_| walk::settle(&mut self.here.engine)))
+    }
+
+    fn both(there: Result<(), String>, here: Result<(), String>) -> Result<(), Stop> {
         // Where neither can go on, it is for the same reason.
         let short = |e: String| e.split(|c: char| !c.is_alphabetic() && c != ' ').next().expect("a first").to_string();
         match (there, here) {
@@ -225,29 +267,79 @@ impl Both {
     /// Neither went where it should: at the same other question the views are compared
     /// all the same.
     fn meet(&mut self) -> Result<(), Stop> {
-        let Ok(d) = walk::open(&self.here.engine) else { return Ok(()) };
-        let (kind, there) = (walk::kind(d), self.asked());
-        let steps = format!("{:?}", self.there.phase) == format!("{:?}", from_aky::step(eng::shown(&self.here.engine).step));
+        if !self.together() {
+            return Ok(());
+        }
+        let kind = walk::kind(walk::open(&self.here.engine).map_err(Stop::Other)?);
+        self.compare(None)?;
+        Err(Stop::Other(format!("equal at {kind}")))
+    }
+
+    /// Both ask the same seat the same, in the same step.
+    fn together(&self) -> bool {
+        let Ok(d) = walk::open(&self.here.engine) else { return false };
         use Waiting::*;
-        let same = match kind.as_str() {
+        let same = match walk::kind(d).as_str() {
             "PriorityAction" => &[Priority] as &[Waiting],
-            "ChooseTarget" => &[TriggerTargetSelection],
-            "ChooseMode" => &[AbilityModeChoice],
+            "ChooseTarget" => &[TriggerTargetSelection, TargetSelection],
+            "ChooseMode" => &[AbilityModeChoice, ModeChoice],
             "YouMay" => &[OptionalEffectChoice],
             "OrderTriggers" => &[OrderTriggers],
             "AssignCombatDamage" => &[AssignCombatDamage],
             "Surveil" => &[SurveilChoice],
-            "Discard" => &[DiscardToHandSize, DiscardChoice],
+            "Discard" => &[DiscardToHandSize, DiscardChoice, RevealChoice, WardDiscardChoice],
             "LegendRule" => &[ChooseLegend],
+            "Kicker" | "ChooseAdditionalCost" => &[OptionalCostChoice],
+            "ChooseDiscardCost" | "ChooseSacrifice" => &[PayCost],
+            "ChooseX" => &[ChooseXValue],
+            "SearchLibrary" => &[SearchChoice, DigChoice],
+            "TopOrBottom" => &[TopOrBottomChoice],
+            "PayOrCounter" => &[UnlessPayment],
+            "ChooseCard" => &[EffectZoneChoice, ChooseFromZoneChoice, DigChoice],
+            "Edict" => &[EffectZoneChoice],
+            "ChooseColor" | "ChooseType" => &[NamedChoice],
+            "CastFromExile" => &[CastOffer],
             _ => &[],
         };
-        let seat = eng::seat(&self.here.engine);
         let owner = phase_ai::auto_play::eligible_ai_decision(&self.there, &[0, 1].map(engine::types::player::PlayerId).into()).map(|d| d.1 .0);
-        if !steps || seat != owner || there.is_none_or(|w| !same.contains(&w)) {
-            return Ok(());
+        let step = format!("{:?}", from_aky::step(eng::shown(&self.here.engine).step));
+        format!("{:?}", self.there.phase) == step && eng::seat(&self.here.engine) == owner && self.asked().is_some_and(|w| same.contains(&w))
+    }
+
+    /// Where the views differ because the games do: what is known of it.
+    fn rules(&self, last: &str) -> Option<&'static str> {
+        let s = eng::shown(&self.here.engine);
+        let on = |n: &str| s.battlefield.iter().any(|&o| s.name_of(o) == n);
+        if on("Akroma's Memorial") && on("Embercleave") {
+            // CR 702.16d: protection from red makes it fall off. On phase its bonus stays.
+            return Some("rules: Embercleave on a creature with protection from red");
         }
-        self.compare(None)?;
-        Err(Stop::Other(format!("equal at {kind}")))
+        if on("Authority of the Consuls") && last.contains("Rise of the Dark Realms") {
+            // Creatures of another's graveyard: phase brings them in untapped.
+            return Some("rules: Authority of the Consuls, creatures from its player's own graveyard");
+        }
+        if self.p.sides.iter().any(|p| p.library.iter().any(|n| n == "Progenitus")) {
+            // Milled one at a time here, so shuffled in between (rules-gaps.md: accepted).
+            return Some("rules: Progenitus milled");
+        }
+        None
+    }
+
+    /// Each engine shuffles its own way: the same cards in another order are put in ours.
+    fn shuffled(&mut self) -> bool {
+        let s = eng::shown(&self.here.engine);
+        let mut any = false;
+        for (k, p) in s.players.iter().enumerate() {
+            // The top is last here, first there.
+            let ours: Vec<ObjectId> = p.library.iter().rev().filter_map(|&o| self.here.id(s, o)).map(|id| ObjectId(u64::from(id.0))).collect();
+            let theirs: Vec<ObjectId> = self.there.players[k].library.iter().copied().collect();
+            let sorted = |v: &[ObjectId]| { let mut v = v.to_vec(); v.sort(); v };
+            if ours != theirs && sorted(&ours) == sorted(&theirs) {
+                self.there.players[k].library = ours.into_iter().collect();
+                any = true;
+            }
+        }
+        any
     }
 
     fn asked(&self) -> Option<Waiting> {
@@ -317,6 +409,134 @@ fn run(cards: &Cards, seed: u64, at: &mut &'static str) -> Result<(), Stop> {
     b.compare(None)?;
     *at = "the end";
     Ok(())
+}
+
+/// An option in words; None for what has none.
+fn words(b: &Both, a: &Act) -> Option<Do> {
+    // The two engines number triggers to be ordered in different ways: no words for it.
+    Some(match a {
+        Act::Target(None) => Do::Target("none".into()),
+        Act::Target(Some(Tgt::Player(p))) => Do::Target(["me", "opp"][usize::from(*p)].into()),
+        Act::Target(Some(Tgt::Card(id))) => Do::Target(b.name(*id)),
+        Act::Select(c) if c.is_empty() => Do::Select("none".into()),
+        Act::Select(c) if c.len() == 1 => Do::Select(b.name(c[0])),
+        Act::Legend(id) => Do::Select(b.name(*id)),
+        Act::Optional(y) | Act::PayUnless(y) | Act::TopOrBottom(y) => if *y { Do::Yes } else { Do::No },
+        Act::OptionalCost(k) => if *k == 0 { Do::Yes } else { Do::No },
+        Act::X(k) => Do::Number(*k),
+        Act::Modes(m) if m.len() == 1 => Do::Number(m[0]),
+        Act::Named(n) => Do::Named(n.0.to_string()),
+        _ => return None,
+    })
+}
+
+/// Seat 0, with all the lands it wants, casts what it has in hand; both engines get the
+/// same answers, by name, and the views are compared at every question both ask.
+/// `met`: at which.
+fn cast(cards: &Cards, seed: u64, met: &mut BTreeMap<String, u32>) -> Result<(), Stop> {
+    let r = &mut ChaCha8Rng::seed_from_u64(seed ^ 0xF3);
+    let mut p = board(cards, seed);
+    for side in &mut p.sides {
+        side.battlefield.extend(["Plains", "Island", "Swamp", "Mountain", "Forest"].iter().flat_map(|n| [n, n, n]).map(|n| Card::Name(n.to_string())));
+        side.library = (0..12).map(|_| cards.all.choose(r).expect("cards").clone()).collect();
+    }
+    p.sides[0].hand = (0..4).map(|_| cards.all.choose(r).expect("cards").clone()).collect();
+    let mut b = Both::new(p).map_err(|e| Stop::Wrong(vec![e]))?;
+    Position::phase_settle(&mut b.there).map_err(Stop::Other)?;
+    walk::settle(&mut b.here.engine).map_err(Stop::Other)?;
+    let mut left = 4;
+    let mut last = "the beginning".to_string();
+    let tell = std::env::var("SPELL").is_ok();
+    if tell {
+        println!("{}", serde_json::to_string(&b.p).expect("JSON"));
+    }
+    for _ in 0..60 {
+        if tell {
+            let s = eng::shown(&b.here.engine);
+            let there = Position::phase_options(&b.there).unwrap_or_default();
+            println!("after {last}\n  phase: {:?} {there:?}", b.asked());
+            println!("  here: {:?}", walk::open(&b.here.engine).map(|d| (walk::kind(d), d.player.0, d.options.iter().map(|o| o.describe(s)).collect::<Vec<_>>())));
+        }
+        if !b.together() {
+            let here = walk::open(&b.here.engine).map_or("the end".into(), walk::kind);
+            return Err(Stop::Other(format!("{:?} on phase, {here} here", b.asked())));
+        }
+        if b.shuffled() {
+            *met.entry("(a library put in the same order)".into()).or_default() += 1;
+        }
+        if b.asked() == Some(Waiting::OrderTriggers) && b.there.stack.len() != eng::shown(&b.here.engine).stack.len() {
+            // phase asks before any trigger is on the stack, the engine with those of the
+            // active player there.
+            return Err(Stop::Other("the other player's triggers are on the stack already".into()));
+        }
+        if b.asked() == Some(Waiting::Priority) && b.there.stack.len() != eng::shown(&b.here.engine).stack.len() {
+            // Other lands untapped, so another player can respond: one of them is asked
+            // while the other engine has gone on.
+            return Err(Stop::Other("one has resolved more than the other".into()));
+        }
+        let v = b.compare(None).map_err(|e| if let (Stop::Wrong(_), Some(why)) = (&e, b.rules(&last)) { Stop::Other(why.into()) } else if let Stop::Wrong(mut d) = e { d.insert(0, format!("after {last}")); Stop::Wrong(d) } else { e })?;
+        *met.entry(format!("{:?}", v.ask.waiting)).or_default() += 1;
+        if std::mem::take(&mut b.lands) > 0 {
+            *met.entry("(other lands tapped)".into()).or_default() += 1;
+        }
+        let m = if v.ask.waiting == Waiting::Priority {
+            let casts: Vec<String> = v.options.iter().filter_map(|a| if let Act::Cast(id) = a { Some(b.name(*id)) } else { None }).collect();
+            if !v.stack.is_empty() {
+                Do::Resolve
+            } else if casts.iter().any(|n| casts.iter().filter(|m| m == &n).count() > 1) {
+                return Err(Stop::Other("two of one name to cast".into()));
+            } else if v.me != 0 || v.active != 0 || v.step != Step::PreCombatMain || left == 0 || casts.is_empty() {
+                return Ok(());
+            } else {
+                left -= 1;
+                Do::Cast(casts.choose(r).expect("one").clone())
+            }
+        } else {
+            let list: Vec<Do> = v.options.iter().filter_map(|a| words(&b, a)).collect();
+            // Of two with one name each engine might take another.
+            let clear: Vec<&Do> = list.iter().filter(|m| list.iter().filter(|n| n == m).count() == 1).collect();
+            let Some(m) = clear.choose(r) else { return Err(Stop::Other(format!("no clear answer at {:?}", v.ask.waiting))) };
+            (*m).clone()
+        };
+        last = format!("{last}, {m:?}");
+        b.play_on(&m)?;
+    }
+    Err(Stop::Other("60 questions".into()))
+}
+
+#[test]
+#[ignore = "needs MTG_FORMAT and the card data"]
+fn spells_read_the_same() {
+    let number = |n: &str| std::env::var(n).ok().map(|v| v.parse::<u64>().expect("a number"));
+    let cards = format();
+    let (from, to) = number("SPELL").map_or((0, number("BOARDS").unwrap_or(300)), |b| (b, b + 1));
+    let next = AtomicU64::new(from);
+    let (stops, wrong, met) = (Mutex::new(BTreeMap::<String, u32>::new()), Mutex::new(Vec::new()), Mutex::new(BTreeMap::<String, u32>::new()));
+    std::thread::scope(|s| {
+        for _ in 0..3 {
+            s.spawn(|| loop {
+                let seed = next.fetch_add(1, Ordering::Relaxed);
+                if seed >= to {
+                    return;
+                }
+                let mut here = BTreeMap::new();
+                let key = match cast(&cards, seed, &mut here) {
+                    Ok(()) => "the end".to_string(),
+                    Err(Stop::Other(e)) => e,
+                    Err(Stop::Wrong(d)) => {
+                        wrong.lock().unwrap().push(format!("board {seed} (phase | here):\n  {}", d.join("\n  ")));
+                        "DIFFERENT".to_string()
+                    }
+                };
+                *stops.lock().unwrap().entry(key).or_default() += 1;
+                here.into_iter().for_each(|(k, n)| *met.lock().unwrap().entry(k).or_default() += n);
+            });
+        }
+    });
+    let (stops, wrong, met) = (stops.into_inner().unwrap(), wrong.into_inner().unwrap(), met.into_inner().unwrap());
+    stops.iter().for_each(|(k, n)| println!("{n:6}  {k}"));
+    println!("{} views compared: {met:?}", met.values().sum::<u32>());
+    assert!(wrong.is_empty(), "{} of {} boards differ\n{}", wrong.len(), to - from, wrong.join("\n"));
 }
 
 #[test]

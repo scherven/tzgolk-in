@@ -380,9 +380,12 @@ impl<'a> Look<'a> {
         for a in c.abilities.iter().map(|a| table.ability(*a)) {
             fight_trigger |= a.fight_trigger;
             activates |= a.activates;
-            rule |= a.rule && !(a.rule_not_on_land && types.has(Types::LAND));
+            rule |= a.rule && !(a.rule_not_on_land && types.has(Types::LAND)) && !(a.rule_not_on_token && o.kind == ObjKind::Token);
             elsewhere |= a.elsewhere;
         }
+        // A spell's effect that waits for something to happen to this very object: "prevent
+        // all combat damage that would be dealt to it", "if it would die, exile it instead".
+        rule |= !types.has(Types::LAND) && state.replacements.iter().any(|r| r.target == Some(Target::Object(id)));
         let (mut power, mut toughness) = (c.power.into(), c.toughness.into());
         if matches!(at, Zone::Graveyard | Zone::Stack) && table.card(o.def).counted == Counted::TheirGraveyard {
             // In hand, exile and library phase leaves it at what is printed: 0.

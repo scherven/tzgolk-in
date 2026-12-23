@@ -239,6 +239,11 @@ impl Position {
         there::play(state, m)
     }
 
+    /// phase's options at the open question, in its own words.
+    pub fn phase_options(state: &GameState) -> Result<Vec<String>, String> {
+        Ok(there::settle(&mut state.clone())?.unwrap_or_default().iter().map(|a| format!("{a:?}")).collect())
+    }
+
     /// On to the next question there.
     pub fn phase_settle(state: &mut GameState) -> Result<(), String> {
         there::settle(state).map(|_| ())
@@ -533,15 +538,16 @@ fn walk(at: &str, a: &serde_json::Value, b: &serde_json::Value, out: &mut Vec<St
     use serde_json::Value::{Array, Object};
     match (a, b) {
         (Object(x), Object(y)) if x.keys().eq(y.keys()) => x.iter().for_each(|(k, v)| walk(&format!("{at}.{k}"), v, &y[k], out)),
+        (Array(x), Array(y)) if a != b && cards_of(x) != cards_of(y) && x.iter().chain(y).all(|v| v.get("zone").is_some()) => {
+            // Not the same cards in the same places: which is enough.
+            let (mut only, mut there) = (cards_of(x), cards_of(y));
+            only.retain(|c| there.iter().position(|d| d == c).map(|i| there.remove(i)).is_none());
+            out.push(format!("{at}: {} cards, of them only there ({}) | {}, only here ({})", x.len(), only.join(", "), y.len(), there.join(", ")));
+        }
         (Array(x), Array(y)) if x.len() == y.len() => x.iter().zip(y).enumerate().for_each(|(i, (v, w))| {
             let name = v.get("name").and_then(|n| n.as_str()).map_or(String::new(), |n| format!("({n})"));
             walk(&format!("{at}[{i}]{name}"), v, w, out)
         }),
-        (Array(x), Array(y)) if a != b && x.iter().chain(y).all(|v| v.get("zone").is_some()) => {
-            // Cards: which there are is enough.
-            let list = |l: &[serde_json::Value]| l.iter().map(|o| format!("{} {}", o["zone"].as_str().unwrap_or("?"), o["name"].as_str().unwrap_or("?"))).collect::<Vec<_>>().join(", ");
-            out.push(format!("{at}: {} cards ({}) | {} ({})", x.len(), list(x), y.len(), list(y)));
-        }
         _ if a != b => out.push(format!("{at}: {a} | {b}")),
         _ => {}
     }
@@ -699,4 +705,12 @@ mod tests {
         assert!(fits(Do::Split(vec![("Bear".into(), 2)]), damage.clone()) && !fits(Do::Split(vec![("Bear".into(), 1)]), damage));
         assert!(fits(Do::Select("none".into()), Act::Select(vec![])) && !fits(Do::Select("Bear".into()), Act::Select(vec![Id(0), Id(1)])));
     }
+}
+
+/// Zone and name of each, sorted.
+fn cards_of(l: &[serde_json::Value]) -> Vec<String> {
+    let text = |o: &serde_json::Value, k: &str| o.get(k).and_then(|v| v.as_str()).unwrap_or("?").to_string();
+    let mut out: Vec<String> = l.iter().map(|o| format!("{} {}", text(o, "zone"), text(o, "name"))).collect();
+    out.sort();
+    out
 }

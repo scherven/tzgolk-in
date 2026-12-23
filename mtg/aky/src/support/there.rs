@@ -107,6 +107,10 @@ pub fn start(p: &Position) -> Result<GameState, String> {
             debug(&mut s, DebugAction::Attach { object_id, target: engine::game::game_object::AttachTarget::Object(host) })?;
         }
     }
+    // Setting up is no history: nothing died, came or got a counter this turn.
+    s.zone_changes_this_turn.clear();
+    s.battlefield_entries_this_turn.clear();
+    s.counter_added_this_turn.clear();
     // The layers as they stand now that all is in place.
     engine::game::layers::evaluate_layers(&mut s);
     Ok(s)

@@ -7,7 +7,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use antikythera_core::card::{AbilityDef, AbilityId, CardDef, CardPool, CardRef, CdaSets, CountExpr, Effect, GrantedWay, Keyword, Layout, Modification, NameId, TriggerSpec, TriggeredAbility};
+use antikythera_core::card::{AbilityDef, AbilityId, CardDef, CardPool, CardRef, CdaSets, Condition, CountExpr, Effect, GrantedWay, Keyword, Layout, Modification, NameId, TriggerSpec, TriggeredAbility};
 use antikythera_core::card::{WATCH_ATTACK, WATCH_DAMAGE};
 use antikythera_core::mana::Mana;
 use antikythera_core::state::Characteristics;
@@ -44,6 +44,9 @@ pub struct AbilityInfo {
     pub rule: bool,
     /// Of those: triggered or a replacement, which don't count on a land.
     pub rule_not_on_land: bool,
+    /// Of those: "if it was kicked". It can't happen to a token, and phase leaves it out
+    /// of a token that is a copy.
+    pub rule_not_on_token: bool,
     /// Triggered, on attacking or on dealing damage: phase's trigger mode has
     /// "Attack" or "Damage" in its name.
     pub fight_trigger: bool,
@@ -209,7 +212,7 @@ impl AbilityInfo {
             AbilityDef::OpeningHand | AbilityDef::OpeningHandWith(_) | AbilityDef::OpeningHandReveal(_) => AbilityInfo { listed: true, rule: true, ..none },
             AbilityDef::Enchant(_) => none,
             AbilityDef::Triggered(t) if is_ward(t) => none,
-            AbilityDef::Triggered(t) => AbilityInfo { rule: true, rule_not_on_land: true, fight_trigger: in_a_fight(&t.trigger), exiles_first: exiles_first(&t.effects), ..none },
+            AbilityDef::Triggered(t) => AbilityInfo { rule: true, rule_not_on_land: true, rule_not_on_token: matches!(t.condition, Some(Condition::Kicked)), fight_trigger: in_a_fight(&t.trigger), exiles_first: exiles_first(&t.effects), ..none },
             AbilityDef::Replacement(_) | AbilityDef::ManaTrigger { .. } | AbilityDef::AsEntersChoose(_) | AbilityDef::EntersAsCopy(..) => {
                 AbilityInfo { rule: true, rule_not_on_land: true, ..none }
             }
