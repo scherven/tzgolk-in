@@ -2,7 +2,7 @@
 
 Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-engine-switch`. Reading notes with file and line: `mtg/data.nosync/engines/notes/*.md` (not in git).
 
-> **Merged 2026-12-22, 23:40:** the PC's five new pieces of floor advice (free_block, free_attack, lost_attacker, needless_chump, small_target). Four come through `mtg_ai::floor::combat_step`; small_target is carried over in `floor/rules.rs`. Results of comparisons with phase from before this merge don't cover them. Seat mode 5 (attack menu) is phase only.
+> **Merged 2026-12-22, 23:25:** the PC's five new pieces of floor advice (free_block, free_attack, lost_attacker, needless_chump, small_target). Four come through `mtg_ai::floor::combat_step`; small_target is carried over in `floor/rules.rs`. Results of comparisons with phase from before this merge don't cover them. Seat mode 5 (attack menu) is phase only.
 
 ## What stays the same, and what doesn't
 
