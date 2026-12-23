@@ -4,7 +4,7 @@ title: Which parts of the floor help a net learn: floor, no floor, facts only, a
 area: mtg
 kind: test
 status: running
-started: 2026-12-22 23:15
+started: 2026-12-22 23:10
 ended: 
 machine: pc
 asked_by: user

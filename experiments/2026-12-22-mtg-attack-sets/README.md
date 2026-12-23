@@ -3,9 +3,9 @@ id: 2026-12-22-mtg-attack-sets
 title: Does a net learn better when it can pick a whole attack instead of one creature at a time?
 area: mtg
 kind: run
-status: running
+status: done
 started: 2026-12-22 21:20
-ended: 
+ended: 2026-12-22 23:12
 machine: pc
 asked_by: user
 recorded: live
@@ -42,8 +42,22 @@ were played. Folder made and the two matches queued again as `201` and `202`, be
 `2026-12-22-mtg-floor-open-measures`, which had already started.
 
 
+**Matches, replayed in job `fp-lab` (23:12).** Menu net (mode 5) against the steps-mode base `cl-g85` of the same seed, 2,000 deals
+each, both seats, no draws: seed 1 **0.516** (s.e. 0.006), seed 2 **0.497** (s.e. 0.006). Pooled **0.506 ± 0.008** (2 s.e.).
+
+Training (100 updates of 1,000 games each): attack decisions 12.0 and 12.2 a game against 20.9 in steps mode; attack entropy at the
+end 0.23 and 0.29 (base 0.20); against the heuristic bot at update 100, seed 1 0.816 (base 0.765 and 0.794). Parity 2e-5.
+17 s and 32 s an update (seed 2 shared the PC with check games).
+
 ## Verdict
+**No clear difference.** 1.5 standard errors ahead pooled, and ahead in one seed only: the rule (more than 2 s.e. and ahead in
+both) is not met. Offering whole attacks as options does not make the net stronger at 100 updates, and does not hurt it.
+It does cut attack decisions by 40%, so a game costs fewer forward passes.
 
 ## Next
+- Not into the recipe on this evidence. Worth another look only together with block menus, or if attack decisions become the
+  bottleneck of a later net; not ported to Antikythera.
+- Mode 5 stays in the code (modes 1 and 4 are unchanged by it).
 
 ## Sources
+- `mtg/ai/src/combat.rs` (`with_menu`, `set_facts`), c1af2aa. Runs `as-sets-s1`, `as-sets-s2`; results in `mtg/data.nosync/runs/fp-lab/results/sets-vs-g85-s*.jsonl`.
