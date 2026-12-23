@@ -71,6 +71,8 @@ the net's choice by the numbers, not proof of a mistake.
 **Floor run** `fl-g85-s1` (questions 3 and 4): queued in job `sets-lab` behind the attack-menu runs; not started when this was
 written.
 
+**Changed again 22:35, before the run started:** the program also has the biggest-target advice (`2026-12-22-mtg-floor-target-and-land-search`).
+
 ## Verdict
 
 ## Next

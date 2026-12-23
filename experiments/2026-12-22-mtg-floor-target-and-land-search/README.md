@@ -50,6 +50,8 @@ differ by less than 2 s.e., the narrower one (not dominated), which is wrong les
 A first version of the land-search count matched "scry" inside a field name of the card file and called 286 of 287 cards
 finders; its numbers are discarded. The table uses rules text only: 38 cards (listed in the results file).
 
+**Written, 22:35** (`Why::SmallTarget`, weight 1, `floor.rs` `small_targets`). `bot:floor` against a net, 100 deals, seed 88: the same 200 results as the program before any of tonight's advice (facts untouched; the bot doesn't read advice). In 600 floor-mode games of the no-floor net (`results/fires.txt`) it is on some option at 1.02 decisions a game, more than the 0.42 counted, because it also covers targets of triggers; the net took an advised-against target 0.18 times a game. Two collects of the same seed don't give the same games, so no game-by-game comparison of nets was possible.
+
 ## Verdict
 - **Target the biggest: passes** (0.12 a game against, +0.18 with 2 s.e. 0.07). The narrower "not dominated" has the larger
   difference but comes up against the rule only 0.07 times a game, under the 0.1 bar; the two differences are within noise
