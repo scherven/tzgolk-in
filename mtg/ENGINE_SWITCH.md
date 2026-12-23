@@ -2,7 +2,7 @@
 
 Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-engine-switch`. Reading notes with file and line: `mtg/data.nosync/engines/notes/*.md` (not in git).
 
-> **Merged 2026-12-22, 23:25:** the PC's five new pieces of floor advice (free_block, free_attack, lost_attacker, needless_chump, small_target). Four come through `mtg_ai::floor::combat_step`; small_target is carried over in `floor/rules.rs`. `check rules` (300 games) and `check encoder` (200) were repeated with them: no difference. Seat mode 5 (attack menu) is phase only.
+> **Cut again 2026-12-23 (the user: "Alright let's cut those new rules"):** the five pieces of advice of 22 December (free_block, free_attack, lost_attacker, needless_chump, small_target), in bdbb4f2, merged in 3396439. The 15 other rules keep their input slots. `check sound --games 200 --seed 1 --threads 2` now gives 8ba2dea4087d8f98 on both computers; `check rules` over 300 games (31,141 decisions): no difference from phase. Seat mode 5 (attack menu) is phase only.
 
 ## What stays the same, and what doesn't
 
