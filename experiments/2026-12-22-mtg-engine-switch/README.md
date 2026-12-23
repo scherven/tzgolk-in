@@ -186,6 +186,18 @@ Started 2026-12-22, about 15:00.
 - Nothing hidden: a world dealt at the questions of the boards, 31,270 with another hand in the 6,000 boards of seed 60000 alone; no view changed.
 - A token planeswalker that was attacked and has left: its attackers keep a number that no card has. That is no fault of a view and is allowed now, only there (test in `view.rs`).
 
+**Look-ahead** (W5, by two agents one after the other, until 12-23, 05:40; commits 20b6e95 to e434e47 and the one with this text). It plays each option out as phase's does and says the same, but for named differences. Not yet checked by another agent. Scripts `code/w5-lookahead`, counts `results/w5/random-boards.txt`; how to use the tests: `mtg/aky/README.md`, W5.
+- Tests on the final code: 9 of 9 in `tests/floor.rs`, with 56 positions, one or more for each effect and trap of the floor notes; `check floors` 93 of 93 alike; `tests/rules.rs`, `tests/doom.rs` and the unit tests pass; `check rules` 300 games, 30,769 decisions, 0 differences.
+- Random crowded boards played on in both engines, every option's outcome compared: 2,400 boards (0-1599, 1800-1999, 2800-2999, 3200-3599), 62,075 options on the final code, **none differs unexplained**. 3,273 differ for a named reason, 1,240 of them because a budget ran out and a larger one makes them alike; the rest are known differences of rules (Chandra's 8 damage, Broken Wings, Make Your Move), other lands tapped, ties, or phase's own notes on a card. 757 were cut short by the budget and still differ: only hints, no fact is claimed from them. 33 of these have an outcome on one side only.
+- Facts: 3,415 options called "does nothing", 104 sure wins, 537 wins unless answered. 164 options are called "does nothing" here and not on phase, because phase counts a note of its own as a change (a card's X, that an ability left the stack); each kind of note was looked at. In the earlier runs one more was cut short on phase: Swiftfoot Boots onto the creature that wears them already. It does nothing.
+- Boards 0-3199 were run before the last change too (84,214 options); boards 1600-1799, 2000-2799, 3000-3199 only then.
+- Faults found this way and mended: five triggers to put in order used up the depth, so Blasphemous Edict had no outcome; the same after a Day of Judgment, once both players order triggers; a discard or sacrifice of all there is counted as a question; leave to cast a card from the graveyard didn't count as a gain; sets were begun that too few cards were left for; a win the opponent could avoid by an option not read to its end was called one (phase does that).
+- Fault of the test: phase's look-ahead overflowed the 2 MB stack of a test's thread on one board. Games give their threads far more.
+- 27 errors planted: 25 noticed, some only after new positions. Not noticed: one that changes nothing, and one about the order of cards searched for, which matters for no FDN card. Planted before the last two changes.
+- Found in the engine: Valkyrie's Call and Quilled Greatwurm (engine-requests.md 7 and 8, fixed since on `tzgolk/merge`). The boards ran on a238c266, where they still differ; to be repeated on the merged engine.
+- Puzzles: F13 and F21 don't pass, as above, not the look-ahead's doing.
+- **Still open**: the speed. About 0.16 ms an option, against some 13 on phase in an earlier run, but others were working, so the figure doesn't count.
+
 ## Verdict
 
 

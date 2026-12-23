@@ -118,6 +118,11 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
 **W5 Look-ahead**: `floor/lookahead.rs`
 - Read: floor 0, 2, 3, 8.2 to 8.6, 8.8, 8.10, 8.11.
 - Accepted: `tests/floor.rs` with a position for each effect of floor 3.3 and 3.4 and each trap of floor 0; outcomes equal phase's on the positions of `check floors`, or explained.
+- **State: written, its tests pass (9 and the random boards of `tests/floor.rs`, 56 positions in `tests/floor.json`); not yet checked by another agent.** Numbers and what differs from phase: the experiment record, "Look-ahead".
+- What is a fact: `nothing` (every line read to its end, none does anything) and a win with `Ahead::wins_surely` (nothing hidden, no coin). An option not read to its end is `complete: false` and says neither. No outcome at all (None): no line came to its end within the budget; then there is no fact and no hint. That is rare and only on crowded boards.
+- Counted as one question: cards picked one by one for a discard, a sacrifice or a search, and triggers put in order. Where all cards there are have to go, it is none. Of more than four triggers only the listed order and its reverse are tried, as on phase. Orders of triggers cost no depth.
+- As on phase, "does nothing" leaves out that the spent card fills my graveyard and that a spell was cast (Tolarian Terror, threshold, Thousand-Year Storm).
+- The random boards (`random_boards_come_out_alike`): both engines play on, each option's outcome is compared at every priority and question. `FROM=0 BOARDS=100` which boards, `BOARD=2070` one of them with all it asks, `CHANGES=1` what each engine changed for an option that differs, `MORE=20000` the second larger budget. `tests/pair/mod.rs`, `explained`, names each known difference; an option neither alike nor named fails the test, unless the budget cut it short on one side: those are listed.
 
 **W6 Rules, sure losses, puzzles**: `floor/mod.rs`, `floor/rules.rs`, `floor/doom.rs`, `floor/against.rs`, `puzzle.rs`, `words.rs`
 - Read: floor 1, 4 to 7, 8.1, 8.7, 8.9; combat 7.
@@ -176,6 +181,7 @@ cargo test --release -p mtg-aky -j 5 --test encoder -- --include-ignored
 target.nosync/release/aky-play check encoder --games 2000      # the large runs: see check.rs
 cargo test --release -p mtg-aky -j 5 --test rules --test puzzles -- --ignored --skip solves --test-threads 1   # "solves" needs the layer
 cargo test --release -p mtg-aky -j 5 --test doom -- --ignored phase_calls    # the other three need the layer
+BOARDS=100 cargo test --release -p mtg-aky -j 5 --test floor -- --include-ignored --nocapture   # FROM=, BOARD=, CHANGES=1: see W5
 target.nosync/release/aky-play check rules --games 1000        # --boards 6000: crowded boards; --net net:PATH^4: a net plays
 ```
 
@@ -207,3 +213,4 @@ For whoever read it before 2026-12-22, 17:00:
 - `view.rs`: `Declare::needs` is sorted by id. A source on the stack that the seat may not see is `source: None` and "Hidden Card".
 - `differences.rs`: `Entering` (Banner of Kinship) and `TriggersBelow` (both players' triggers at once). `Act::each_id` is public. `support::diff` names the cards that only one view has.
 - `mtg-ai`: `floor::{wins_anyway, castable_after, can_answer, by_numbers, idle_step}`, `Outcome::harmful` are public; `PlayGame::world`.
+- `floor/rules.rs`: `Ahead::wins_surely`, a win that hangs on nothing hidden and no coin; only that forces a play. `floor/lookahead.rs`: `explore_within` takes budget and responses, for tests.

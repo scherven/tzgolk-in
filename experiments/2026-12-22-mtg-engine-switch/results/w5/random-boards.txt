@@ -1,0 +1,653 @@
+# tests/floor.rs, random boards on the final code (e434e47, engine a238c266), added up: code/w5-lookahead/sum.py
+# boards 0-1599, 1800-1999, 2800-2999, 3200-3599
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+slots.py: waiting 60 s for 2 of 7 slots
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+slots.py: waiting 61 s for 2 of 7 slots
+slots.py: waiting 122 s for 2 of 7 slots
+slots.py: waiting 182 s for 2 of 7 slots
+slots.py: waiting 243 s for 2 of 7 slots
+slots.py: waiting 303 s for 2 of 7 slots
+slots.py: waiting 364 s for 2 of 7 slots
+slots.py: waiting 425 s for 2 of 7 slots
+slots.py: waiting 486 s for 2 of 7 slots
+slots.py: waiting 546 s for 2 of 7 slots
+slots.py: waiting 607 s for 2 of 7 slots
+test random_boards_come_out_alike ... 
+slots.py: waiting 60 s for 2 of 7 slots
+slots.py: waiting 120 s for 2 of 7 slots
+slots.py: waiting 181 s for 2 of 7 slots
+slots.py: waiting 241 s for 2 of 7 slots
+slots.py: waiting 301 s for 2 of 7 slots
+slots.py: waiting 362 s for 2 of 7 slots
+slots.py: waiting 422 s for 2 of 7 slots
+slots.py: waiting 482 s for 2 of 7 slots
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+test random_boards_come_out_alike ... 
+62075 options
+    8460 complete false
+   53539 complete true
+      38 cut short: best
+     554 cut short: best board
+      12 cut short: best board complete
+       1 cut short: best board gains
+       1 cut short: best board gains complete
+      18 cut short: best board paid
+       1 cut short: best board paid complete
+       1 cut short: best complete
+       2 cut short: best gains
+       3 cut short: best paid
+       1 cut short: board complete
+      64 cut short: complete
+       5 cut short: effect
+       1 cut short: effect best
+      18 cut short: effect best board
+       2 cut short: effect best board paid
+       1 cut short: effect gains
+       9 cut short: only here
+      24 cut short: only on phase
+       1 cut short: paid complete
+    1211 effect Hidden
+   23227 effect None
+   37561 effect Seen
+       9 explained, Broken Wings may be the answer: phase destroys only what flies (rules-gaps.md 2.1)
+       5 explained, Broken Wings: phase destroys only what flies (rules-gaps.md 2.1)
+      17 explained, Cat Collector: phase takes for the first life gained this turn what came after it (rules-gaps.md 2.3)
+     630 explained, Chandra, Flameshaper: phase deals her 8 damage to each target
+      12 explained, Embercleave falls off a creature with protection from red, on phase its bonus stays (known, reader-check)
+      37 explained, Heartfire Immolator may be the answer: phase forgets its prowess once it is sacrificed (CR 608.2h)
+      86 explained, Heartfire Immolator: phase forgets its prowess once it is sacrificed (CR 608.2h)
+      29 explained, Make Your Move may be the answer: phase destroys only what has power 4 (rules-gaps.md 2.1)
+      16 explained, Make Your Move: phase destroys only what has power 4 (rules-gaps.md 2.1)
+       3 explained, Quilled Greatwurm: its counters go on a creature that died and came back, another object: phase is right (CR 400.7, engine-requests.md 8)
+      19 explained, Run Away Together may be the answer: offered here though all creatures have one controller (engine, known)
+      11 explained, Run Away Together: offered here though all creatures have one controller (engine, known)
+     120 explained, Squad Rallier: what it looks at next was put on the bottom at random
+       4 explained, Time Stop may be the answer: phase stops in the cleanup step, here the next turn begins
+      35 explained, Time Stop: phase stops in the cleanup step, here the next turn begins
+      26 explained, Vivien Reid: phase destroys only what flies (rules-gaps.md 2.1)
+       3 explained, Witness Protection: phase leaves a land that has become a creature as it is (CR 613.7)
+       4 explained, a creature that Valkyrie's Call makes an Angel isn't one yet here as it enters: phase is right (CR 611.2e, engine-requests.md 7)
+      22 explained, a library is shuffled on the way (Evolving Wilds), and what lies on top then counts
+    1240 explained, alike with a budget of 1000
+       4 explained, alike with a budget of 1000, though neither called itself incomplete
+     124 explained, here the cards looked at are exiled once one is chosen, on phase before
+      22 explained, here the order of the cards left on top is still to be chosen, and another order counts as something gained
+     229 explained, one of several, and here more may follow
+     116 explained, other lands are tapped for it, and what can be done with the rest differs
+     164 explained, phase: what it notes on a card counts as changed
+       4 explained, the order of triggers is asked here, not on phase: they are alike, or were put in order before
+       1 explained, the two triggers are numbered the other way round
+       5 explained, the two ways to cast are numbered the other way round
+     252 explained, two ways equally good, and only one of them costs a card
+      24 explained, two ways equally good, and they leave different boards
+     174 lands, castable after false
+    5159 lands, castable after true
+       4 lands, the order of triggers is asked only here
+ 9727107 microseconds in all, here
+    3254 nothing true
+       1 stopped: AbilityModeChoice on phase, OrderTriggers here, boards [3261]
+       3 stopped: ChooseXValue on phase, PayCost here, boards [1131, 1143, 1166]
+       3 stopped: ChooseXValue on phase, PayCost here, boards [1310, 1354, 1395]
+       1 stopped: ChooseXValue on phase, PayCost here, boards [1454]
+       1 stopped: ChooseXValue on phase, PayCost here, boards [145]
+       1 stopped: ChooseXValue on phase, PayCost here, boards [1580]
+       2 stopped: ChooseXValue on phase, PayCost here, boards [1828, 1873]
+       3 stopped: ChooseXValue on phase, PayCost here, boards [205, 274, 279]
+       1 stopped: ChooseXValue on phase, PayCost here, boards [2903]
+       2 stopped: ChooseXValue on phase, PayCost here, boards [304, 320]
+       2 stopped: ChooseXValue on phase, PayCost here, boards [3363, 3387]
+       1 stopped: ChooseXValue on phase, PayCost here, boards [3557]
+       1 stopped: ChooseXValue on phase, PayCost here, boards [43]
+       2 stopped: ChooseXValue on phase, PayCost here, boards [463, 485]
+       1 stopped: ChooseXValue on phase, PayCost here, boards [507]
+       2 stopped: ChooseXValue on phase, PayCost here, boards [790, 794]
+       1 stopped: ChooseXValue on phase, PayCost here, boards [986]
+       1 stopped: CopyRetarget on phase, OrderTriggers here, boards [1319]
+       1 stopped: DeclareAttackers on phase, DigChoice here, boards [100]
+       1 stopped: DeclareAttackers on phase, DigChoice here, boards [629]
+       1 stopped: DeclareAttackers on phase, DiscardChoice here, boards [30]
+       1 stopped: DeclareAttackers on phase, DiscardChoice here, boards [363]
+       1 stopped: DeclareAttackers on phase, DiscardChoice here, boards [703]
+       2 stopped: DeclareAttackers on phase, DistributeAmong here, boards [3273, 3284]
+       1 stopped: DeclareAttackers on phase, OptionalEffectChoice here, boards [1047]
+       1 stopped: DeclareAttackers on phase, OptionalEffectChoice here, boards [3551]
+       1 stopped: DeclareAttackers on phase, OrderTriggers here, boards [1146]
+       1 stopped: DeclareAttackers on phase, OrderTriggers here, boards [1977]
+       1 stopped: DeclareAttackers on phase, OrderTriggers here, boards [315]
+       1 stopped: DeclareAttackers on phase, OrderTriggers here, boards [401]
+       1 stopped: DeclareAttackers on phase, SearchChoice here, boards [1402]
+       1 stopped: DeclareAttackers on phase, SearchChoice here, boards [396]
+       1 stopped: DeclareAttackers on phase, SearchChoice here, boards [496]
+       1 stopped: DeclareAttackers on phase, TargetSelection here, boards [739]
+       2 stopped: DeclareAttackers on phase, TriggerTargetSelection here, boards [1075, 1086]
+       1 stopped: DeclareAttackers on phase, TriggerTargetSelection here, boards [136]
+       1 stopped: DeclareAttackers on phase, TriggerTargetSelection here, boards [2971]
+       1 stopped: DeclareAttackers on phase, TriggerTargetSelection here, boards [3227]
+       2 stopped: DeclareAttackers on phase, TriggerTargetSelection here, boards [3380, 3390]
+       1 stopped: DeclareAttackers on phase, TriggerTargetSelection here, boards [384]
+       1 stopped: DeclareAttackers on phase, TriggerTargetSelection here, boards [528]
+       1 stopped: DeclareAttackers on phase, TriggerTargetSelection here, boards [954]
+       1 stopped: DiscardChoice on phase, TargetSelection here, boards [438]
+       1 stopped: ModeChoice on phase, CastOffer here, boards [481]
+       1 stopped: OptionalEffectChoice on phase, OrderTriggers here, boards [3207]
+       1 stopped: OptionalEffectChoice on phase, OrderTriggers here, boards [90]
+       1 stopped: OptionalEffectChoice on phase, TargetSelection here, boards [887]
+       1 stopped: OrderTriggers on phase, DigChoice here, boards [29]
+       1 stopped: OrderTriggers on phase, EffectZoneChoice here, boards [21]
+       1 stopped: OrderTriggers on phase, EffectZoneChoice here, boards [3441]
+       1 stopped: OrderTriggers on phase, EffectZoneChoice here, boards [913]
+       1 stopped: Priority on phase, ChooseLegend here, boards [106]
+       2 stopped: Priority on phase, ChooseLegend here, boards [1201, 1218]
+       1 stopped: Priority on phase, ChooseLegend here, boards [3512]
+       1 stopped: Priority on phase, ChooseXValue here, boards [1259]
+       1 stopped: Priority on phase, ChooseXValue here, boards [443]
+       1 stopped: Priority on phase, DeclareAttackers here, boards [824]
+       1 stopped: Priority on phase, DeclareBlockers here, boards [1124]
+       1 stopped: Priority on phase, DeclareBlockers here, boards [1239]
+       1 stopped: Priority on phase, DeclareBlockers here, boards [2985]
+       1 stopped: Priority on phase, DeclareBlockers here, boards [580]
+       1 stopped: Priority on phase, DeclareBlockers here, boards [641]
+       1 stopped: Priority on phase, DeclareBlockers here, boards [88]
+       1 stopped: Priority on phase, DigChoice here, boards [1989]
+       1 stopped: Priority on phase, DigChoice here, boards [2953]
+       1 stopped: Priority on phase, DigChoice here, boards [3255]
+       1 stopped: Priority on phase, DigChoice here, boards [329]
+       1 stopped: Priority on phase, DiscardChoice here, boards [3271]
+       1 stopped: Priority on phase, DiscardChoice here, boards [686]
+       1 stopped: Priority on phase, DistributeAmong here, boards [1049]
+       1 stopped: Priority on phase, DistributeAmong here, boards [1117]
+       1 stopped: Priority on phase, DistributeAmong here, boards [1274]
+       1 stopped: Priority on phase, DistributeAmong here, boards [1379]
+       1 stopped: Priority on phase, DistributeAmong here, boards [1846]
+       1 stopped: Priority on phase, DistributeAmong here, boards [1916]
+       1 stopped: Priority on phase, DistributeAmong here, boards [2990]
+       2 stopped: Priority on phase, DistributeAmong here, boards [427, 493]
+       1 stopped: Priority on phase, DistributeAmong here, boards [45]
+       1 stopped: Priority on phase, DistributeAmong here, boards [770]
+       1 stopped: Priority on phase, DistributeAmong here, boards [878]
+       1 stopped: Priority on phase, DistributeAmong here, boards [929]
+       1 stopped: Priority on phase, EffectZoneChoice here, boards [1268]
+       1 stopped: Priority on phase, EffectZoneChoice here, boards [1315]
+       2 stopped: Priority on phase, EffectZoneChoice here, boards [147, 183]
+       1 stopped: Priority on phase, EffectZoneChoice here, boards [1531]
+       1 stopped: Priority on phase, EffectZoneChoice here, boards [2825]
+       2 stopped: Priority on phase, EffectZoneChoice here, boards [3214, 3238]
+       1 stopped: Priority on phase, EffectZoneChoice here, boards [486]
+       1 stopped: Priority on phase, EffectZoneChoice here, boards [663]
+       1 stopped: Priority on phase, EffectZoneChoice here, boards [717]
+       2 stopped: Priority on phase, EffectZoneChoice here, boards [918, 967]
+       1 stopped: Priority on phase, LibraryTopArrangement here, boards [1333]
+       1 stopped: Priority on phase, OptionalEffectChoice here, boards [1347]
+       1 stopped: Priority on phase, OptionalEffectChoice here, boards [785]
+       1 stopped: Priority on phase, OrderTriggers here, boards [1012]
+       2 stopped: Priority on phase, OrderTriggers here, boards [1230, 1240]
+       1 stopped: Priority on phase, OrderTriggers here, boards [1340]
+       1 stopped: Priority on phase, OrderTriggers here, boards [1449]
+       2 stopped: Priority on phase, OrderTriggers here, boards [1545, 1567]
+       4 stopped: Priority on phase, OrderTriggers here, boards [1917, 1931, 1937, 1943]
+       3 stopped: Priority on phase, OrderTriggers here, boards [252, 249, 260]
+       1 stopped: Priority on phase, OrderTriggers here, boards [3323]
+       1 stopped: Priority on phase, OrderTriggers here, boards [3466]
+       2 stopped: Priority on phase, OrderTriggers here, boards [3554, 3576]
+       2 stopped: Priority on phase, OrderTriggers here, boards [359, 375]
+       1 stopped: Priority on phase, OrderTriggers here, boards [459]
+       2 stopped: Priority on phase, OrderTriggers here, boards [540, 552]
+       1 stopped: Priority on phase, OrderTriggers here, boards [803]
+       3 stopped: Priority on phase, OrderTriggers here, boards [9, 81, 89]
+       1 stopped: Priority on phase, OrderTriggers here, boards [964]
+       1 stopped: Priority on phase, PayCost here, boards [2940]
+       1 stopped: Priority on phase, ReplacementChoice here, boards [103]
+       1 stopped: Priority on phase, ReplacementChoice here, boards [1055]
+       1 stopped: Priority on phase, SearchChoice here, boards [1036]
+       1 stopped: Priority on phase, SearchChoice here, boards [1512]
+       1 stopped: Priority on phase, SearchChoice here, boards [3280]
+       1 stopped: Priority on phase, SurveilChoice here, boards [3369]
+       1 stopped: Priority on phase, TargetSelection here, boards [1173]
+       1 stopped: Priority on phase, TargetSelection here, boards [1267]
+       2 stopped: Priority on phase, TargetSelection here, boards [263, 276]
+       1 stopped: Priority on phase, TargetSelection here, boards [779]
+       1 stopped: Priority on phase, TargetSelection here, boards [947]
+       1 stopped: Priority on phase, TriggerTargetSelection here, boards [1565]
+       1 stopped: Priority on phase, TriggerTargetSelection here, boards [216]
+       1 stopped: Priority on phase, TriggerTargetSelection here, boards [321]
+       1 stopped: Priority on phase, TriggerTargetSelection here, boards [3251]
+       1 stopped: Priority on phase, TriggerTargetSelection here, boards [404]
+       1 stopped: Priority on phase, TriggerTargetSelection here, boards [504]
+       1 stopped: Priority on phase, TriggerTargetSelection here, boards [745]
+       1 stopped: Priority on phase, TriggerTargetSelection here, boards [855]
+       1 stopped: SearchChoice on phase, DeclareAttackers here, boards [64]
+       1 stopped: SearchChoice on phase, Priority here, boards [1282]
+       1 stopped: SearchChoice on phase, Priority here, boards [1474]
+       1 stopped: SearchChoice on phase, Priority here, boards [2844]
+       1 stopped: SearchChoice on phase, Priority here, boards [772]
+       1 stopped: SurveilChoice on phase, Priority here, boards [2895]
+       1 stopped: TargetSelection on phase, ChooseXValue here, boards [171]
+       2 stopped: TargetSelection on phase, ChooseXValue here, boards [1849, 1877]
+       2 stopped: TargetSelection on phase, ChooseXValue here, boards [1956, 1990]
+       2 stopped: TargetSelection on phase, ChooseXValue here, boards [229, 289]
+       1 stopped: TargetSelection on phase, ChooseXValue here, boards [2857]
+       2 stopped: TargetSelection on phase, ChooseXValue here, boards [2935, 2951]
+       1 stopped: TargetSelection on phase, ChooseXValue here, boards [3395]
+       1 stopped: TargetSelection on phase, ChooseXValue here, boards [3584]
+       1 stopped: TargetSelection on phase, ChooseXValue here, boards [360]
+       1 stopped: TargetSelection on phase, ChooseXValue here, boards [3]
+       2 stopped: TargetSelection on phase, ChooseXValue here, boards [411, 429]
+       2 stopped: TargetSelection on phase, ChooseXValue here, boards [529, 565]
+       1 stopped: TargetSelection on phase, ChooseXValue here, boards [985]
+       2 stopped: TargetSelection on phase, OptionalCostChoice here, boards [10, 74]
+       1 stopped: TargetSelection on phase, OptionalCostChoice here, boards [1087]
+       4 stopped: TargetSelection on phase, OptionalCostChoice here, boards [1141, 1165, 1193, 1199]
+       2 stopped: TargetSelection on phase, OptionalCostChoice here, boards [1327, 1385]
+       3 stopped: TargetSelection on phase, OptionalCostChoice here, boards [1411, 1467, 1499]
+       2 stopped: TargetSelection on phase, OptionalCostChoice here, boards [1519, 1551]
+       1 stopped: TargetSelection on phase, OptionalCostChoice here, boards [1893]
+       3 stopped: TargetSelection on phase, OptionalCostChoice here, boards [1947, 1957, 1993]
+       1 stopped: TargetSelection on phase, OptionalCostChoice here, boards [196]
+       1 stopped: TargetSelection on phase, OptionalCostChoice here, boards [2881]
+       2 stopped: TargetSelection on phase, OptionalCostChoice here, boards [3257, 3291]
+       3 stopped: TargetSelection on phase, OptionalCostChoice here, boards [3315, 3341, 3389]
+       3 stopped: TargetSelection on phase, OptionalCostChoice here, boards [3423, 3445, 3443]
+       1 stopped: TargetSelection on phase, OptionalCostChoice here, boards [3541]
+       1 stopped: TargetSelection on phase, OptionalCostChoice here, boards [393]
+       1 stopped: TargetSelection on phase, OptionalCostChoice here, boards [492]
+       4 stopped: TargetSelection on phase, OptionalCostChoice here, boards [503, 515, 545, 576]
+       2 stopped: TargetSelection on phase, OptionalCostChoice here, boards [631, 671]
+       1 stopped: TargetSelection on phase, OptionalCostChoice here, boards [795]
+       2 stopped: TargetSelection on phase, OptionalCostChoice here, boards [821, 875]
+       2 stopped: TargetSelection on phase, OptionalCostChoice here, boards [907, 979]
+       1 stopped: TargetSelection on phase, Priority here, boards [3518]
+       1 stopped: TriggerTargetSelection on phase, AbilityModeChoice here, boards [352]
+       1 stopped: TriggerTargetSelection on phase, OrderTriggers here, boards [160]
+       1 stopped: TriggerTargetSelection on phase, OrderTriggers here, boards [541]
+       1 stopped: UnlessPayment on phase, DeclareAttackers here, boards [1129]
+       1 stopped: UnlessPayment on phase, DeclareAttackers here, boards [1503]
+       2 stopped: UnlessPayment on phase, DeclareAttackers here, boards [159, 191]
+       1 stopped: UnlessPayment on phase, DistributeAmong here, boards [848]
+       1 stopped: UnlessPayment on phase, Priority here, boards [1175]
+       2 stopped: UnlessPayment on phase, Priority here, boards [563, 591]
+       1 stopped: UnlessPayment on phase, Priority here, boards [605]
+       1 stopped: UnlessPayment on phase, Priority here, boards [869]
+       1 stopped: UnlessPaymentChooseCost on phase, Priority here, boards [601]
+       1 stopped: no common option at AssignCombatDamage, boards [465]
+       1 stopped: no common option at CategoryChoice, boards [324]
+       1 stopped: no common option at DiscardChoice, boards [1283]
+       1 stopped: no common option at DiscardChoice, boards [1468]
+       1 stopped: no common option at DiscardChoice, boards [1520]
+       1 stopped: no common option at DiscardChoice, boards [1912]
+       1 stopped: no common option at DiscardChoice, boards [19]
+       1 stopped: no common option at DiscardChoice, boards [2947]
+       2 stopped: no common option at DiscardChoice, boards [3215, 3223]
+       1 stopped: no common option at DiscardChoice, boards [383]
+       1 stopped: no common option at DiscardChoice, boards [510]
+       1 stopped: no common option at DiscardChoice, boards [759]
+       1 stopped: no common option at DiscardChoice, boards [882]
+       2 stopped: no common option at DiscardChoice, boards [965, 996]
+       1 stopped: no common option at DiscardToHandSize, boards [2812]
+       2 stopped: no common option at EffectZoneChoice, boards [1115, 1179]
+       2 stopped: no common option at EffectZoneChoice, boards [1212, 1280]
+       2 stopped: no common option at EffectZoneChoice, boards [1362, 1369]
+       1 stopped: no common option at EffectZoneChoice, boards [1548]
+       5 stopped: no common option at EffectZoneChoice, boards [16, 32, 54, 72, 95]
+       1 stopped: no common option at EffectZoneChoice, boards [165]
+       2 stopped: no common option at EffectZoneChoice, boards [1856, 1879]
+       2 stopped: no common option at EffectZoneChoice, boards [1921, 1995]
+       2 stopped: no common option at EffectZoneChoice, boards [248, 261]
+       1 stopped: no common option at EffectZoneChoice, boards [2879]
+       1 stopped: no common option at EffectZoneChoice, boards [2910]
+       3 stopped: no common option at EffectZoneChoice, boards [3211, 3217, 3287]
+       2 stopped: no common option at EffectZoneChoice, boards [328, 398]
+       3 stopped: no common option at EffectZoneChoice, boards [3428, 3444, 3468]
+       2 stopped: no common option at EffectZoneChoice, boards [3529, 3552]
+       2 stopped: no common option at EffectZoneChoice, boards [410, 497]
+       3 stopped: no common option at EffectZoneChoice, boards [547, 567, 582]
+       2 stopped: no common option at EffectZoneChoice, boards [648, 651]
+       1 stopped: no common option at EffectZoneChoice, boards [761]
+       1 stopped: no common option at EffectZoneChoice, boards [896]
+       3 stopped: no common option at EffectZoneChoice, boards [923, 933, 959]
+       2 stopped: no common option at OrderTriggers, boards [1071, 1074]
+       4 stopped: no common option at OrderTriggers, boards [1203, 1215, 1265, 1279]
+       1 stopped: no common option at OrderTriggers, boards [1372]
+       2 stopped: no common option at OrderTriggers, boards [1457, 1498]
+       1 stopped: no common option at OrderTriggers, boards [1517]
+       2 stopped: no common option at OrderTriggers, boards [217, 222]
+       2 stopped: no common option at OrderTriggers, boards [2859, 2866]
+       1 stopped: no common option at OrderTriggers, boards [3304]
+       2 stopped: no common option at OrderTriggers, boards [347, 379]
+       2 stopped: no common option at OrderTriggers, boards [3470, 3492]
+       1 stopped: no common option at OrderTriggers, boards [3545]
+       1 stopped: no common option at OrderTriggers, boards [405]
+       1 stopped: no common option at OrderTriggers, boards [667]
+       2 stopped: no common option at OrderTriggers, boards [752, 776]
+       1 stopped: no common option at OrderTriggers, boards [7]
+       1 stopped: no common option at OrderTriggers, boards [811]
+       5 stopped: no common option at OrderTriggers, boards [917, 949, 961, 957, 993]
+       2 stopped: no common option at SeparatePilesPartition, boards [1251, 1275]
+       2 stopped: no common option at SeparatePilesPartition, boards [1329, 1351]
+       1 stopped: no common option at SeparatePilesPartition, boards [1509]
+       1 stopped: no common option at SeparatePilesPartition, boards [3249]
+       2 stopped: no common option at SeparatePilesPartition, boards [3581, 3577]
+       1 stopped: no common option at SeparatePilesPartition, boards [447]
+       2 stopped: no common option at SeparatePilesPartition, boards [613, 681]
+       1 stopped: no common option at SeparatePilesPartition, boards [931]
+       1 stopped: no common option at TargetSelection, boards [1101]
+       1 stopped: no common option at TargetSelection, boards [1207]
+       1 stopped: no common option at TargetSelection, boards [1332]
+       1 stopped: no common option at TargetSelection, boards [1493]
+       1 stopped: no common option at TargetSelection, boards [454]
+       1 stopped: no common option at TargetSelection, boards [620]
+       1 stopped: no common option at TriggerTargetSelection, boards [1462]
+       1 stopped: not set up: no question at the end, boards [92]
+       8 stopped: not set up: not the same cards, boards [0, 14, 26, 35, 40]
+       5 stopped: not set up: not the same cards, boards [1016, 1028, 1039, 1070, 1072]
+       7 stopped: not set up: not the same cards, boards [105, 126, 132, 135, 150]
+       4 stopped: not set up: not the same cards, boards [1123, 1125, 1136, 1139]
+       5 stopped: not set up: not the same cards, boards [1245, 1248, 1249, 1269, 1291]
+       9 stopped: not set up: not the same cards, boards [1304, 1314, 1320, 1323, 1328]
+       7 stopped: not set up: not the same cards, boards [1400, 1413, 1421, 1433, 1445]
+       6 stopped: not set up: not the same cards, boards [1535, 1541, 1546, 1569, 1592]
+       8 stopped: not set up: not the same cards, boards [1803, 1827, 1851, 1853, 1870]
+       6 stopped: not set up: not the same cards, boards [1914, 1928, 1933, 1948, 1969]
+       4 stopped: not set up: not the same cards, boards [215, 225, 243, 288]
+       5 stopped: not set up: not the same cards, boards [2804, 2809, 2851, 2878, 2892]
+       2 stopped: not set up: not the same cards, boards [2919, 2931]
+       7 stopped: not set up: not the same cards, boards [300, 306, 307, 308, 323]
+       6 stopped: not set up: not the same cards, boards [3218, 3241, 3272, 3292, 3293]
+       7 stopped: not set up: not the same cards, boards [3307, 3326, 3355, 3362, 3367]
+       7 stopped: not set up: not the same cards, boards [3414, 3418, 3449, 3461, 3485]
+       7 stopped: not set up: not the same cards, boards [3511, 3517, 3531, 3556, 3569]
+       5 stopped: not set up: not the same cards, boards [408, 413, 420, 439, 491]
+       2 stopped: not set up: not the same cards, boards [586, 588]
+       5 stopped: not set up: not the same cards, boards [606, 658, 673, 680, 689]
+       7 stopped: not set up: not the same cards, boards [711, 719, 720, 747, 751]
+      11 stopped: not set up: not the same cards, boards [808, 830, 835, 837, 860]
+       4 stopped: not set up: not the same cards, boards [912, 937, 958, 982]
+       1 stopped: one is over: Ask(0), phase true, boards [189]
+       1 stopped: one is over: Ask(0), phase true, boards [336]
+       1 stopped: one is over: Ask(0), phase true, boards [3534]
+       1 stopped: one is over: Ask(0), phase true, boards [788]
+       1 stopped: one is over: Ask(1), phase true, boards [1276]
+       1 stopped: one is over: Ask(1), phase true, boards [1436]
+       1 stopped: one is over: Ask(1), phase true, boards [1504]
+       1 stopped: one is over: Ask(1), phase true, boards [25]
+       1 stopped: one is over: Ask(1), phase true, boards [2966]
+       1 stopped: one is over: Ask(1), phase true, boards [3213]
+       1 stopped: one is over: Ask(1), phase true, boards [3412]
+       1 stopped: one is over: Ask(1), phase true, boards [415]
+       1 stopped: one is over: Ask(1), phase true, boards [632]
+       1 stopped: one is over: Over(Some(0)), phase false, boards [1287]
+       1 stopped: one is over: Over(Some(0)), phase false, boards [1423]
+       1 stopped: one is over: Over(Some(0)), phase false, boards [1976]
+       2 stopped: one is over: Over(Some(0)), phase false, boards [238, 259]
+       2 stopped: one is over: Over(Some(0)), phase false, boards [524, 556]
+       1 stopped: one is over: Over(Some(0)), phase false, boards [951]
+       1 stopped: one is over: Over(Some(1)), phase false, boards [1285]
+       1 stopped: one is over: Over(Some(1)), phase false, boards [1491]
+       1 stopped: one is over: Over(Some(1)), phase false, boards [219]
+       2 stopped: one is over: Over(Some(1)), phase false, boards [2930, 2995]
+       1 stopped: one is over: Over(Some(1)), phase false, boards [3335]
+       1 stopped: one is over: Over(Some(1)), phase false, boards [3506]
+       1 stopped: parted: life, hands or the stack, boards [1022]
+       3 stopped: parted: life, hands or the stack, boards [1317, 1346, 1398]
+       1 stopped: parted: life, hands or the stack, boards [1403]
+       2 stopped: parted: life, hands or the stack, boards [1539, 1597]
+       1 stopped: parted: life, hands or the stack, boards [1816]
+       2 stopped: parted: life, hands or the stack, boards [1919, 1972]
+       2 stopped: parted: life, hands or the stack, boards [20, 55]
+       1 stopped: parted: life, hands or the stack, boards [282]
+       1 stopped: parted: life, hands or the stack, boards [2853]
+       1 stopped: parted: life, hands or the stack, boards [2981]
+       2 stopped: parted: life, hands or the stack, boards [3229, 3245]
+       1 stopped: parted: life, hands or the stack, boards [3303]
+       1 stopped: parted: life, hands or the stack, boards [3446]
+       2 stopped: parted: life, hands or the stack, boards [406, 451]
+       4 stopped: parted: life, hands or the stack, boards [533, 551, 587, 595]
+       2 stopped: parted: life, hands or the stack, boards [638, 695]
+       2 stopped: parted: life, hands or the stack, boards [714, 735]
+       3 stopped: parted: life, hands or the stack, boards [829, 838, 876]
+       2 stopped: parted: life, hands or the stack, boards [973, 997]
+       9 stopped: parted: others tapped for mana, boards [1001, 1007, 1027, 1042, 1057]
+      15 stopped: parted: others tapped for mana, boards [109, 123, 125, 131, 144]
+      17 stopped: parted: others tapped for mana, boards [1106, 1107, 1105, 1120, 1130]
+      12 stopped: parted: others tapped for mana, boards [1208, 1209, 1211, 1217, 1219]
+       7 stopped: parted: others tapped for mana, boards [1311, 1344, 1357, 1367, 1380]
+       9 stopped: parted: others tapped for mana, boards [1404, 1417, 1426, 1434, 1407]
+      12 stopped: parted: others tapped for mana, boards [15, 22, 27, 28, 44]
+      13 stopped: parted: others tapped for mana, boards [1505, 1508, 1511, 1526, 1528]
+      10 stopped: parted: others tapped for mana, boards [1806, 1817, 1839, 1852, 1854]
+       8 stopped: parted: others tapped for mana, boards [1901, 1913, 1926, 1934, 1936]
+      11 stopped: parted: others tapped for mana, boards [203, 211, 220, 224, 228]
+      10 stopped: parted: others tapped for mana, boards [2801, 2808, 2815, 2827, 2833]
+      13 stopped: parted: others tapped for mana, boards [2902, 2905, 2909, 2913, 2915]
+      11 stopped: parted: others tapped for mana, boards [302, 311, 313, 327, 339]
+      10 stopped: parted: others tapped for mana, boards [3205, 3209, 3212, 3219, 3231]
+      13 stopped: parted: others tapped for mana, boards [3319, 3324, 3325, 3332, 3339]
+      18 stopped: parted: others tapped for mana, boards [3402, 3401, 3405, 3407, 3410]
+       6 stopped: parted: others tapped for mana, boards [3516, 3562, 3565, 3566, 3585]
+      12 stopped: parted: others tapped for mana, boards [400, 414, 418, 419, 422]
+      13 stopped: parted: others tapped for mana, boards [506, 511, 512, 514, 519]
+      16 stopped: parted: others tapped for mana, boards [602, 609, 614, 618, 624]
+      13 stopped: parted: others tapped for mana, boards [725, 738, 741, 743, 755]
+      10 stopped: parted: others tapped for mana, boards [806, 823, 827, 836, 844]
+      14 stopped: parted: others tapped for mana, boards [903, 914, 921, 924, 930]
+       4 stopped: parted: the table, boards [1017, 1077, 1093, 1095]
+       3 stopped: parted: the table, boards [1103, 1168, 1176]
+       2 stopped: parted: the table, boards [1236, 1257]
+       1 stopped: parted: the table, boards [1355]
+       3 stopped: parted: the table, boards [1463, 1471, 1488]
+       1 stopped: parted: the table, boards [1591]
+       2 stopped: parted: the table, boards [161, 198]
+       2 stopped: parted: the table, boards [1885, 1895]
+       4 stopped: parted: the table, boards [1925, 1962, 1987, 1999]
+       1 stopped: parted: the table, boards [2838]
+       2 stopped: parted: the table, boards [285, 294]
+       2 stopped: parted: the table, boards [2933, 2989]
+       1 stopped: parted: the table, boards [3288]
+       3 stopped: parted: the table, boards [3317, 3352, 3371]
+       1 stopped: parted: the table, boards [333]
+       1 stopped: parted: the table, boards [3526]
+       2 stopped: parted: the table, boards [473, 477]
+       3 stopped: parted: the table, boards [5, 59, 73]
+       2 stopped: parted: the table, boards [531, 589]
+       1 stopped: parted: the table, boards [642]
+       1 stopped: parted: the table, boards [793]
+       3 stopped: parted: the table, boards [853, 857, 888]
+       1 stopped: parted: the table, boards [935]
+       2 stopped: parted: what an Aura or Equipment is on, boards [1345, 1368]
+       1 stopped: parted: what an Aura or Equipment is on, boards [1558]
+       1 stopped: parted: what an Aura or Equipment is on, boards [2871]
+       1 stopped: parted: what an Aura or Equipment is on, boards [3476]
+       3 stopped: parted: what an Aura or Equipment is on, boards [3524, 3532, 3595]
+       2 stopped: parted: what an Aura or Equipment is on, boards [505, 593]
+       1 stopped: phase refuses a declaration: InvalidAction, boards [1254]
+       1 stopped: phase refuses a declaration: InvalidAction, boards [256]
+       1 stopped: phase refuses a declaration: InvalidAction, boards [2926]
+       2 stopped: phase refuses a declaration: InvalidAction, boards [38, 76]
+       1 stopped: phase: mana_payment, boards [110]
+       1 stopped: phase: mana_payment, boards [2991]
+       1 stopped: phase: payment_mode, boards [1040]
+       1 stopped: phase: payment_mode, boards [1114]
+       1 stopped: phase: payment_mode, boards [1255]
+       3 stopped: phase: payment_mode, boards [1325, 1338, 1363]
+       3 stopped: phase: payment_mode, boards [1406, 1428, 1458]
+       1 stopped: phase: payment_mode, boards [141]
+       1 stopped: phase: payment_mode, boards [1909]
+       2 stopped: phase: payment_mode, boards [2814, 2870]
+       2 stopped: phase: payment_mode, boards [2929, 2973]
+       2 stopped: phase: payment_mode, boards [3404, 3429]
+       2 stopped: phase: payment_mode, boards [603, 657]
+       1 stopped: phase: payment_mode, boards [63]
+       2 stopped: phase: payment_mode, boards [710, 749]
+      10 stopped: phase: unknown, boards [1015, 1021, 1024, 1026, 1056]
+       2 stopped: phase: unknown, boards [104, 117]
+       2 stopped: phase: unknown, boards [1151, 1169]
+       7 stopped: phase: unknown, boards [1200, 1247, 1261, 1271, 1277]
+       1 stopped: phase: unknown, boards [1381]
+       3 stopped: phase: unknown, boards [1437, 1446, 1466]
+       5 stopped: phase: unknown, boards [1553, 1573, 1583, 1588, 1590]
+       4 stopped: phase: unknown, boards [1834, 1861, 1867, 1898]
+       1 stopped: phase: unknown, boards [1955]
+       4 stopped: phase: unknown, boards [226, 234, 262, 265]
+       4 stopped: phase: unknown, boards [2805, 2835, 2877, 2885]
+       4 stopped: phase: unknown, boards [2900, 2960, 2961, 2964]
+       2 stopped: phase: unknown, boards [305, 369]
+       3 stopped: phase: unknown, boards [3203, 3244, 3269]
+       4 stopped: phase: unknown, boards [3343, 3372, 3377, 3397]
+       9 stopped: phase: unknown, boards [3409, 3413, 3434, 3437, 3451]
+       3 stopped: phase: unknown, boards [3520, 3553, 3561]
+       2 stopped: phase: unknown, boards [431, 442]
+       3 stopped: phase: unknown, boards [57, 77, 83]
+       2 stopped: phase: unknown, boards [570, 585]
+       7 stopped: phase: unknown, boards [611, 635, 643, 661, 679]
+       6 stopped: phase: unknown, boards [709, 721, 723, 777, 780]
+       2 stopped: phase: unknown, boards [847, 871]
+       1 stopped: phase: unknown, boards [956]
+      60 stopped: the end, or 40 questions, boards [1000, 1002, 1004, 1005, 1006]
+      58 stopped: the end, or 40 questions, boards [101, 107, 108, 102, 112]
+      57 stopped: the end, or 40 questions, boards [1100, 1102, 1104, 1108, 1109]
+      49 stopped: the end, or 40 questions, boards [1202, 1204, 1206, 1205, 1210]
+      57 stopped: the end, or 40 questions, boards [1300, 1302, 1303, 1305, 1306]
+      59 stopped: the end, or 40 questions, boards [1401, 1405, 1408, 1409, 1410]
+      58 stopped: the end, or 40 questions, boards [1500, 1502, 1501, 1506, 1510]
+      67 stopped: the end, or 40 questions, boards [1800, 1802, 1804, 1805, 1807]
+      62 stopped: the end, or 40 questions, boards [1902, 1900, 1904, 1905, 1906]
+      46 stopped: the end, or 40 questions, boards [2, 4, 6, 8, 1]
+      59 stopped: the end, or 40 questions, boards [200, 202, 201, 204, 206]
+      67 stopped: the end, or 40 questions, boards [2800, 2802, 2803, 2806, 2810]
+      61 stopped: the end, or 40 questions, boards [2901, 2904, 2906, 2908, 2907]
+      59 stopped: the end, or 40 questions, boards [303, 309, 310, 312, 314]
+      58 stopped: the end, or 40 questions, boards [3200, 3202, 3201, 3206, 3208]
+      60 stopped: the end, or 40 questions, boards [3300, 3302, 3301, 3306, 3308]
+      51 stopped: the end, or 40 questions, boards [3400, 3406, 3408, 3403, 3416]
+      65 stopped: the end, or 40 questions, boards [3501, 3500, 3502, 3504, 3503]
+      55 stopped: the end, or 40 questions, boards [402, 403, 407, 409, 412]
+      54 stopped: the end, or 40 questions, boards [501, 502, 500, 508, 513]
+      52 stopped: the end, or 40 questions, boards [600, 604, 607, 608, 610]
+      53 stopped: the end, or 40 questions, boards [700, 702, 701, 705, 706]
+      59 stopped: the end, or 40 questions, boards [801, 802, 800, 804, 805]
+      55 stopped: the end, or 40 questions, boards [900, 902, 901, 904, 905]
+     646 wins true
+537  fact: wins unless answered
+104  fact: wins surely
+3415  fact: does nothing
+1  fact: wins by luck
+
+# the options cut short by the budget that differ in a fact or have an outcome on one side only
+board 53, PreCombatMain Priority, ActivateAbility: ability_index=0, Hungry Ghoul: ["only here"] after CastSpell: Bigfin Bouncer, type=Auto; CastSpell: Herald of Eternal Dawn, type=Auto; PassPriority
+    phase None
+    here  Some(Outcome { wins: false, nothing: false, effect: None, best: -41.0, board: -41.0, gains: false, paid: true, complete: false })
+board 53, PreCombatMain Priority, ActivateAbility: ability_index=0, Hungry Ghoul: ["only here"] after CastSpell: Bigfin Bouncer, type=Auto; CastSpell: Herald of Eternal Dawn, type=Auto; PassPriority; ActivateAbility: ability_index=0, Youthful Valkyrie
+    phase None
+    here  Some(Outcome { wins: false, nothing: false, effect: None, best: -41.0, board: -41.0, gains: true, paid: true, complete: false })
+board 175, PreCombatMain Priority, CastSpell: Divine Resilience, type=Auto: ["only here"] after CastSpell: Celestial Armor, type=Auto
+    phase None
+    here  Some(Outcome { wins: false, nothing: false, effect: None, best: -2.0, board: -2.0, gains: true, paid: true, complete: false })
+board 175, PreCombatMain Priority, CastSpell: Divine Resilience, type=Auto: ["only here"] after CastSpell: Celestial Armor, type=Auto; PassPriority
+    phase None
+    here  Some(Outcome { wins: false, nothing: false, effect: None, best: 2.5, board: 2.5, gains: true, paid: true, complete: false })
+board 1253, PreCombatMain Priority, CastSpell: Bulk Up, type=Auto: ["only here"] after ChooseTarget: Squad Rallier; PassPriority; CastSpell: Embercleave, type=Auto; SelectModes: indices=1
+    phase None
+    here  Some(Outcome { wins: false, nothing: false, effect: None, best: 3.5, board: 3.5, gains: true, paid: true, complete: false })
+board 1403, DeclareAttackers TargetSelection, ChooseTarget: Elvish Regrower: ["only here"] after PassPriority; DeclareAttackers; CastSpell: Icewind Elemental, type=Auto; CastSpell: Self-Reflection, type=Auto
+    phase None
+    here  Some(Outcome { wins: false, nothing: false, effect: None, best: 17.5, board: 17.5, gains: true, paid: true, complete: false })
+board 1403, DeclareAttackers TargetSelection, ChooseTarget: Kykar, Zephyr Awakener: ["only here"] after PassPriority; DeclareAttackers; CastSpell: Icewind Elemental, type=Auto; CastSpell: Self-Reflection, type=Auto
+    phase None
+    here  Some(Outcome { wins: false, nothing: false, effect: None, best: 26.5, board: 26.5, gains: true, paid: true, complete: false })
+board 1811, PreCombatMain Priority, CastSpell: Arcane Epiphany, type=Auto: ["only here"] after CastSpell: Electroduplicate, type=Auto; ChooseTarget: Curator of Destinies
+    phase None
+    here  Some(Outcome { wins: false, nothing: false, effect: None, best: 46.5, board: 38.5, gains: true, paid: true, complete: false })
+board 1921, PreCombatMain Priority, ActivateAbility: ability_index=1, Liliana, Dreadhorde General: ["only on phase"] after 
+    phase Some(Outcome { wins: false, nothing: false, effect: Seen, best: 22.0, board: 14.0, gains: true, paid: true, complete: false })
+    here  None
+board 2807, PreCombatMain Priority, CastSpell: Thrill of Possibility, type=Auto: ["only on phase"] after CastSpell: Soul-Shackled Zombie, type=Auto
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: 11.5, board: 7.5, gains: true, paid: true, complete: false })
+    here  None
+board 2807, PreCombatMain Priority, CastSpell: Fleeting Distraction, type=Auto: ["only on phase"] after CastSpell: Soul-Shackled Zombie, type=Auto; CastSpell: Thrill of Possibility, type=Auto; SelectCards: Curator of Destinies
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: -7.5, board: -8.5, gains: true, paid: true, complete: false })
+    here  None
+board 2807, PreCombatMain Priority, ActivateAbility: ability_index=0, Sphinx's Tutelage: ["only on phase"] after CastSpell: Soul-Shackled Zombie, type=Auto; CastSpell: Thrill of Possibility, type=Auto; SelectCards: Curator of Destinies
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: -10.5, board: -7.5, gains: true, paid: true, complete: false })
+    here  None
+board 2807, PreCombatMain TargetSelection, ChooseTarget: Swiftblade Vindicator: ["only on phase"] after CastSpell: Thrill of Possibility, type=Auto; SelectCards: Curator of Destinies; PassPriority; CastSpell: Fleeting Distraction, type=Auto
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: 8.5, board: 8.5, gains: true, paid: true, complete: false })
+    here  None
+board 2807, PreCombatMain TargetSelection, ChooseTarget: Billowing Shriekmass: ["only on phase"] after CastSpell: Thrill of Possibility, type=Auto; SelectCards: Curator of Destinies; PassPriority; CastSpell: Fleeting Distraction, type=Auto
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: 8.5, board: 8.5, gains: true, paid: true, complete: false })
+    here  None
+board 2807, PreCombatMain TargetSelection, ChooseTarget: Ambush Wolf: ["only on phase"] after CastSpell: Thrill of Possibility, type=Auto; SelectCards: Curator of Destinies; PassPriority; CastSpell: Fleeting Distraction, type=Auto
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: 8.5, board: 8.5, gains: true, paid: true, complete: false })
+    here  None
+board 2807, PreCombatMain TargetSelection, ChooseTarget: Resolute Reinforcements: ["only on phase"] after CastSpell: Thrill of Possibility, type=Auto; SelectCards: Curator of Destinies; PassPriority; CastSpell: Fleeting Distraction, type=Auto
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: 8.5, board: 8.5, gains: true, paid: true, complete: false })
+    here  None
+board 2807, PreCombatMain TargetSelection, ChooseTarget: Erudite Wizard: ["only on phase"] after CastSpell: Thrill of Possibility, type=Auto; SelectCards: Curator of Destinies; PassPriority; CastSpell: Fleeting Distraction, type=Auto
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: 6.5, board: 6.5, gains: true, paid: true, complete: false })
+    here  None
+board 2807, PreCombatMain TargetSelection, ChooseTarget: Infestation Sage: ["only on phase"] after CastSpell: Thrill of Possibility, type=Auto; SelectCards: Curator of Destinies; PassPriority; CastSpell: Fleeting Distraction, type=Auto
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: 6.5, board: 6.5, gains: true, paid: true, complete: false })
+    here  None
+board 2807, PreCombatMain TargetSelection, ChooseTarget: Courageous Goblin: ["only on phase"] after CastSpell: Thrill of Possibility, type=Auto; SelectCards: Curator of Destinies; PassPriority; CastSpell: Fleeting Distraction, type=Auto
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: 6.5, board: 6.5, gains: true, paid: true, complete: false })
+    here  None
+board 2807, PreCombatMain TargetSelection, ChooseTarget: Micromancer: ["only on phase"] after CastSpell: Thrill of Possibility, type=Auto; SelectCards: Curator of Destinies; PassPriority; CastSpell: Fleeting Distraction, type=Auto
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: 6.5, board: 6.5, gains: true, paid: true, complete: false })
+    here  None
+board 2807, PreCombatMain Priority, CastSpell: Snakeskin Veil, type=Auto: ["only on phase"] after ChooseTarget: Courageous Goblin; PassPriority; ActivateAbility: ability_index=0, Sphinx's Tutelage; PassPriority
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: 13.5, board: 9.5, gains: true, paid: true, complete: false })
+    here  None
+board 2807, PreCombatMain Priority, CastSpell: Snakeskin Veil, type=Auto: ["only on phase"] after ActivateAbility: ability_index=0, Sphinx's Tutelage; PassPriority; PassPriority; SelectCards: Meteor Golem
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: 12.5, board: 8.5, gains: true, paid: true, complete: false })
+    here  None
+board 2807, PreCombatMain Priority, PassPriority: ["only on phase"] after PassPriority; PassPriority; SelectCards: Meteor Golem; PassPriority
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: -8.0, board: -6.5, gains: true, paid: false, complete: false })
+    here  None
+board 2807, PreCombatMain Priority, CastSpell: Fleeting Distraction, type=Auto: ["only on phase"] after PassPriority; PassPriority; SelectCards: Meteor Golem; PassPriority
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: -5.5, board: -9.5, gains: true, paid: true, complete: false })
+    here  None
+board 2807, PreCombatMain Priority, ActivateAbility: ability_index=0, Sphinx's Tutelage: ["only on phase"] after PassPriority; PassPriority; SelectCards: Meteor Golem; PassPriority
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: -8.5, board: -8.5, gains: true, paid: true, complete: false })
+    here  None
+board 2807, PreCombatMain Priority, CastSpell: Fleeting Distraction, type=Auto: ["only on phase"] after SelectCards: Meteor Golem; PassPriority; PassPriority; PassPriority
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: -5.0, board: -7.5, gains: true, paid: true, complete: false })
+    here  None
+board 2807, PreCombatMain Priority, ActivateAbility: ability_index=0, Sphinx's Tutelage: ["only on phase"] after SelectCards: Meteor Golem; PassPriority; PassPriority; PassPriority
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: -8.0, board: -6.5, gains: true, paid: true, complete: false })
+    here  None
+board 2997, PreCombatMain Priority, ActivateAbility: ability_index=0, Loot, Exuberant Explorer: ["only on phase"] after PassPriority; CastSpell: Heraldic Banner, type=Auto; CastSpell: Brazen Scourge, type=Auto; CastSpell: Frenzied Goblin, type=Auto
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: -23.5, board: -22.0, gains: true, paid: true, complete: false })
+    here  None
+board 3443, PreCombatMain ChooseXValue, ChooseX: value=9: ["only on phase"] after PlayLand: Thornwood Falls; PassPriority; CastSpell: Genesis Wave, type=Auto
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: 10.0, board: 10.0, gains: true, paid: true, complete: false })
+    here  None
+board 3443, PreCombatMain ChooseXValue, ChooseX: value=10: ["only on phase"] after PlayLand: Thornwood Falls; PassPriority; CastSpell: Genesis Wave, type=Auto
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: 10.0, board: 10.0, gains: true, paid: true, complete: false })
+    here  None
+board 3443, PreCombatMain ChooseXValue, ChooseX: value=11: ["only on phase"] after PlayLand: Thornwood Falls; PassPriority; CastSpell: Genesis Wave, type=Auto
+    phase Some(Outcome { wins: false, nothing: false, effect: None, best: 10.0, board: 10.0, gains: true, paid: true, complete: false })
+    here  None
+board 3599, PreCombatMain Priority, CastSpell: Nine-Lives Familiar, type=Auto: ["only here"] after 
+    phase None
+    here  Some(Outcome { wins: false, nothing: false, effect: Seen, best: 32.5, board: 32.5, gains: true, paid: true, complete: false })
+board 583, PreCombatMain Priority, CastSpell: Day of Judgment, type=Auto: ["only on phase"] after PlayLand: Evolving Wilds
+    phase Some(Outcome { wins: false, nothing: false, effect: Seen, best: 17.5, board: 5.5, gains: true, paid: true, complete: false })
+    here  None
