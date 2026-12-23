@@ -43,6 +43,7 @@ use selfplay::cli::Agent;
 use selfplay::game::Game;
 
 use crate::act::Act;
+use crate::encode::Decision;
 use crate::game::{AkyGame, Clock};
 use crate::speed::mix;
 use crate::support::Inputs;
@@ -441,6 +442,13 @@ impl Room {
     }
 }
 
+/// Whether an option could still get a place. The floor takes options off and frees theirs, so
+/// this looks at the decision as it was before.
+fn places_free(d: &Decision) -> bool {
+    let before = Decision::new(std::sync::Arc::clone(&d.view), d.mode, d.step.clone());
+    !(1..N_POS as u16).all(|id| before.ids.contains(&id))
+}
+
 /// One game: at every decision two or more different options, a view without faults and
 /// the seat that is to move; no spell whose cast leads back to where it began (the engine
 /// offered one that can't be cast, and took it back); at the end a result, and no note but
@@ -473,7 +481,7 @@ pub fn sound(deal: u64, players: [&Agent<AkyGame>; 2]) -> (Sound, Result<(), Str
             Some(format!("the options {legal:?}"))
         } else if g.mover() != Some(seat) || d.view.me != seat {
             Some(format!("seat {seat} is asked, but {:?} is to move and seat {} looks", g.mover(), d.view.me))
-        } else if d.unnamed > 0 && !(1..N_POS as u16).all(|id| d.ids.contains(&id) || d.mode == mtg_ai::combat::FLOOR) {
+        } else if d.unnamed > 0 && places_free(d) {
             Some(format!("{} options without an id, and places are free: {:?}", d.unnamed, d.ids))
         } else {
             d.view.faults().first().cloned()
