@@ -476,10 +476,18 @@ pub fn sound(deal: u64, players: [&Agent<AkyGame>; 2]) -> (Sound, Result<(), Str
 }
 
 /// The notes that tell of a fault: not that a limit was met, nor that a crowded board had
-/// more options than places. Both are counted where they are left out here.
+/// more options than places. Both are counted where they are left out here. In the worlds of
+/// a search neither is a fault either.
 fn faulty(notes: &[String]) -> Vec<&String> {
-    let kind = |n: &String| serde_json::from_str::<serde_json::Value>(n).ok().and_then(|n| Some(n["kind"].as_str()?.to_string()));
-    notes.iter().filter(|n| !kind(n).is_some_and(|k| k.ends_with("_cap") || k == "unnamed")).collect()
+    let fine = |k: &str| k.ends_with("_cap") || k.starts_with("unnamed");
+    notes.iter().filter(|n| {
+        let Ok(n) = serde_json::from_str::<serde_json::Value>(n) else { return true };
+        match (n["kind"].as_str(), n["seen"].as_object()) {
+            (Some("worlds"), Some(seen)) => !seen.keys().all(|k| fine(k)),
+            (Some(kind), _) => !fine(kind),
+            _ => true,
+        }
+    }).collect()
 }
 
 /// `check leaks` and `check replay`: limits met, and boards with more options than places,
@@ -1116,6 +1124,10 @@ mod tests {
         let notes: Vec<String> = ["object_cap", "unnamed", "panic", "unknown_question"].iter().map(|k| serde_json::json!({"kind": k, "text": "step_cap"}).to_string()).chain(["no JSON _cap\"".into()]).collect();
         assert_eq!(faulty(&notes), [&notes[2], &notes[3], &notes[4]]);
         assert!(faulty(&notes[..2]).is_empty());
+        // The same in the worlds of a search.
+        let worlds = |seen: &[&str]| vec![serde_json::json!({"kind": "worlds", "seen": seen.iter().map(|k| (k.to_string(), 1.into())).collect::<serde_json::Map<_, _>>()}).to_string()];
+        assert!(faulty(&worlds(&["object_cap", "unnamed: Priority"])).is_empty());
+        assert_eq!(faulty(&worlds(&["object_cap", "panic: step_cap here"])).len(), 1);
         assert!(too_many_limits(0, 10).is_none() && too_many_limits(1, 101).is_none() && too_many_limits(1, 100).is_some());
     }
 

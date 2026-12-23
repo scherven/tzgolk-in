@@ -113,6 +113,7 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
 - `check games --a X --b Y --engine aky|phase` lays the same players in both engines side by side. Read it with two things in mind: phase counts a cast when it begins, so `random` players, who take casts back, seem to cast more (`quick_not_taken_back` is the number to compare); and phase asks who starts (`a_starts`).
 - `check show --seed N --a X --b Y` prints a game in words; `check sound` names a failed game's number and players, and where the first unknown question came up.
 - `check sound` fails for an option without an id only while a place is free. On boards with more than 63 targets options have no place, on phase neither: counted (`unnamed`, `games_unnamed`), noted in the game, no fault. Limits met are counted too, and are a fault from one game in 100. `leaks` and `replay` go by the same rule.
+- A search throws its worlds away, notes and all. What goes wrong in one (a panic, a limit, a refused move, trouble of the floor, an unknown question) is told in the closing note "worlds" of the game it was dealt from. The game itself isn't cut off by it: `model_tests.cut_off` doesn't count it.
 - `check sound` must be clean. Run Away Together, once cast without two legal targets, is only offered with them on the merged engine.
 
 **W5 Look-ahead**: `floor/lookahead.rs`
@@ -137,7 +138,7 @@ How they come together: W1 and W3 give views of positions; with W2 their inputs;
 - Decks with a card the engine lacks are left out, and the program says which cards (`game::decks`). To compare with `mtg-play` deal by deal, first make a deck file without them: `aky-play decks IN OUT`.
 - The order of a cast's questions is the engine's: kicker and extra costs before targets. The net was trained with phase's order; its inputs at these questions are the same but for the order.
 - Seats in modes 0, 2 and 3 (phase's list, phase's planner, phase's AI) are refused with an explanation. `bot:heuristic` and `random` are asked one creature at a time here, but choose whole attacks and blocks from phase's list in `mtg-play`: don't compare those two between the programs without allowing for that.
-- `MTG_FLOOR_QUICK` is ignored (the program says so). `MTG_GUESS_DECKS` and `MTG_CARDS_DIR` stop the program.
+- `MTG_FLOOR_QUICK`, `MTG_FLOOR_RESPONSES`, `MTG_CHECK_TARGETS`, `MTG_MAX_GAME_SECS` and `MTG_MAX_THINKING_SECS` are ignored (the program says so). `MTG_GUESS_DECKS` and `MTG_CARDS_DIR` stop the program.
 
 ## What a program is built from
 

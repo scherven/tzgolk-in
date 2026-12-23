@@ -35,8 +35,17 @@ fn main() {
             die(&format!("unset {variable}: {why}"));
         }
     }
-    if std::env::var_os("MTG_FLOOR_QUICK").is_some_and(|v| v != "0") {
-        eprintln!("aky-play: MTG_FLOOR_QUICK is ignored: the floor always looks ahead in full here");
+    // These would change `mtg-play` and do nothing here.
+    for (variable, why) in [
+        ("MTG_FLOOR_QUICK", "the floor always looks ahead in full here"),
+        ("MTG_FLOOR_RESPONSES", "how far the floor looks ahead is fixed here"),
+        ("MTG_CHECK_TARGETS", "only targets that can be chosen are listed here"),
+        ("MTG_MAX_GAME_SECS", "the limits are counts here, not seconds"),
+        ("MTG_MAX_THINKING_SECS", "the limits are counts here, not seconds"),
+    ] {
+        if std::env::var_os(variable).is_some_and(|v| !v.is_empty() && v != "0") {
+            eprintln!("aky-play: {variable} is ignored: {why}");
+        }
     }
     let _ = mtg_ai::ctx::ctx();
     match command {
