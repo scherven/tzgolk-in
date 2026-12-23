@@ -146,7 +146,7 @@ impl Decision {
             // An attack names the creature asked about, a block the attacker.
             Some(d) => d.options().iter().for_each(|to| {
                 let about = match to {
-                    To::Stay => None,
+                    To::Stay | To::Steps | To::Set(_) => None,
                     To::Attack(_) => d.asked().map(|x| (steps::id(x), kind::ATTACK)),
                     To::Block(a) => Some((steps::id(*a), kind::BLOCK)),
                 };
@@ -214,7 +214,7 @@ impl Decision {
             Options::Steps(d, to) => {
                 row[if d.is_block() { group::BLOCK } else { group::ATTACK }] = 1;
                 row[LISTED_ACT..ADVICE_AT].copy_from_slice(&d.facts(to[i]));
-                d.asked().filter(|_| to[i] != To::Stay).map(steps::id)
+                d.asked().filter(|_| matches!(to[i], To::Attack(_) | To::Block(_))).map(steps::id)
             }
         };
         let card = primary.and_then(|id| v.obj(id));

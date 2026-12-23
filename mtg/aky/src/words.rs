@@ -110,6 +110,9 @@ pub fn option(d: &Decision, i: usize) -> String {
         To::Attack(T::Player(_)) => format!("{x} attacks"),
         To::Attack(T::Planeswalker(t) | T::Battle(t)) => format!("{x} attacks {}", name(t)),
         To::Block(a) => format!("{x} blocks {}", name(a)),
+        // The menu of whole attacks is phase's seat mode 5, which isn't played here.
+        To::Steps => "attack one at a time".into(),
+        To::Set(slot) => format!("attack set {slot}"),
     }
 }
 

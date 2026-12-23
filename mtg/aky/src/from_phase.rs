@@ -300,7 +300,7 @@ fn declare(p: &Prompt) -> Result<Declare, String> {
     let ask = |t: &To| match t {
         To::Attack(t) => at(t),
         To::Block(a) => Some(id(*a)),
-        To::Stay => unreachable!("a prompt lists what a creature may do besides staying"),
+        To::Stay | To::Steps | To::Set(_) => unreachable!("a prompt lists what a creature may do besides staying"),
     };
     let mut needs: Vec<(Id, u32)> = p.needs.iter().filter(|(_, n)| **n != 1).map(|(a, n)| (id(*a), *n)).collect();
     needs.sort();
