@@ -23,9 +23,9 @@ game = all of it as selfplay::Game;  puzzle, check and bin/aky-play use game
 | `waiting.rs`, `names.rs` | phase's question names with their bytes; card names with vocabulary id and features | done |
 | `eng.rs` | the one door to our patches of the engine; only `deal` still ends in `missing(..)` | done, `deal` W3 |
 | `differences.rs` | the deliberate differences in options, by name; brings a view from phase to what ours must be (tests only) | done |
-| `cards.rs` | tables per card and ability, made at the start | W1 |
-| `from_aky.rs` | engine to `View` | W1 |
-| `support.rs` | positions for tests in both engines, the pairing of card numbers, moves in words; all inputs of a decision to compare (`Inputs`); golden lines | our side and `Golden::of` done; phase's W1 |
+| `cards.rs` | tables per card and ability, made at the start | done |
+| `from_aky.rs` | engine to `View`: `view` from the layer; `read` with the question's name and options given | done; through the layer not run yet |
+| `support.rs` | positions for tests in both engines, the pairing of card numbers, moves in words; all inputs of a decision to compare (`Inputs`); golden lines | done; `support/there.rs` is phase's side |
 | `from_phase.rs` | phase to `View`, for tests only | done |
 | `encode.rs`, `answers.rs`, `heuristic.rs`, `steps.rs` | `View` to bytes, ids, rows; combat one creature at a time | done |
 | `check_encoder.rs` | `check encoder` and `check golden`: phase's games, its inputs against ours | done |
@@ -72,7 +72,14 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
 
 **W1 Reader**: `cards.rs`, `from_aky.rs`, `Position::phase_start`, `phase_play` in `support.rs`, `tests/positions.json`
 - Read: inputs 2, 3, 4.1; engine-state 2, 3; combat 5; patches 1, 2, 4.
-- Accepted: `tests/reader.rs`: every position equal field by field in both engines but for the differences it names, nothing hidden in a view. `positions.json` reaches every question kind (`tests/positions.rs` proves it on the bare engine, now); what phase calls each question (`asks`) and in which order it asks (`there`) was written from the notes and has yet to be shown on phase: where a position is wrong there, correct the position, not the comparison. Ability numbers equal phase's for every FDN card (test `ability_numbers`, to write).
+- Accepted: `tests/reader.rs`: every position equal field by field in both engines but for the differences it names, nothing hidden in a view. Where a position is wrong on phase, correct the position, not the comparison. Ability numbers equal phase's for every FDN card.
+- **State: written; two of its acceptance tests wait for W3.** `both_engines_give_the_same_view` and `a_view_holds_nothing_hidden` go through the layer and stop at its `todo!`. Everything that doesn't need the layer passes:
+  - `tests/reader.rs`: phase asks what each of the 74 positions with a phase side says; all 74 views are equal (`the_reader_alone_sees_what_phase_shows`). There the question's name, the options, the mulligans and `ask.before` come from phase, so those four are proved only once the layer gives them. `the_reader_alone_sees_nothing_hidden`: 380 worlds from `Engine::deal`, no view changed (few have hidden cards, so the hand changed in 14 only; the boards below are the strong test).
+  - `tests/tables.rs`: 285 cards equal in play, hand, graveyard and exile; 228 abilities have phase's number. One card is named as different: Quilled Greatwurm's `usable_there`.
+  - `tests/boards.rs`: 3,000 crowded boards of random cards, at the main phase, attack, block and after: no difference. 4,000 boards on which seat 0 casts its hand: 27,600 views at 21 kinds of question, no difference; a world dealt at each, 20,559 with another hand, and no view changed. By default each does 300 boards. 2,513 of the 4,000 came to their end; the others stopped where the engines ask different things, counted by reason in the output.
+  - `tests/reading.rs`: 200 random whole games, 27,207 questions, no fault. 2.9 us a view (target 3), and 0.5 us for `shown`, on a busy Mac.
+- What the comparison of boards leaves out, each counted in its output: which of several mana sources a cost taps (14% of the views: the engine doesn't follow phase's order yet), a Treasure spent in one engine only, the order of a library after a shuffle, one player able to respond in only one engine, two cards of one name to cast. Three boards of 4,000 differ by rules: phase brings creatures in untapped under Authority of the Consuls when they come from its player's own graveyard, and keeps Embercleave's bonus on a creature that gained protection from red; Antikythera mills Progenitus one card at a time (accepted).
+- For W3: the engine asks for Flamewake Phoenix's {R} even if it can't be paid, phase doesn't; the engine always asks how an attacker with several blockers splits its damage, phase only where there is a choice.
 
 **W2 Encoder**: `from_phase.rs`, `encode.rs`, `answers.rs`, `heuristic.rs`, `steps.rs`
 - Read: inputs 4 to 8; combat 2 to 4, 6.4. Needs no Antikythera.
@@ -141,6 +148,8 @@ cargo test --release -p mtg-aky -j 5      # what needs no data, the positions on
 export MTG_FORMAT=set:FDN MTG_HUMAN_DECKS=$PWD/data.nosync/human/fdn-decks.jsonl
 export MTG_DECK_MODEL=$PWD/data.nosync/human/fdn-deck-model.json
 cargo test --release -p mtg-aky -j 5 --test reader -- --include-ignored
+cargo test --release -p mtg-aky -j 5 --test tables --test reading -- --include-ignored
+BOARDS=4000 cargo test --release -p mtg-aky -j 5 --test boards -- --include-ignored --nocapture
 target.nosync/release/aky-play check golden --games 400         # makes tests/golden/encoder.jsonl, which isn't in git
 cargo test --release -p mtg-aky -j 5 --test encoder -- --include-ignored
 target.nosync/release/aky-play check encoder --games 2000      # the large runs: see check.rs
@@ -168,4 +177,8 @@ For whoever read it before 2026-12-22, 17:00:
 - `layer.rs`: a look-ahead copy (`look_ahead`) stops at every priority, silent ones too: doom and the look-ahead end at the first one with an empty stack. `Layer::listing` makes a copy of it that lists its options, for a view of a block met on the way.
 - `floor/rules.rs`: `decide(view, step, &mut dyn Ahead)` holds the rules, `Ahead` is what they ask of the future; `floor/against.rs` runs them on phase's games with phase's own look-aheads. `doom::doomed` deals its other worlds itself, only when it needs them.
 - `game.rs`: `verdict_noting`, the verdict and what went wrong. `from_phase.rs`: `asked`, the decision behind `position`.
+- `from_aky::read(layer, waiting, options, deck)`: the reader without the layer's question, for tests. `view` calls it.
+- `cards.rs`: `AbilityInfo` has `listed`, `color`, `exiles_first`, `rule_not_on_token`; `CardInfo` has `rule`, `mana_value`, `counted`. `Cards::deck` refuses a deck with a card whose power is counted in a way the reader doesn't know (none in FDN: `no_card_is_beyond_the_reader`).
+- `view.rs`: `Declare::needs` is sorted by id. A source on the stack that the seat may not see is `source: None` and "Hidden Card".
+- `differences.rs`: `Entering` (Banner of Kinship) and `TriggersBelow` (both players' triggers at once). `Act::each_id` is public. `support::diff` names the cards that only one view has.
 - `mtg-ai`: `floor::{wins_anyway, castable_after, can_answer, by_numbers, idle_step}`, `Outcome::harmful` are public; `PlayGame::world`.

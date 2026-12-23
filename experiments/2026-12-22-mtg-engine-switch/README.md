@@ -84,6 +84,17 @@ Started 2026-12-22, about 15:00.
 - Speed with the computer busy (load 23 to 38), one thread: 4.2 to 5.4 us per decision for ids, scores and all inputs, phase 17 to 21. With less load, on three threads, 2.6 to 3.5. The target of 4 us has yet to be measured on a quiet computer.
 - The golden file (299 decisions, 2.7 MB) isn't in git: `*.jsonl` is ignored, and its decks come from the human deck data. `aky-play check golden --games 400` makes the same file again.
 
+**Layer: the reader** (W1, 19:45, commits 3cb021a to the one with this text). The same position in both engines gives equal views, wherever it can be tested without the layer's own part (W3), which isn't written yet.
+- Tables: all 285 FDN cards the engine had read the same in play, hand, graveyard and exile, but for one named field of Quilled Greatwurm; 228 abilities carry phase's number.
+- Positions: 74 with a phase side, all asked as written there, all views equal field by field. The question's name, the options, the mulligans and what was decided before came from phase. The two acceptance tests that go through the layer (`both_engines_give_the_same_view`, `a_view_holds_nothing_hidden`) **don't pass yet**: they stop at W3's `todo!`.
+- 3,000 crowded boards of random cards (main phase, attack, block, after it): no difference. 4,000 boards on which one side casts its hand: 27,600 views at 21 kinds of question, no difference; 2,513 boards came to their end, the rest stopped where the engines ask different things. Lists: `results/reader/`.
+- Casting found two faults of the reader that no still board showed, both mended: a spell's effect waiting on one creature (Fleeting Flight, Fiery Annihilation) counts as a rule of it, "if it was kicked" doesn't on a token.
+- Nothing hidden: the engine dealt a world at each of those 27,600 questions, 20,559 with another hand; no view changed.
+- Left out of the comparison and counted: which of several mana sources a cost taps (14% of the views; the engine doesn't tap in phase's order yet), the order after a shuffle, and three boards where the rules differ (two faults of phase: Authority of the Consuls, Embercleave under protection from red; Progenitus milled, accepted).
+- Speed: 2.9 us a view plus 0.5 us for the state shown, 200 random games, one thread on a busy Mac; the target was 3 us for the view.
+- Two more deliberate differences got a row in `mtg/ENGINE_SWITCH.md`: Banner of Kinship while its type is asked, and the other player's triggers while I order mine.
+- Tests: `mtg/aky/tests/{tables,reader,boards,reading}.rs`.
+
 **Rules, before the first full round** (17:20). Six readers checked all 286 FDN cards against their text; a tester (`code/rules/`) plays random boards in both engines.
 - Fixed on `tzgolk/base` (189b40e7 to 6b1d48ca): "artifact, enchantment, or creature with ..." (13 cards wrong in the whole pool), searches for "a card" that could find nothing (63 searches), Temporal Manipulation added, an adjective said once before a list of subtypes (8 cards, none of ours). Antikythera's tests: same 164 pass; scenarios 32,038 before, 32,081 after, 0 failed. One of its own scenarios relied on the last fault and was corrected. Scripts: `code/rules-known-faults`.
 - Tester, 9,000 positions (seeds 100, 200, 201), about 196,000 end positions: nine more faults of Antikythera, first among them lifelink on several creatures counted as several gains; five of phase. The readers found 34 suspects, some of them the same. None of these counts as fixed until a round says so.

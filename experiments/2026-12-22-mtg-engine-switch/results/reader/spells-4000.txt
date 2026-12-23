@@ -1,0 +1,78 @@
+
+running 1 test
+test spells_read_the_same has been running for over 60 seconds
+     2  Some(AbilityModeChoice) on phase, ChooseTarget here
+     6  Some(CastingVariantChoice) on phase, ChooseMode here
+     9  Some(CastingVariantChoice) on phase, ChooseTarget here
+     3  Some(CastingVariantChoice) on phase, ChooseX here
+     4  Some(CastingVariantChoice) on phase, Kicker here
+    86  Some(CastingVariantChoice) on phase, PriorityAction here
+     1  Some(CastingVariantChoice) on phase, SearchLibrary here
+     1  Some(CastingVariantChoice) on phase, YouMay here
+     2  Some(ChoosePermanentTypeSlot) on phase, PriorityAction here
+     7  Some(CopyRetarget) on phase, CopyTarget here
+     1  Some(DeclareAttackers) on phase, ChooseTarget here
+   246  Some(DeclareAttackers) on phase, DeclareAttackers here
+     1  Some(DeclareAttackers) on phase, PriorityAction here
+     2  Some(DeclareAttackers) on phase, SearchLibrary here
+     2  Some(DeclareAttackers) on phase, YouMay here
+     1  Some(DiscardChoice) on phase, ChooseTarget here
+     1  Some(OptionalCostChoice) on phase, ChooseTarget here
+     3  Some(OptionalEffectChoice) on phase, Edict here
+     2  Some(OptionalEffectChoice) on phase, OrderTriggers here
+     1  Some(OptionalEffectChoice) on phase, PriorityAction here
+     1  Some(OptionalEffectChoice) on phase, SearchLibrary here
+     1  Some(OrderTriggers) on phase, ChooseTarget here
+     1  Some(OrderTriggers) on phase, Discard here
+     5  Some(OrderTriggers) on phase, Edict here
+     1  Some(OrderTriggers) on phase, OrderTriggers here
+     1  Some(OrderTriggers) on phase, PriorityAction here
+    31  Some(Priority) on phase, ChooseTarget here
+     4  Some(Priority) on phase, DeclareAttackers here
+    12  Some(Priority) on phase, Discard here
+    28  Some(Priority) on phase, Edict here
+     1  Some(Priority) on phase, Kicker here
+    28  Some(Priority) on phase, OrderTriggers here
+     2  Some(Priority) on phase, PayOrCounter here
+    78  Some(Priority) on phase, PriorityAction here
+    12  Some(Priority) on phase, SearchLibrary here
+     6  Some(Priority) on phase, YouMay here
+     1  Some(ReturnAsAuraTarget) on phase, ChooseCard here
+    32  Some(SeparatePilesPartition) on phase, ChooseCard here
+     4  Some(SurveilChoice) on phase, Edict here
+     1  Some(SurveilChoice) on phase, OrderTriggers here
+    41  Some(TargetSelection) on phase, ChooseAdditionalCost here
+    33  Some(TargetSelection) on phase, ChooseX here
+    42  Some(TargetSelection) on phase, Kicker here
+    24  Some(TargetSelection) on phase, PriorityAction here
+     1  Some(TriggerTargetSelection) on phase, Edict here
+     4  Some(TriggerTargetSelection) on phase, PriorityAction here
+     1  Some(UnlessPayment) on phase, ChooseCard here
+     2  Some(UnlessPayment) on phase, ChooseTarget here
+     1  Some(UnlessPayment) on phase, DeclareAttackers here
+    23  Some(UnlessPayment) on phase, PriorityAction here
+     2  a Treasure spent in one of them
+    51  no clear answer at ChooseLegend
+   271  no clear answer at OrderTriggers
+     1  no clear answer at PayCost
+     3  no clear answer at TargetSelection
+     1  no clear answer at WardDiscardChoice
+     1  no such move in either: the game is over | the game is over
+     1  not here: ChooseAdditionalCost 
+    60  not here: ChooseTarget 
+     9  not here: ChooseType asks seat 
+    69  not here: PriorityAction asks seat 
+     6  not here: the game is over
+    54  not on phase: at DiscardChoice 
+    27  one has resolved more than the other
+    45  phase: payment_mode: AutoExceptSacrificialMana
+     1  rules: Authority of the Consuls, creatures from its player's own graveyard
+     1  rules: Embercleave on a creature with protection from red
+     1  rules: Progenitus milled
+  2513  the end
+    80  two of one name to cast
+27600 views compared: {"(a library put in the same order)": 211, "(dealt again, with another hand)": 20559, "(other lands tapped)": 3788, "AbilityModeChoice": 114, "ChooseLegend": 51, "ChooseXValue": 124, "DigChoice": 28, "DiscardChoice": 218, "EffectZoneChoice": 18, "ModeChoice": 222, "NamedChoice": 85, "OptionalCostChoice": 206, "OptionalEffectChoice": 253, "OrderTriggers": 271, "PayCost": 66, "Priority": 23119, "RevealChoice": 16, "SearchChoice": 117, "SurveilChoice": 182, "TargetSelection": 1554, "TopOrBottomChoice": 38, "TriggerTargetSelection": 632, "UnlessPayment": 218, "WardDiscardChoice": 68}
+test spells_read_the_same ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 73.93s
+
