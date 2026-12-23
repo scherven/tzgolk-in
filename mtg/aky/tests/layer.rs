@@ -135,6 +135,30 @@ fn a_search_does_not_tell_where_a_card_lies() {
     }
 }
 
+/// The same in a library that was shuffled since the cards were numbered: before that the
+/// copy nearest the top has the lowest number anyway, and naming it would go unseen.
+#[test]
+fn a_shuffled_library_does_not_tell_either() {
+    let mut hidden = 0;
+    for first in ["Forest", "Island", "Swamp"] {
+        let library = ["Forest", "Island", "Swamp"].iter().cycle().take(18).map(|x| x.to_string()).collect();
+        let me = Side { library, ..side(&["Campus Guide", "Campus Guide"], &["Forest", "Forest", "Forest", "Forest"]) };
+        let guide = || [Do::Cast("Campus Guide".into()), Do::Yes];
+        let l = at(me, side(&[], &["Forest"]), guide().into_iter().chain([Do::Select(first.into()), Do::Resolve]).chain(guide()).collect());
+        assert_eq!((l.waiting(), l.options().len()), (Waiting::SearchChoice, 4), "{first}");
+        let s = mtg_aky::eng::shown(&l.engine);
+        for a in &acts(&l)[1..] {
+            let Act::Select(c) = a else { panic!("{a:?}") };
+            let n = name(&l, c[0]);
+            // The top of the library is its end.
+            let copies: Vec<_> = s.players[0].library.iter().rev().filter(|&&o| s.name_of(o) == n).map(|&o| l.id(s, o).expect("a number")).collect();
+            assert_eq!(copies.iter().min(), Some(&c[0]), "{n}");
+            hidden += u32::from(copies[0] != c[0]);
+        }
+    }
+    assert!(hidden >= 3, "only {hidden} of 9 would show it");
+}
+
 /// The types of my deck and of the board, no others; the rest are counted.
 #[test]
 fn creature_types_that_matter_are_offered() {
