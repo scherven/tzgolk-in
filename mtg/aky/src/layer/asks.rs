@@ -283,8 +283,9 @@ fn comes_back(layer: &Layer, d: &Decision) -> bool {
     let (before, now) = (layer.engine.state(), eng::shown(&layer.engine));
     before.linked_exiles.iter().filter(|l| l.until && !l.to_hand && !now.linked_exiles.iter().any(|n| (n.source, n.card) == (l.source, l.card))).any(|l| {
         let aura = now.objects.get(l.card).filter(|o| o.zone == Zone::Exile);
-        aura.and_then(|o| now.pool.get(o.def).enchant()).is_some_and(|spec| {
-            let legal = |h: &&ObjId| now.is_legal_attachment(spec, **h);
+        // It comes back under its owner's control.
+        aura.and_then(|o| Some((now.pool.get(o.def).enchant()?, o.owner))).is_some_and(|(spec, owner)| {
+            let legal = |h: &&ObjId| now.is_legal_attachment(spec, **h, owner);
             now.battlefield.iter().filter(legal).count() == d.options.len() && d.options.iter().all(|c| matches!(c, Choice::Target(Target::Object(id)) if legal(&id)))
         })
     })

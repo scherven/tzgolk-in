@@ -580,15 +580,6 @@ fn known(wrong: &[String], theirs: &View, ours: &View) -> Option<&'static str> {
         return Some("Nine-Lives Familiar: phase gives it back to its owner, not to who controlled it as it died");
     }
     // Asked for in engine-requests.md; each to go when it is there.
-    if has(ours, "Fishing Pole") && count(ours, "Fish") > count(theirs, "Fish") && cards(ours) - cards(theirs) == count(ours, "Fish") - count(theirs, "Fish") {
-        return Some("Fishing Pole: ours makes a Fish without a bait counter to remove");
-    }
-    if ours.ask.waiting == Waiting::ReplacementChoice && only(&|w| w.contains(").damage: 0 | ")) {
-        return Some("a fight: ours asks how to prevent one's damage when the other's is dealt already");
-    }
-    if count(ours, "Abyssal Harvester") == count(theirs, "Abyssal Harvester") + 1 && cards(ours) == cards(theirs) + 1 {
-        return Some("Abyssal Harvester: a token of itself that made another stays, ours takes only the rest for other Nightmares");
-    }
     // And here only what an Electroduplicate made a copy of: it is no Nightmare.
     if has(ours, "Abyssal Harvester") && ours.objs.iter().any(|o| o.name.text == "Electroduplicate" && matches!(o.zone, Zone::Graveyard | Zone::Exile)) && cards(ours) == cards(theirs) + 1 && ours.objs.iter().filter(|o| o.token).count() == theirs.objs.iter().filter(|o| o.token).count() + 1 {
         return Some("Electroduplicate: ours makes the copy of a Nightmare no Nightmare, and Abyssal Harvester leaves it");

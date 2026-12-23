@@ -230,7 +230,7 @@ fn exiles_first(effects: &[Effect]) -> bool {
 
 /// Ward (CR 702.21a), a keyword on phase, so no rule of the card for `by_numbers`.
 pub(crate) fn is_ward(t: &TriggeredAbility) -> bool {
-    matches!(t.trigger, TriggerSpec::TargetedByOpponent)
+    matches!(t.trigger, TriggerSpec::Ward)
         && matches!(t.effects[..], [Effect::CounterUnlessPays { .. } | Effect::UnlessPays { .. } | Effect::UnlessPaysCost { .. } | Effect::UnlessSacrifices { .. }])
 }
 

@@ -192,9 +192,6 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
     }
     let objs = &q.theirs.objs;
     let on = |n: &str| objs.iter().any(|x| x.name.text == n && x.zone == Zone::Battlefield);
-    if on("Valkyrie's Call") && (on("Giada, Font of Hope") || on("Youthful Valkyrie")) {
-        return Some("a creature that Valkyrie's Call makes an Angel isn't one yet here as it enters: phase is right (CR 611.2e, engine-requests.md 7)".into());
-    }
     if let (true, Some(there)) = (on("Evolving Wilds"), seen.there) {
         // Each engine shuffles in its own way. Is what comes out a matter of the cards on top?
         let best = |k| lookahead::explore(&b.here.deal(q.me, k).ok()?, q.me, &o.mv, o.act.subject(), &mut Trouble::default()).map(|x| x.best);
@@ -208,9 +205,6 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
     }
     if on("Embercleave") && (on("Akroma's Memorial") || said.contains("Akroma's Memorial")) {
         return Some("Embercleave falls off a creature with protection from red, on phase its bonus stays (known, reader-check)".into());
-    }
-    if on("Quilled Greatwurm") && q.ours.ask.waiting == Waiting::OrderTriggers {
-        return Some("Quilled Greatwurm: its counters go on a creature that died and came back, another object: phase is right (CR 400.7, engine-requests.md 8)".into());
     }
     if (on("Cat Collector") || said.contains("Cat Collector")) && b.there.players[q.theirs.active as usize].life_gained_this_turn > 0 {
         return Some("Cat Collector: phase takes for the first life gained this turn what came after it (rules-gaps.md 2.3)".into());
