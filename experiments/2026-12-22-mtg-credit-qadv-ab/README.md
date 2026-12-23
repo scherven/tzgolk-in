@@ -3,9 +3,9 @@ id: 2026-12-22-mtg-credit-qadv-ab
 title: The action critic in training: ppo.py --qadv 0.3 against the same recipe without it, from random weights
 area: mtg
 kind: test
-status: running
+status: done
 started: 2026-12-22 16:09
-ended: 
+ended: 2026-12-22 20:30
 machine: pc
 asked_by: user
 recorded: live
@@ -61,8 +61,30 @@ Inside the runs the correlation started near 0.06 and fell to 0.01 by update 40;
 0.02. The same class fed a fixed policy's games (`code/qadv_stream.py`, `results/stream-p2.txt`) reaches 0.134, the offline
 figure, within ten updates: the class learns; inside training what it knows is gone.
 
+**Follow-up arms** (`../2026-12-22-mtg-credit-lambda-ab/results/report-2028.txt`), seed 1 only, outside the rule:
+
+| | match (2,000 deals) | entropy at the end | action critic's correlation, last 20 updates |
+|---|---|---|---|
+| `--qadv 0.3` continuing a trained net, against the same continuation without | 0.455 +- 0.012 | 0.22 / 0.18 against 0.34 / 0.24 | 0.027 |
+| `--qadv 0.7` from random weights, against base | 0.513 +- 0.012 | 0.28 / 0.24 against 0.36 / 0.28 | 0.050 |
+
+In the continuation the correlation peaked at 0.056 after 7 updates and fell as entropy dropped from 0.37 to 0.25 in 13 updates.
+`--qadv 0.7` scored 0.835 against the heuristic bot (200 deals) where base scored 0.765.
+
 ## Verdict
+**`--qadv 0.3` is worse than base**: pooled 0.438 +- 0.009, behind in both seeds, and behind again when continuing a trained
+net (0.455 +- 0.012). The flag stays off by default.
+
+Why, as far as these runs show: the action critic knows a little (correlation 0.13 on a fixed policy). The policy takes that
+in within about ten updates, becomes more certain, and from then on the critic's opinion is mostly noise that the policy keeps
+following, because at 0.3 two thirds of the step is that opinion. The offline measure (2.4 times the real gain) saw only the
+first of those updates.
+
+`--qadv 0.7`, where the action critic mostly removes noise from a step that still follows results, was ahead of base in its
+one seed (0.513 +- 0.012). One seed, picked after seeing 0.3 fail: a lead, not a result.
 
 ## Next
+- A second seed of `--qadv 0.7`, and 0.85, before anything else is built on it.
+- If kept: hold the action critic's share of the step down as its correlation falls (it is logged as `q_corr`).
 
 ## Sources

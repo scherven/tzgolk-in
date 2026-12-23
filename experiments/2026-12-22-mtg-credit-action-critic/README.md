@@ -77,6 +77,8 @@ action critic has to be learned alongside, from fewer games, and its errors repe
 
 Limits: play-steps i00080 (no floor), FDN; the Adam scaling is per variant; one fit, one seed per fold.
 
+**Contradicted in training, added 20:30:** `--qadv 0.3` lost to base in training (0.438 +- 0.009 over two seeds; 0.455 continuing a trained net); `--qadv 0.7` led in one seed (0.513 +- 0.012): `2026-12-22-mtg-credit-qadv-ab`. The gain ratio here did not carry over.
+
 ## Next
 - Trainer: an opt-in action critic (`ppo.py --qadv L`), fitted on earlier updates' games only so that it never judges games it
   was trained on, then an A/B from random weights against the same recipe without it

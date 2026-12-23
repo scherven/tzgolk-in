@@ -101,6 +101,8 @@ does. Only training can say whether the gain holds: `2026-12-22-mtg-credit-lambd
 
 Limits: one net (play-steps i00080, no floor), its critic taken from the run's iteration 88, FDN, bridge decks.
 
+**Contradicted in training, added 20:30:** lambda 0.5 lost to 0.85 in training, from random weights (0.484 +- 0.008 over two seeds) and continuing a trained net (0.485 +- 0.011): `2026-12-22-mtg-credit-lambda-ab`. The gain ratio here is one step at one net and did not carry over.
+
 ## Next
 - `2026-12-22-mtg-credit-lambda-ab`: lambda 0.5 against 0.85 from random weights, two seeds.
 - Not worth building: per-turn decay, luck subtraction through a draws-aware critic.

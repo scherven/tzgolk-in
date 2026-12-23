@@ -3,9 +3,9 @@ id: 2026-12-22-mtg-credit-lambda-ab
 title: Shorter credit in training: GAE lambda 0.5 against 0.85 from random weights, two seeds
 area: mtg
 kind: test
-status: running
+status: done
 started: 2026-12-22 15:52
-ended: 
+ended: 2026-12-22 20:30
 machine: pc
 asked_by: user
 recorded: live
@@ -52,8 +52,22 @@ between the averaged nets at update 100.
 
 No warning signs in either arm: parity under 1e-4, critic EV 0.37 to 0.39, decisions a game alike.
 
+**Follow-up arm** (`results/report-2028.txt`): continuing base's seed-1 run for 50 updates, lambda 0.5 against 0.85:
+0.485 +- 0.011 (2,000 deals). Entropy at the end 0.28 / 0.20 against 0.34 / 0.24.
+
 ## Verdict
+**Lambda 0.5 is worse than 0.85**, by the rule turned around: pooled 0.484 +- 0.008 and behind in both seeds. Continuing from
+a trained net, where the offline measure said the gain should be largest, it is behind by the same amount (0.485 +- 0.011).
+Keep 0.85.
+
+This contradicts `2026-12-22-mtg-credit-estimators` (1.33 times the real gain offline). The offline number is the gain of one
+small step from one net, per unit of noise. Over a run, the arm that leans more on the critic also ends more certain
+(entropy 0.28 against 0.37) and weaker. The measure's "real share" column (0.44 at 0.5 against 0.71 at 0.85: how much of the
+step follows results and not the critic's errors) pointed the right way; the gain ratio did not.
 
 ## Next
+- Don't pick credit arms by the offline gain ratio alone; an arm that lowers the real share needs a training check first.
+- Untested: whether the loss is the faster drop in entropy (try 0.5 with a larger entropy bonus) or the critic's bias itself.
+- The phase-bot matches (`*-vs-phase-*`, 300 deals each) were still running when this was written; `code/report.py` prints them.
 
 ## Sources
