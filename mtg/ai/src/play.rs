@@ -206,7 +206,7 @@ impl PlayDecision {
                 None => self.semantic(&c.action),
                 // An attack names the creature asked about, a block the attacker.
                 Some((asked, to)) => match to[i] {
-                    To::Stay => None,
+                    To::Stay | To::Steps | To::Set(_) => None,
                     To::Attack(_) => asked.and_then(|x| self.name(x)).map(|n| (n, 5)),
                     To::Block(a) => self.name(a).map(|n| (n, 6)),
                 },
@@ -575,7 +575,7 @@ impl Encoder for PlayDecision {
                 }
                 Some((d, to)) => {
                     row[LISTED_ACT..ADVICE_AT].copy_from_slice(&d.facts(to[i]));
-                    d.asked().filter(|_| to[i] != To::Stay)
+                    d.asked().filter(|_| matches!(to[i], To::Attack(_) | To::Block(_)))
                 }
             };
             if let Some(o) = primary.and_then(|p| self.obj(p)) {
@@ -1012,7 +1012,7 @@ impl PlayGame {
             let listed = std::mem::take(&mut self.list_next) || owner != actor;
             let planned = if decision.mode == combat::PLANNED && !listed { combat::planned(&decision.view, actor) } else { None };
             if let Some(d) = (combat::in_steps(decision.mode) && !listed).then(|| Declaration::start(&decision.view, actor)).flatten() {
-                decision.step_to(d);
+                decision.step_to(if decision.mode == combat::SETS { d.with_menu() } else { d });
             }
             self.pending = Some(Pending { decision, contract, actor });
             self.floor_check();
@@ -1369,6 +1369,8 @@ impl Game for PlayGame {
             To::Attack(AttackTarget::Player(_)) => format!("{x} attacks"),
             To::Attack(AttackTarget::Planeswalker(t) | AttackTarget::Battle(t)) => format!("{x} attacks {}", name(t)),
             To::Block(a) => format!("{x} blocks {}", name(a)),
+            To::Steps => "attack one at a time".to_string(),
+            To::Set(slot) => format!("attack set {slot}: {} attackers", if let GameAction::DeclareAttackers { attacks, .. } = &d.candidates[i].action { attacks.len() } else { 0 }),
         }
     }
 

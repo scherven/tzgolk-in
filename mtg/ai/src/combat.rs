@@ -45,10 +45,13 @@ pub const PHASE: u8 = 3;
 /// obvious moves and striking the bad ones: the seat is asked only where two
 /// or more options are left.
 pub const FLOOR: u8 = 4;
+/// ... or declare in steps, but open an attack with a menu of whole attacks
+/// ([`Declaration::with_menu`]; experiments/2026-12-22-mtg-attack-sets).
+pub const SETS: u8 = 5;
 
 /// Whether a seat in `mode` declares combat one creature at a time.
 pub fn in_steps(mode: u8) -> bool {
-    mode == STEPS || mode == FLOOR
+    mode == STEPS || mode == FLOOR || mode == SETS
 }
 
 /// Bytes per option (`Declaration::facts`).
@@ -217,6 +220,10 @@ pub enum To {
     Stay,
     Attack(AttackTarget),
     Block(ObjectId),
+    /// Menu: go through the creatures one at a time.
+    Steps,
+    /// Menu: this whole attack (a slot of [`Declaration::with_menu`]).
+    Set(u8),
 }
 
 /// The parts of a declaration that don't change from step to step.
@@ -253,9 +260,88 @@ pub struct Declaration {
     at: usize,
     attacks: Vec<(ObjectId, AttackTarget)>,
     blocks: Vec<(ObjectId, ObjectId)>,
+    /// Whole attacks offered before the first step (slot, attackers); empty: none.
+    menu: Vec<(u8, Vec<(ObjectId, AttackTarget)>)>,
 }
 
 impl Declaration {
+    /// Open this attack with a menu of whole attacks at the player, each a
+    /// slot: 1 nobody, 2 everybody, 3 creatures nothing can block, 4 creatures
+    /// no blocker kills, 5 creatures no blocker kills and survives, 6 everybody
+    /// less the best blockers until the counter-attack no longer kills. Sets
+    /// equal to an earlier slot are left out. Unchanged if this is a block, a
+    /// step past the first, or there are fewer than two creatures to ask about.
+    pub fn with_menu(mut self) -> Declaration {
+        let p = Arc::clone(&self.prompt);
+        let open: Vec<usize> = (self.at..p.asks.len()).filter(|&i| p.asks[i].1.iter().any(|t| matches!(t, To::Attack(AttackTarget::Player(_))))).collect();
+        if p.blocking || !self.attacks.is_empty() || open.len() < 2 {
+            return self;
+        }
+        let at_player = |i: usize| p.asks[i].1.iter().find_map(|t| if let To::Attack(a @ AttackTarget::Player(_)) = t { Some((p.asks[i].0, *a)) } else { None });
+        let all: Vec<(ObjectId, AttackTarget)> = open.iter().filter_map(|&i| at_player(i)).collect();
+        // One creature's duels don't depend on who else attacks.
+        let duel: Vec<[u8; FACTS]> = open.iter().map(|&i| {
+            let mut d = self.clone();
+            d.at = i;
+            d.facts_of(To::Attack(all.iter().find(|a| a.0 == p.asks[i].0).map_or(AttackTarget::Player(other(p.me)), |a| a.1)))
+        }).collect();
+        let pick = |keep: &dyn Fn(&[u8; FACTS]) -> bool| -> Vec<(ObjectId, AttackTarget)> { all.iter().zip(&duel).filter(|(_, f)| keep(f)).map(|(a, _)| *a).collect() };
+        let mut held = self.clone();
+        held.attacks = all.clone();
+        while !held.attacks.is_empty() && held.counter_attack(&[]).1 >= p.my_life {
+            let best = |a: &(ObjectId, AttackTarget)| p.mine.iter().find(|m| m.id == a.0).map_or((true, 0), |m| (m.vigilance, -m.left));
+            let Some(k) = (0..held.attacks.len()).min_by_key(|&k| best(&held.attacks[k])) else { break };
+            held.attacks.remove(k);
+        }
+        let sets = [Vec::new(), all.clone(), pick(&|f| f[10] == 0), pick(&|f| f[7] == 0), pick(&|f| f[30] == 0), held.attacks];
+        for (k, set) in sets.into_iter().enumerate() {
+            if !self.menu.iter().any(|m| m.1 == set) {
+                self.menu.push((k as u8 + 1, set));
+            }
+        }
+        self
+    }
+
+    /// What the whole attack of menu slot `slot` comes to (`FACTS` bytes): 0
+    /// total power (+1); 9 attackers some blocker kills; 10 their untapped
+    /// creatures; 12 attackers; 14–22 as in [`Declaration::facts`]; 23 nobody
+    /// attacks; 24 damage if nothing is blocked; 26, 28 power + toughness and
+    /// mana value (+1) of the attackers some blocker kills; 30 attackers some
+    /// blocker kills and survives; 31 the slot.
+    fn set_facts(&self, slot: u8) -> [u8; FACTS] {
+        let p = &*self.prompt;
+        let mut f = [0u8; FACTS];
+        let after = self.with(To::Set(slot));
+        let blockers = p.theirs.iter().take(128).enumerate().filter(|(_, m)| !m.tapped).fold(0u128, |m, (i, _)| m | 1 << i);
+        let tallest = |by: u128| p.theirs.iter().take(128).enumerate().filter(|(k, _)| by >> k & 1 == 1).map(|(_, m)| m.left).max().unwrap_or(0);
+        let (mut threats, mut open, mut power, mut risk, mut free, mut size, mut mana) = (Vec::new(), 0, 0, 0, 0, 0, 0);
+        for (id, _) in &after.attacks {
+            let Some(i) = p.mine.iter().position(|m| m.id == *id) else { continue };
+            let (a, by) = (&p.mine[i], p.stops_mine[i] & blockers);
+            threats.push(Threat { open: a.hits(), blocked: a.over(tallest(by)), by, needs: if a.menace { 2 } else { 1 } });
+            open += a.hits();
+            power += a.power;
+            let duels: Vec<(bool, bool)> = p.theirs.iter().take(128).enumerate().filter(|(k, _)| by >> k & 1 == 1).map(|(_, b)| fight(a, &[b])).map(|(x, b)| (x, b[0])).collect();
+            if duels.iter().any(|d| d.0) {
+                risk += 1;
+                size += a.power + a.left.max(0);
+                mana += a.mana;
+            }
+            free += usize::from(duels.iter().any(|d| d.0 && !d.1));
+        }
+        let least = least_through(threats, blockers);
+        let open = open.max(least);
+        let (home, back) = after.counter_attack(&[]);
+        (f[0], f[9], f[10], f[12]) = (signed(power, 1), bytes(risk), bytes(blockers.count_ones() as usize), bytes(after.attacks.len()));
+        (f[14], f[15]) = (signed(open, 0), signed(least, 0));
+        (f[16], f[17]) = (signed(p.their_life - open, 20), signed(p.their_life - least, 20));
+        (f[18], f[19]) = (u8::from(open >= p.their_life), u8::from(least >= p.their_life));
+        (f[20], f[21], f[22]) = (bytes(home.count_ones() as usize), signed(back, 0), u8::from(back >= p.my_life));
+        (f[23], f[24]) = (u8::from(after.attacks.is_empty()), signed(open, 0));
+        (f[26], f[28], f[30], f[31]) = (signed(size, 0), signed(mana, 1), bytes(free), slot);
+        f
+    }
+
     /// The first step of the declaration `me` has to make, if that is what the
     /// game waits for and there is anything to choose.
     pub fn start(view: &GameState, me: PlayerId) -> Option<Declaration> {
@@ -281,7 +367,7 @@ impl Declaration {
                 To::Attack(AttackTarget::Player(p)) => (0, p.0 as u64),
                 To::Attack(AttackTarget::Planeswalker(id) | AttackTarget::Battle(id)) => (1, id.0),
                 To::Block(a) => (rank(&theirs, *a), a.0),
-                To::Stay => (0, 0),
+                To::Stay | To::Steps | To::Set(_) => (0, 0),
             });
             to.dedup();
         }
@@ -329,7 +415,7 @@ impl Declaration {
             my_life: life(view, me),
             their_life: life(view, other(me)),
         };
-        let mut d = Declaration { prompt: Arc::new(prompt), at: 0, attacks: Vec::new(), blocks: Vec::new() };
+        let mut d = Declaration { prompt: Arc::new(prompt), at: 0, attacks: Vec::new(), blocks: Vec::new(), menu: Vec::new() };
         d.skip_idle();
         d.asked().map(|_| d)
     }
@@ -351,6 +437,9 @@ impl Declaration {
     /// This step's options: stay out first. An attacker that takes several
     /// blockers is offered only while enough creatures are left to block it.
     pub fn options(&self) -> Vec<To> {
+        if !self.menu.is_empty() {
+            return std::iter::once(To::Steps).chain(self.menu.iter().map(|m| To::Set(m.0))).collect();
+        }
         let mut out = vec![To::Stay];
         let Some((_, to)) = self.prompt.asks.get(self.at) else { return out };
         out.extend(to.iter().copied().filter(|t| match t {
@@ -383,7 +472,11 @@ impl Declaration {
         match (to, self.asked()) {
             (To::Attack(t), Some(id)) => d.attacks.push((id, t)),
             (To::Block(a), Some(id)) => d.blocks.push((id, a)),
+            (To::Set(slot), _) => d.attacks = self.menu.iter().find(|m| m.0 == slot).map(|m| m.1.clone()).unwrap_or_default(),
             _ => {}
+        }
+        if matches!(to, To::Steps | To::Set(_)) {
+            d.menu.clear();
         }
         d
     }
@@ -392,6 +485,14 @@ impl Declaration {
     pub fn choose(&mut self, k: usize) -> bool {
         let to = self.options()[k];
         *self = self.with(to);
+        match to {
+            To::Steps => return self.asked().is_some(),
+            To::Set(_) => {
+                self.at = self.prompt.asks.len();
+                return false;
+            }
+            _ => {}
+        }
         self.at += 1;
         self.skip_idle();
         self.asked().is_some()
@@ -453,6 +554,15 @@ impl Declaration {
     ///
     /// [`other_facts`] uses some of the same bytes for other decisions.
     pub fn facts(&self, to: To) -> [u8; FACTS] {
+        match to {
+            To::Set(slot) => return self.set_facts(slot),
+            To::Steps => {
+                let mut f = [0u8; FACTS];
+                f[13] = bytes(self.prompt.asks.len() - self.at.min(self.prompt.asks.len()));
+                return f;
+            }
+            _ => {}
+        }
         let mut f = self.facts_of(to);
         let without = if to == To::Stay { f } else { self.facts_of(To::Stay) };
         f[24] = f[14].abs_diff(without[14]);
