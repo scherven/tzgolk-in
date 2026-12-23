@@ -60,11 +60,5 @@ hash for main with the cut is 8ba2dea4087d8f98 on the PC; the Mac has to confirm
 - Arm N of the parts test is the arm that matches this floor (apart from the Mac's newer rule).
 
 
-## Verdict
-
-
-## Next
-
-
 ## Sources
 
