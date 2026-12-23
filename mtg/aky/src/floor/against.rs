@@ -75,8 +75,8 @@ impl Ahead for Theirs<'_> {
         theirs::wins_anyway(self.world, self.d.me, &self.d.candidates[i].action)
     }
 
-    fn wins_surely(&mut self, _: usize) -> bool {
-        true
+    fn wins_surely(&mut self, _: usize) -> Option<u32> {
+        Some(0)
     }
 
     fn of_use(&mut self, view: &View, i: usize) -> bool {
@@ -190,15 +190,18 @@ fn certain(v: &Verdict, view: &View, step: Option<&Declaration>, of_use: &[usize
             Why::Survive => dies(i),
             _ => true,
         };
-        if !stands || why == Why::Survive {
-            out.lean(i, why);
-        }
         if stands {
             out.strike(i, why);
-        } else if dies(i) {
+            continue;
+        }
+        out.lean(i, why);
+        if dies(i) {
             out.strike(i, Why::Loses);
         }
     }
+    // A ban says more than advice for the same reason.
+    let Verdict { struck, leans, .. } = &mut out;
+    leans.retain(|l| !struck.contains(l));
     in_order(out)
 }
 

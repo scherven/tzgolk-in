@@ -210,7 +210,7 @@ fn a_lucky_win_is_no_win() {
         let k = option(&l, &view, words);
         let mut t = Trouble::default();
         let here = lookahead::explore(&l, 0, &l.options()[k].mv, view.options[k].subject(), &mut t).expect("an outcome").wins;
-        let certain = lookahead::wins_surely(&l, 0, &l.options()[k].mv, view.options[k].subject(), &mut t);
+        let certain = lookahead::wins_surely(&l, 0, &l.options()[k].mv, view.options[k].subject(), &mut t).is_some();
         let sure = lookahead::wins_anyway(&Scene { view: &view, step: None, layer: &l, seed: 5 }, k, &mut t);
         assert_eq!(t, Trouble::default());
         (here, sure, certain)
@@ -236,7 +236,7 @@ fn a_win_by_a_coin_is_not_certain() {
     let mut t = Trouble::default();
     let wins = (0..16).map(|seed| l.deal(0, seed).expect("a world")).filter(|w| {
         let (mv, subject) = (&w.options()[k].mv, view.options[k].subject());
-        assert!(!lookahead::wins_surely(w, 0, mv, subject, &mut t));
+        assert!(lookahead::wins_surely(w, 0, mv, subject, &mut t).is_none());
         lookahead::explore(w, 0, mv, subject, &mut t).expect("an outcome").wins
     });
     assert!((1..16).contains(&wins.count()));

@@ -178,3 +178,26 @@ fn whoever_can_answer_isnt_beaten_for_certain() {
         assert_eq!(shock(&format!("\"{theirs}\""), r#""Counterspell", "Counterspell""#), None, "{theirs}");
     }
 }
+
+/// "Target player loses 3 life unless they sacrifice a nonland permanent or discard a card":
+/// who has one may give it.
+#[test]
+#[ignore = "needs MTG_FORMAT and the card data"]
+fn what_they_may_pay_for_is_no_sure_win() {
+    let lantern = |theirs: &str| {
+        said(&format!(r#"{{"name": "lantern", "sides": [{{"battlefield": ["Tergrid's Lantern"]}}, {{"life": 2, "battlefield": ["Forest"{theirs}]}}]}}"#)).0.map(|f| f.1)
+    };
+    assert_eq!(lantern(""), Some(Why::Wins));
+    assert_eq!(lantern(r#", "Runeclaw Bear""#), None);
+    assert_eq!(lantern(r#", "Runeclaw Bear", "Craw Wurm""#), None);
+}
+
+/// The Lantern on myself "wins" as long as it can be untapped in response and used on them:
+/// played by force, that would go on until there is no mana left. The one that ends it is played.
+#[test]
+#[ignore = "needs MTG_FORMAT and the card data"]
+fn of_two_wins_the_shorter_is_played() {
+    let swamps = vec!["\"Swamp\""; 8].join(", ");
+    let (forced, ..) = said(&format!(r#"{{"name": "lantern", "sides": [{{"life": 3, "battlefield": ["Tergrid's Lantern", {swamps}]}}, {{"life": 2, "battlefield": ["Forest"]}}], "moves": [{{"activate": "Tergrid's Lantern"}}]}}"#));
+    assert_eq!(forced, Some(("ChooseTarget: Player=1".to_string(), Why::Wins)));
+}

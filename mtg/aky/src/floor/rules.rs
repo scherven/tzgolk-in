@@ -25,8 +25,9 @@ pub trait Ahead {
     fn passing(&mut self, pass: usize) -> Option<f32>;
     /// `lookahead::wins_anyway`.
     fn wins_anyway(&mut self, i: usize) -> bool;
-    /// `lookahead::wins_surely`. phase takes `wins_anyway` for certain.
-    fn wins_surely(&mut self, i: usize) -> bool;
+    /// `lookahead::wins_surely`. phase takes `wins_anyway` for certain, and the first option
+    /// that wins for the one to play.
+    fn wins_surely(&mut self, i: usize) -> Option<u32>;
     /// Asked of an option that does nothing: whether what it spends or what happens on the
     /// way may be of use to me all the same (`spent.rs`). phase doesn't ask.
     fn of_use(&mut self, view: &View, i: usize) -> bool;
@@ -82,6 +83,10 @@ pub fn decide(view: &View, step: Option<&Declaration>, ahead: &mut dyn Ahead) ->
         combat_step(d, lethal(view, d) && ahead.undisturbed(), &mut v);
         if d.is_block() && !v.leans.is_empty() {
             strike_all(&ahead.doomed(), Why::Survive, &mut v);
+            // A ban says more than advice for the same reason.
+            let struck = std::mem::take(&mut v.struck);
+            v.leans.retain(|l| !struck.contains(l));
+            v.struck = struck;
         }
     } else {
         match view.ask.waiting {
@@ -158,8 +163,8 @@ fn priority(view: &View, ahead: &mut dyn Ahead, v: &mut Verdict) {
             outs[i] = ahead.explore(i);
         }
     }
-    if let Some(i) = (0..n).find(|&i| outs[i].is_some_and(|o| o.wins) && ahead.wins_anyway(i)) {
-        return wins(view, i, ahead, v);
+    if wins(view, &outs, ahead, v) {
+        return;
     }
     if let (true, Some(p)) = (idle_step(view), pass) {
         v.prefer(p, n, Why::Idle);
@@ -218,14 +223,20 @@ fn priority(view: &View, ahead: &mut dyn Ahead, v: &mut Verdict) {
     }
 }
 
-/// Option `i` wins: certain only if the opponent can't answer it and no hidden card and no
-/// chance has a part in it.
-fn wins(view: &View, i: usize, ahead: &mut dyn Ahead, v: &mut Verdict) {
-    if may_answer(view, view.opp()) || !ahead.wins_surely(i) {
+/// Whether one of the options wins; then it is played. Of several the one that needs the
+/// fewest responses ([`Ahead::wins_surely`]), so that each step comes closer to the win. It is
+/// certain only if the opponent can't answer it and no hidden card and no chance has a part in
+/// it.
+fn wins(view: &View, outs: &[Option<Outcome>], ahead: &mut dyn Ahead, v: &mut Verdict) -> bool {
+    let mut all: Vec<(u32, usize)> = (0..outs.len()).filter(|&i| outs[i].is_some_and(|o| o.wins)).map(|i| (ahead.wins_surely(i).unwrap_or(u32::MAX), i)).collect();
+    all.sort_unstable();
+    let Some((needs, i)) = all.into_iter().find(|x| ahead.wins_anyway(x.1)) else { return false };
+    if may_answer(view, view.opp()) || needs == u32::MAX {
         v.prefer(i, view.options.len(), Why::Wins);
     } else {
         v.force(i, Why::Wins);
     }
+    true
 }
 
 fn targets(view: &View, ahead: &mut dyn Ahead, v: &mut Verdict) {
@@ -234,8 +245,8 @@ fn targets(view: &View, ahead: &mut dyn Ahead, v: &mut Verdict) {
     // Taking a cast back doesn't exist here; it does in views made from phase, on which
     // these rules are compared with phase's.
     let outs: Vec<Option<Outcome>> = (0..n).map(|i| if view.options[i] == Act::Cancel { None } else { ahead.explore(i) }).collect();
-    if let Some(i) = (0..n).find(|&i| outs[i].is_some_and(|o| o.wins) && ahead.wins_anyway(i)) {
-        return wins(view, i, ahead, v);
+    if wins(view, &outs, ahead, v) {
+        return;
     }
     let ok = |o: &Option<Outcome>| o.is_some_and(|o| !lookahead::harmful(&o, view, now));
     if !outs.iter().any(ok) {
@@ -396,8 +407,8 @@ impl Ahead for Worlds<'_> {
         caught(&mut self.trouble, |t| lookahead::wins_anyway(scene, i, t)).unwrap_or(false)
     }
 
-    fn wins_surely(&mut self, i: usize) -> bool {
-        self.with(|s, w, t| lookahead::wins_surely(w, s.view.me, &w.options()[i].mv, s.view.options[i].subject(), t)).unwrap_or(false)
+    fn wins_surely(&mut self, i: usize) -> Option<u32> {
+        self.with(|s, w, t| lookahead::wins_surely(w, s.view.me, &w.options()[i].mv, s.view.options[i].subject(), t)).flatten()
     }
 
     fn of_use(&mut self, view: &View, i: usize) -> bool {
@@ -442,6 +453,7 @@ mod tests {
         pass: Option<f32>,
         only_here: bool,
         by_luck: bool,
+        needs: Vec<u32>,
         of_use: bool,
         shielded: bool,
         casts: Vec<Option<usize>>,
@@ -460,8 +472,8 @@ mod tests {
         fn wins_anyway(&mut self, _i: usize) -> bool {
             !self.only_here
         }
-        fn wins_surely(&mut self, _i: usize) -> bool {
-            !self.by_luck
+        fn wins_surely(&mut self, i: usize) -> Option<u32> {
+            (!self.by_luck).then(|| self.needs.get(i).copied().unwrap_or(0))
         }
         fn of_use(&mut self, _view: &View, _i: usize) -> bool {
             self.of_use
@@ -523,6 +535,13 @@ mod tests {
         // By a card of the library or by chance: advice.
         let (_, o) = told(&v, Told { by_luck: true, ..wins() });
         assert_eq!((o.forced, o.leans), (None, vec![(0, Why::Wins)]));
+        // Of two wins the one that needs fewer responses to itself; of equal ones the first.
+        let mut two = v.clone();
+        two.options.push(Act::Cast(Id(1)));
+        for (needs, first) in [(vec![], 1), (vec![0, 2, 1], 2), (vec![0, 1, 1], 1)] {
+            let (_, o) = told(&two, Told { outs: vec![None, Some(WINS), Some(WINS)], needs, ..Told::default() });
+            assert_eq!(o.forced, Some((first, Why::Wins)));
+        }
         v.players[1].hand = 1;
         let (_, o) = told(&v, wins());
         assert_eq!((o.forced, o.leans), (None, vec![(0, Why::Wins)]));

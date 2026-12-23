@@ -95,8 +95,12 @@ pub fn explore_within(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, boo
 /// or moved and without chance: then it wins in every world, whatever is hidden (what the
 /// opponent holds is `rules::can_answer`'s). Else three more worlds
 /// ([`wins_anyway`]) make it likely, not certain.
-pub fn wins_surely(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, trouble: &mut Trouble) -> bool {
-    play_out(world, me, mv, subject, (BUDGET, RESPONSES), trouble).is_some_and(|p| p.out.wins && p.sure)
+///
+/// How many responses of its own to itself it needs at least: of two wins the one that needs
+/// fewer has to be played. An option that does nothing for it "wins" as well, by what is done
+/// in response, and playing only such ones the win never comes.
+pub fn wins_surely(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, trouble: &mut Trouble) -> Option<u32> {
+    (0..=RESPONSES).find(|r| play_out(world, me, mv, subject, (BUDGET, *r), trouble).is_some_and(|p| p.out.wins && p.sure))
 }
 
 /// What an option leaves behind that does nothing else: whether a spell is cast, or the

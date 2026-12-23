@@ -2,7 +2,7 @@
 
 Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-engine-switch`. Reading notes with file and line: `mtg/data.nosync/engines/notes/*.md` (not in git).
 
-> **Cut again 2026-12-23 (the user: "Alright let's cut those new rules"):** the five pieces of advice of 22 December (free_block, free_attack, lost_attacker, needless_chump, small_target), in bdbb4f2, merged in 3396439. The 15 other rules keep their input slots. `check sound --games 200 --seed 1 --threads 2` now gives 8ba2dea4087d8f98 on both computers; `check rules` over 300 games (31,141 decisions): no difference from phase. Seat mode 5 (attack menu) is phase only.
+> **Cut again 2026-12-23 (the user: "Alright let's cut those new rules"):** the five pieces of advice of 22 December (free_block, free_attack, lost_attacker, needless_chump, small_target), in bdbb4f2, merged in 3396439. The 15 other rules keep their input slots. `check sound --games 200 --seed 1 --threads 2` gave 8ba2dea4087d8f98 on both computers (since the check of the floor on 12-23, f250519 and later, cbc7736f4eacbf20 on the Mac: fewer bans, other games); `check rules` over 300 games (31,141 decisions): no difference from phase. Seat mode 5 (attack menu) is phase only.
 
 ## What stays the same, and what doesn't
 
@@ -46,7 +46,13 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | Priority after an empty attack, and in turn 1's draw step | not asked | passed silently | nothing is lost, same rhythm |
 | Priority once all attackers have left combat | asked in the two steps that follow | the same, and in the attackers step itself (until 12-23 the layer took that step for an empty attack and passed it silently) | rules 508.2, 508.8 |
 | A win that hangs on a card of the library, a shuffle, a coin | played by force if it comes in four worlds and nobody can answer | advice, never forced; no win either while an answer of the opponent couldn't be played out | only what is certain is forced |
-| "Does nothing" when a card is spent or a spell cast | banned | banned only if no card I may know of cares about graveyards, spells cast or what I have spent: my deck list, my cards in any zone, everything on the battlefield; else advised against | only what is certain is banned; read from the cards' compiled rules (`floor/spent.rs`) |
+| "Does nothing", for a spell or ability | banned | banned only if no card I may know of cares about graveyards, spells cast, what I have spent or what happened on the way (something died, left, was sacrificed ...): my deck list, my cards in any zone, everything on the battlefield. Never if it moved mana (untaps a land, taps or untaps one of theirs, leaves mana) or a coin was flipped. Else advised against | only what is certain is banned; read from the cards' compiled rules and words (`floor/spent.rs`) |
+| "Does nothing", for a target, X, mode or offer | banned beside one that does something | advised against | which choice is better is no fact: an Equipment may be better off where it is |
+| An attack that kills | played by force if the numbers say so, one blocker counted per attacker | by force only if no block saves them: two in front of a trampler, first strike and lifelink are counted, and nothing without a permanent (a Fog that has resolved) has a say; else advice | only what is certain is forced (`floor/numbers.rs`) |
+| A block that dies by the numbers | banned | banned only if it is lost when played out; else advice | a first striker may stop what the numbers count as through |
+| A sure loss on whose way a card is drawn or a coin flipped | banned if lost in three worlds | not banned | the fourth world may be the one |
+| Several plays that win | the first is played | the one that needs the fewest responses of its own to itself | Tergrid's Lantern aimed at myself "wins" by what is done in response; played by force, each time, the win never came |
+| A win against somebody who may cast from the library, or has a card face down on the battlefield | played by force if the hand is empty | advice | they can answer |
 | A loop a player could leave | goes on until the clock stops the game | in a turn with 500 resolutions or 2,000 actions, what a player has done 100 times isn't offered any more until the turn ends; a "may" is then declined by the engine | the rules want a number of repetitions (CR 732.2a); no ordinary turn comes near it |
 | Limits per game | 5 s engine, 5 s floor, on the clock | counts of steps | the same game on every computer, exact replay |
 | Mana payment | automatic; about 0.3% of the casts stop to ask before a Treasure is used up, and some abilities ask for a colour | automatic, sources sorted by phase's rule, never asked | games stay comparable |

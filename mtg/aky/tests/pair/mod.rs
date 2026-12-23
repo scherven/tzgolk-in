@@ -374,7 +374,7 @@ impl Pair {
         let t = &mut Trouble::default();
         let nothing = here.nothing && here.effect == Effect::None;
         let alone = !rules::can_answer(&q.ours, 1 - q.me);
-        let sure = here.wins && alone && lookahead::wins_surely(&self.here, q.me, &o.mv, o.act.subject(), t);
+        let sure = here.wins && alone && lookahead::wins_surely(&self.here, q.me, &o.mv, o.act.subject(), t).is_some();
         for seed in 0..if nothing || sure { 8 } else { 0 } {
             let w = self.here.deal(q.me, seed)?;
             let Some(out) = lookahead::explore_within(&w, q.me, &o.mv, o.act.subject(), (1000, if sure { lookahead::RESPONSES } else { 0 }), t) else { return Err(format!("world {seed}: nothing resolved")) };
@@ -596,8 +596,10 @@ pub fn whole(b: &Pair, q: &Question, at: &str, log: &str, count: &mut Count, dif
     kinds.sort();
     kinds.dedup();
     let (mut whys, mut open) = (Vec::new(), Vec::new());
+    let mut winners = 0;
     for o in &q.options {
         let seen = b.look(q, o);
+        winners += usize::from(seen.there.is_some_and(|o| o.wins) && seen.here.is_some_and(|o| o.wins));
         if !seen.differs().is_empty() {
             match explained(b, q, o, &seen, &format!("{log}; {}", o.words)) {
                 Some(why) => whys.push(why),
@@ -607,6 +609,10 @@ pub fn whole(b: &Pair, q: &Question, at: &str, log: &str, count: &mut Count, dif
     }
     if !q.single.is_empty() {
         whys.push("an option only one of them has".into());
+    }
+    // ENGINE_SWITCH.md: phase plays the first, we the shortest.
+    if winners > 1 && x.iter().chain(&y).all(|s| s.ends_with(" wins_now")) {
+        whys.push("several plays win".into());
     }
     whys.sort();
     whys.dedup();

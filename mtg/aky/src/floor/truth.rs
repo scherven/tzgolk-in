@@ -157,19 +157,21 @@ fn through(v: &View) -> usize {
     (0..v.options.len()).rev().max_by_key(|&k| most(&v.options[k])).unwrap_or(0)
 }
 
-/// A win played by force: `me` follows its floor, the opponent does anything.
-fn win_holds(g: &AkyGame, i: usize, rng: &mut SmallRng) -> Result<bool, String> {
+/// A win played by force: `me` follows its floor, the opponent does anything. `Some`: how it
+/// went where it wasn't won.
+fn win_holds(g: &AkyGame, i: usize, rng: &mut SmallRng) -> Result<Option<String>, String> {
     let me = g.mover().expect("a decision");
     let mut w = g.determinize(me, rng);
     if w.mover().is_none() {
         return Err("no world".into());
     }
     let turn = g.decision().view.turn;
+    let mut said = words::option(w.decision(), i);
     apply(&mut w, i);
     for _ in 0..200 {
-        let Some(seat) = w.to_move() else { return Ok(winner(&w) == Some(me)) };
+        let Some(seat) = w.to_move() else { return Ok((winner(&w) != Some(me)).then_some(said)) };
         if w.decision().view.turn > turn {
-            return Ok(false);
+            return Ok(Some(said));
         }
         let all = offered(&w);
         let k = if seat == me {
@@ -186,6 +188,7 @@ fn win_holds(g: &AkyGame, i: usize, rng: &mut SmallRng) -> Result<bool, String> 
         } else {
             *all.choose(rng).expect("an option")
         };
+        said += &format!("; {seat}: {} (life {:?})", words::option(w.decision(), k), w.decision().view.players.iter().map(|p| p.life).collect::<Vec<_>>());
         apply(&mut w, k);
     }
     Err("200 decisions".into())
@@ -374,8 +377,10 @@ fn nothing_holds(g: &AkyGame, i: usize, rng: &mut SmallRng, tally: &mut Tally) -
             _ => k.clone(),
         };
         *tally.changed.entry(name.clone()).or_default() += 1;
-        // What the engine keeps for itself, and the card used, gone to exile.
-        if name == "my flashback_in_graveyard" || name == "my exile" && gone {
+        // What the engine keeps for itself, and the card used, gone to exile. ("Gain control of
+        // it for as long as it is enchanted" of one that isn't does nothing, but the engine
+        // takes it for new under its controller: engine-requests.md.)
+        if name == "my flashback_in_graveyard" || name == "object controlled_since_turn_start" || name == "my exile" && gone {
             continue;
         }
         if name.contains(" event ") || name.contains("_this_turn") || matches!(name.as_str(), "battlefield" | "dealt_damage_ever") {
@@ -408,8 +413,8 @@ pub fn examine(g: &AkyGame, v: &Verdict, at: &str, rng: &mut SmallRng, tally: &m
                 bad
             }
             _ => (0..WORLDS).find_map(|_| match win_holds(g, i, rng) {
-                Ok(true) => None,
-                Ok(false) => Some("not won".to_string()),
+                Ok(None) => None,
+                Ok(Some(how)) => Some(format!("not won: {how}")),
                 Err(e) => {
                     *tally.open.entry(e).or_default() += 1;
                     None
@@ -558,7 +563,12 @@ pub fn board(p: &Position, seed: u64, most: u64) -> Result<Tally, String> {
     let layer = p.to_aky(None)?;
     let mut g = AkyGame::from_layer(layer, [&p.names(0), &p.names(1)], seed);
     (0..2).for_each(|s| g.set_mode(s, mtg_ai::combat::STEPS));
-    Ok(play(g, &p.name, seed, most))
+    let mut t = play(g, &p.name, seed, most);
+    // To set it up again.
+    if let Some(w) = t.words.iter().find_map(|w| ["FALSE", "NOTE"].into_iter().find(|x| w.starts_with(x))) {
+        t.words.push(format!("{w} of {}", serde_json::to_string(p).expect("JSON")));
+    }
+    Ok(t)
 }
 
 /// Game `deal`.

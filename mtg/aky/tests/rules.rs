@@ -28,7 +28,7 @@ fn the_rules_say_what_phases_floor_says() {
 #[test]
 #[ignore = "needs the card data; some minutes"]
 fn the_rules_say_what_phases_floor_says_when_little_is_left() {
-    let t = many_pressed(100, 100_001, 3);
+    let t = many_pressed(250, 100_001, 3);
     println!("{}", serde_json::to_string_pretty(&t).expect("JSON"));
     assert_eq!(t.differ, 0, "{}", t.differences.join("\n"));
     assert!(t.no_view.keys().all(|k| EXPECTED.iter().any(|e| e.0 == k)), "{:?}", t.no_view);
