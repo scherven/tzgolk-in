@@ -54,6 +54,9 @@ pub fn in_steps(mode: u8) -> bool {
     mode == STEPS || mode == FLOOR || mode == SETS
 }
 
+/// Life left after an unblocked combat from which a chump block isn't needed.
+pub const CHUMP_LIFE: i32 = 10;
+
 /// Bytes per option (`Declaration::facts`).
 pub const FACTS: usize = 32;
 const PER_SLOT: usize = 5;
@@ -633,6 +636,47 @@ impl Declaration {
         }
         let gain: i32 = p.mine.iter().filter(|m| m.lifelink).map(Fighter::hits).sum();
         after.counter_attack(&p.pinned).1 >= p.my_life + gain
+    }
+
+    // Advice from one fight's numbers (experiments/2026-12-22-mtg-floor-combat-advice).
+    // None of it knows tricks, tapping or triggers of theirs.
+
+    /// A block by the creature asked about alone that leaves it alive.
+    pub fn free_block(&self, to: To) -> bool {
+        let To::Block(a) = to else { return false };
+        let f = self.facts(to);
+        self.needed(a) <= 1 && f[3] > 0 && f[7] == 0
+    }
+
+    /// A block that loses the creature asked about, doesn't kill the attacker,
+    /// and isn't needed: unblocked, this combat leaves [`CHUMP_LIFE`] or more.
+    pub fn needless_chump(&self, to: To) -> bool {
+        let To::Block(a) = to else { return false };
+        let (f, stay) = (self.facts(to), self.facts(To::Stay));
+        self.needed(a) <= 1 && f[7] == 1 && f[8] == 0 && i32::from(stay[16]) - 20 >= CHUMP_LIFE
+    }
+
+    /// An attack on the player that none of their creatures could block, by a
+    /// creature with power, that makes the counter-attack no worse.
+    pub fn free_attack(&self, to: To) -> bool {
+        if !matches!(to, To::Attack(AttackTarget::Player(_))) {
+            return false;
+        }
+        let f = self.facts(to);
+        f[0] > 1 && f[10] == 0 && self.with(to).counter_attack(&self.prompt.pinned).1 <= self.counter_attack(&self.prompt.pinned).1
+    }
+
+    /// An attack by a creature that every possible blocker kills without
+    /// dying, when the attack isn't surely lethal and they have a possible
+    /// blocker for each attacker so far. Not said of a creature with triggers.
+    pub fn lost_attacker(&self, to: To) -> bool {
+        if !matches!(to, To::Attack(_)) {
+            return false;
+        }
+        let p = &*self.prompt;
+        let f = self.facts(to);
+        let triggers = self.asked().and_then(|id| p.mine.iter().find(|m| m.id == id)).is_some_and(|m| m.triggers);
+        !triggers && f[10] > 0 && f[9] == f[10] && f[11] == 0 && f[19] == 0 && usize::from(f[10]) >= self.with(to).attacks.len()
     }
 
     fn facts_of(&self, to: To) -> [u8; FACTS] {

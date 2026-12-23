@@ -56,6 +56,12 @@
 //! - **Survive**: a block step option after which no blocks can keep the seat
 //!   alive is struck while one exists that can.
 //!
+//! - **Free block, free attack, lost attacker, needless chump**: advice from
+//!   one fight's numbers ([`Declaration::free_block`] and the three next to
+//!   it): block when the blocker survives; attack with what nothing can block
+//!   if the counter-attack is no worse; don't attack with a creature every
+//!   blocker kills for nothing; don't chump at 10 life or more.
+//!
 //! - **Loses now**: an option (passing, most often) after which every line
 //!   loses, even against an opponent who only passes from here, is struck
 //!   while another may not ([`crate::doom`]). It also makes a fact of
@@ -107,12 +113,17 @@ pub enum Why {
     SwingBack,
     Survive,
     Loses,
+    FreeBlock,
+    FreeAttack,
+    LostAttacker,
+    NeedlessChump,
 }
 
 impl Why {
-    pub const ALL: [Why; 15] = [
+    pub const ALL: [Why; 19] = [
         Why::First, Why::Mulligan, Why::Keep, Why::Wins, Why::Idle, Why::Land, Why::LandFirst, Why::LandColour, Why::Nothing, Why::Harmful,
         Why::Unused, Why::Lethal, Why::SwingBack, Why::Survive, Why::Loses,
+        Why::FreeBlock, Why::FreeAttack, Why::LostAttacker, Why::NeedlessChump,
     ];
 
     pub fn name(self) -> &'static str {
@@ -132,6 +143,10 @@ impl Why {
             Why::SwingBack => "swing_back",
             Why::Survive => "survive",
             Why::Loses => "loses_now",
+            Why::FreeBlock => "free_block",
+            Why::FreeAttack => "free_attack",
+            Why::LostAttacker => "lost_attacker",
+            Why::NeedlessChump => "needless_chump",
         }
     }
 
@@ -139,7 +154,8 @@ impl Why {
     /// 20 times surer". Mana may well be kept for a reason, so that is 1. From
     /// experiments/2026-12-22-floor-overrule-playouts.
     pub fn lean(self) -> f32 {
-        if self == Why::Unused { 1.0 } else { 3.0 }
+        // The four from the numbers of one fight (experiments/2026-12-22-mtg-floor-combat-advice) are soft too.
+        if matches!(self, Why::Unused | Why::FreeBlock | Why::FreeAttack | Why::LostAttacker | Why::NeedlessChump) { 1.0 } else { 3.0 }
     }
 }
 
@@ -1652,6 +1668,15 @@ fn combat_step(d: &Declaration, certain: bool, v: &mut Verdict) {
                 if certain { v.strike(k, Why::Survive) } else { v.lean(k, Why::Survive) }
             }
         }
+        // From one fight's numbers (opts[0] is "doesn't block").
+        if opts.iter().skip(1).any(|to| d.free_block(*to)) {
+            v.lean(0, Why::FreeBlock);
+        }
+        for (k, to) in opts.iter().enumerate().skip(1) {
+            if d.needless_chump(*to) {
+                v.lean(k, Why::NeedlessChump);
+            }
+        }
         return;
     }
     if let Some(k) = opts.iter().position(|t| matches!(t, To::Attack(AttackTarget::Player(_)))) {
@@ -1666,6 +1691,14 @@ fn combat_step(d: &Declaration, certain: bool, v: &mut Verdict) {
             if d.swing_back_kills(*to) {
                 v.lean(k, Why::SwingBack);
             }
+        }
+    }
+    // From one fight's numbers (opts[0] is "stays home").
+    for (k, to) in opts.iter().enumerate().skip(1) {
+        if d.lost_attacker(*to) {
+            v.lean(k, Why::LostAttacker);
+        } else if d.free_attack(*to) && !v.leans.iter().any(|l| l.0 == k) {
+            v.lean(0, Why::FreeAttack);
         }
     }
 }
