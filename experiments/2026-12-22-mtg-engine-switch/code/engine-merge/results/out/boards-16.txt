@@ -1,0 +1,75 @@
+11309 plain 3390 fight 60 other 220 walkers
+boards: 0 of 1500, 0 s, 0 kinds of fault
+boards: 75 of 1500, 1 s, 0 kinds of fault
+boards: 150 of 1500, 2 s, 3 kinds of fault
+boards: 225 of 1500, 3 s, 3 kinds of fault
+boards: 300 of 1500, 3 s, 3 kinds of fault
+boards: 375 of 1500, 4 s, 3 kinds of fault
+boards: 450 of 1500, 5 s, 3 kinds of fault
+boards: 525 of 1500, 6 s, 3 kinds of fault
+boards: 600 of 1500, 6 s, 3 kinds of fault
+boards: 675 of 1500, 7 s, 5 kinds of fault
+boards: 750 of 1500, 8 s, 6 kinds of fault
+boards: 825 of 1500, 8 s, 6 kinds of fault
+boards: 900 of 1500, 9 s, 6 kinds of fault
+boards: 975 of 1500, 10 s, 6 kinds of fault
+boards: 1050 of 1500, 11 s, 6 kinds of fault
+boards: 1125 of 1500, 11 s, 6 kinds of fault
+boards: 1200 of 1500, 12 s, 6 kinds of fault
+boards: 1275 of 1500, 13 s, 6 kinds of fault
+boards: 1350 of 1500, 14 s, 6 kinds of fault
+boards: 1425 of 1500, 15 s, 6 kinds of fault
+-- counts
+      2106  attackers: asked one at a time
+    726017  attackers: declarations judged
+     25272  attackers: one by one compared
+      3118  attackers: one by one, same game after
+      1053  attackers: questions compared
+      2106  attackers: same game after
+       104  attackers: too many or not told
+      6304  blockers: asked one at a time
+    474721  blockers: declarations judged
+     75648  blockers: one by one compared
+      8083  blockers: one by one, same game after
+       617  blockers: questions compared
+      1234  blockers: same game after
+      3238  board questions BeginningOfCombat
+      7904  board questions CombatDamage
+     14416  board questions DeclareAttackers
+     11546  board questions DeclareBlockers
+      3851  board questions End
+      3432  board questions EndOfCombat
+      1044  board questions FirstStrikeDamage
+      3469  board questions PostcombatMain
+      1500  boards
+      1364  boards to the end of the turn
+    895246  damage: divisions judged
+       102  damage: list of one
+      2016  damage: questions compared
+      2016  damage: same game after
+      4846  lazy: lists left out
+-- faults: 6 kinds
+      14  block one by one: not possible () but direct accepted
+            [Goblin Sappers#40 blocks Rot Farm Mortipede#8, Carefree Swinemaster#30 blocks Ruin Rat#23, Gerrard's Irregulars#41 blocks Haazda Vigilante#22, Dawnbringer Charioteers#37 blocks Axebane Ferox#18] got [Gerrard's Irregulars#41 blocks Haazda Vigilante#22, Dawnbringer Charioteers#37 blocks A
+            [Goblin Sappers#40 blocks Rot Farm Mortipede#8, Carefree Swinemaster#30 blocks Tragedy Feaster#5, Gerrard's Irregulars#41 blocks Pikemen#4, Harvesttide Sentry#44 blocks Axebane Ferox#18, Dawnbringer Charioteers#37 blocks Ruin Rat#23, Zephyr Spirit#43 blocks Pikemen#4, Large Bear#53 block
+            [Dawnbringer Charioteers#37 blocks Ruin Rat#23] got [Dawnbringer Charioteers#37 blocks Pikemen#4, Dawnbringer Charioteers#37 blocks Ruin Rat#23] demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 200623 question 33]
+      40  can_attack_now true but in no listed attack
+            Spider-Man India bars AttackBars { no_creature: false, tapped: false, sick: false, defender: false, rule: false, nothing_to_attack: false } tax 2 [board 200081 question 2]
+            Court Cleric bars AttackBars { no_creature: false, tapped: false, sick: false, defender: false, rule: false, nothing_to_attack: false } tax 2 [board 200081 question 2]
+            Cleveland Booker, Empath bars AttackBars { no_creature: false, tapped: false, sick: false, defender: false, rule: false, nothing_to_attack: false } tax 2 [board 200081 question 2]
+      53  can_block_pair and now true but in no listed block (min 1 max None tax false)
+            Tangle Mantis blocks Renowned Weaver demands BlockDemands { must_block: [], must_be_blocked: [], lure: [ObjId(19v1)], pairs: [] } [board 200691 question 29]
+            Tangle Mantis blocks Aveline de Grandpré demands BlockDemands { must_block: [], must_be_blocked: [], lure: [ObjId(19v1)], pairs: [] } [board 200691 question 29]
+            Tangle Mantis blocks Grim Haruspex demands BlockDemands { must_block: [], must_be_blocked: [], lure: [ObjId(19v1)], pairs: [] } [board 200691 question 29]
+      22  can_block_pair and now true but in no listed block (min 2 max None tax false)
+            Vine Trellis blocks Cavern Whisperer demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 200086 question 27]
+            Vine Trellis blocks Ire Shaman demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 200086 question 27]
+            Bull Aurochs blocks Goblin Freerunner demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 200109 question 12]
+       3  can_block_pair and now true but in no listed block (min 3 max None tax false)
+            Sylvan Caryatid blocks Phyrexian Colossus demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 200669 question 10]
+            Walking Desecration blocks Sonorous Howlbonder demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 201414 question 18]
+            Bellowing Tanglewurm blocks Sonorous Howlbonder demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [board 201414 question 18]
+   69323  damage accepted, not in the list
+            The Gitrog, Ravenous Ride [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 5, 0, 0] DamageQuestion { source: ObjId(19v1), power: 6, slots: [(Object(ObjId(36v1)), 2), (Object(ObjId(40v1)), 3), (Object(ObjId(41v1)), 1), (Object(ObjId(42v1)), 2), (Object(ObjId(43v1)), 3), (Object(ObjId(44v1)), 6), (Obj
+            The Gitrog, Ravenous Ride [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 4, 0, 0] DamageQuestion { source: ObjId(19v1), power: 6, slots: [(Object(ObjId(36v1)), 2), (Object(ObjId(40v1)), 3), (Object(ObjId(41v1)), 1), (Object(ObjId(42v1)), 2), (Object(ObjId(43v1)), 3), (Object(ObjId(44v1)), 6), (Obj
+            The Gitrog, Ravenous Ride [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 2, 0, 0] DamageQuestion { source: ObjId(19v1), power: 6, slots: [(Object(ObjId(36v1)), 2), (Object(ObjId(40v1)), 3), (Object(ObjId(41v1)), 1), (Object(ObjId(42v1)), 2), (Object(ObjId(43v1)), 3), (Object(ObjId(44v1)), 6), (Obj

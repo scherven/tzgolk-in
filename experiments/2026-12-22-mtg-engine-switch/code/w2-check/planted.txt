@@ -1,0 +1,70 @@
+neg_toughness_sum | new: CAUGHT 72 of 5541 decisions | old: ok 
+sum_minus_damage | new: CAUGHT 450 of 5535 decisions | old: CAUGHT 365 of 11859 decisions 
+sick_any_permanent | new: CAUGHT 10324 of 5541 decisions | old: CAUGHT 12586 of 11859 decisions 
+loyalty_creatures_too | new: CAUGHT 67 of 5541 decisions | old: ok 
+turn_wraps | new: CAUGHT 33 of 5541 decisions | old: ok 
+stack_count_wraps | new: CAUGHT 19 of 5537 decisions | old: ok 
+options_live | new: CAUGHT 2620 of 5541 decisions | old: CAUGHT 193 of 11859 decisions 
+options_live_row | new: CAUGHT 2602 of 5541 decisions | old: CAUGHT 193 of 11859 decisions 
+place_among_live | new: CAUGHT 2202 of 5541 decisions | old: CAUGHT 132 of 11859 decisions 
+first_target_card | new: CAUGHT 8682 of 5541 decisions | old: CAUGHT 9947 of 11859 decisions 
+target_owner | new: CAUGHT 105 of 5541 decisions | old: CAUGHT 9 of 11859 decisions 
+row69_owner | new: CAUGHT 324 of 5541 decisions | old: CAUGHT 39 of 11859 decisions 
+dead_indestructible | new: ok | old: ok 
+index_wraps | new: CAUGHT 646 of 5541 decisions | old: ok 
+noncreature_target | new: CAUGHT 1824 of 5541 decisions | old: CAUGHT 123 of 11859 decisions 
+defender_opponent | new: CAUGHT 965 of 5541 decisions | old: CAUGHT 1138 of 11859 decisions 
+no_combat_without_step | new: CAUGHT 1235 of 5541 decisions | old: CAUGHT 391 of 11859 decisions 
+blocks_declared_step | new: CAUGHT 669 of 5541 decisions | old: CAUGHT 47 of 11859 decisions 
+combat_side_owner | new: CAUGHT 221 of 5541 decisions | old: CAUGHT 17 of 11859 decisions 
+emblem_deduced | new: CAUGHT 147 of 5541 decisions | old: CAUGHT 287 of 11859 decisions 
+command_deduced | new: ok | old: ok 
+hidden_creature_land | new: ok | old: ok 
+advice_shift | new: CAUGHT 1321 of 5538 decisions | old: CAUGHT 539 of 11859 decisions 
+score_round | new: CAUGHT 568 of 5541 decisions | old: CAUGHT 1351 of 11859 decisions 
+mean_all | new: ok | old: ok 
+select_first_twice | new: CAUGHT 142 of 5537 decisions | old: ok 
+semantic_targets2 | new: CAUGHT 416 of 5541 decisions | old: ok 
+semantic_select2 | new: CAUGHT 948 of 5541 decisions | old: CAUGHT 30 of 11859 decisions 
+kind_owner | new: CAUGHT 97 of 5535 decisions | old: CAUGHT 6 of 11859 decisions 
+place_mine_controller | new: CAUGHT 154 of 5536 decisions | old: ok 
+sick_off | new: ok | old: ok 
+tapped_off | new: ok | old: ok 
+counters_signed | new: CAUGHT 29 of 5541 decisions | old: ok 
+damage_on_only | new: CAUGHT 206 of 5541 decisions | old: ok 
+blocking_by_attackers | new: CAUGHT 49 of 5541 decisions | old: CAUGHT 3 of 11859 decisions 
+attacking_off | new: CAUGHT 1 of 5536 decisions | old: ok 
+number_u8 | new: CAUGHT 69 of 5541 decisions | old: ok 
+takes_damage_left | new: CAUGHT 18 of 5541 decisions | old: ok 
+order_two_digits | new: CAUGHT 252 of 5539 decisions | old: ok 
+opp_life_5 | new: CAUGHT 37 of 5541 decisions | old: CAUGHT 6 of 11859 decisions 
+attack_clamped | new: CAUGHT 3 of 5541 decisions | old: ok 
+target_power_neg | new: CAUGHT 10 of 5535 decisions | old: ok 
+incoming_neg | new: ok | old: ok 
+lands_owner_hand | new: CAUGHT 801 of 5536 decisions | old: ok 
+fighter_power_neg | new: CAUGHT 89 of 5535 decisions | old: CAUGHT 2 of 11859 decisions 
+fighter_mana_feat | new: CAUGHT 8 of 5538 decisions | old: ok 
+fighter_no_infect | new: CAUGHT 52 of 5541 decisions | old: ok 
+battle_no | new: CAUGHT 77 of 5541 decisions | old: ok 
+at_me_all | new: CAUGHT 91 of 5541 decisions | old: CAUGHT 10 of 11859 decisions 
+my_life_swapped | new: CAUGHT 2624 of 5541 decisions | old: CAUGHT 4164 of 11859 decisions 
+order_ties | new: CAUGHT 3694 of 5541 decisions | old: CAUGHT 5839 of 11859 decisions 
+order_damage | new: CAUGHT 88 of 5536 decisions | old: CAUGHT 42 of 11859 decisions 
+drop_in_game | new: ok | old: ok 
+judged_keeps | new: ok | old: ok 
+judged_advice_late | new: ok | old: ok 
+dead_indestructible | new: ok | old: ok 
+attacking_off | new: CAUGHT 1 of 5532 decisions | old: ok 
+attack_clamped | new: CAUGHT 3 of 5541 decisions | old: ok 
+incoming_neg | new: ok | old: ok 
+drop_in_game | new: ok | old: ok 
+dead_indestructible | new: CAUGHT 308 of 27309 decisions | old: ok 
+incoming_neg | new: CAUGHT 1 of 27365 decisions | old: ok 
+drop_in_game | new: CAUGHT 2162 of 27356 decisions | old: ok 
+forced_ignored | new: ok | old: ok 
+judged_keeps | unit tests: CAUGHT by encode::tests::a_verdict_is_put_on_as_on_phase
+judged_advice_late | unit tests: CAUGHT by encode::tests::a_verdict_is_put_on_as_on_phase
+forced_ignored | unit tests: CAUGHT by encode::tests::a_verdict_is_put_on_as_on_phase
+blockers_split_in_order | unit tests: CAUGHT by steps::tests::a_blockers_damage_goes_to_the_first_as_phase_has_it_then_to_others
+blockers_split_in_order | new: ok | old: ok | 
+done

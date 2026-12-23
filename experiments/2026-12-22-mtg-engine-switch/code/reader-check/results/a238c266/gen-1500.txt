@@ -1,0 +1,143 @@
+
+running 1 test
+     1  AbilityModeChoice on phase, OrderTriggers here
+     1  CastingVariantChoice on phase, ChooseDiscardCost here
+     3  CastingVariantChoice on phase, ChooseMode here
+     5  CastingVariantChoice on phase, ChooseTarget here
+     1  CastingVariantChoice on phase, DeclareAttackers here
+     1  CastingVariantChoice on phase, Kicker here
+     1  CastingVariantChoice on phase, OrderTriggers here
+     5  CastingVariantChoice on phase, PriorityAction here
+     4  ChoosePermanentTypeSlot on phase, ChooseOption here
+     2  CopyRetarget on phase, CopyTarget here
+     6  DeclareAttackers on phase, ChooseTarget here
+     2  DeclareAttackers on phase, Discard here
+     1  DeclareAttackers on phase, OrderTriggers here
+     1  DeclareAttackers on phase, PriorityAction here
+     2  DeclareBlockers on phase, ChooseTarget here
+     3  DeclareBlockers on phase, OrderTriggers here
+     2  DiscardChoice on phase, ChooseTarget here
+     2  ManaPayment on phase, DeclareAttackers here
+    11  ManaPayment on phase, PriorityAction here
+     7  ManaPayment on phase, SearchLibrary here
+     1  ManaPayment on phase, YouMay here
+     2  OptionalEffectChoice on phase, OrderTriggers here
+     3  OrderTriggers on phase, OrderTriggers here
+    10  OrderTriggers on phase, PriorityAction here
+     1  Priority on phase, ChooseCard here
+     1  Priority on phase, ChooseReplacement here
+    21  Priority on phase, ChooseTarget here
+     7  Priority on phase, DeclareAttackers here
+     2  Priority on phase, Discard here
+     6  Priority on phase, Edict here
+    46  Priority on phase, OrderTriggers here
+     7  Priority on phase, PriorityAction here
+     1  Priority on phase, YouMay here
+     1  ReplacementChoice on phase, PriorityAction here
+     8  SearchChoice on phase, PriorityAction here
+     6  SeparatePilesPartition on phase, ChooseCard here
+     1  SurveilChoice on phase, Edict here
+     7  TargetSelection on phase, ChooseAdditionalCost here
+     8  TargetSelection on phase, ChooseX here
+    46  TargetSelection on phase, Kicker here
+     2  TriggerTargetSelection on phase, ChooseTarget here
+    11  TriggerTargetSelection on phase, OrderTriggers here
+    10  UnlessPayment on phase, PriorityAction here
+     8  WardSacrificeChoice on phase, Edict here
+     2  a split refused here: NoRecipient
+     1  another trigger to order here
+    19  no such option here: FreeCast at CastFromExile
+     3  no such option here: Named at ChooseType
+    72  no such option here: Select at SearchLibrary
+     1  no such option here: Target at ChooseTarget
+    10  no such option here: UnlessBranch at ChooseOption
+     5  other cards taken from a library just shuffled
+    29  the damage of different attackers
+  1075  the end, or 150 questions
+     3  triggers of one card put in another order, perhaps
+     3  two different triggers of one card to order
+37918 views compared, with
+     250  (a library put in the same order)
+   24223  (dealt again, with another hand)
+      67  (not played: Chandra, Flameshaper deals her 8 damage to each target on phase)
+     163  (not played: Heartfire Immolator deals 2 on phase, whatever its power was as it was sacrificed)
+       3  (not played: Quilled Greatwurm from the graveyard: each engine picks the counters to remove by itself)
+      89  (not played: sacrifices of several players: ENGINE_SWITCH.md)
+       3  (only on phase: Activate)
+       2  (only on phase: Cast)
+     677  (other lands tapped)
+     106  ask AbilityModeChoice
+     563  ask AssignCombatDamage
+      19  ask CastOffer
+      19  ask ChooseFromZoneChoice
+      42  ask ChooseLegend
+      54  ask ChooseXValue
+    3983  ask DeclareAttackers
+    1937  ask DeclareBlockers
+      65  ask DigChoice
+     214  ask DiscardChoice
+      18  ask DiscardToHandSize
+      41  ask EffectZoneChoice
+     113  ask ModeChoice
+      38  ask NamedChoice
+      64  ask OptionalCostChoice
+     221  ask OptionalEffectChoice
+     208  ask OrderTriggers
+      46  ask PayCost
+   26556  ask Priority
+       9  ask RevealChoice
+     174  ask SearchChoice
+     169  ask SurveilChoice
+    2334  ask TargetSelection
+      43  ask TopOrBottomChoice
+     796  ask TriggerTargetSelection
+      47  ask UnlessPayment
+      30  ask UnlessPaymentChooseCost
+       9  ask WardDiscardChoice
+     468  has X over 1 in a declare: needs
+     436  has a blocker without attacker
+       9  has a hand card of theirs shown
+    3111  has a planeswalker
+     172  has a planeswalker attacked
+    7996  has a token
+     709  has a token with a card's name
+      21  has an ability whose source is gone
+       3  has an ability whose source is hidden
+      14  has an emblem
+    2658  has animated: a creature and land
+    6173  has attached
+     131  has before
+     202  has blocked without blockers
+   14275  has combat
+   24006  has counters
+     210  has counters elsewhere
+    2045  has damage
+      87  has may be played from exile
+     347  has stolen
+    2062  has two on the stack
+    7727  has usable elsewhere
+    1845  step BeginCombat mine
+    1101  step BeginCombat theirs
+      18  step Cleanup mine
+    1100  step CombatDamage mine
+     271  step CombatDamage theirs
+    5380  step DeclareAttackers mine
+     569  step DeclareAttackers theirs
+     628  step DeclareBlockers mine
+    2341  step DeclareBlockers theirs
+    1657  step Draw mine
+     237  step Draw theirs
+     480  step End mine
+     326  step End theirs
+     620  step EndCombat mine
+     420  step EndCombat theirs
+    4197  step PostCombatMain mine
+     470  step PostCombatMain theirs
+   11310  step PreCombatMain mine
+    2761  step PreCombatMain theirs
+    1903  step Upkeep mine
+     284  step Upkeep theirs
+test games_read_the_same ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 52.94s
+

@@ -241,6 +241,9 @@ impl Game {
     }
 
     fn step_there(&mut self, a: GameAction) -> Result<(), Stop> {
+        if self.tell {
+            println!("     phase: {a:?} at {:.300}", format!("{:?}", self.b.there.waiting_for));
+        }
         submit(&mut self.b.there, a).and_then(|_| settle_there(&mut self.b.there)).map_err(|e| other(format!("phase: {}", e.split([':', '{', '(']).next().unwrap_or(""))))
     }
 

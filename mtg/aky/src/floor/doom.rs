@@ -123,6 +123,8 @@ pub fn lost(world: &Layer, more: &mut dyn FnMut(u64, &mut Trouble) -> Option<Lay
 fn settle(l: &mut Layer, me: u8, trouble: &mut Trouble) -> Result<u8, Fate> {
     match l.settle(STEPS) {
         Status::Over(winner) => Err(if winner.is_some_and(|w| w != me) { Fate::Dead } else { Fate::May }),
+        // A line with more tokens than a game may have: nobody knows how it ends.
+        Status::TooMany => Err(Fate::May),
         Status::TooLong => {
             trouble.add("doom: a line without end");
             Err(Fate::May)

@@ -133,8 +133,12 @@ fn find(all: &[Thing], serial: Serial) -> Option<&Thing> {
 fn things(s: &GameState) -> Vec<Thing> {
     let chars = s.battlefield_chars();
     let hosts: SmallVec<[ObjId; 16]> = s.battlefield.iter().filter_map(|&id| s.objects[id].attached_to).collect();
-    let mut all: Vec<Thing> = Vec::with_capacity(s.objects.len());
-    for (id, o) in s.objects.iter().filter(|(_, o)| o.kind != ObjKind::Ability) {
+    // The numbers are put in order, not the things, which are ten times as large.
+    let mut order: Vec<(Serial, ObjId)> = s.objects.iter().filter(|(_, o)| o.kind != ObjKind::Ability).map(|(id, o)| (o.serial, id)).collect();
+    order.sort_unstable_by_key(|x| x.0);
+    let mut all: Vec<Thing> = Vec::with_capacity(order.len());
+    for (serial, id) in order {
+        let o = &s.objects[id];
         let zone = if o.zone == Zone::PhasedOut { Zone::Battlefield } else { o.zone };
         let mut counters = o.counters.clone();
         counters.retain(|c| c.1 > 0);
@@ -157,9 +161,8 @@ fn things(s: &GameState) -> Vec<Thing> {
                 source: land || c.abilities.iter().any(|a| cards().ability(*a).mana_source),
             }
         });
-        all.push(Thing { serial: o.serial, id, zone, controller: o.controller.0, tapped: o.tapped, counters, on });
+        all.push(Thing { serial, id, zone, controller: o.controller.0, tapped: o.tapped, counters, on });
     }
-    all.sort_unstable_by_key(|t| t.serial);
     all
 }
 
@@ -168,6 +171,13 @@ fn things(s: &GameState) -> Vec<Thing> {
 fn waits(o: &GameObject) -> bool {
     use AltCast::*;
     o.zone == Zone::Exile && (o.cast.adventure() || matches!(o.alt, Foretold | Plotted | Airbent | Suspended | Rebounding | MadnessExiled))
+}
+
+/// Effects that last: phase's `transient_continuous_effects`. What gives a card in a graveyard
+/// another way to be cast stands in lists of its own here.
+fn lasting(s: &GameState) -> usize {
+    let given = [&s.granted_flashback, &s.granted_graveyard_cast, &s.granted_graveyard_play, &s.granted_harmonize, &s.granted_embalm];
+    s.effects.len() + given.iter().map(|l| l.len()).sum::<usize>()
 }
 
 /// Cards in exile that somebody may play or cast: phase's `casting_permissions`.
@@ -376,7 +386,7 @@ impl<'a> Start<'a> {
     fn shows(&self, a: &After) -> bool {
         let (s, t) = (self.state, a.state);
         let newest = |s: &GameState| s.effects.iter().map(|e| e.timestamp).max();
-        let game = |s: &GameState| (s.turn_number, s.step, s.delayed_triggers.len(), s.effects.len(), newest(s));
+        let game = |s: &GameState| (s.turn_number, s.step, s.delayed_triggers.len(), lasting(s), newest(s));
         let seats = |s: &GameState| s.players.iter().map(|p| (p.life, p.poison, p.library.len())).collect::<SmallVec<[_; 2]>>();
         // Hands go by what lies in them: every card is among the things.
         let alike = || {
@@ -479,7 +489,13 @@ impl<'a> Start<'a> {
         if a.things.iter().any(|y| y.controller == self.me && y.on.as_ref().is_some_and(|p| !p.on) && new(y)) {
             return true;
         }
-        t.effects.len() > s.effects.len() && !shows
+        lasting(t) > lasting(s) && !shows
+    }
+
+    /// Whether the card used lies in a graveyard now and didn't before.
+    pub(super) fn leaves(&self, a: &After) -> bool {
+        let there = |all: &[Thing]| self.skip.and_then(|s| find(all, s)).is_some_and(|t| t.zone == Zone::Graveyard);
+        !there(&self.things) && there(&a.things)
     }
 
     /// Whether it cost something the score doesn't show: mana, cards from hand or

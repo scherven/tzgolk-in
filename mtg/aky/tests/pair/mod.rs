@@ -85,7 +85,7 @@ const APART: [(&str, &str, bool); 9] = [
     ("Heartfire Immolator", "phase forgets its prowess once it is sacrificed (CR 608.2h)", true),
     ("Etali, Primal Storm", "one free cast at a time here", false),
     ("Squad Rallier", "what it looks at next was put on the bottom at random", false),
-    ("Run Away Together", "offered here though all creatures have one controller (engine, known)", true),
+    ("Witness Protection", "phase leaves a land that has become a creature as it is (CR 613.7)", false),
     ("Time Stop", "phase stops in the cleanup step, here the next turn begins", true),
 ];
 
@@ -117,7 +117,7 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
         let other = q.options.iter().find(|x| x.words != o.words)?;
         let swapped = Seen { there: b.look(q, other).there, here: seen.here, trouble: Trouble::default(), took: Default::default() };
         if swapped.differs().is_empty() {
-            return Some("the triggers are numbered the other way round".into());
+            return Some("the two triggers are numbered the other way round".into());
         }
     }
     if let (Some(there), Act::Target(None) | Act::FreeCast(None) | Act::Select(_)) = (seen.there, &o.act) {
@@ -151,7 +151,8 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
             s.resolving_modal_instruction = None;
             // phase counts what it notes on the card used: its mode, its leave to come at any time,
             // and the turn a card was discarded in.
-            let noted = |c: &str| c.starts_with("at ") || [".chosen_modes:", ".cast_timing_permission:", ".discarded_turn:", ".player_actions_this_way:", ".resolving_modal_instruction:"].iter().any(|n| c.contains(n));
+            let split = q.ours.ask.waiting == Waiting::AssignCombatDamage;
+            let noted = |c: &str| c.starts_with("at ") || split && c.starts_with(".combat:") || [".chosen_modes:", ".cast_timing_permission:", ".cost_x_paid:", ".departed_activated_abilities:", ".played_from_zone:", ".discarded_turn:", ".player_actions_this_way:", ".resolving_modal_instruction:", ".departed_stack_spells:", ".pending_trigger_order:", ".pending_trigger_construction_priority_recipient:", ".completed_hidden_search_audiences:"].iter().any(|n| c.contains(n));
             if changes(&clean, q, o).iter().all(|c| noted(c)) {
                 return Some("phase: what it notes on a card counts as changed".into());
             }
@@ -162,21 +163,54 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
                 return Some("phase: what it remembers of the last resolution counts as changed".into());
             }
         }
+        if q.ours.ask.waiting == Waiting::SurveilChoice && seen.differs() == ["gains"] {
+            let mut l = b.here.clone();
+            l.take(&o.mv).ok()?;
+            if matches!(l.settle(100_000), Status::Ask(_)) && l.waiting() == Waiting::LibraryTopArrangement {
+                return Some("here the order of the cards left on top is still to be chosen, and another order counts as something gained".into());
+            }
+        }
+        if b.order_asked_here(o) {
+            return Some("the order of triggers is asked here, not on phase: they are alike, or were put in order before".into());
+        }
         let mut after = Pair { p: b.p.clone(), there: b.there.clone(), here: b.here.clone() };
-        if after.play(o).is_ok() && (after.tapped_lands() || after.question().is_err_and(|e| e.contains("tapped for mana"))) {
+        let paid = matches!(o.act, Act::Activate { .. } | Act::Cast { .. });
+        if after.play(o).is_ok() && (after.tapped_lands(paid) || after.question().is_err_and(|e| e.contains("tapped for mana"))) {
             return Some("other lands are tapped for it, and what can be done with the rest differs".into());
+        }
+        if there.wins && here.wins && seen.differs() == ["effect"] {
+            return Some("both win, by another line: with an answer of one's own a line tells no effect".into());
         }
         if seen.differs() == ["paid"] {
             return Some("two ways equally good, and only one of them costs a card".into());
         }
+        if seen.differs().iter().all(|f| ["board", "paid"].contains(f)) {
+            return Some("two ways equally good, and they leave different boards".into());
+        }
     }
     let objs = &q.theirs.objs;
-    if ["Valkyrie's Call", "Giada, Font of Hope"].iter().all(|n| objs.iter().any(|x| x.name.text == *n && x.zone == Zone::Battlefield)) {
-        return Some("Giada's counters for a creature that Valkyrie's Call makes an Angel as it enters: only on phase".into());
+    let on = |n: &str| objs.iter().any(|x| x.name.text == n && x.zone == Zone::Battlefield);
+    if let (true, Some(there)) = (on("Evolving Wilds"), seen.there) {
+        // Each engine shuffles in its own way. Is what comes out a matter of the cards on top?
+        let best = |k| lookahead::explore(&b.here.deal(q.me, k).ok()?, q.me, &o.mv, o.act.subject(), &mut Trouble::default()).map(|x| x.best);
+        let all: Vec<f32> = (0..16).filter_map(best).collect();
+        if all.iter().any(|x| *x < there.best) && all.iter().any(|x| *x >= there.best) || all.iter().any(|x| *x > there.best) && all.contains(&there.best) {
+            return Some("a library is shuffled on the way (Evolving Wilds), and what lies on top then counts".into());
+        }
+    }
+    if objs.iter().filter(|x| x.name.text == "Fishing Pole" && x.zone == Zone::Battlefield).count() > 1 && matches!(o.act, Act::Activate { .. }) {
+        return Some("two Fishing Poles on one creature: here it is asked which of them is tapped".into());
+    }
+    if on("Embercleave") && (on("Akroma's Memorial") || said.contains("Akroma's Memorial")) {
+        return Some("Embercleave falls off a creature with protection from red, on phase its bonus stays (known, reader-check)".into());
+    }
+    if (on("Cat Collector") || said.contains("Cat Collector")) && b.there.players[q.theirs.active as usize].life_gained_this_turn > 0 {
+        return Some("Cat Collector: phase takes for the first life gained this turn what came after it (rules-gaps.md 2.3)".into());
     }
     APART.iter().find_map(|(n, why, answers)| {
         let at = |z: &[Zone]| objs.iter().any(|x| x.name.text == *n && z.contains(&x.zone));
-        if said.contains(n) || at(&[Zone::Stack]) {
+        let waits = b.there.stack.iter().any(|e| b.there.objects.get(&e.source_id).is_some_and(|x| x.name.as_str() == *n));
+        if said.contains(n) || at(&[Zone::Stack]) || waits {
             Some(format!("{n}: {why}"))
         } else if *answers && (at(&[Zone::Hand, Zone::Battlefield]) || q.theirs.opp_hand.iter().any(|x| x.text == *n)) {
             Some(format!("{n} may be the answer: {why}"))
@@ -268,6 +302,11 @@ impl Pair {
         if rest(theirs) != rest(ours) {
             return Err("parted: life, hands or the stack".into());
         }
+        // Of two creatures of one name the position may have equipped another.
+        let worn = |v: &View| { let mut l: Vec<_> = v.objs.iter().filter(|o| o.zone == Zone::Battlefield && !o.token && o.attachments > 0).map(|o| (o.id, o.attachments)).collect(); l.sort_unstable(); l };
+        if table(theirs) == table(ours) && worn(theirs) != worn(ours) {
+            return Err("parted: what an Aura or Equipment is on".into());
+        }
         let (a, b) = (table(theirs), table(ours));
         if a != b {
             let untapped = |l: &[Row]| { let mut l = l.to_vec(); l.iter_mut().for_each(|x| x.3 = false); l.sort_unstable(); l };
@@ -278,13 +317,14 @@ impl Pair {
 
     /// Whether other lands are tapped on phase than here, right after a play: that is how it
     /// was paid, before anyone else is asked.
-    fn tapped_lands(&self) -> bool {
+    /// `paid`: it is, so more of them count too (phase leaves mana in the pool).
+    fn tapped_lands(&self, paid: bool) -> bool {
         let s = eng::shown(&self.here.engine);
         let mut ours: Vec<u64> = s.battlefield.iter().filter(|&&id| s.objects[id].tapped).filter_map(|&id| self.here.id(s, id)).map(|id| u64::from(id.0)).collect();
         let mut theirs: Vec<u64> = self.there.battlefield.iter().filter(|id| self.there.objects.get(id).is_some_and(|o| o.tapped)).map(|id| id.0).collect();
         ours.sort_unstable();
         theirs.sort_unstable();
-        ours.len() == theirs.len() && ours != theirs
+        (paid || ours.len() == theirs.len()) && ours != theirs
     }
 
     /// The same order in both libraries after each shuffled by itself.
@@ -341,6 +381,14 @@ impl Pair {
         Ok([("does nothing", nothing), ("wins surely", sure), ("wins by luck", here.wins && alone && !sure), ("wins unless answered", here.wins && !alone)].into_iter().filter(|x| x.1).map(|x| x.0).collect())
     }
 
+    /// phase asks for no order of triggers that are alike, or that it has put in order
+    /// before (`decision_templates`): we do (ENGINE_SWITCH.md).
+    pub fn order_asked_here(&self, o: &Both) -> bool {
+        let mut a = Pair { p: self.p.clone(), there: self.there.clone(), here: self.here.clone() };
+        a.play(o).is_ok() && a.question().is_err()
+            && a.here.waiting() == Waiting::OrderTriggers && !matches!(a.there.waiting_for, WaitingFor::OrderTriggers { .. })
+    }
+
     /// How many cards could be cast after this land: phase's number and ours.
     pub fn lands(&self, q: &Question, o: &Both) -> (Option<usize>, Option<usize>) {
         (phase::castable_after(&self.there, PlayerId(q.me), &o.action), lookahead::castable_after(&self.here, q.me, &o.mv, &mut Trouble::default()))
@@ -392,6 +440,11 @@ impl Pair {
 /// Where the tables differ once `o` is taken and the stack is empty, everyone passing. For
 /// looking into a difference.
 pub fn apart(b: &Pair, o: &Both) -> Vec<String> {
+    after(b, o, true)
+}
+
+/// `deep`: the answers to the questions on the way that differ are followed too.
+fn after(b: &Pair, o: &Both, deep: bool) -> Vec<String> {
     let mut b = Pair { p: b.p.clone(), there: b.there.clone(), here: b.here.clone() };
     if let Err(e) = b.play(o) {
         return vec![e];
@@ -413,6 +466,9 @@ pub fn apart(b: &Pair, o: &Both) -> Vec<String> {
         for o in &q.options {
             let seen = b.look(&q, o);
             out.push(format!("then seat {} {}: {:?} {:?} {:?}", q.me, o.words, seen.differs(), seen.there.map(|o| o.best), seen.here.map(|o| o.best)));
+            if deep && !seen.differs().is_empty() {
+                out.extend(after(&b, o, false).into_iter().map(|l| format!("   {l}")));
+            }
         }
         let Some(pass) = q.options.iter().find(|o| o.act == Act::Pass).filter(|_| !q.ours.stack.is_empty()) else {
             out.push(format!("alike up to {}", q.ours.ask.waiting.name()));

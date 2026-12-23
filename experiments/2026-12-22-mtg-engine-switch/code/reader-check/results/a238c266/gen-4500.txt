@@ -1,0 +1,143 @@
+
+running 1 test
+test games_read_the_same has been running for over 60 seconds
+     2  AbilityModeChoice on phase, OrderTriggers here
+     1  CastingVariantChoice on phase, ChooseCard here
+     2  CastingVariantChoice on phase, ChooseMode here
+     7  CastingVariantChoice on phase, ChooseTarget here
+     1  CastingVariantChoice on phase, ChooseType here
+     1  CastingVariantChoice on phase, DeclareAttackers here
+     1  CastingVariantChoice on phase, OrderTriggers here
+     9  CastingVariantChoice on phase, PriorityAction here
+     2  ChoosePermanentTypeSlot on phase, ChooseOption here
+     1  CopyRetarget on phase, CopyTarget here
+    14  DeclareAttackers on phase, ChooseTarget here
+     2  DeclareAttackers on phase, Discard here
+     6  DeclareAttackers on phase, OrderTriggers here
+     4  DeclareBlockers on phase, ChooseTarget here
+     1  DeclareBlockers on phase, OrderTriggers here
+     3  ManaPayment on phase, DeclareAttackers here
+    17  ManaPayment on phase, PriorityAction here
+     5  ManaPayment on phase, SearchLibrary here
+     2  OptionalEffectChoice on phase, OrderTriggers here
+     1  OrderTriggers on phase, Edict here
+     5  OrderTriggers on phase, OrderTriggers here
+     9  OrderTriggers on phase, PriorityAction here
+     4  Priority on phase, ChooseCard here
+    28  Priority on phase, ChooseTarget here
+     2  Priority on phase, DeclareAttackers here
+     4  Priority on phase, Discard here
+     7  Priority on phase, Edict here
+    45  Priority on phase, OrderTriggers here
+     3  Priority on phase, PriorityAction here
+     1  Priority on phase, YouMay here
+     1  ReplacementChoice on phase, PriorityAction here
+     2  SearchChoice on phase, DeclareAttackers here
+     2  SearchChoice on phase, PriorityAction here
+    11  SeparatePilesPartition on phase, ChooseCard here
+     9  TargetSelection on phase, ChooseAdditionalCost here
+     6  TargetSelection on phase, ChooseX here
+    37  TargetSelection on phase, Kicker here
+     5  TriggerTargetSelection on phase, OrderTriggers here
+     1  UnlessPayment on phase, DeclareAttackers here
+     7  UnlessPayment on phase, PriorityAction here
+     8  WardSacrificeChoice on phase, Edict here
+     1  a split refused here: NoRecipient
+    20  no such option here: FreeCast at CastFromExile
+     3  no such option here: Named at ChooseType
+    58  no such option here: Select at SearchLibrary
+     1  no such option here: Target at ChooseTarget
+    12  no such option here: UnlessBranch at ChooseOption
+     1  other cards milled from a library just shuffled
+    11  other cards taken from a library just shuffled
+     1  rules: Authority of the Consuls: phase lets creatures from its player's own graveyard enter untapped
+     1  rules: no rule: a land tapped for mana in one of the two has died
+     1  rules: threshold: phase counts a token on its way through the graveyard as the seventh card, and goes on doing so
+    26  the damage of different attackers
+  1079  the end, or 150 questions
+     4  triggers of one card put in another order, perhaps
+     2  two different triggers of one card to order
+37602 views compared, with
+     257  (a library put in the same order)
+   24548  (dealt again, with another hand)
+      93  (not played: Chandra, Flameshaper deals her 8 damage to each target on phase)
+     214  (not played: Heartfire Immolator deals 2 on phase, whatever its power was as it was sacrificed)
+      22  (not played: Quilled Greatwurm from the graveyard: each engine picks the counters to remove by itself)
+      66  (not played: sacrifices of several players: ENGINE_SWITCH.md)
+       6  (only on phase: Cast)
+     630  (other lands tapped)
+      79  ask AbilityModeChoice
+     525  ask AssignCombatDamage
+      20  ask CastOffer
+      19  ask ChooseFromZoneChoice
+      31  ask ChooseLegend
+      52  ask ChooseXValue
+    3799  ask DeclareAttackers
+    1872  ask DeclareBlockers
+      73  ask DigChoice
+     187  ask DiscardChoice
+       8  ask DiscardToHandSize
+      29  ask EffectZoneChoice
+      99  ask ModeChoice
+      46  ask NamedChoice
+      63  ask OptionalCostChoice
+     227  ask OptionalEffectChoice
+     191  ask OrderTriggers
+      43  ask PayCost
+   26611  ask Priority
+       8  ask RevealChoice
+     182  ask SearchChoice
+     212  ask SurveilChoice
+    2316  ask TargetSelection
+      45  ask TopOrBottomChoice
+     778  ask TriggerTargetSelection
+      47  ask UnlessPayment
+      27  ask UnlessPaymentChooseCost
+      13  ask WardDiscardChoice
+     453  has X over 1 in a declare: needs
+     458  has a blocker without attacker
+       8  has a hand card of theirs shown
+    2934  has a planeswalker
+     141  has a planeswalker attacked
+    7716  has a token
+    1015  has a token with a card's name
+      15  has an ability whose source is gone
+       3  has an ability whose source is hidden
+       1  has an emblem
+    2236  has animated: a creature and land
+    5836  has attached
+     139  has before
+     221  has blocked without blockers
+   14390  has combat
+   23717  has counters
+     243  has counters elsewhere
+    1870  has damage
+      78  has may be played from exile
+     191  has stolen
+    2152  has two on the stack
+    7313  has usable elsewhere
+    1866  step BeginCombat mine
+    1112  step BeginCombat theirs
+       8  step Cleanup mine
+    1050  step CombatDamage mine
+     328  step CombatDamage theirs
+    5274  step DeclareAttackers mine
+     693  step DeclareAttackers theirs
+     658  step DeclareBlockers mine
+    2333  step DeclareBlockers theirs
+    1597  step Draw mine
+     188  step Draw theirs
+     460  step End mine
+     314  step End theirs
+     612  step EndCombat mine
+     464  step EndCombat theirs
+    3934  step PostCombatMain mine
+     484  step PostCombatMain theirs
+   11197  step PreCombatMain mine
+    2819  step PreCombatMain theirs
+    1925  step Upkeep mine
+     286  step Upkeep theirs
+test games_read_the_same ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 95.79s
+

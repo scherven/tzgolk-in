@@ -64,20 +64,23 @@ fields! { of_state, GameState, "GameState";
     elsewhere turn_number step players objects battlefield replacements exile_casts restricted_pool result;
     book
         // The program's own.
-        pool version cversion sba_dirty cache mana_cache tap_epoch casting_face spare_options lazy_combat logging log unforeseen shown rng flow mid
+        pool version cversion sba_dirty cache mana_cache tap_epoch casting_face spare_options lazy_combat most_objects tokens_cut logging log unforeseen shown rng flow mid
         next_serial dealt_cards next_timestamp batch_from batch_kind resolution_number doing_once token_pt
         // Whose turn it is to act, and what is on the stack: a line ends with nothing there.
         active_player starting_player starting_life priority consecutive_passes stack pending_triggers entering entering_chosen watch_chosen
-        entering_is counting_entry held_lifelink lifelink_keep
+        entering_is entering_if counting_entry held_lifelink held_damage lifelink_keep gaps
         held_enters held_keep failed_batches lookback this_way linking lasting effect_controller modular_putting restart restart_return
-        // About spells and abilities on the stack, and how they were paid for.
+        // About spells and abilities on the stack, and how they were paid for. (`earlier_gaps` and
+        // `granted_alt_uses` keep entries of what is gone until the next one comes: no outcome.)
         x_values spell_gains spell_counters spell_bloodthirst spell_colors spell_grants divisions splices ninjutsu harmonized conspire_taps hand_exile_picks
         phyrexian_life bargains paid_costs exile_cast_costs delve_exiled spent_mana convoked cost_moved_source spending spent_riders spent_uncounterable
-        uncounterable_spells mana_aside grave_cast_spells cast_sources exile_on_resolve undone_cast top_hidden epic_made tapped_produced
-        trigger_others reflexive_x reflexive_moved batch_kept stack_batches pending_granters granters replacing_draw shield_batch aura_hosted
+        uncounterable_spells mana_aside grave_cast_spells granted_alt_uses cast_sources exile_on_resolve undone_cast top_hidden epic_made tapped_produced
+        trigger_others reflexive_x reflexive_moved batch_kept stack_batches pending_granters granters pending_gaps earlier_gaps replacing_draw shield_batch aura_hosted
         top_counter_spells copy_counters copy_eot_pending coins_heads
         // What has happened, this turn or ever: phase's "this_turn", "this_game", "last_".
-        loyalty_activated activated_once activated_ever grave_types_used limited_this_turn resolved_this_turn modes_chosen attackers_this_turn
+        // `repeats` counts every step, so it differs after every option; what it takes away in a very
+        // long turn is back in the next, as with an ability for once each turn (`activated_once`).
+        repeats loyalty_activated activated_once activated_ever grave_types_used limited_this_turn resolved_this_turn modes_chosen attackers_this_turn
         battle_attackers_this_turn attacked_last_turn blockers_this_turn dealt_damage_this_turn damaged_players_this_turn combat_damaged_players_this_turn
         counters_put_this_turn lore_put_this_turn dealt_damage_ever noncombat_last_turn lost_life_last_turn creature_entered_last_turn creatures_entered
         creatures_entered_last mains_begun damaged_by_this_turn damaged_by_player_this_turn combat_damaged_creature_this_turn

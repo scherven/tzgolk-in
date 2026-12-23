@@ -3,15 +3,19 @@
 name = "aky-play"
 version = "0.1.0"
 edition = "2024"
+default-run = "aky-play"
 
 [workspace]
 
 [dependencies]
 antikythera-core = { path = "../../../../../mtg/antikythera.nosync/crates/antikythera-core" }
 antikythera-dsl = { path = "../../../../../mtg/antikythera.nosync/crates/antikythera-dsl" }
+antikythera-scenario = { path = "../../../../../mtg/antikythera.nosync/crates/antikythera-scenario" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [profile.release]
 debug = "line-tables-only"
 codegen-units = 16
+# A question the engine didn't foresee is answered by the first option in silence; with this it is a panic, and so a finding.
+debug-assertions = true

@@ -59,8 +59,8 @@
 //!   3. the printed cost or the one its text offers (`CastAlt`: Blasphemous Edict):
 //!      OptionalCostChoice, `OptionalCost(0)` the offered one, `(1)` the printed;
 //!   4. any other mix, and one more than two ways: CastingVariantChoice,
-//!      `CastVariant(k)` in the engine's order. Paying or not under Omniscience is
-//!      this one, too; phase never asks it (always for free);
+//!      `CastVariant(k)`: for free first, as on phase under Omniscience, then in the
+//!      engine's order;
 //!   5. the creature tapped for harmonize: HarmonizeTapChoice, `Select`.
 //!
 //!   Faces that are lands are `PlayLand`, and no way to cast.
@@ -224,6 +224,9 @@ pub enum Status {
     Over(Option<u8>),
     /// More engine steps than allowed since the start (`settle`'s `most`).
     TooLong,
+    /// An effect was cut short because it made more tokens than a game may have objects
+    /// (`caps::objects`): what is there now isn't Magic, and the game is to end.
+    TooMany,
 }
 
 /// Other numbers for the cards than the engine's own, for tests: phase's.
@@ -317,6 +320,9 @@ impl Layer {
                 StepResult::Over(GameResult::Draw) => return Status::Over(None),
                 StepResult::Decision(d) => d,
             };
+            if self.engine.state().tokens_cut {
+                return Status::TooMany;
+            }
             let ask = Status::Ask(d.player.0);
             if self.opts.is_some() {
                 return ask;
@@ -747,7 +753,7 @@ enum Ways {
     Alternative { printed: Vec<u32>, keyword: Vec<u32> },
     /// The cost offered or the printed one.
     Offer { offered: Vec<u32>, printed: Vec<u32> },
-    /// Any other mix, in the engine's order.
+    /// Any other mix: for free first, then in the engine's order.
     Variant(Vec<Vec<u32>>),
     /// The creature tapped.
     Tap(Vec<u32>),
@@ -784,7 +790,10 @@ fn ways(s: &GameState, d: &Decision, c: &Casting) -> Ways {
         (1, ..) => Ways::Tap(c.left.clone()),
         (2, Some(p), Some(k), None) => Ways::Alternative { printed: group(p), keyword: group(k) },
         (2, Some(p), None, Some(o)) => Ways::Offer { offered: group(o), printed: group(p) },
-        _ => Ways::Variant(kinds.into_iter().map(|g| g.1).collect()),
+        _ => {
+            kinds.sort_by_key(|g| g.0 .1 != Some(Way::Permitted("free")));
+            Ways::Variant(kinds.into_iter().map(|g| g.1).collect())
+        }
     }
 }
 

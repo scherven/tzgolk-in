@@ -1,0 +1,40 @@
+     Running unittests src/lib.rs (target.nosync/release/build/mtg-aky/7cc90820e566b74d/out/mtg_aky-7cc90820e566b74d)
+test result: ok. 73 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.48s
+     Running unittests src/bin/aky-play.rs (target.nosync/release/build/mtg-aky/0a3c57094179fe8d/out/aky_play-0a3c57094179fe8d)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/boards.rs (target.nosync/release/build/mtg-aky/91154fe5fd4cab0b/out/boards-91154fe5fd4cab0b)
+test crowded_boards_read_the_same ... FAILED
+test spells_read_the_same ... FAILED
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.58s
+     Running tests/cards.rs (target.nosync/release/build/mtg-aky/573cfc496295b4c0/out/cards-573cfc496295b4c0)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.05s
+     Running tests/declare.rs (target.nosync/release/build/mtg-aky/d3bb8a4cb80a440d/out/declare-d3bb8a4cb80a440d)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.88s
+     Running tests/doom.rs (target.nosync/release/build/mtg-aky/44e714cec5af18b2/out/doom-44e714cec5af18b2)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 28.32s
+     Running tests/encoder.rs (target.nosync/release/build/mtg-aky/3afcd32ba9b45459/out/encoder-3afcd32ba9b45459)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.83s
+     Running tests/floor.rs (target.nosync/release/build/mtg-aky/fbd3ca034675f47d/out/floor-fbd3ca034675f47d)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 97.37s
+     Running tests/game.rs (target.nosync/release/build/mtg-aky/851d0ab2a9fc761a/out/game-851d0ab2a9fc761a)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.41s
+     Running tests/games.rs (target.nosync/release/build/mtg-aky/0647b5d39aab4a35/out/games-0647b5d39aab4a35)
+test games_read_the_same ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 48.93s
+     Running tests/layer.rs (target.nosync/release/build/mtg-aky/e710bbe77c1cff16/out/layer-e710bbe77c1cff16)
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.96s
+     Running tests/positions.rs (target.nosync/release/build/mtg-aky/d7a477f160822f58/out/positions-d7a477f160822f58)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s
+     Running tests/puzzles.rs (target.nosync/release/build/mtg-aky/e3f79b8c38b2529d/out/puzzles-e3f79b8c38b2529d)
+test the_floor_solves_what_it_solves_on_phase ... FAILED
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.96s
+     Running tests/reader.rs (target.nosync/release/build/mtg-aky/dedd9d3dace415fc/out/reader-dedd9d3dace415fc)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.26s
+     Running tests/reading.rs (target.nosync/release/build/mtg-aky/2593359a2d414bbd/out/reading-2593359a2d414bbd)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.59s
+     Running tests/rules.rs (target.nosync/release/build/mtg-aky/f8f797ddad2fbbdf/out/rules-f8f797ddad2fbbdf)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 118.83s
+     Running tests/tables.rs (target.nosync/release/build/mtg-aky/1ab891d9ce4617e7/out/tables-1ab891d9ce4617e7)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.63s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+exit 101

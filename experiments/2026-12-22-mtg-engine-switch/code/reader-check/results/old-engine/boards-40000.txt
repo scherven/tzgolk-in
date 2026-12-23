@@ -1,0 +1,127 @@
+
+running 3 tests
+another hand in 223 of 300
+test a_board_tells_nothing_hidden ... ok
+    11  after the block: Priority: Some(GameOver) on phase, AssignCombatDamage here
+     8  after the block: Priority: Some(OptionalEffectChoice) on phase, AssignCombatDamage here
+     3  after the block: Priority: Some(OptionalEffectChoice) on phase, OrderTriggers here
+    29  after the block: Priority: Some(OrderTriggers) on phase, AssignCombatDamage here
+     1  after the block: Priority: Some(OrderTriggers) on phase, Discard here
+     4  after the block: Priority: Some(OrderTriggers) on phase, OrderTriggers here
+    11  after the block: Priority: Some(Priority) on phase, AssignCombatDamage here
+     2  after the block: Priority: Some(Priority) on phase, OrderTriggers here
+     7  after the block: Priority: Some(SurveilChoice) on phase, AssignCombatDamage here
+     1  after the block: Priority: Some(SurveilChoice) on phase, OrderTriggers here
+     2  after the block: Priority: Some(TriggerTargetSelection) on phase, AssignCombatDamage here
+     1  after the block: Priority: phase is in CombatDamage, we in PostCombatMain
+     3  after the block: Priority: phase is in CombatDamage, we in PreCombatMain
+     1  after the block: Priority: phase is in DeclareBlockers, we in CombatDamage
+     1  after the block: Priority: phase is in DeclareBlockers, we in PostCombatMain
+     8  after the block: Priority: phase is in End, we in CombatDamage
+   136  after the block: Priority: phase is in PostCombatMain, we in CombatDamage
+   100  after the block: Priority: phase is in PreCombatMain, we in CombatDamage
+    12  after the block: Priority: phase is in Upkeep, we in CombatDamage
+   255  after the block: equal at AssignCombatDamage
+    10  after the block: equal at ChooseMode
+     4  after the block: equal at ChooseOption
+    15  after the block: equal at ChooseTarget
+    38  after the block: equal at OrderTriggers
+     5  after the block: equal at Surveil
+    11  after the block: equal at YouMay
+    19  after the block: not here: the game is over
+     1  after the block: rules: Valkyrie's Call: ours makes no Angel of what enters (Giada, Font of Hope), and gives flying to a card that has gone back by itself
+     6  after the block: the damage of different attackers
+     8  the attack: equal at ChooseMode
+    86  the attack: equal at ChooseTarget
+     1  the attack: equal at Discard
+     3  the attack: equal at OrderTriggers
+     3  the attack: equal at PriorityAction
+    10  the attack: equal at YouMay
+     8  the attack: not here: YouMay 
+    20  the block: equal at ChooseMode
+     4  the block: equal at ChooseOption
+   235  the block: equal at ChooseTarget
+    25  the block: equal at DeclareAttackers
+   575  the block: equal at Discard
+     1  the block: equal at LegendRule
+    82  the block: equal at OrderTriggers
+   168  the block: equal at PriorityAction
+     2  the block: equal at Surveil
+    83  the block: equal at YouMay
+     7  the block: no such move in either: at DiscardToHandSize  | OrderTriggers asks seat 
+     1  the block: no such move in either: at DiscardToHandSize  | YouMay 
+     2  the block: no such move in either: at OrderTriggers  | Discard asks seat 
+     1  the block: no such move in either: at SeparatePilesPartition  | ChooseCard asks seat 
+     4  the block: no such move in either: the game is over | the game is over
+    12  the block: not here: the game is over
+  1954  the end
+test crowded_boards_read_the_same ... ok
+test spells_read_the_same has been running for over 60 seconds
+     1  Some(CastingVariantChoice) on phase, ChooseAdditionalCost here
+     3  Some(CastingVariantChoice) on phase, ChooseMode here
+    17  Some(CastingVariantChoice) on phase, ChooseTarget here
+     3  Some(CastingVariantChoice) on phase, ChooseX here
+     2  Some(CastingVariantChoice) on phase, Kicker here
+     1  Some(CastingVariantChoice) on phase, OrderTriggers here
+     1  Some(CastingVariantChoice) on phase, PayOrCounter here
+    78  Some(CastingVariantChoice) on phase, PriorityAction here
+     2  Some(ChoosePermanentTypeSlot) on phase, PriorityAction here
+     8  Some(CopyRetarget) on phase, CopyTarget here
+     1  Some(DeclareAttackers) on phase, ChooseTarget here
+     1  Some(DeclareAttackers) on phase, OrderTriggers here
+     1  Some(DeclareAttackers) on phase, SearchLibrary here
+     3  Some(DiscardChoice) on phase, ChooseTarget here
+     1  Some(DiscardChoice) on phase, SearchLibrary here
+     2  Some(OptionalCostChoice) on phase, PriorityAction here
+     2  Some(OptionalEffectChoice) on phase, Edict here
+     1  Some(OptionalEffectChoice) on phase, OrderTriggers here
+     1  Some(OrderTriggers) on phase, ChooseTarget here
+     4  Some(OrderTriggers) on phase, Edict here
+     1  Some(OrderTriggers) on phase, SearchLibrary here
+    25  Some(Priority) on phase, ChooseTarget here
+    13  Some(Priority) on phase, Discard here
+    36  Some(Priority) on phase, Edict here
+    27  Some(Priority) on phase, OrderTriggers here
+    28  Some(Priority) on phase, PriorityAction here
+    16  Some(Priority) on phase, SearchLibrary here
+     2  Some(Priority) on phase, YouMay here
+     1  Some(ReplacementChoice) on phase, ChooseReplacement here
+     1  Some(ReplacementChoice) on phase, PriorityAction here
+    41  Some(SeparatePilesPartition) on phase, ChooseCard here
+     2  Some(SurveilChoice) on phase, Edict here
+     1  Some(SurveilChoice) on phase, PriorityAction here
+     1  Some(SurveilChoice) on phase, YouMay here
+    49  Some(TargetSelection) on phase, ChooseAdditionalCost here
+    56  Some(TargetSelection) on phase, ChooseX here
+     1  Some(TargetSelection) on phase, DeclareAttackers here
+    61  Some(TargetSelection) on phase, Kicker here
+    16  Some(TargetSelection) on phase, PriorityAction here
+     1  Some(TriggerTargetSelection) on phase, SearchLibrary here
+     5  Some(UnlessPayment) on phase, ChooseTarget here
+     2  Some(UnlessPayment) on phase, DeclareAttackers here
+     1  Some(UnlessPayment) on phase, Discard here
+     1  Some(UnlessPayment) on phase, OrderTriggers here
+    23  Some(UnlessPayment) on phase, PriorityAction here
+     1  Some(UnlessPayment) on phase, Surveil here
+     1  Some(UnlessPayment) on phase, TopOrBottom here
+     1  Some(UnlessPayment) on phase, YouMay here
+    45  no clear answer at ChooseLegend
+   236  no clear answer at DeclareAttackers
+   310  no clear answer at OrderTriggers
+     4  no clear answer at TargetSelection
+     1  not here: ChooseSacrifice 
+    49  not here: ChooseTarget 
+    10  not here: ChooseType asks seat 
+    33  not here: PriorityAction asks seat 
+     2  not here: the game is over
+    45  not on phase: at DiscardChoice 
+     2  one has resolved more than the other
+     2  rules: Embercleave: phase goes on counting its +1/+1 and double strike after protection from red took it off
+     1  rules: a legend rule: phase has buried what dies with it before it asks
+  2627  the end
+    86  two of one name to cast
+28371 views compared: {"(a library put in the same order)": 214, "(dealt again, with another hand)": 20974, "(other lands tapped)": 40, "AbilityModeChoice": 112, "ChooseLegend": 45, "ChooseXValue": 131, "DeclareAttackers": 236, "DigChoice": 29, "DiscardChoice": 208, "EffectZoneChoice": 24, "ModeChoice": 234, "NamedChoice": 99, "OptionalCostChoice": 198, "OptionalEffectChoice": 254, "OrderTriggers": 310, "PayCost": 78, "Priority": 23580, "RevealChoice": 20, "SearchChoice": 112, "SurveilChoice": 192, "TargetSelection": 1566, "TopOrBottomChoice": 31, "TriggerTargetSelection": 604, "UnlessPayment": 227, "WardDiscardChoice": 81}
+test spells_read_the_same ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 71.66s
+

@@ -1,0 +1,113 @@
+3715 decks, 0 with a card not in the pool
+25479 cards for random decks
+walk: 0 of 300, 0 s, 0 kinds of fault
+walk: 15 of 300, 0 s, 5 kinds of fault
+walk: 30 of 300, 1 s, 6 kinds of fault
+walk: 45 of 300, 1 s, 6 kinds of fault
+walk: 60 of 300, 2 s, 6 kinds of fault
+walk: 75 of 300, 2 s, 6 kinds of fault
+walk: 90 of 300, 2 s, 6 kinds of fault
+walk: 105 of 300, 3 s, 6 kinds of fault
+walk: 120 of 300, 3 s, 6 kinds of fault
+walk: 135 of 300, 3 s, 6 kinds of fault
+walk: 150 of 300, 4 s, 8 kinds of fault
+walk: 165 of 300, 4 s, 9 kinds of fault
+walk: 180 of 300, 5 s, 9 kinds of fault
+walk: 195 of 300, 5 s, 9 kinds of fault
+walk: 210 of 300, 6 s, 9 kinds of fault
+walk: 225 of 300, 6 s, 9 kinds of fault
+walk: 240 of 300, 6 s, 9 kinds of fault
+walk: 255 of 300, 7 s, 9 kinds of fault
+walk: 270 of 300, 7 s, 9 kinds of fault
+walk: 285 of 300, 7 s, 9 kinds of fault
+-- counts
+       140  attackers: asked one at a time
+    182583  attackers: declarations judged
+      1680  attackers: one by one compared
+       113  attackers: one by one, same game after
+      4699  attackers: questions compared
+      9398  attackers: same game after
+        60  blockers: asked one at a time
+    128699  blockers: declarations judged
+       720  blockers: one by one compared
+       120  blockers: one by one, same game after
+      2239  blockers: questions compared
+      4478  blockers: same game after
+     63278  damage: divisions judged
+        35  damage: list of one
+       433  damage: questions compared
+       433  damage: same game after
+      1907  deals mid
+      5084  deals ordinary
+       300  games
+     13177  groups dealt (about as many should have kept)
+    331927  hidden places
+     13138  hidden places that kept their card
+      7391  lazy: lists left out
+        14  mid questions CastFromExile
+        99  mid questions ChooseCard
+        12  mid questions ChooseColor
+        25  mid questions ChooseOption
+         3  mid questions ChooseType
+       662  mid questions Discard
+        70  mid questions Edict
+         9  mid questions LegendRule
+        15  mid questions PayOrCounter
+       386  mid questions SearchLibrary
+       326  mid questions Surveil
+        75  mid questions TopOrBottom
+       211  mid questions YouMay
+       433  ordinary questions AssignCombatDamage
+       566  ordinary questions Bottom
+        27  ordinary questions ChooseAdditionalCost
+        71  ordinary questions ChooseAttackTarget
+        39  ordinary questions ChooseDiscardCost
+       259  ordinary questions ChooseMode
+        93  ordinary questions ChooseSacrifice
+      3685  ordinary questions ChooseTarget
+        17  ordinary questions ChooseX
+      4839  ordinary questions DeclareAttackers
+      2299  ordinary questions DeclareBlockers
+       167  ordinary questions Discard
+         2  ordinary questions Divide
+        67  ordinary questions Kicker
+      1166  ordinary questions Mulligan
+       348  ordinary questions OrderTriggers
+    187429  ordinary questions PriorityAction
+         2  ordinary questions YouMay
+     41912  serials followed through a move
+      8297  serials new
+       762  shuffles seen
+    203416  steps
+-- faults: 9 kinds
+      37  can_block_pair and now true but in no listed block (min 2 max None tax false)
+            Marauding Blight-Priest blocks Elenda, Saint of Dusk demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [seed 6310 step 329 turn 14]
+            Marauding Blight-Priest blocks Elenda, Saint of Dusk demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [seed 6310 step 422 turn 18]
+            Strix Lookout blocks Elenda, Saint of Dusk demands BlockDemands { must_block: [], must_be_blocked: [], lure: [], pairs: [] } [seed 6320 step 298 turn 15]
+       2  field empty in shown, not before nor after: stack at LegendRule no stack
+            [ObjId(39v11)] | [] | [ObjId(82v11)] [seed 6448 step 399 turn 18]
+            [ObjId(82v27)] | [] | [ObjId(84v9)] [seed 6517 step 585 turn 25]
+      20  known in a library just shuffled: 1 card(s)
+            player 0 knows ["Swamp"] of 1's, place Some(31) of 32 [seed 6317 step 80 turn 4]
+            player 1 knows ["Swamp"] of 1's, place Some(31) of 32 [seed 6317 step 80 turn 4]
+            player 0 knows ["Island"] of 1's, place Some(27) of 28 [seed 6343 step 262 turn 12]
+       2  option names an object not in shown: ChooseCard ability of Etali, Primal Storm
+            (gone) Zombify serial Some(29) [seed 6443 step 519 turn 23]
+            (gone) Sower of Chaos serial Some(11) [seed 6443 step 594 turn 25]
+      51  shown stack lacks another entry of before: Discard now Some(Graveyard)
+            Resolute Reinforcements resolving Refute [seed 6304 step 645 turn 28]
+            Spectral Sailor resolving Refute [seed 6312 step 383 turn 18]
+            Witness Protection resolving Refute [seed 6312 step 741 turn 32]
+      12  shown stack lacks the top entry of before: ChooseColor now Some(Stack)
+            Heraldic Banner resolving Heraldic Banner [seed 6309 step 115 turn 6]
+            Heraldic Banner resolving Heraldic Banner [seed 6349 step 907 turn 30]
+            Heraldic Banner resolving Heraldic Banner [seed 6366 step 1051 turn 44]
+       2  shown stack lacks the top entry of before: LegendRule now None
+            Kiora, the Rising Tide resolving no stack [seed 6316 step 379 turn 18]
+            Kiora, the Rising Tide resolving no stack [seed 6517 step 585 turn 25]
+       6  shown stack lacks the top entry of before: LegendRule now Some(Battlefield)
+            Elenda, Saint of Dusk resolving no stack [seed 6310 step 321 turn 14]
+            Liliana, Dreadhorde General resolving no stack [seed 6395 step 487 turn 23]
+            Ruby, Daring Tracker resolving no stack [seed 6427 step 374 turn 18]
+       1  shown stack lacks the top entry of before: LegendRule now Some(Graveyard)
+            Self-Reflection resolving no stack [seed 6453 step 297 turn 15]

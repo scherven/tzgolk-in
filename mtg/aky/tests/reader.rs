@@ -91,6 +91,41 @@ fn phase_asks_what_the_positions_say() {
     assert!(wrong.is_empty(), "{} positions:\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// Under Omniscience both ask how a card is cast that could be paid for too, and name the
+/// ways in the same order: for free, then for its cost (an old net answers by the number).
+#[test]
+#[ignore = "needs MTG_FORMAT and the card data"]
+fn for_free_comes_first_on_phase_too() {
+    use engine::types::actions::GameAction;
+    let line = positions().into_iter().find(|p| p.name == "for free under Omniscience").expect("the position");
+    let p = Position { moves: vec![mtg_aky::support::Do::Cast("Shock".into())], ..line };
+    let (state, _) = p.to_phase().expect("phase");
+    let me = engine::types::player::PlayerId(0);
+    let d = from_phase::asked(&state, me, &p.names(0)).expect("a question");
+    assert_eq!(from_phase::view(&d).expect("a view").ask.waiting, Waiting::CastingVariantChoice);
+    let engine::types::game_state::WaitingFor::CastingVariantChoice { options, .. } = &state.waiting_for else { panic!("{:?}", state.waiting_for) };
+    let free: Vec<bool> = d
+        .candidates
+        .iter()
+        .filter_map(|c| if let GameAction::ChooseCastingVariant { index } = c.action { Some(options[index].mana_cost.mana_value() == 0) } else { None })
+        .collect();
+    assert_eq!(free, [true, false]);
+    let layer = p.to_aky(None).expect("ours");
+    assert_eq!(layer.waiting(), Waiting::CastingVariantChoice);
+    let free: Vec<bool> = (0..2)
+        .map(|k| {
+            let mut l = layer.clone();
+            l.take(&layer.options()[k].mv).expect("a way");
+            l.settle(1000);
+            l.take(&l.options()[0].mv.clone()).expect("a target");
+            let s = l.engine.state();
+            !s.battlefield.iter().any(|o| s.name_of(*o) == "Mountain" && s.objects[*o].tapped)
+        })
+        .collect();
+    assert_eq!(free, [true, false]);
+}
+
+/// SHOW=name prints both views of the positions with that in their name.
 /// `both_engines_give_the_same_view` for the reader alone, without the layer: the
 /// name of the question, its options, mulligans and `before` are taken from phase, all
 /// else is read here.
@@ -110,6 +145,9 @@ fn compare_reader(p: &Position) -> Result<Vec<String>, String> {
     let bare = from_aky::read(&layer, theirs.ask.waiting, Vec::new(), &deck);
     let options = walk::named_here(&options, &theirs, &bare, &state, &layer)?;
     let ours = from_aky::read(&layer, theirs.ask.waiting, options, &deck);
+    if std::env::var("SHOW").is_ok_and(|n| p.name.contains(&n)) {
+        println!("{}\nphase {}\nhere  {}", p.name, serde_json::to_string(&theirs).expect("JSON"), serde_json::to_string(&ours).expect("JSON"));
+    }
     // Only the layer knows which creature types to offer: those of phase, all.
     let (wanted, used) = agreed(&theirs, &ours);
     let mut wrong: Vec<String> = ours.faults().into_iter().map(|f| format!("our view: {f}")).collect();

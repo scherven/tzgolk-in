@@ -1,0 +1,114 @@
+3715 decks, 0 with a card not in the pool
+25479 cards for random decks
+walk: 0 of 3000, 0 s, 0 kinds of fault
+walk: 150 of 3000, 3 s, 7 kinds of fault
+walk: 300 of 3000, 6 s, 7 kinds of fault
+walk: 450 of 3000, 8 s, 8 kinds of fault
+walk: 600 of 3000, 11 s, 8 kinds of fault
+walk: 750 of 3000, 14 s, 9 kinds of fault
+walk: 900 of 3000, 16 s, 9 kinds of fault
+walk: 1050 of 3000, 19 s, 10 kinds of fault
+walk: 1200 of 3000, 21 s, 10 kinds of fault
+walk: 1350 of 3000, 24 s, 10 kinds of fault
+walk: 1500 of 3000, 27 s, 10 kinds of fault
+walk: 1650 of 3000, 30 s, 10 kinds of fault
+walk: 1800 of 3000, 32 s, 10 kinds of fault
+walk: 1950 of 3000, 35 s, 10 kinds of fault
+walk: 2100 of 3000, 38 s, 11 kinds of fault
+walk: 2250 of 3000, 41 s, 11 kinds of fault
+walk: 2400 of 3000, 44 s, 13 kinds of fault
+walk: 2550 of 3000, 47 s, 13 kinds of fault
+walk: 2700 of 3000, 49 s, 13 kinds of fault
+walk: 2850 of 3000, 52 s, 13 kinds of fault
+-- counts
+     18733  deals mid
+    199201  deals ordinary
+      3000  games
+    428402  groups dealt (about as many should have kept)
+  11073068  hidden places
+    428804  hidden places that kept their card
+        89  mid questions CastFromExile
+      1069  mid questions ChooseCard
+       117  mid questions ChooseColor
+       399  mid questions ChooseOption
+        41  mid questions ChooseType
+         3  mid questions CopyTarget
+      6553  mid questions Discard
+       740  mid questions Edict
+       104  mid questions LegendRule
+       221  mid questions PayOrCounter
+      3401  mid questions SearchLibrary
+      3079  mid questions Surveil
+       727  mid questions TopOrBottom
+      2190  mid questions YouMay
+      3913  ordinary questions AssignCombatDamage
+      6006  ordinary questions Bottom
+       271  ordinary questions ChooseAdditionalCost
+       612  ordinary questions ChooseAttackTarget
+       357  ordinary questions ChooseDiscardCost
+      2559  ordinary questions ChooseMode
+       982  ordinary questions ChooseSacrifice
+     37090  ordinary questions ChooseTarget
+       264  ordinary questions ChooseX
+     47912  ordinary questions DeclareAttackers
+     22199  ordinary questions DeclareBlockers
+      1614  ordinary questions Discard
+        26  ordinary questions Divide
+       796  ordinary questions Kicker
+     12006  ordinary questions Mulligan
+      3199  ordinary questions OrderTriggers
+   1854301  ordinary questions PriorityAction
+        36  ordinary questions YouMay
+    414719  serials followed through a move
+     78793  serials new
+      8217  shuffles seen
+   2012876  steps
+-- faults: 13 kinds
+       1  field empty in shown, not before nor after: graveyard_trigger_cards at Discard Macabre Waltz
+            1 | 0 | 1 [seed 52317 step 340 turn 16]
+       9  field empty in shown, not before nor after: stack at LegendRule no stack
+            [ObjId(59v5)] | [] | [ObjId(84v29)] [seed 50010 step 469 turn 19]
+            [ObjId(12v5)] | [] | [ObjId(81v11)] [seed 50579 step 260 turn 12]
+            [ObjId(33v9)] | [] | [ObjId(82v27)] [seed 50588 step 555 turn 24]
+     294  known in a library just shuffled: 1 card(s)
+            player 0 knows ["Plains"] of 1's, place Some(31) of 32 [seed 50037 step 50 turn 3]
+            player 1 knows ["Plains"] of 1's, place Some(31) of 32 [seed 50037 step 50 turn 3]
+            player 0 knows ["Island"] of 0's, place Some(28) of 29 [seed 50047 step 175 turn 9]
+       1  known in a library just shuffled: 2 card(s)
+            player 1 knows ["Vampire Soulcaller", "Guarded Heir"] of 1's, place Some(9) of 17 [seed 52327 step 459 turn 20]
+       6  option names an object not in shown: ChooseCard ability of Etali, Primal Storm
+            (gone) Llanowar Elves serial Some(78) [seed 50086 step 611 turn 27]
+            (gone) Meteor Golem serial Some(49) [seed 50483 step 499 turn 22]
+            (gone) Slumbering Cerberus serial Some(19) [seed 51884 step 717 turn 29]
+       4  serials: gone object's old id doesn't tell it
+            None 133 Abrade token true lki false [seed 51996 step 721 turn 29]
+            None 99 Refute token true lki false [seed 52152 step 394 turn 18]
+            None 107 Think Twice token true lki false [seed 52152 step 505 turn 22]
+      18  shown stack lacks another entry of before: Discard now Some(Exile)
+            Think Twice resolving Refute [seed 50055 step 685 turn 30]
+            Think Twice resolving Refute [seed 50061 step 551 turn 24]
+            Think Twice resolving Refute [seed 50498 step 508 turn 23]
+     584  shown stack lacks another entry of before: Discard now Some(Graveyard)
+            Strix Lookout resolving Refute [seed 50004 step 102 turn 6]
+            Searslicer Goblin resolving Refute [seed 50007 step 451 turn 20]
+            Luminous Rebuke resolving Refute [seed 50036 step 858 turn 37]
+     117  shown stack lacks the top entry of before: ChooseColor now Some(Stack)
+            Heraldic Banner resolving Heraldic Banner [seed 50064 step 786 turn 35]
+            Heraldic Banner resolving Heraldic Banner [seed 50068 step 244 turn 13]
+            Heraldic Banner resolving Heraldic Banner [seed 50087 step 386 turn 18]
+      20  shown stack lacks the top entry of before: LegendRule now None
+            Extravagant Replication resolving no stack [seed 50360 step 508 turn 25]
+            Extravagant Replication resolving no stack [seed 50360 step 556 turn 27]
+            Kiora, the Rising Tide resolving no stack [seed 50443 step 761 turn 29]
+      71  shown stack lacks the top entry of before: LegendRule now Some(Battlefield)
+            Balmor, Battlemage Captain resolving no stack [seed 50008 step 417 turn 18]
+            Krenko, Mob Boss resolving no stack [seed 50010 step 469 turn 19]
+            Ruby, Daring Tracker resolving no stack [seed 50124 step 123 turn 7]
+       7  shown stack lacks the top entry of before: LegendRule now Some(Exile)
+            Self-Reflection resolving no stack [seed 50734 step 753 turn 31]
+            Self-Reflection resolving no stack [seed 50766 step 369 turn 17]
+            Self-Reflection resolving no stack [seed 51017 step 736 turn 33]
+       6  shown stack lacks the top entry of before: LegendRule now Some(Graveyard)
+            Self-Reflection resolving no stack [seed 51017 step 731 turn 33]
+            Self-Reflection resolving no stack [seed 51085 step 647 turn 26]
+            Electroduplicate resolving no stack [seed 51444 step 574 turn 26]

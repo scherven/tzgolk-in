@@ -399,6 +399,10 @@ impl AkyGame {
             let objects = state.objects.len();
             let seat = match status {
                 Status::Ask(seat) => seat,
+                Status::TooMany => {
+                    self.stop("object_cap", serde_json::json!({"objects": objects, "limit": caps::objects(), "tokens_cut": true}));
+                    return None;
+                }
                 Status::TooLong => {
                     self.stop("step_cap", serde_json::json!({"limit": caps::STEPS}));
                     return None;
@@ -510,7 +514,8 @@ impl AkyGame {
         let r = &mut self.rest;
         let mut found = Vec::new();
         if *u != eng::Unforeseen::default() {
-            found.push(("unforeseen", serde_json::json!({"questions": u.questions, "last": format!("{:?}", u.last), "bad_answers": u.bad_answers})));
+            found.push(("unforeseen", serde_json::json!({"questions": u.questions, "last": format!("{:?}", u.last), "bad_answers": u.bad_answers,
+                "misfits": u.misfits, "undone_casts": u.undone_casts, "last_undone": format!("{:?}", u.last_undone)})));
         }
         for (kind, seen) in [("unknown_question", &layer.counts.unknown), ("floor", &r.trouble.seen), ("undealt", &undealt)] {
             if !seen.is_empty() {

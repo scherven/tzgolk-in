@@ -16,7 +16,8 @@
 //! - A payment (`Move::Pay`) is a question of its own, the best payment counts.
 //! - Cards discarded, sacrificed, found or taken one by one are one question on phase
 //!   ("two of these"): each set of them is counted once, against the budget and the depth,
-//!   and tried once where the order can't matter ([`Picked`]).
+//!   and tried once where the order can't matter ([`Picked`]). So is each order of triggers.
+//!   Where all there are have to go it is no question.
 //! - An attack, block or damage split that comes up inside a line: attack and
 //!   block none; the split is phase's own, the first of `steps::splits`.
 //! - "Is the stack empty" and "before" leave out an activated ability being
@@ -85,7 +86,7 @@ pub fn explore(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, tr
 
 /// [`explore`] with other limits than [`BUDGET`] and [`RESPONSES`], for tests.
 pub fn explore_within(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, limits: (u32, u32), trouble: &mut Trouble) -> Option<Outcome> {
-    play_out(world, me, mv, subject, limits, trouble).map(|(o, _)| o)
+    play_out(world, me, mv, subject, limits, trouble).map(|p| p.out)
 }
 
 /// Whether an option that wins here does so without a card of a library having been seen
@@ -93,18 +94,34 @@ pub fn explore_within(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, boo
 /// opponent holds is `rules::can_answer`'s). Else three more worlds
 /// ([`wins_anyway`]) make it likely, not certain.
 pub fn wins_surely(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, trouble: &mut Trouble) -> bool {
-    play_out(world, me, mv, subject, (BUDGET, RESPONSES), trouble).is_some_and(|(o, sure)| o.wins && sure)
+    play_out(world, me, mv, subject, (BUDGET, RESPONSES), trouble).is_some_and(|p| p.out.wins && p.sure)
 }
 
-/// The outcome, and whether its win is sure ([`wins_surely`]).
-fn play_out(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, (budget, responses): (u32, u32), trouble: &mut Trouble) -> Option<(Outcome, bool)> {
+/// Whether a spell is cast, or the card used lies in its owner's graveyard afterwards and
+/// didn't before (sacrificed, or discarded, as the cost of its own ability): what an option
+/// leaves behind that does nothing else. None: it can't be played out.
+pub fn leaves_a_card(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, trouble: &mut Trouble) -> Option<bool> {
+    let cast = subject.is_some_and(|s| s.1);
+    if cast { Some(true) } else { play_out(world, me, mv, subject, (BUDGET, RESPONSES), trouble).map(|p| p.leaves) }
+}
+
+/// How an option came out.
+struct Played {
+    out: Outcome,
+    /// Its win is sure ([`wins_surely`]).
+    sure: bool,
+    /// The card used lies in the graveyard on some line ([`leaves_a_card`]).
+    leaves: bool,
+}
+
+fn play_out(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, (budget, responses): (u32, u32), trouble: &mut Trouble) -> Option<Played> {
     let start = Start::new(world, me, subject.map(|s| s.0));
     let cast = subject.is_some_and(|s| s.1);
     let mut first = world.look_ahead();
     if !take(&mut first, mv, trouble) {
         return None;
     }
-    let mut e = Explorer { me, start: &start, cast, budget, responses, effect: Effect::None, gains: false, unknown: false, picks: 0, trouble };
+    let mut e = Explorer { me, start: &start, cast, budget, responses, effect: Effect::None, gains: false, leaves: false, unknown: false, picks: 0, trouble };
     let Line::Ends(end) = e.node(first, 0, 0, true, None) else { return None };
     let out = Outcome {
         wins: end.wins,
@@ -116,7 +133,7 @@ fn play_out(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, (budg
         paid: end.paid,
         complete: !e.unknown,
     };
-    Some((out, end.sure))
+    Some(Played { out, sure: end.sure, leaves: e.leaves })
 }
 
 /// The score (`Start::score`) of passing at a stack that isn't empty: what a
@@ -201,6 +218,8 @@ fn take(l: &mut Layer, mv: &Move, trouble: &mut Trouble) -> bool {
 /// None: a line without end.
 fn settle(l: &mut Layer, trouble: &mut Trouble) -> Option<Status> {
     match l.settle(STEPS) {
+        // More tokens than a game may have: the game ends there undecided, no outcome.
+        Status::TooMany => None,
         Status::TooLong => {
             trouble.add("look-ahead: a line without end");
             None
@@ -298,7 +317,7 @@ enum Line {
     Again,
 }
 
-/// One of several cards picked.
+/// One of several cards picked, or of several triggers put in order.
 struct Picked {
     kind: DecisionKind,
     seat: u8,
@@ -306,6 +325,8 @@ struct Picked {
     /// taken from the top of the library). Of cards searched for the first may be meant for
     /// another place than the second.
     alike: bool,
+    /// Of many triggers ([`orders`]): they go on as listed (true) or the other way round.
+    straight: Option<bool>,
     /// What was offered besides it, and of that what was offered after it; sorted.
     others: Vec<Serial>,
     after: Vec<Serial>,
@@ -317,6 +338,10 @@ impl Picked {
         let alike = match d.kind {
             DecisionKind::Discard | DecisionKind::Edict => true,
             DecisionKind::SearchLibrary => l.waiting() == Waiting::DigChoice,
+            DecisionKind::OrderTriggers => {
+                let straight = (moves.len() < d.options.len()).then(|| moves[k] == Move::Engine(0));
+                return Some(Picked { kind: DecisionKind::OrderTriggers, seat, alike: false, straight, others: vec![], after: vec![] });
+            }
             _ => return None,
         };
         card(l, &moves[k])?;
@@ -329,7 +354,7 @@ impl Picked {
         let mut others = of(&moves[..k]);
         others.extend(&after);
         others.sort_unstable();
-        Some(Picked { kind: d.kind.clone(), seat, alike, others, after })
+        Some(Picked { kind: d.kind.clone(), seat, alike, straight: None, others, after })
     }
 
     /// Whether `l`, the question right after, asks for the next of them.
@@ -343,6 +368,41 @@ impl Picked {
         let mut offered: Vec<Serial> = moves.iter().filter_map(|m| card(l, m)).collect();
         offered.sort_unstable();
         self.alike && offered == self.others
+    }
+}
+
+/// `l` with every card on offer discarded or sacrificed, if as many have to go: the engine asks
+/// for each, phase for none.
+fn all_go(l: &Layer, seat: u8, trouble: &mut Trouble) -> Option<Layer> {
+    let StepResult::Decision(d) = l.engine.current() else { return None };
+    // An offer to stop is a choice.
+    let cards = d.options.iter().all(|c| matches!(c, Choice::Discard { .. } | Choice::Sacrifice(_)));
+    if !matches!(d.kind, DecisionKind::Discard | DecisionKind::Edict) || !cards || d.options.len() < 2 {
+        return None;
+    }
+    let mut l = l.clone();
+    for left in (1..d.options.len()).rev() {
+        if !take(&mut l, &Move::Engine(0), trouble) {
+            return None;
+        }
+        let goes_on = matches!(l.engine.current(), StepResult::Decision(now) if now.kind == d.kind && now.options.len() == left);
+        if !goes_on || eng::seat(&l.engine) != Some(seat) {
+            return None;
+        }
+    }
+    Some(l)
+}
+
+/// The triggers to go on with: each of up to four; of more only the order they are listed in
+/// and its reverse are tried, as on phase (`order_triggers_candidates`), which asks for a
+/// whole order at once.
+fn orders(moves: &mut Vec<Move>, straight: Option<bool>) {
+    let last = moves.len() - 1;
+    match straight {
+        Some(true) => moves.truncate(1),
+        Some(false) => drop(moves.drain(..last)),
+        None if moves.len() > 4 => drop(moves.drain(1..last)),
+        None => {}
     }
 }
 
@@ -363,6 +423,7 @@ struct Explorer<'a, 'w> {
     responses: u32,
     effect: Effect,
     gains: bool,
+    leaves: bool,
     unknown: bool,
     /// How many cards more of the same set the line read last went on to pick, asked or not.
     picks: usize,
@@ -383,6 +444,7 @@ impl Explorer<'_, '_> {
             self.effect = if seen { Effect::Seen } else { self.effect.max(self.start.effect(&after)) };
         }
         self.gains |= self.start.gains(&after);
+        self.leaves |= self.start.leaves(&after);
         let wins = over == Some(Some(self.me));
         End { score: self.start.score(&after), board: after.value(self.me), wins, sure: wins && !self.start.chance(&after), paid: self.start.paid(&after) }
     }
@@ -404,7 +466,7 @@ impl Explorer<'_, '_> {
         *picks = usize::from(picked.as_ref().is_some_and(last));
         for _ in 0..ROUNDS {
             let seat = match settle(&mut l, self.trouble) {
-                None | Some(Status::TooLong) => return self.lost(),
+                None | Some(Status::TooLong | Status::TooMany) => return self.lost(),
                 Some(Status::Over(winner)) => return Line::Ends(self.end(&l, Some(winner), clean)),
                 Some(Status::Ask(seat)) => seat,
             };
@@ -417,7 +479,7 @@ impl Explorer<'_, '_> {
                     if responded < self.responses && self.budget > 0 {
                         let Some(quick) = responses(&l, seat, self.trouble) else { return self.lost() };
                         if !quick.is_empty() {
-                            return self.choose(&l, seat, depth, responded, clean, &quick, true, false);
+                            return self.choose(l, seat, depth, responded, clean, &quick, true, false);
                         }
                     }
                     pass(&l, self.trouble)
@@ -427,6 +489,10 @@ impl Explorer<'_, '_> {
                 Waiting::AssignCombatDamage => l.moves().into_iter().next(),
                 _ => {
                     let more = picked.filter(|p| p.goes_on(&l, seat));
+                    if let (true, Some(gone)) = (more.is_none(), all_go(&l, seat, self.trouble)) {
+                        l = gone;
+                        continue;
+                    }
                     if depth > DEPTH && more.is_none() {
                         return self.lost();
                     }
@@ -435,12 +501,16 @@ impl Explorer<'_, '_> {
                         self.trouble.add(format!("look-ahead: no answer at {}", l.waiting().name()));
                         return self.lost();
                     }
+                    if l.waiting() == Waiting::OrderTriggers {
+                        orders(&mut moves, more.as_ref().and_then(|p| p.straight));
+                    }
                     let set = more.as_ref().filter(|p| p.in_any_order(&l, &moves));
                     if let Some(p) = set {
                         moves.retain(|m| card(&l, m).is_none_or(|c| p.after.binary_search(&c).is_ok()));
                     }
-                    let line = self.choose(&l, seat, depth, responded, clean, &moves, false, more.is_some());
-                    if set.is_some() {
+                    let whole_set = set.is_some();
+                    let line = self.choose(l, seat, depth, responded, clean, &moves, false, more.is_some());
+                    if whole_set {
                         *picks = self.picks;
                     }
                     return match line {
@@ -461,14 +531,18 @@ impl Explorer<'_, '_> {
     /// passing counts toward `responses`. `more`: the next card of a set, whose first
     /// way on is paid for by the card before.
     #[allow(clippy::too_many_arguments)]
-    fn choose(&mut self, l: &Layer, seat: u8, depth: u32, responded: u32, clean: bool, moves: &[Move], at_priority: bool, more: bool) -> Line {
+    fn choose(&mut self, l: Layer, seat: u8, depth: u32, responded: u32, clean: bool, moves: &[Move], at_priority: bool, more: bool) -> Line {
         let mine = seat == self.me;
         let mut got: Option<End> = None;
         let (mut seen, mut again, mut free, mut unread) = (0, 0, more, false);
         // As many are picked of each set: one that begins with a card too few follow is tried
         // in the other order.
         let mut further = None;
-        let whole = !at_priority && moves.iter().all(|m| card(l, m).is_some());
+        let whole = !at_priority && moves.iter().all(|m| card(&l, m).is_some());
+        // Orders of triggers cost no depth: phase doesn't ask for those of triggers that are
+        // alike, and after many deaths no line came to its end.
+        let deeper = u32::from(!more && l.waiting() != Waiting::OrderTriggers);
+        let mut left = Some(l);
         for (k, m) in moves.iter().enumerate() {
             if whole && further.is_some_and(|n| moves.len() - k - 1 < n) {
                 (seen, again) = (seen + 1, again + 1);
@@ -487,10 +561,12 @@ impl Explorer<'_, '_> {
                 self.budget -= 1;
             }
             seen += 1;
-            let mut branch = l.clone();
+            let l = left.as_ref().expect("only the last option takes it");
+            let picked = if at_priority { None } else { Picked::new(l, seat, moves, k) };
+            // The last goes on with this copy itself.
+            let mut branch = if k + 1 == moves.len() { left.take().expect("still there") } else { l.clone() };
             let end = if take(&mut branch, m, self.trouble) {
-                let picked = if at_priority { None } else { Picked::new(l, seat, moves, k) };
-                let line = self.node(branch, depth + u32::from(!more), responded + u32::from(respond), clean && !(respond && mine), picked);
+                let line = self.node(branch, depth + deeper, responded + u32::from(respond), clean && !(respond && mine), picked);
                 further.get_or_insert(self.picks);
                 line
             } else {

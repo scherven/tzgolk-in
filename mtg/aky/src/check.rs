@@ -15,7 +15,7 @@
 //! | `sound` | N games: no panic, no unforeseen question, nothing unknown, no option without id while there is a free place, no refusal, under 1% cut off ([`sound`]); its `hash` is the same on every computer | `--games N --pairs A/B,C/D` |
 //! | `rules` | on phase's games and with phase's look-aheads the floor's rules here say what phase's floor says (`floor/against.rs`) | `--games N` |
 //! | `floors` | both floors on the same positions: facts and advice side by side | `--only NAME` |
-//! | `games` | questions by kind, win rates, length and combat of the same players here and on phase | `--games N --a SPEC --b SPEC --engine aky or phase` |
+//! | `games` | questions by kind, win rates, length and combat of the same players here and on phase | `--games N --a SPEC --b SPEC --engine aky or phase --take-back yes or no` |
 //! | `show` | nothing: one game in words, to look at what another check found | `--seed DEAL --a SPEC --b SPEC --from K --most N` |
 //! | `speed` | milliseconds a game and microseconds of each part, one thread, against the targets of the README | `--games N --floor-games N --rounds N` |
 //!
@@ -45,6 +45,7 @@ use crate::act::Act;
 use crate::game::{AkyGame, Clock};
 use crate::speed::mix;
 use crate::support::Inputs;
+use crate::view::View;
 use crate::waiting::Waiting;
 
 /// Decisions of phase's a view can't hold: the text of `from_phase`'s error before
@@ -277,16 +278,19 @@ fn player<G: Game>(spec: &str) -> Agent<G> {
 
 /// Plays deal `deal` between two players; `each` sees every decision asked, with the
 /// options as they are given to the player and the one taken.
-fn whole<G: Game>(deal: u64, players: [&Agent<G>; 2], modes: [u8; 2], each: &mut dyn FnMut(&G, u8, &[u16], u16)) -> G {
+fn whole<G: Game>(deal: u64, players: [&Agent<G>; 2], modes: [u8; 2], take_back: bool, each: &mut dyn FnMut(&G, u8, &[u16], u16)) -> G {
     let (mut g, mut dice, mut legal) = (G::new(2, deal), Dice::new(deal), Vec::new());
     (0..2).for_each(|s| g.set_mode(s, modes[usize::from(s)]));
     while let Some(seat) = g.to_move() {
         legal.clear();
         g.legal(&mut legal);
+        if !take_back && legal.iter().any(|&a| !g.action_name(a).starts_with("CancelCast")) {
+            legal.retain(|&a| !g.action_name(a).starts_with("CancelCast"));
+        }
         let a = match players[usize::from(seat)] {
             Agent::Random => legal[dice.bots.gen_range(0..legal.len())],
             Agent::Bot(f, _) => legal[f(&g, &legal, &mut dice.bots)],
-            net => crate::puzzle::net(net, &g, &mut dice.nets),
+            net => crate::puzzle::net_among(net, &g, &legal, &mut dice.nets),
         };
         each(&g, seat, &legal, a);
         g.apply(a);
@@ -405,7 +409,7 @@ pub fn sound(deal: u64, players: [&Agent<AkyGame>; 2]) -> (Sound, Result<(), Str
     let (mut s, mut wrong, mut room, mut hash) = (Sound { games: 1, ..Sound::default() }, None, Room::new(), mix(deal));
     let mut casting: Option<(u8, u64, String)> = None;
     let mut unknown = FirstUnknown::default();
-    let mut g = whole(deal, players, players.map(Agent::mode), &mut |g: &AkyGame, seat, legal, a| {
+    let mut g = whole(deal, players, players.map(Agent::mode), true, &mut |g: &AkyGame, seat, legal, a| {
         s.asked += 1;
         unknown.look(g, a);
         let now = hashed(g, legal, &mut room);
@@ -678,12 +682,17 @@ fn compared<G: Asked>(given: &Given) -> (Compared, Faults) {
     let players = ["a", "b"].map(|k| player::<G>(given.text(k)));
     // phase asks these for whole declarations otherwise.
     let mode = |a: &Agent<G>| if !matches!(a, Agent::Net(..)) && a.mode() == mtg_ai::combat::LISTED { mtg_ai::combat::STEPS } else { a.mode() };
+    let take_back = match given.text("take-back") {
+        "yes" => true,
+        "no" => false,
+        x => selfplay::cli::die(&format!("check: --take-back {x}? yes or no")),
+    };
     let (mut all, mut faults) = (Compared::default(), Faults::default());
     let one = |deal: u64| {
         let a = (deal % 2) as usize;
         let seats = if a == 0 { [&players[0], &players[1]] } else { [&players[1], &players[0]] };
         let (mut kinds, mut back): (BTreeMap<String, Kind>, _) = (BTreeMap::new(), TakenBack::default());
-        let g = whole(deal, seats, seats.map(mode), &mut |g: &G, seat, legal, a| {
+        let g = whole(deal, seats, seats.map(mode), take_back, &mut |g: &G, seat, legal, a| {
             back.look(g, usize::from(seat), a);
             let (name, options) = g.asked();
             let k = kinds.entry(name).or_default();
@@ -716,9 +725,10 @@ fn compared<G: Asked>(given: &Given) -> (Compared, Faults) {
 /// [--engine aky|phase]`: questions by kind, and win rates, length, mulligans, attacks and
 /// blocks per game as [mean, standard error]; A sits in seat 0 in even games. With
 /// `--engine phase` the same players in `mtg-play`'s games, everyone but a net asked one
-/// creature at a time, so that the two lines can be laid side by side.
+/// creature at a time, so that the two lines can be laid side by side. `--take-back no`:
+/// nobody may take a cast back on phase, as here (left only where nothing else is offered).
 fn all_games(args: &[String]) -> bool {
-    let given = Given::of(args, &[("games", "1000"), ("seed", "0"), ("threads", "2"), ("a", "random"), ("b", "random"), ("engine", "aky")]);
+    let given = Given::of(args, &[("games", "1000"), ("seed", "0"), ("threads", "2"), ("a", "random"), ("b", "random"), ("engine", "aky"), ("take-back", "yes")]);
     let (all, faults) = match given.text("engine") {
         "aky" => compared::<AkyGame>(&given),
         "phase" => compared::<PlayGame>(&given),
@@ -737,7 +747,7 @@ fn show(args: &[String]) {
     let given = Given::of(args, &[("seed", "0"), ("a", "random"), ("b", "random"), ("from", "0"), ("most", "100000")]);
     let players = ["a", "b"].map(|k| player::<AkyGame>(given.text(k)));
     let (from, most, mut k) = (given.num("from"), given.num("most"), 0);
-    let mut g = whole(given.num("seed"), players.each_ref(), players.each_ref().map(Agent::mode), &mut |g: &AkyGame, seat, legal, a| {
+    let mut g = whole(given.num("seed"), players.each_ref(), players.each_ref().map(Agent::mode), true, &mut |g: &AkyGame, seat, legal, a| {
         if (from..from + most).contains(&k) {
             let v = &g.decision().view;
             let others: Vec<String> = legal.iter().filter(|x| **x != a).map(|x| g.action_name(*x)).collect();
@@ -763,6 +773,9 @@ impl crate::floor::rules::Ahead for Blind {
         false
     }
     fn wins_surely(&mut self, _: usize) -> bool {
+        false
+    }
+    fn of_use(&mut self, _: &View, _: usize) -> bool {
         false
     }
     fn castable_after(&mut self, _: usize) -> Option<usize> {

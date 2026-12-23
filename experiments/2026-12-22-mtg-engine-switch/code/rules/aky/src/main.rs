@@ -1,11 +1,11 @@
 //! Antikythera side of the differential tester (README.md one folder up). Follows phase_play: plays the same options from the same
 //! positions, all choices, and writes what differs.   aky-play POSITIONS.jsonl LEAD.jsonl DIFF.jsonl THREADS [ID: print that position's edges]
-use antikythera_core::card::{AbilityDef, CardPool, CardRef, CardType, CounterKind, Keyword, Supertype};
+use antikythera_core::card::{AbilityDef, CardPool, CardRef, CardType, CounterKind, Keyword, Subtype, Supertype, TriggerSpec, TurnEvent};
 use antikythera_core::decision::{Choice, Decision, DecisionKind, StepResult};
 use antikythera_core::engine::{Engine, PlayerSetup, Setup, SetupPermanent};
 use antikythera_core::ids::{ObjId, PlayerId};
 use antikythera_core::mana::Color;
-use antikythera_core::state::{Chosen, GameResult, GameState, ObjKind, Target, Zone};
+use antikythera_core::state::{AltCast, Chosen, GameResult, GameState, ObjKind, Target, Zone};
 use antikythera_core::turn::Step;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -101,11 +101,25 @@ fn counter(k: CounterKind) -> String {
 
 const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 
+/// An object's name; of a split card or Room the first half's, as phase has it.
+fn name_of(s: &GameState, id: ObjId) -> &str {
+    s.name_of(id).split(" // ").next().unwrap_or("?")
+}
+
+/// The name as phase has it: a permanent without a name (face down) has none, a Room those of its unlocked doors.
+fn shown(s: &GameState, id: ObjId) -> String {
+    match name_of(s, id) {
+        "face-down creature" => String::new(),
+        _ if s.obj(id).is_some_and(|o| s.pool.get(o.def).doors.is_some()) => s.room_names(id).join(" // "),
+        n => n.into(),
+    }
+}
+
 fn text(s: &GameState, id: ObjId, full: bool) -> String {
     let (Some(o), Some(c)) = (s.obj(id), s.characteristics(id)) else { return "gone".into() };
-    let mut t = format!("{}{}", o.controller.0, s.name_of(id));
+    let mut t = format!("{}{}", o.controller.0, shown(s, id));
     if o.zone != Zone::Battlefield {
-        return format!("{:?}:{}{}", o.zone, o.owner.0, s.name_of(id));
+        return format!("{:?}:{}{}", o.zone, o.owner.0, name_of(s, id));
     }
     if o.owner != o.controller {
         t += " owned by other";
@@ -128,7 +142,7 @@ fn text(s: &GameState, id: ObjId, full: bool) -> String {
     if c.is_creature() {
         t += &format!(" {}/{}", c.power(), c.toughness());
     }
-    if o.tapped && (full || !BASICS.contains(&s.name_of(id))) {
+    if o.tapped && (full || !BASICS.contains(&name_of(s, id))) {
         t += " tapped";
     }
     if o.damage > 0 {
@@ -150,7 +164,7 @@ fn text(s: &GameState, id: ObjId, full: bool) -> String {
         t += &format!(" chose {k:?}");
     }
     if let Some(h) = o.attached_to {
-        t += &format!(" on {}", s.obj(h).map_or(String::from("gone"), |x| format!("{}{}", x.controller.0, s.name_of(h))));
+        t += &format!(" on {}", s.obj(h).map_or(String::from("gone"), |x| format!("{}{}", x.controller.0, shown(s, h))));
     }
     t
 }
@@ -175,7 +189,8 @@ fn canon(s: &GameState, c: &Choice) -> String {
             // What it wears, by who controls each.
             let mut worn: Vec<u8> = s.battlefield.iter().filter_map(|o| s.obj(*o)).filter(|o| o.attached_to == Some(x)).map(|o| o.controller.0).collect();
             worn.sort_unstable();
-            format!("{}{role} worn{worn:?}{}", text(s, x, true), if aimed > 0 { format!(" aimed{aimed}") } else { String::new() })
+            let by = s.stack.iter().filter(|o| s.obj(**o).is_some_and(|o| o.ability.is_some_and(|a| a.source == x))).count();
+            format!("{}{role} worn{worn:?}{}", text(s, x, true), if aimed > 0 { format!(" aimed{aimed} by{by}") } else { String::new() })
         });
         rest = &tail[(end + 1).min(tail.len())..];
     }
@@ -186,7 +201,7 @@ fn ids_in(s: &GameState) -> impl Iterator<Item = ObjId> + '_ {
 }
 
 fn names(s: &GameState, ids: &[ObjId]) -> Vec<String> {
-    ids.iter().filter(|i| s.obj(**i).is_some_and(|o| o.kind == ObjKind::Card)).map(|i| s.name_of(*i).to_string()).collect()
+    ids.iter().filter(|i| s.obj(**i).is_some_and(|o| o.kind == ObjKind::Card)).map(|i| name_of(s, *i).to_string()).collect()
 }
 fn sorted(mut v: Vec<String>) -> String {
     v.sort();
@@ -196,10 +211,13 @@ fn is_land(s: &GameState, id: ObjId) -> bool {
     s.characteristics(id).is_some_and(|c| c.is_land())
 }
 
-/// Legendary, the subtypes, prowess and protection from colours, for the end positions only.
+/// Legendary, the subtypes, prowess, protection from colours, ward and whether it is new, for the end positions only.
 fn line(s: &GameState, id: ObjId) -> String {
     let Some(c) = s.characteristics(id) else { return String::new() };
     let mut v: Vec<String> = c.subtypes.iter().map(|t| s.pool.subtype_name(*t).to_string()).collect();
+    if c.has_subtype(Subtype::ALL_CREATURE_TYPES) || c.is_creature() && c.keywords.contains(Keyword::Changeling) {
+        v = vec!["(every creature type)".into()];
+    }
     if c.supertypes.contains(Supertype::Legendary) {
         v.push("Legendary".into());
     }
@@ -209,8 +227,14 @@ fn line(s: &GameState, id: ObjId) -> String {
                 v.push(n.into());
             }
         }
+        if c.abilities.iter().any(|a| matches!(s.pool.ability(*a), AbilityDef::Triggered(t) if matches!(t.trigger, TriggerSpec::Ward))) {
+            v.push("~ward".into());
+        }
+        if s.obj(id).is_some_and(|o| !o.controlled_since_turn_start) {
+            v.push("~new".into());
+        }
     }
-    if v.is_empty() || BASICS.contains(&s.name_of(id)) && v == [s.name_of(id)] { String::new() } else { format!(" <{}>", sorted(v)) }
+    if v.is_empty() || BASICS.contains(&name_of(s, id)) && v == [name_of(s, id)] { String::new() } else { format!(" <{}>", sorted(v)) }
 }
 
 fn leaf(s: &GameState, over: Option<GameResult>, rng0: u128, mana: &[String]) -> String {
@@ -232,12 +256,18 @@ fn leaf(s: &GameState, over: Option<GameResult>, rng0: u128, mana: &[String]) ->
     }
     let ex: Vec<ObjId> = p[0].exile.iter().chain(&p[1].exile).copied().collect();
     // "*": someone may play it from there. Its counters (stash).
-    let may = |i: ObjId| s.exile_casts.as_ref().is_some_and(|e| e.playable.iter().any(|p| p.card == i));
+    let may = |i: ObjId| s.exile_casts.as_ref().is_some_and(|e| e.playable.iter().any(|p| p.card == i)) || s.obj(i).is_some_and(|o| o.alt == AltCast::Foretold);
     let ex: Vec<String> = ex.iter().flat_map(|i| names(s, &[*i]).into_iter().map(|n| n + if may(*i) { "*" } else { "" } + &s.obj(*i).map_or(String::new(), |o| o.counters.iter().filter(|(_, n)| *n > 0).map(|(k, n)| format!(" {}={n}", counter(*k))).collect::<String>()))).collect();
     out += &format!(" | exile {}", sorted(ex));
-    let source = |id: ObjId| is_land(s, id) || s.name_of(id) == "Treasure" || mana.iter().any(|m| m == s.name_of(id));
+    let source = |id: ObjId| is_land(s, id) || name_of(s, id) == "Treasure" || mana.iter().any(|m| m == name_of(s, id));
     for k in 0..2 {
         out += &format!(" | mana{k} {}", s.battlefield.iter().filter(|i| s.obj(**i).is_some_and(|o| o.controller.0 == k && !o.tapped) && source(**i)).count());
+    }
+    // What this turn's effects ask for later: life gained and lost, cards drawn, lands played, spells cast.
+    for k in 0..2u8 {
+        let n = |e| s.tallied(e, PlayerId(k));
+        let casts = s.cast_this_turn.iter().filter(|c| c.caster == PlayerId(k)).count();
+        out += &format!(" | turn{k} gained={} lost={} drew={} lands={} casts={casts}", n(TurnEvent::LifeGained), n(TurnEvent::LifeLost), n(TurnEvent::Drew), p[k as usize].lands_played_this_turn);
     }
     let b: Vec<String> = s.battlefield.iter().map(|i| text(s, *i, false) + &line(s, *i)).collect();
     out + " | board " + &board(b)
@@ -286,6 +316,9 @@ fn plays(s: &GameState, d: &Decision) -> BTreeMap<String, Vec<u32>> {
                 }
                 ("activate", *source)
             }
+            // The other face of a card that is a land there too (the Pathways).
+            Choice::CastFace { card, face } if s.obj(*card).and_then(|o| s.pool.get(o.card).faces.get(*face as usize)).is_some_and(|f| s.pool.get(*f).is_land()) => ("land", *card),
+            Choice::Suspend(id) | Choice::Foretell(id) | Choice::Plot(id) | Choice::TurnFaceUp(id) | Choice::Unlock { obj: id, .. } => ("activate", *id),
             _ if t.starts_with("Cast") => {
                 let Some(id) = ids_in(s).find(|x| t.contains(&format!("{x:?}"))) else { continue };
                 ("cast", id)
@@ -294,7 +327,7 @@ fn plays(s: &GameState, d: &Decision) -> BTreeMap<String, Vec<u32>> {
         };
         let zone = s.obj(id).map_or(Zone::Hand, |o| o.zone);
         let zone = if zone == Zone::Hand || zone == Zone::Battlefield { String::new() } else { format!(" from {zone:?}") };
-        out.entry(format!("{verb} {}{zone}", s.name_of(id))).or_default().push(i as u32);
+        out.entry(format!("{verb} {}{zone}", if name_of(s, id) == "face-down creature" { "" } else { name_of(s, id) })).or_default().push(i as u32);
     }
     out
 }
@@ -409,7 +442,7 @@ fn attack(e: &mut Engine, want: &[(ObjId, String)]) -> bool {
                 let at = want.iter().find(|w| w.0 == attacker).map_or("", |w| w.1.as_str());
                 d.options.iter().position(|c| match c {
                     Choice::AttackTarget(Target::Player(p)) => at == format!("player{}", p.0) || at == "player",
-                    Choice::AttackTarget(Target::Object(o)) => at == e.state().name_of(*o),
+                    Choice::AttackTarget(Target::Object(o)) => at == name_of(e.state(), *o),
                     _ => false,
                 })
             }
@@ -513,7 +546,7 @@ fn walk(p: &Plan, w: &mut Out, mut e: Engine, mut done: bool, kinds: &BTreeSet<S
                         w.found.insert(format!("{} > player{foe}", text(s, *id, false)));
                         for pw in s.permanents_of(PlayerId(foe)) {
                             if s.characteristics(pw).is_some_and(|c| c.is_planeswalker()) {
-                                w.found.insert(format!("{} > {}", text(s, *id, false), s.name_of(pw)));
+                                w.found.insert(format!("{} > {}", text(s, *id, false), name_of(s, pw)));
                             }
                         }
                     }
@@ -528,7 +561,7 @@ fn walk(p: &Plan, w: &mut Out, mut e: Engine, mut done: bool, kinds: &BTreeSet<S
                         used.insert(id);
                         // What it was to attack is gone: it stays at home, as in phase_play.
                         let foe = PlayerId(1 - s.active_player.0);
-                        if !t.starts_with("player") && !s.permanents_of(foe).into_iter().any(|o| s.name_of(o) == t.as_str() && s.characteristics(o).is_some_and(|c| c.is_planeswalker())) { continue }
+                        if !t.starts_with("player") && !s.permanents_of(foe).into_iter().any(|o| name_of(s, o) == t.as_str() && s.characteristics(o).is_some_and(|c| c.is_planeswalker())) { continue }
                         want.push((id, t.clone()));
                     }
                 }
@@ -549,7 +582,20 @@ fn walk(p: &Plan, w: &mut Out, mut e: Engine, mut done: bool, kinds: &BTreeSet<S
                 continue;
             }
             DecisionKind::DeclareBlockers => {
-                let pairs = blocks(&d);
+                let mut pairs = blocks(&d);
+                // With many blockers, blocks that must be made ("must be blocked if able") are offered alone first, the others after them.
+                let (mut x, mut now) = (e.clone(), d.clone());
+                while !now.options.iter().any(|c| matches!(c, Choice::Done | Choice::Blocks(_))) {
+                    let Some(i) = now.options.iter().position(|c| matches!(c, Choice::AddBlock { .. })) else { break };
+                    if x.step(i as u32).is_err() { break }
+                    let StepResult::Decision(n) = x.current().clone() else { break };
+                    if n.kind != DecisionKind::DeclareBlockers { break }
+                    pairs.extend(blocks(&n));
+                    now = n;
+                }
+                let mut seen = BTreeSet::new();
+                pairs.retain(|x| seen.insert(*x));
+                pairs.sort();
                 let mut ids: Vec<ObjId> = pairs.iter().map(|x| x.0).collect();
                 ids.dedup();
                 if p.collect == Collect::Block {
@@ -620,8 +666,12 @@ fn branch(p: &Plan, w: &mut Out, e: &Engine, o: u32, done: bool, kinds: &BTreeSe
     }
 }
 
+/// Phase names a split card or Room by its first half; here that half is a definition of its own, and there is a second whole one, the fused spell.
 fn find(pool: &CardPool, n: &str) -> Result<CardRef, String> {
-    pool.lookup(n).or_else(|| pool.lookup(n.split(" // ").next().unwrap_or(n))).ok_or(format!("no card {n}"))
+    static WHOLE: std::sync::OnceLock<HashMap<String, CardRef>> = std::sync::OnceLock::new();
+    let whole = WHOLE.get_or_init(|| pool.iter().filter_map(|(_, d)| Some((d.name.split_once(" // ")?.0.to_string(), pool.lookup(&d.name)?))).collect());
+    let first = n.split(" // ").next().unwrap_or(n);
+    pool.lookup(n).filter(|_| !whole.contains_key(n)).or_else(|| whole.get(first).copied()).or_else(|| pool.lookup(first)).ok_or(format!("no card {n}"))
 }
 
 fn build(pool: &Arc<CardPool>, p: &Pos) -> Result<Engine, String> {
@@ -754,7 +804,7 @@ fn compare_edge(lead: &Edge, w: &Out, mana: &[String], uniform: bool, base: &ser
         push(if w.cut { "search cut short in A" } else { "aky problem" }, serde_json::json!({"a": w.problems, "kinds": []}));
         return;
     }
-    let random = lead.leaves.keys().chain(w.leaves.keys()).any(|l| l.contains('~'));
+    let random = lead.leaves.keys().chain(w.leaves.keys()).any(|l| l.contains(" ~ "));
     let side = |m: &BTreeMap<String, BTreeSet<String>>| -> BTreeMap<String, BTreeSet<String>> { m.iter().map(|(l, k)| (if random { blur(l) } else { l.clone() }, k.clone())).collect() };
     let (mut a, mut p) = (side(&w.leaves), side(&lead.leaves));
     // Which mana sources were tapped, and what a shuffle put on top, are not rulings: without them if they differ.
@@ -768,7 +818,7 @@ fn compare_edge(lead: &Edge, w: &Out, mana: &[String], uniform: bool, base: &ser
             (a, p) = (x, y);
             aside = Some("payment only");
         }
-        if random && !same(&a, &p) {
+        if random && !uniform && !same(&a, &p) {
             let (x, y) = (blurred(&a, &undrawn), blurred(&p, &undrawn));
             if same(&x, &y) || lead.cut && y.keys().all(|l| x.contains_key(l)) || w.cut && x.keys().all(|l| y.contains_key(l)) {
                 push("random cards only", serde_json::json!({"kinds": []}));
@@ -830,7 +880,7 @@ fn compare_edge(lead: &Edge, w: &Out, mana: &[String], uniform: bool, base: &ser
     let mut sig: BTreeSet<String> = BTreeSet::new();
     for f in da.iter().chain(&dp) {
         let word = f.split(' ').next().unwrap_or("");
-        sig.insert(if ["life", "hand", "grave", "lib", "exile", "mana", "over", "attack", "block", "precombatmain", "postcombatmain"].iter().any(|k| word.starts_with(k)) { word.trim_end_matches(['0', '1', ',']).into() } else { "board".into() });
+        sig.insert(if ["life", "hand", "grave", "lib", "exile", "mana", "over", "attack", "block", "turn", "precombatmain", "postcombatmain"].iter().any(|k| word.starts_with(k)) { word.trim_end_matches(['0', '1', ',']).into() } else { "board".into() });
     }
     let what = match (only_a.is_empty(), only_p.is_empty()) {
         _ if kinds.iter().any(|k| *k == "OneSplitOffered") => "damage split, A offers one",

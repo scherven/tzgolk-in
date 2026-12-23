@@ -33,7 +33,7 @@ game = all of it as selfplay::Game;  puzzle, check and bin/aky-play use game
 | `layer.rs`, `layer/asks.rs`, `layer/declare.rs` | which engine questions reach the seat, options and moves, silent and forced ones; phase's names for them; attacks and blocks made whole | done, not checked by another yet |
 | `game.rs`, `check.rs`, `bin/aky-play.rs` | the game, large checks, the program | done, not checked by another yet |
 | `floor/lookahead.rs` | playing an option out in dealt worlds | W5 |
-| `floor/mod.rs`, `floor/rules.rs`, `floor/doom.rs`, `floor/against.rs`, `puzzle.rs`, `words.rs` | the floor's rules, sure losses, puzzles, options in words | W6 |
+| `floor/mod.rs`, `floor/rules.rs`, `floor/spent.rs`, `floor/doom.rs`, `floor/against.rs`, `puzzle.rs`, `words.rs` | the floor's rules, sure losses, puzzles, options in words | W6 |
 | `speed.rs` | random games on the bare engine, to time builds | done |
 
 ## Contracts
@@ -74,23 +74,26 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
 **W1 Reader**: `cards.rs`, `from_aky.rs`, `Position::phase_start`, `phase_play` in `support.rs`, `tests/positions.json`
 - Read: inputs 2, 3, 4.1; engine-state 2, 3; combat 5; patches 1, 2, 4.
 - Accepted: `tests/reader.rs`: every position equal field by field in both engines but for the differences it names, nothing hidden in a view. Where a position is wrong on phase, correct the position, not the comparison. Ability numbers equal phase's for every FDN card.
-- **State: written, its acceptance tests pass.** `both_engines_give_the_same_view` (84 positions, with the layer's own names and options) and `a_view_holds_nothing_hidden` too, since W3. What passed before without the layer:
+- **State: written and checked, its acceptance tests pass.** `both_engines_give_the_same_view` (92 positions with a phase side, with the layer's own names and options) and `a_view_holds_nothing_hidden` too, since W3. What passed before without the layer:
   - `tests/reader.rs`: phase asks what each of the 74 positions with a phase side says; all 74 views are equal (`the_reader_alone_sees_what_phase_shows`). There the question's name, the options, the mulligans and `ask.before` come from phase, so those four are proved by `both_engines_give_the_same_view`. `the_reader_alone_sees_nothing_hidden`: 380 worlds from `Engine::deal`, no view changed (few have hidden cards, so the hand changed in 14 only; the boards below are the strong test).
   - `tests/tables.rs`: 285 cards equal in play, hand, graveyard and exile; 228 abilities have phase's number. One card is named as different: Quilled Greatwurm's `usable_there`.
   - `tests/boards.rs`: 3,000 crowded boards of random cards, at the main phase, attack, block and after: no difference. 4,000 boards on which seat 0 casts its hand: 27,600 views at 21 kinds of question, no difference; a world dealt at each, 20,559 with another hand, and no view changed. By default each does 300 boards. 2,513 of the 4,000 came to their end; the others stopped where the engines ask different things, counted by reason in the output.
   - `tests/reading.rs`: 200 random whole games, 27,207 questions, no fault. 2.9 us a view (target 3), and 0.5 us for `shown`, on a busy Mac.
+  - `tests/games.rs` (from the check): random crowded boards played on over many turns, both seats, the same moves in both engines, views compared at every question both ask; also from the positions of a file (`FILE`). With the engine of 2026-12-23 (a238c266): 27,000 games, 1,140,266 views, no fault of the reader. Five games differ and aren't excused (seeds 44612, 60332, 61776, 64499, 83846): a fault of our engine, `engine-requests.md` 8. By default 300 games, which pass. What the rules of the two engines make different is named one by one in `known` (`tests/walk/both.rs`) and counted; the four names under "Asked for in engine-requests.md" go when the engine has them.
+  - `GAME=number` (games) and `SPELL=number` (boards) tell one of them, `SHOW=name` (reader) prints a position's two views. The tests with many games take as many threads as `RUST_TEST_THREADS` says.
 - What the comparison of boards leaves out, each counted in its output: which of several mana sources a cost taps (14% of the views: the engine doesn't follow phase's order yet), a Treasure spent in one engine only, the order of a library after a shuffle, one player able to respond in only one engine, two cards of one name to cast. Three boards of 4,000 differ by rules: phase brings creatures in untapped under Authority of the Consuls when they come from its player's own graveyard, and keeps Embercleave's bonus on a creature that gained protection from red; Antikythera mills Progenitus one card at a time (accepted).
 - For W3: the engine asks for Flamewake Phoenix's {R} even if it can't be paid, phase doesn't; the engine always asks how an attacker with several blockers splits its damage, phase only where there is a choice.
 
 **W2 Encoder**: `from_phase.rs`, `encode.rs`, `answers.rs`, `heuristic.rs`, `steps.rs`
 - Read: inputs 4 to 8; combat 2 to 4, 6.4. Needs no Antikythera.
 - Accepted: `tests/encoder.rs` with its golden file; `aky-play check encoder --games 2000`, once more with `MTG_COMBAT_OBS=1`: no byte, id or row differs from phase's in modes STEPS and FLOOR, with `Decision::like_phase` on. Off, as in games, rows differ only where a number equals the id of a card the option names; the check counts them. Decisions a view can't hold are counted by kind, and only kinds in `check::EXPECTED` may come.
+- **State: written and checked.** 15,000 more games of phase with random changes to their positions (`bend.rs`), FDN and DSK: 1.6 million decisions, no difference. The 4 us of the speed table still wait for a quiet computer.
 
 **W3 Layer**: `layer.rs`, `eng.rs`
 - Read: engine-decisions 3 to 11; combat 4.5, 6; patches.
 - Read also: the rules team's `notes/rules/engine-api-changes.md`; not all of it is in our branch yet.
 - Accepted: `tests/layer.rs` with the cases listed at its end; 1,000 random games with `Counts::unknown` empty and every move accepted; questions per game and kind as in engine-decisions 12, or explained. Verify with a full table (position "the cheap way for a full table") as what the engine asks for Blasphemous Edict's cheap way: the notes don't say.
-- **State: written; two cases wait for the engine, marked so in `tests/layer.rs`**: a search for "a card" can still find nothing (the rules branch has the fix), and Flamewake Phoenix's {R} is offered to who can't pay it (`engine-requests.md` 4). Everything else listed passes.
+- **State: written.** The two cases that waited for the engine came with its merge of 2026-12-23 (a238c266): a search for "a card" always finds one, and who can't pay Flamewake Phoenix's {R} isn't asked.
   - Random games, every move accepted, no question unknown, options sorted and none twice, a look-ahead copy with the same moves at every seventh question: 1,000 with decks half of people's, half of any 24 cards of the format, and 3,000 with people's decks alone. The first 3,000 found one card outside the table (Sun-Blessed Healer returning an Aura), so what an entering Aura is attached to is now told by the effect, not by the card.
   - Questions a game, people's decks (notes, 12, in brackets; theirs count forced ones too): turns 27.4 (26.3), engine steps 662 (633), of them silent 36 and forced 501, asked 125. Surveil 1.11 (1.04), effect discards with "unless" and revealed 1.87 (1.46), to hand size 0.51 (0.57), searches 1.13 (0.78), you may 0.72 (0.69), top or bottom 0.28 (0.23), X 0.07 (0.16), modes 0.62 (0.92: one mode possible is forced), targets 9.9 (11.9: one target is forced). OrderTriggers 2.1 (0.91) is one game with a thousand copies of a token; mulligans 6.0 because these players take them half the time, and bottom one card at a time.
   - Attacks and blocks put right as on phase: `tests/declare.rs`, 1,500 boards of creatures that must attack or block, can't alone, need two or three blockers or cost mana: 45,816 attacks (9,987 not legal as wished) and 15,408 blocks (1,045), all as phase makes them. It found three faults, mended: a creature that must attack kept the planeswalker it was sent at, ties among blocks went by the engine's order, and more blocks than needed on large boards. Who is asked is the same too, but for blocks beside a creature that must block (98 boards; a row in ENGINE_SWITCH.md).
@@ -110,11 +113,16 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
 - `check games --a X --b Y --engine aky|phase` lays the same players in both engines side by side. Read it with two things in mind: phase counts a cast when it begins, so `random` players, who take casts back, seem to cast more (`quick_not_taken_back` is the number to compare); and phase asks who starts (`a_starts`).
 - `check show --seed N --a X --b Y` prints a game in words; `check sound` names a failed game's number and players, and where the first unknown question came up.
 - `check sound` fails for an option without an id only while a place is free. On boards with more than 63 targets options have no place, on phase neither: counted (`unnamed`, `games_unnamed`), noted in the game, no fault. Limits met are counted too, and are a fault from one game in 100. `leaks` and `replay` go by the same rule.
-- `check sound` isn't clean yet: Run Away Together can be cast without two legal targets and is taken back, about one game in 1,000. The mend is on `tzgolk/base` (424c5b29) and not in `tzgolk/layer`; after that merge no such game may be left.
+- `check sound` must be clean: on the merged engine (`tzgolk/merge`) no game of 5,000 fails, and Run Away Together, once cast without two legal targets, is only offered with them.
 
 **W5 Look-ahead**: `floor/lookahead.rs`
 - Read: floor 0, 2, 3, 8.2 to 8.6, 8.8, 8.10, 8.11.
 - Accepted: `tests/floor.rs` with a position for each effect of floor 3.3 and 3.4 and each trap of floor 0; outcomes equal phase's on the positions of `check floors`, or explained.
+- **State: written, its tests pass (9 and the random boards of `tests/floor.rs`, 56 positions in `tests/floor.json`); not yet checked by another agent.** Numbers and what differs from phase: the experiment record, "Look-ahead".
+- What is a fact: `nothing` (every line read to its end, none does anything) and a win with `Ahead::wins_surely` (nothing hidden, no coin). An option not read to its end is `complete: false` and says neither. No outcome at all (None): no line came to its end within the budget; then there is no fact and no hint. That is rare and only on crowded boards.
+- Counted as one question: cards picked one by one for a discard, a sacrifice or a search, and triggers put in order. Where all cards there are have to go, it is none. Of more than four triggers only the listed order and its reverse are tried, as on phase. Orders of triggers cost no depth.
+- "Does nothing" leaves out, as on phase, that the spent card fills my graveyard and that a spell was cast (Tolarian Terror, threshold, Thousand-Year Storm). So it bans only if `Ahead::of_use` says no: no card spent, or none I may know of cares (`floor/spent.rs`, from the compiled rules' words); else it advises against. A row in ENGINE_SWITCH.md; `check rules` and `check floors` allow it by this reason alone (`against::soften`, counted).
+- The random boards (`random_boards_come_out_alike`): both engines play on, each option's outcome is compared at every priority and question. `FROM=0 BOARDS=100` which boards, `BOARD=2070` one of them with all it asks, `CHANGES=1` what each engine changed for an option that differs, `MORE=20000` the second larger budget. `tests/pair/mod.rs`, `explained`, names each known difference; an option neither alike nor named fails the test, unless the budget cut it short on one side: those are listed.
 
 **W6 Rules, sure losses, puzzles**: `floor/mod.rs`, `floor/rules.rs`, `floor/doom.rs`, `floor/against.rs`, `puzzle.rs`, `words.rs`
 - Read: floor 1, 4 to 7, 8.1, 8.7, 8.9; combat 7.
@@ -125,7 +133,6 @@ How they come together: W1 and W3 give views of positions; with W2 their inputs;
 ## Differences a user of phase will notice
 
 - A cast can't be taken back. Puzzle F15, which asked for just that, was taken out of `mtg/puzzles/floor.json` (the user, 2026-12-22); the other puzzles keep their names.
-- Two floor puzzles use cards the engine doesn't have yet: F20 (Cruel Tutor) and F23 (Empty City Ruse). Until it does, 28 of the 30 floor puzzles is the most possible. The rules team has added both (branch `tzgolk/base`); when they reach our branch, `tests/cards.rs` fails and says what to take out.
 - Decks with a card the engine lacks are left out, and the program says which cards (`game::decks`). To compare with `mtg-play` deal by deal, first make a deck file without them: `aky-play decks IN OUT`.
 - The order of a cast's questions is the engine's: kicker and extra costs before targets. The net was trained with phase's order; its inputs at these questions are the same but for the order.
 - Seats in modes 0, 2 and 3 (phase's list, phase's planner, phase's AI) are refused with an explanation. `bot:heuristic` and `random` are asked one creature at a time here, but choose whole attacks and blocks from phase's list in `mtg-play`: don't compare those two between the programs without allowing for that.
@@ -174,6 +181,7 @@ cargo test --release -p mtg-aky -j 5 --test encoder -- --include-ignored
 target.nosync/release/aky-play check encoder --games 2000      # the large runs: see check.rs
 cargo test --release -p mtg-aky -j 5 --test rules --test puzzles -- --ignored --skip solves --test-threads 1   # "solves" needs the layer
 cargo test --release -p mtg-aky -j 5 --test doom -- --ignored phase_calls    # the other three need the layer
+BOARDS=100 cargo test --release -p mtg-aky -j 5 --test floor -- --include-ignored --nocapture   # FROM=, BOARD=, CHANGES=1: see W5
 target.nosync/release/aky-play check rules --games 1000        # --boards 6000: crowded boards; --net net:PATH^4: a net plays
 ```
 
@@ -205,3 +213,4 @@ For whoever read it before 2026-12-22, 17:00:
 - `view.rs`: `Declare::needs` is sorted by id. A source on the stack that the seat may not see is `source: None` and "Hidden Card".
 - `differences.rs`: `Entering` (Banner of Kinship) and `TriggersBelow` (both players' triggers at once). `Act::each_id` is public. `support::diff` names the cards that only one view has.
 - `mtg-ai`: `floor::{wins_anyway, castable_after, can_answer, by_numbers, idle_step}`, `Outcome::harmful` are public; `PlayGame::world`.
+- `floor/rules.rs`: `Ahead::wins_surely`, a win that hangs on nothing hidden and no coin; only that forces a play. `floor/lookahead.rs`: `explore_within` takes budget and responses, for tests.

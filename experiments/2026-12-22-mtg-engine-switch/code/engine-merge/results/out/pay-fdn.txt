@@ -1,0 +1,29 @@
+pay: 0 of 600000, 0 s, 0 kinds of fault
+pay: 30000 of 600000, 0 s, 1 kinds of fault
+pay: 60000 of 600000, 1 s, 1 kinds of fault
+pay: 90000 of 600000, 1 s, 1 kinds of fault
+pay: 120000 of 600000, 1 s, 1 kinds of fault
+pay: 150000 of 600000, 2 s, 1 kinds of fault
+pay: 180000 of 600000, 2 s, 1 kinds of fault
+pay: 210000 of 600000, 2 s, 1 kinds of fault
+pay: 240000 of 600000, 3 s, 1 kinds of fault
+pay: 270000 of 600000, 3 s, 1 kinds of fault
+pay: 300000 of 600000, 3 s, 1 kinds of fault
+pay: 330000 of 600000, 4 s, 1 kinds of fault
+pay: 360000 of 600000, 4 s, 1 kinds of fault
+pay: 390000 of 600000, 5 s, 1 kinds of fault
+pay: 420000 of 600000, 5 s, 1 kinds of fault
+pay: 450000 of 600000, 5 s, 1 kinds of fault
+pay: 480000 of 600000, 6 s, 1 kinds of fault
+pay: 510000 of 600000, 6 s, 1 kinds of fault
+pay: 540000 of 600000, 6 s, 1 kinds of fault
+pay: 570000 of 600000, 7 s, 1 kinds of fault
+-- counts
+   3000000  casts judged
+   1123282  casts paid
+     65971  generic payments held against the order
+-- faults: 1 kinds
+     141  generic mana: another order than the rule's: tapped ["Llanowar Elves"] in place of ["Bloom Tender"]
+            [pay 503183] Coiled Tinviper {3} with ["Swamp", "Island(T)", "Treasure", "Bloom Tender", "Llanowar Elves", "Island", "Llanowar Elves(T)"] tapped ["Swamp", "Llanowar Elves", "Island"] wanted ["Swamp", "Bloom Tender", "Island"]
+            [pay 505042] Dancing Scimitar {4} with ["Bloom Tender", "Treasure", "Llanowar Elves", "Swamp", "Forest", "Forest", "Treasure"] tapped ["Llanowar Elves", "Swamp", "Forest", "Forest"] wanted ["Bloom Tender", "Swamp", "Forest", "Forest"]
+            [pay 508452] Myr Scrapling {1} with ["Bloom Tender", "Llanowar Elves", "Plains(T)"] tapped ["Llanowar Elves"] wanted ["Bloom Tender"]

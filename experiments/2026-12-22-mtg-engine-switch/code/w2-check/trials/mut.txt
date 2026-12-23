@@ -1,0 +1,55 @@
+neg_toughness_sum | new: CAUGHT 72 of 5541 decisions | old: ok | game 82000 decision 21 DeclareAttackers { player: PlayerId(1), valid_attacker_ids: , bent:   observation: 1 places, byte 58: Some(8) | Some(2)
+sum_minus_damage | new: CAUGHT 450 of 5535 decisions | old: CAUGHT 365 of 11859 decisions | game 82001 decision 21 Priority { player: PlayerId(0) }, bent:   observation: 1 places, byte 58: Some(1) | Some(3)
+sick_any_permanent | new: CAUGHT 10324 of 5541 decisions | old: CAUGHT 12586 of 11859 decisions | game 82001 decision 6 Priority { player: PlayerId(0) }, bent:   observation: 1 places, byte 95: Some(1) | Some(0)
+loyalty_creatures_too | new: CAUGHT 67 of 5541 decisions | old: ok | game 82001 decision 31 Priority { player: PlayerId(0) }, bent:   observation: 1 places, byte 68: Some(9) | Some(0)
+turn_wraps | new: CAUGHT 33 of 5541 decisions | old: ok | game 82004 decision 98 Priority { player: PlayerId(1) }, bent:   observation: 1 places, byte 0: Some(112) | Some(255)
+stack_count_wraps | new: CAUGHT 19 of 5537 decisions | old: ok | game 82000 decision 59 ManaSourceSelection { player: PlayerId(1), options: [ManaSou, bent:   observation: 1 places, byte 432: Some(45) | Some(255)
+options_live | new: CAUGHT 2620 of 5541 decisions | old: CAUGHT 193 of 11859 decisions | game 82001 decision 1 MulliganDecision { pending: [MulliganDecisionEntry { player:, bent:   observation: 1 places, byte 434: Some(2) | Some(3)
+options_live_row | new: CAUGHT 2602 of 5541 decisions | old: CAUGHT 193 of 11859 decisions | game 82001 decision 1 MulliganDecision { pending: [MulliganDecisionEntry { player:, bent:   rows: 2 places, row 0 byte 71: Some(2) | Some(3), row 1 byte 71: Some(2) | Som
+place_among_live | new: CAUGHT 2202 of 5541 decisions | old: CAUGHT 132 of 11859 decisions | game 82001 decision 1 MulliganDecision { pending: [MulliganDecisionEntry { player:, bent:   rows: 2 places, row 0 byte 70: Some(0) | Some(1), row 1 byte 70: Some(1) | Som
+first_target_card | new: CAUGHT 8682 of 5541 decisions | old: CAUGHT 9947 of 11859 decisions | game 82001 decision 1 MulliganDecision { pending: [MulliganDecisionEntry { player:, bent:   rows: 3 places, row 1 byte 63: Some(1) | Some(0), row 1 byte 64: Some(1) | Som
+target_owner | new: CAUGHT 105 of 5541 decisions | old: CAUGHT 9 of 11859 decisions | game 82001 decision 13 Priority { player: PlayerId(0) }, bent:   rows: 2 places, row 32 byte 62: Some(0) | Some(1), row 32 byte 63: Some(1) | Some(0)
+row69_owner | new: CAUGHT 324 of 5541 decisions | old: CAUGHT 39 of 11859 decisions | game 82001 decision 7 Priority { player: PlayerId(1) }, bent:   rows: 1 places, row 53 byte 69: Some(1) | Some(0)
+dead_indestructible | new: ok | old: ok | 
+index_wraps | new: CAUGHT 646 of 5541 decisions | old: ok | game 82001 decision 7 Priority { player: PlayerId(1) }, bent:   rows: 1 places, row 2 byte 103: Some(0) | Some(255)
+noncreature_target | new: CAUGHT 1824 of 5541 decisions | old: CAUGHT 123 of 11859 decisions | game 82001 decision 6 Priority { player: PlayerId(0) }, bent:   rows: 6 places, row 1 byte 75: Some(1) | Some(0), row 1 byte 76: Some(1) | Some(0), row 1 byte 77: Some(1)
+defender_opponent | new: CAUGHT 965 of 5541 decisions | old: CAUGHT 1138 of 11859 decisions | game 82001 decision 34 DeclareAttackers { player: PlayerId(1), valid_attacker_ids: , bent:   observation: 1 places, byte 572: Some(36) | Some(40)
+no_combat_without_step | new: CAUGHT 1235 of 5541 decisions | old: CAUGHT 391 of 11859 decisions | game 82001 decision 6 Priority { player: PlayerId(0) }, bent:   observation: 2 places, byte 570: Some(0) | Some(1), byte 572: Some(0) | Some(40)
+blocks_declared_step | new: CAUGHT 669 of 5541 decisions | old: CAUGHT 47 of 11859 decisions | game 82001 decision 25 Priority { player: PlayerId(0) }, bent:   observation: 1 places, byte 574: Some(0) | Some(1)
+combat_side_owner | new: CAUGHT 221 of 5541 decisions | old: CAUGHT 17 of 11859 decisions | game 82001 decision 38 Priority { player: PlayerId(0) }, bent:   observation: 2 places, byte 440: Some(1) | Some(2), byte 441: Some(1) | Some(0)
+emblem_deduced | new: CAUGHT 147 of 5541 decisions | old: CAUGHT 287 of 11859 decisions | game 82001 decision 14 Priority { player: PlayerId(0) }, bent:   sparse ids: [0, 53, 123, 235, 291, 821, 823, 823, 935, 977, 1383, 1625, 1845, 2133, 2133, 2134, 2167, 218
+command_deduced | new: ok | old: ok | 
+hidden_creature_land | new: ok | old: ok | 
+advice_shift | new: CAUGHT 1321 of 5538 decisions | old: CAUGHT 539 of 11859 decisions | game 82001 decision 7 Priority { player: PlayerId(1) }, bent:   rows: 2 places, row 30 byte 117: Some(1) | Some(0), row 30 byte 118: Some(0) | Some(1)
+score_round | new: CAUGHT 568 of 5541 decisions | old: CAUGHT 1351 of 11859 decisions | game 82001 decision 21 Priority { player: PlayerId(0) }, bent:   rows: 1 places, row 67 byte 66: Some(40) | Some(39)
+mean_all | new: ok | old: ok | 
+select_first_twice | new: CAUGHT 142 of 5537 decisions | old: ok | game 82001 decision 13 Priority { player: PlayerId(0) }, bent:   rows: 5 places, row 1 byte 135: Some(5) | Some(4), row 1 byte 137: Some(5) | Some(4), row 1 byte 144: Som
+semantic_targets2 | new: CAUGHT 416 of 5541 decisions | old: ok | game 82001 decision 13 Priority { player: PlayerId(0) }, bent:   ids: [1, 2, 3, 4, 65535, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 
+semantic_select2 | new: CAUGHT 948 of 5541 decisions | old: CAUGHT 30 of 11859 decisions | game 82001 decision 14 Priority { player: PlayerId(0) }, bent:   ids: [1, 2, 3, 4, 5, 6, 65535, 8, 9, 10, 11, 12, 13, 65535, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 2
+kind_owner | new: CAUGHT 97 of 5535 decisions | old: CAUGHT 6 of 11859 decisions | game 82001 decision 31 Priority { player: PlayerId(0) }, bent:   ids: [1, 2, 65535, 4, 65535, 6, 7, 8, 9, 10, 11, 65535, 13, 14, 15, 16, 17, 1281, 18, 19, 20, 21, 22, 23,
+place_mine_controller | new: CAUGHT 154 of 5536 decisions | old: ok | game 82001 decision 7 Priority { player: PlayerId(1) }, bent:   rows: 1 places, row 53 byte 181: Some(0) | Some(1)
+sick_off | new: ok | old: ok | 
+tapped_off | new: ok | old: ok | 
+counters_signed | new: CAUGHT 29 of 5541 decisions | old: ok | game 82001 decision 13 Priority { player: PlayerId(0) }, bent:   rows: 1 places, row 32 byte 186: Some(200) | Some(235)
+damage_on_only | new: CAUGHT 206 of 5541 decisions | old: ok | game 82001 decision 13 Priority { player: PlayerId(0) }, bent:   rows: 1 places, row 1 byte 185: Some(0) | Some(1)
+blocking_by_attackers | new: CAUGHT 49 of 5541 decisions | old: CAUGHT 3 of 11859 decisions | game 82000 decision 18 Priority { player: PlayerId(1) }, bent:   rows: 1 places, row 23 byte 183: Some(0) | Some(1)
+attacking_off | new: CAUGHT 1 of 5536 decisions | old: ok | game 82026 decision 107 Priority { player: PlayerId(1) }, bent:   rows: 1 places, row 0 byte 182: Some(1) | Some(0)
+number_u8 | new: CAUGHT 69 of 5541 decisions | old: ok | game 82000 decision 2 MulliganDecision { pending: [MulliganDecisionEntry { player:, bent:   rows: 5 places, row 15 byte 170: Some(1) | Some(2), row 15 byte 171: Some(1) |
+takes_damage_left | new: CAUGHT 18 of 5541 decisions | old: ok | game 82001 decision 21 Priority { player: PlayerId(0) }, bent:   rows: 6 places, row 3 byte 130: Some(1) | Some(0), row 3 byte 132: Some(0) | Some(1), row 3 byte 133: Som
+order_two_digits | new: CAUGHT 252 of 5539 decisions | old: ok | game 82001 decision 7 Priority { player: PlayerId(1) }, bent:   rows: 4 places, row 48 byte 160: Some(4) | Some(3), row 48 byte 168: Some(1) | Some(2), row 48 byte 173: S
+opp_life_5 | new: CAUGHT 37 of 5541 decisions | old: CAUGHT 6 of 11859 decisions | game 82000 decision 6 Priority { player: PlayerId(0) }, bent:   scores: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 4.0, 0.0, 0.0, -1.0, 1.0, 0.0, 0.0, 0
+attack_clamped | new: CAUGHT 3 of 5541 decisions | old: ok | game 82047 decision 79 DeclareAttackers { player: PlayerId(1), valid_attacker_ids: , bent:   scores: [0.0, 0.0, 0.0] | [0.0, -23.2, -23.2]
+target_power_neg | new: CAUGHT 10 of 5535 decisions | old: ok | game 82003 decision 24 Priority { player: PlayerId(1) }, bent:   scores: [1.0, -5.0, 0.0, 1.0, -5.0, 0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 0.0, -0.5, 10.0, -5.0, -0.5, 0.0, 0.0, 
+incoming_neg | new: ok | old: ok | 
+lands_owner_hand | new: CAUGHT 801 of 5536 decisions | old: ok | game 82001 decision 1 MulliganDecision { pending: [MulliganDecisionEntry { player:, bent:   rows: 2 places, row 0 byte 67: Some(4) | Some(5), row 1 byte 67: Some(4) | Som
+fighter_power_neg | new: CAUGHT 89 of 5535 decisions | old: CAUGHT 2 of 11859 decisions | game 82003 decision 12 Priority { player: PlayerId(1) }, bent:   creatures of seat 1: [Fighter { id: ObjectId(51), power: -28, left: 2, mana: 2, first: false, double: fal
+fighter_mana_feat | new: CAUGHT 8 of 5538 decisions | old: ok | game 82003 decision 67 DeclareAttackers { player: PlayerId(0), valid_attacker_ids: , bent:   declaration, mine: [Fighter { id: ObjectId(35), power: 7, left: 7, mana: 7, f
+fighter_no_infect | new: CAUGHT 52 of 5541 decisions | old: ok | game 82001 decision 39 Priority { player: PlayerId(1) }, bent:   creatures of seat 0: [Fighter { id: ObjectId(26), power: 4, left: 4, mana: 5, first: false, double: false
+battle_no | new: CAUGHT 77 of 5541 decisions | old: ok | game 82001 decision 12 DeclareAttackers { player: PlayerId(0), valid_attacker_ids: , bent:   declaration, asks: [(ObjectId(2), [Attack(Player(PlayerId(1))), Attack(Planes
+at_me_all | new: CAUGHT 91 of 5541 decisions | old: CAUGHT 10 of 11859 decisions | game 82000 decision 23 DeclareBlockers { player: PlayerId(0), valid_blocker_ids: [O, bent:   declaration, at_me: {45, 213, 217} | {45, 213}
+my_life_swapped | new: CAUGHT 2624 of 5541 decisions | old: CAUGHT 4164 of 11859 decisions | game 82001 decision 12 DeclareAttackers { player: PlayerId(0), valid_attacker_ids: , bent:   declaration, who: PlayerId(0) false 9 9 | PlayerId(0) false 9 20
+order_ties | new: CAUGHT 3694 of 5541 decisions | old: CAUGHT 5839 of 11859 decisions | game 82000 decision 23 DeclareBlockers { player: PlayerId(0), valid_blocker_ids: [O, bent:   declaration, mine: [Fighter { id: ObjectId(220), power: 4, left: 3, mana: 3, 
+order_damage | new: CAUGHT 88 of 5536 decisions | old: CAUGHT 42 of 11859 decisions | game 82000 decision 28 DeclareBlockers { player: PlayerId(1), valid_blocker_ids: [O, bent:   declaration, theirs: [Fighter { id: ObjectId(17), power: 4, left: 2, mana: 3,
+drop_in_game | new: ok | old: ok | 
+judged_keeps | new: ok | old: ok | 
+judged_advice_late | new: ok | old: ok | 

@@ -1,0 +1,16 @@
+a1 i00000.bin.zst 1000 games replayed, 0 mismatches 
+a1 i00001.bin.zst 1000 games replayed, 0 mismatches 
+a1 i00002.bin.zst 1000 games replayed, 0 mismatches 
+a1 i00003.bin.zst 1000 games replayed, 0 mismatches 
+a1 i00004.bin.zst 1000 games replayed, 0 mismatches 
+a1 i00005.bin.zst 1000 games replayed, 0 mismatches 
+b1 i00000.bin.zst 1000 games replayed, 0 mismatches 
+b1 i00001.bin.zst 1000 games replayed, 0 mismatches 
+b1 i00002.bin.zst 1000 games replayed, 0 mismatches 
+b1 i00003.bin.zst 1000 games replayed, 0 mismatches 
+b1 i00004.bin.zst 1000 games replayed, 0 mismatches 
+b1 i00005.bin.zst 1000 games replayed, 0 mismatches 
+b1 i00006.bin.zst 1000 games replayed, 0 mismatches 
+b1 i00007.bin.zst 1000 games replayed, 0 mismatches 
+b1 i00008.bin.zst 1000 games replayed, 0 mismatches 
+b1 i00009.bin.zst 1000 games replayed, 0 mismatches 

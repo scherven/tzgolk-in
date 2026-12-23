@@ -1,0 +1,282 @@
+25479 cards for random decks
+walk: 0 of 1500, 0 s, 0 kinds of fault
+walk: 75 of 1500, 2 s, 13 kinds of fault
+walk: 150 of 1500, 5 s, 20 kinds of fault
+slow: walk game 169, 12 s
+walk: 225 of 1500, 21 s, 28 kinds of fault
+walk: 300 of 1500, 25 s, 30 kinds of fault
+walk: 375 of 1500, 29 s, 36 kinds of fault
+walk: 450 of 1500, 33 s, 40 kinds of fault
+walk: 525 of 1500, 36 s, 42 kinds of fault
+walk: 600 of 1500, 39 s, 44 kinds of fault
+slow: walk game 101, 38 s
+walk: 675 of 1500, 42 s, 44 kinds of fault
+walk: 750 of 1500, 45 s, 47 kinds of fault
+walk: 825 of 1500, 47 s, 48 kinds of fault
+walk: 900 of 1500, 48 s, 48 kinds of fault
+walk: 975 of 1500, 51 s, 50 kinds of fault
+walk: 1050 of 1500, 53 s, 52 kinds of fault
+walk: 1125 of 1500, 54 s, 54 kinds of fault
+walk: 1200 of 1500, 57 s, 58 kinds of fault
+walk: 1275 of 1500, 62 s, 60 kinds of fault
+slow: walk game 1137, 10 s
+walk: 1350 of 1500, 66 s, 61 kinds of fault
+walk: 1425 of 1500, 68 s, 62 kinds of fault
+-- counts
+     17091  deals mid
+    108226  deals ordinary
+      1500  games
+        10  games cut at 3000 questions or 260 objects
+    247508  groups dealt (about as many should have kept)
+   6283982  hidden places
+    248174  hidden places that kept their card
+       201  mid questions CastFromExile
+      4829  mid questions ChooseCard
+      2905  mid questions ChooseColor
+        38  mid questions ChooseCopy
+       306  mid questions ChooseOption
+        37  mid questions ChooseReplacement
+       449  mid questions ChooseType
+        39  mid questions ChooseX
+        28  mid questions CopyTarget
+      1188  mid questions Discard
+       514  mid questions Edict
+       139  mid questions LegendRule
+       243  mid questions PayOrCounter
+        43  mid questions PutFromHand
+        15  mid questions RevealHandOrTop
+       678  mid questions Scry
+      1125  mid questions SearchLibrary
+       601  mid questions Surveil
+       156  mid questions TopOrBottom
+      3557  mid questions YouMay
+      1104  ordinary questions AssignCombatDamage
+        20  ordinary questions Bargain
+      3110  ordinary questions Bottom
+        23  ordinary questions Buyback
+         8  ordinary questions Casualty
+        22  ordinary questions ChooseAdditionalCost
+       347  ordinary questions ChooseAttackTarget
+         4  ordinary questions ChooseCard
+        87  ordinary questions ChooseDiscardCost
+       816  ordinary questions ChooseMode
+       185  ordinary questions ChooseSacrifice
+     24352  ordinary questions ChooseTarget
+      3267  ordinary questions ChooseX
+     21464  ordinary questions DeclareAttackers
+      8042  ordinary questions DeclareBlockers
+      1573  ordinary questions Discard
+        34  ordinary questions Divide
+        11  ordinary questions FormBand
+        32  ordinary questions Gift
+        49  ordinary questions Kicker
+      6113  ordinary questions Mulligan
+        16  ordinary questions Multikicker
+         4  ordinary questions Offspring
+         2  ordinary questions OptionalCost
+      1416  ordinary questions OrderTriggers
+        23  ordinary questions PhyrexianLife
+   1007422  ordinary questions PriorityAction
+         4  ordinary questions Replicate
+         9  ordinary questions Teamwork
+       124  ordinary questions YouMay
+    197308  serials followed through a move
+     62871  serials new
+      4285  shuffles seen
+   1096774  steps
+-- faults: 62 kinds
+       3  a cast offered couldn't be made, at PriorityAction: Some("Molten Exhale")
+            [seed 61158 step 215 turn 13]
+            [seed 61158 step 225 turn 13]
+            [seed 61158 step 230 turn 14]
+       1  deal at mid YouMay: a known card changed, Battlefield Card controller me false
+            A Killer Among Us -> A Killer Among Us [seed 61129 step 490 turn 22]
+      12  deal at ordinary PriorityAction: a known card changed, Battlefield Card controller me false
+            A Killer Among Us -> A Killer Among Us [seed 60202 step 370 turn 18]
+            A Killer Among Us -> A Killer Among Us [seed 60216 step 293 turn 13]
+            A Killer Among Us -> A Killer Among Us [seed 61129 step 473 turn 21]
+       1  field empty in shown, not before nor after: battlefield at SearchLibrary ability of (gone) Ghost Quarter
+            [ObjId(71v5)] | [] | [ObjId(73v3)] [seed 60359 step 78 turn 4]
+       1  field empty in shown, not before nor after: cost_change_sources at ChooseCard ability of Liliana, the Necromancer
+            1 | 0 | 1 [seed 60433 step 567 turn 23]
+       1  field empty in shown, not before nor after: granters at YouMay ability of Pitchburn Devils
+            [(ObjId(82v5), ObjId(17v7))] | [] | [(ObjId(82v7), ObjId(17v7))] [seed 60558 step 289 turn 14]
+       1  field empty in shown, not before nor after: granters at YouMay ability of Serra Disciple
+            [(ObjId(82v11), ObjId(3v7))] | [] | [(ObjId(82v13), ObjId(3v7))] [seed 61182 step 320 turn 16]
+       1  field empty in shown, not before nor after: granters at YouMay ability of Spectrum Sentinel
+            [(ObjId(82v15), ObjId(65v7))] | [] | [(ObjId(82v17), ObjId(65v7))] [seed 60998 step 285 turn 13]
+      29  field empty in shown, not before nor after: stack at LegendRule no stack
+            [ObjId(45v5)] | [] | [ObjId(82v9)] [seed 60018 step 307 turn 15]
+            [ObjId(61v5)] | [] | [ObjId(82v1)] [seed 60069 step 257 turn 14]
+            [ObjId(45v5)] | [] | [ObjId(84v29)] [seed 60105 step 638 turn 26]
+       1  field empty in shown, not before nor after: type_static_sources at ChooseOption ability of Gossip's Talent
+            1 | 0 | 1 [seed 61324 step 580 turn 25]
+      42  known in a library just shuffled: 1 card(s)
+            player 0 knows ["Plains"] of 0's, place Some(24) of 25 [seed 60012 step 618 turn 27]
+            player 0 knows ["Swamp"] of 1's, place Some(23) of 24 [seed 60030 step 454 turn 21]
+            player 1 knows ["Swamp"] of 1's, place Some(23) of 24 [seed 60030 step 454 turn 21]
+       4  known in a library just shuffled: 2 card(s)
+            player 0 knows ["Nimbleclaw Adept", "Evacuation"] of 0's, place Some(0) of 11 [seed 60544 step 885 turn 36]
+            player 1 knows ["Meticulous Artisan", "Gust-Skimmer"] of 1's, place Some(0) of 20 [seed 60635 step 452 turn 22]
+            player 0 knows ["Scampering Surveyor", "Forest"] of 0's, place Some(0) of 18 [seed 60774 step 716 turn 25]
+       2  known in a library just shuffled: 3 card(s)
+            player 0 knows ["Morgue Toad", "Horobi's Whisper", "Swamp"] of 0's, place Some(0) of 11 [seed 60144 step 1043 turn 40]
+            player 1 knows ["Plains", "Touch of the Eternal", "Krark-Clan Grunt"] of 1's, place Some(0) of 10 [seed 60250 step 1023 turn 38]
+       4  known in a library just shuffled: 4 card(s)
+            player 0 knows ["Island", "Consider", "Lesser Masticore", "Sword of Truth and Justice", "Guardian Idol"] of 0's, place Some(0) of 12 [seed 60422 step 909 turn 33]
+            player 1 knows ["Act of Heroism", "Icatian Moneychanger", "Island", "Somber Hoverguard"] of 1's, place Some(3) of 7 [seed 60463 step 1079 turn 41]
+            player 0 knows ["Swamp", "Swamp", "Swamp", "Sphere of Safety", "Sphere of Safety"] of 0's, place Some(0) of 7 [seed 60694 step 901 turn 38]
+       1  option names a card the seat doesn't know: ChooseCard Exile ability of Void Attendant
+            Shepherd of the Cosmos [seed 60901 step 434 turn 19]
+       4  option names a card the seat doesn't know: PriorityAction Hand no stack
+            Mountain [seed 60006 step 782 turn 33]
+            Mountain [seed 60006 step 786 turn 33]
+            Mountain [seed 60006 step 803 turn 33]
+       4  option names an object not in shown: ChooseCard Ancient Vendetta
+            ? serial None [seed 60103 step 180 turn 10]
+            ? serial None [seed 60633 step 564 turn 24]
+            ? serial None [seed 61498 step 635 turn 26]
+       2  option names an object not in shown: ChooseCard Anointed Peacekeeper
+            ? serial None [seed 60138 step 422 turn 21]
+            ? serial None [seed 60335 step 157 turn 9]
+       1  option names an object not in shown: ChooseCard Brain Pry
+            ? serial None [seed 60178 step 300 turn 13]
+       1  option names an object not in shown: ChooseCard Cranial Extraction
+            ? serial None [seed 60334 step 204 turn 10]
+       1  option names an object not in shown: ChooseCard Declaration of Naught
+            ? serial None [seed 61236 step 78 turn 4]
+       6  option names an object not in shown: ChooseCard Disruptor Flute
+            ? serial None [seed 60205 step 755 turn 28]
+            ? serial None [seed 60770 step 167 turn 8]
+            ? serial None [seed 60770 step 274 turn 12]
+       1  option names an object not in shown: ChooseCard Improvisation Capstone
+            (gone) Sludge Crawler serial Some(7) [seed 61232 step 421 turn 19]
+       2  option names an object not in shown: ChooseCard Kai Winn, Faithless Leader
+            ? serial None [seed 60755 step 348 turn 16]
+            ? serial None [seed 61035 step 358 turn 17]
+       2  option names an object not in shown: ChooseCard Lammastide Weave
+            ? serial None [seed 60337 step 908 turn 34]
+            ? serial None [seed 61286 step 447 turn 19]
+       2  option names an object not in shown: ChooseCard Lost Legacy
+            ? serial None [seed 60669 step 580 turn 25]
+            ? serial None [seed 60831 step 682 turn 28]
+       1  option names an object not in shown: ChooseCard Memoricide
+            ? serial None [seed 60043 step 159 turn 9]
+       2  option names an object not in shown: ChooseCard Necromentia
+            ? serial None [seed 60115 step 700 turn 29]
+            ? serial None [seed 60875 step 222 turn 12]
+       1  option names an object not in shown: ChooseCard Nevermore
+            ? serial None [seed 60036 step 391 turn 20]
+       6  option names an object not in shown: ChooseCard Phyrexian Revoker
+            ? serial None [seed 60057 step 106 turn 6]
+            ? serial None [seed 60057 step 521 turn 22]
+            ? serial None [seed 60202 step 1038 turn 38]
+       2  option names an object not in shown: ChooseCard Pithing Needle
+            ? serial None [seed 60175 step 169 turn 9]
+            ? serial None [seed 60175 step 290 turn 13]
+       5  option names an object not in shown: ChooseCard Sorcerous Spyglass
+            ? serial None [seed 60264 step 919 turn 34]
+            ? serial None [seed 60295 step 61 turn 4]
+            ? serial None [seed 60575 step 235 turn 12]
+       2  option names an object not in shown: ChooseCard Thought Hemorrhage
+            ? serial None [seed 61108 step 860 turn 37]
+            ? serial None [seed 61439 step 588 turn 26]
+       2  option names an object not in shown: ChooseCard Voidstone Gargoyle
+            ? serial None [seed 61090 step 507 turn 21]
+            ? serial None [seed 61090 step 807 turn 31]
+       1  option names an object not in shown: ChooseCard ability of (gone) Cabal Therapist
+            ? serial None [seed 60906 step 89 turn 5]
+       3  option names an object not in shown: ChooseCard ability of (gone) The Stone Brain
+            ? serial None [seed 60703 step 1069 turn 34]
+            ? serial None [seed 61394 step 840 turn 32]
+            ? serial None [seed 61470 step 1194 turn 44]
+       2  option names an object not in shown: ChooseCard ability of Cabal Therapist
+            ? serial None [seed 60189 step 235 turn 12]
+            ? serial None [seed 60189 step 432 turn 18]
+      30  option names an object not in shown: ChooseCard ability of Diviner's Lockbox
+            ? serial None [seed 60012 step 602 turn 26]
+            ? serial None [seed 60012 step 656 turn 28]
+            ? serial None [seed 60012 step 701 turn 30]
+       1  option names an object not in shown: ChooseCard ability of Hellcarver Demon
+            (gone) What Must Be Done serial Some(35) [seed 60669 step 1099 turn 44]
+      11  option names an object not in shown: ChooseCard ability of Magus of the Scroll
+            ? serial None [seed 60338 step 325 turn 16]
+            ? serial None [seed 60338 step 368 turn 18]
+            ? serial None [seed 60338 step 414 turn 20]
+       2  option names an object not in shown: ChooseCard ability of Minion Reflector
+            ? serial None [seed 60202 step 1047 turn 38]
+            ? serial None [seed 60202 step 1051 turn 38]
+      16  option names an object not in shown: ChooseCard ability of Vexing Arcanix
+            ? serial None [seed 60327 step 193 turn 10]
+            ? serial None [seed 60327 step 245 turn 12]
+            ? serial None [seed 60327 step 284 turn 14]
+       1  relist differs from the question itself at PriorityAction (the test's own trust)
+            listed anew only ["cast Molten Exhale"]; in the question only [] [seed 61158 step 226 turn 13]
+      37  serials: a live object's number changed
+            Kami of the Crescent Moon [seed 60095 step 258 turn 11]
+            Dirge Bat [seed 60095 step 258 turn 11]
+            Dirge Bat [seed 60095 step 346 turn 15]
+      15  serials: a token's or ability's number lives on in another object
+            Brass Knuckles [seed 60220 step 338 turn 17]
+            Combadge [seed 60397 step 686 turn 29]
+            Combadge [seed 60397 step 1114 turn 41]
+      91  serials: gone object's old id doesn't tell it
+            None 106 Bulk Up token true lki false [seed 60002 step 583 turn 24]
+            None 93 Germination Practicum token true lki false [seed 60017 step 404 turn 18]
+            None 82 Chain of Smog token true lki false [seed 60090 step 127 turn 7]
+       2  shown stack lacks another entry of before: CastFromExile now Some(Graveyard)
+            Hands of Binding resolving Tibalt's Trickery [seed 60414 step 590 turn 26]
+            Leaden Myr resolving Tibalt's Trickery [seed 61012 step 597 turn 26]
+       5  shown stack lacks another entry of before: ChooseCard now Some(Graveyard)
+            Fellwar Stone resolving Discombobulate [seed 60422 step 907 turn 33]
+            Fellwar Stone resolving Discombobulate [seed 60422 step 908 turn 33]
+            Fellwar Stone resolving Discombobulate [seed 60422 step 909 turn 33]
+       1  shown stack lacks another entry of before: ChooseOption now Some(Graveyard)
+            Hisoka, Minamo Sensei resolving Bar the Gate [seed 61003 step 377 turn 18]
+       4  shown stack lacks another entry of before: Discard now Some(Graveyard)
+            Dúnedain Blade resolving Failed Inspection [seed 60144 step 923 turn 35]
+            Eardrum Rattler resolving Failed Inspection [seed 60274 step 213 turn 11]
+            Shuri, Wakandan Inventor resolving Sound the Trumpets [seed 60714 step 413 turn 19]
+       1  shown stack lacks another entry of before: PutFromHand now Some(Graveyard)
+            Presence of the Wise resolving Fold into Aether [seed 61408 step 233 turn 13]
+       3  shown stack lacks another entry of before: Scry now Some(Graveyard)
+            Graveyard Shovel resolving Dissolve [seed 60520 step 621 turn 27]
+            Blazethorn Scarecrow resolving Condescend [seed 61096 step 298 turn 13]
+            Revelation of Power resolving Memory Drain [seed 61417 step 538 turn 23]
+       3  shown stack lacks another entry of before: Surveil now Some(Graveyard)
+            Scarecrow resolving Sinister Sabotage [seed 60006 step 493 turn 22]
+            Weatherseed Totem resolving Sinister Sabotage [seed 60285 step 517 turn 24]
+            Staff of the Death Magus resolving Sinister Sabotage [seed 61025 step 382 turn 19]
+       2  shown stack lacks another entry of before: TopOrBottom now Some(Graveyard)
+            Legion Angel resolving Broken Ambitions [seed 60451 step 582 turn 25]
+            Legion Angel resolving Broken Ambitions [seed 60451 step 583 turn 25]
+       6  shown stack lacks another entry of before: YouMay now Some(Graveyard)
+            Gryff Rider resolving Put Away [seed 60362 step 283 turn 14]
+            Shade's Form resolving Put Away [seed 61299 step 382 turn 18]
+            Drawn from Dreams resolving Put Away [seed 61299 step 435 turn 20]
+      30  shown stack lacks the top entry of before: ChooseCard now Some(Stack)
+            Nevermore resolving Nevermore [seed 60036 step 391 turn 20]
+            Phyrexian Revoker resolving Phyrexian Revoker [seed 60057 step 106 turn 6]
+            Phyrexian Revoker resolving Phyrexian Revoker [seed 60057 step 521 turn 22]
+      62  shown stack lacks the top entry of before: ChooseColor now Some(Stack)
+            Cho-Manno's Blessing resolving Cho-Manno's Blessing [seed 60048 step 523 turn 21]
+            Diamond Mare resolving Diamond Mare [seed 60144 step 439 turn 20]
+            Diamond Mare resolving Diamond Mare [seed 60144 step 1022 turn 40]
+      31  shown stack lacks the top entry of before: ChooseOption now Some(Stack)
+            Corrupted Shapeshifter resolving Corrupted Shapeshifter [seed 60148 step 292 turn 15]
+            Frontier Siege resolving Frontier Siege [seed 60204 step 568 turn 26]
+            Ashling's Prerogative resolving Ashling's Prerogative [seed 60250 step 758 turn 31]
+      61  shown stack lacks the top entry of before: ChooseType now Some(Stack)
+            Lifecraft Engine resolving Lifecraft Engine [seed 60014 step 78 turn 5]
+            Dawn-Blessed Pennant resolving Dawn-Blessed Pennant [seed 60031 step 310 turn 15]
+            Obelisk of Urd resolving Obelisk of Urd [seed 60074 step 316 turn 16]
+      12  shown stack lacks the top entry of before: LegendRule now None
+            Minion Reflector resolving ability of Minion Reflector [seed 60202 step 1176 turn 42]
+            Minion Reflector resolving no stack [seed 60202 step 1185 turn 42]
+            Mikaeus, the Unhallowed resolving no stack [seed 60532 step 545 turn 24]
+     123  shown stack lacks the top entry of before: LegendRule now Some(Battlefield)
+            Oath of Jace resolving no stack [seed 60018 step 307 turn 15]
+            Captain America's Shield resolving no stack [seed 60020 step 584 turn 27]
+            Marit Lage's Slumber resolving no stack [seed 60038 step 127 turn 7]
+       1  shown stack lacks the top entry of before: LegendRule now Some(Graveyard)
+            Exhume resolving no stack [seed 60253 step 698 turn 27]

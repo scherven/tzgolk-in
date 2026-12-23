@@ -14,7 +14,7 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | | phase | here | why |
 |---|---|---|---|
 | Backing out of a cast (`CancelCast`) | offered at most steps | never | only castable spells are offered; it only invites loops |
-| Several ways to cast one card | asked after the cast is chosen; under Omniscience always for free, without asking | asked after the cast is chosen; under Omniscience too | the same question as on phase, and every way legal |
+| Several ways to cast one card | asked after the cast is chosen; under Omniscience for free first, then for its cost | the same, in the same order | an old net answers by the number |
 | Who starts | asked; the floor advises "me", so a player by chance (`floor_random`) gives it away half the time | decided by the deal | no real choice; when a floor player meets a random one the better player starts 3 of 4 games on phase, half of them here |
 | Mulligans | first player finishes, then the second | the engine's order | neither sees more |
 | Scry, surveil | keep none, all or one | every subset (still encoded as "cards kept on top"), then the order of what stays, if two different cards do | phase leaves out legal choices |
@@ -23,6 +23,7 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | Copies of a card in a library search | every copy | one of them, the one with the lowest number | the library is shuffled afterwards; naming the first from the top would say where it lies |
 | Triggers to order | the whole order at once | the next one, until one is left | the same choices; for two triggers the same two options |
 | Triggers whose order can't matter (two of the same kind) | not asked | asked | the engine doesn't tell them from others; nothing is lost |
+| The same triggers a second time | put in the order chosen the last time, not asked again | asked again | the order may matter another time; the look-ahead tries it, as phase's does the first time |
 | The other player's triggers while I order mine | not on the stack yet | on the stack, if it is their turn | theirs go there first (CR 603.3b); phase asks both before it puts any; rare |
 | Targets, kicker, extra costs, X | targets first | the engine's order | same choices |
 | Counters to remove as a cost (Quilled Greatwurm from the graveyard) | phase's own question, not compared yet | one counter at a time, six in all | the engine's way |
@@ -33,7 +34,6 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | An Aura that isn't cast, while what it enters attached to is asked | on the battlefield already, attached to nothing | where it comes from still (exile, graveyard, library) | it hasn't entered yet; one question in about 1,000 games |
 | Curator of Destinies' two piles | the opponent picks one of 4 fixed splits | card by card | phase leaves out legal choices |
 | Etali's free casts | one question: none or one of the cards, again after each | yes or no per card, then the order | same choices |
-| "You may pay" when I can't (Flamewake Phoenix) | not asked | asked, and yes does nothing | the engine's fault, not wished: it goes when `engine-requests.md` 4 is in |
 | "Unless" with several costs (Perforating Artist) | "no" first | the engine's order | same choices |
 | Sacrifices of several players (Blasphemous Edict, Liliana) | what is picked leaves at once | everything leaves together once all have chosen | the rules |
 | Permanents cast with Muldrotha | the type used up isn't asked | asked if two are open | the rules |
@@ -46,6 +46,8 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | Priority after an empty attack, and in turn 1's draw step | not asked | passed silently | nothing is lost, same rhythm |
 | Priority once all attackers have left combat | asked in the two steps that follow | those steps end at once | the engine's way; two windows fewer, nothing to do in them |
 | A win that hangs on a card of the library, a shuffle, a coin | played by force if it comes in four worlds and nobody can answer | advice, never forced; no win either while an answer of the opponent couldn't be played out | only what is certain is forced |
+| "Does nothing" when a card is spent or a spell cast | banned | banned only if no card I may know of cares about graveyards, spells cast or what I have spent: my deck list, my cards in any zone, everything on the battlefield; else advised against | only what is certain is banned; read from the cards' compiled rules (`floor/spent.rs`) |
+| A loop a player could leave | goes on until the clock stops the game | in a turn with 500 resolutions or 2,000 actions, what a player has done 100 times isn't offered any more until the turn ends; a "may" is then declined by the engine | the rules want a number of repetitions (CR 732.2a); no ordinary turn comes near it |
 | Limits per game | 5 s engine, 5 s floor, on the clock | counts of steps | the same game on every computer, exact replay |
 | Mana payment | automatic; about 0.3% of the casts stop to ask before a Treasure is used up, and some abilities ask for a colour | automatic, sources sorted by phase's rule, never asked | games stay comparable |
 | A number that equals the id of a card the option names (X = 7 beside card 7) | left out of the option's bytes | written | an accident of numbering |
@@ -77,7 +79,7 @@ Each part is checked by someone who didn't write it.
 
 What travels: this repository, phase, and the Antikythera checkout that `mtg/Cargo.toml` builds from (now `mtg/antikythera-layer.nosync`, branch `tzgolk/layer`). The tools read the folder's name from there, so merging the layer into `tzgolk/base` needs no change in them: change the two paths, commit, update and build on both computers. The PC then gets the other folder beside the old one.
 
-**State on 2026-12-22, 23:35:** step 1 is done (the Mac's server restarted, it reports `antikythera@84ec2a51`). Step 2 is done for this first copy: it builds on Windows and plays the Mac's 200 test games identically; a second copy follows with the corrected engine. Step 3, the PC's own server, needs the user at the PC, once the floor test there (job fp-lab, until about 8:00 on 12-23) has ended; until then every switch is refused ("doesn't report antikythera at all").
+**State on 2026-12-23, 00:20:** the corrected engine (tzgolk/layer a238c266) and main 743afc14 are sent; the PC's session has been asked to build them, compare the hash (5edfaab2b8663cab), restart its own server (step 3; the user approved all server restarts at 00:05) and run the floor parts test on Antikythera, provisionally. **All of that is done (00:28)**; steps 1 to 4 below are for the next time. On the Mac: `experiments/2026-12-22-mtg-engine-switch/code/whole.py` (100,000 games, whole games in both engines), rules rounds, and the last checks of each part.
 
 1. **Mac, when nothing is being switched or copied.** Commit everything in the three checkouts. Restart the server from the repository's folder: `kill 5513`, then `nohup python3.12 selfplay/tools/trainctl.py serve >> ~/.trainctl-serve.log 2>&1 &`. (Runs aren't its children: they go on. A new server refuses to start while the old one has the port.) `trainctl.py status` must now show `antikythera@` with the commit of `git -C mtg/antikythera-layer.nosync rev-parse HEAD`, and no line "isn't as committed".
 2. **Still on the Mac, with the PC on and nothing training there:** `python3.12 selfplay/tools/trainctl.py start pc-update --machine pc`, **twice**. The first time the PC's old tools bring only the new ones; it then ends with "failed while building", because the new `mtg/Cargo.toml` needs a folder that isn't there yet. The second time sets Antikythera up and builds everything, about 10 minutes. It must end with "up to date at ... and built": the programs were asked, and they are from this code. If the note says "NOT IN IT", the Mac had edits that weren't committed: commit and start it again. (No `pc-update` on the PC: `py -3.12 selfplay\tools\pc_update.py setup --peer mac` there, once.)

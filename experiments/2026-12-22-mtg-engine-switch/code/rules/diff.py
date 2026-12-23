@@ -289,7 +289,7 @@ def main():
         sys.argv[1:] = ['show', os.path.join(d, 'one.jsonl'), str(x['pos']['id'])]
         return main()
     a = argparse.ArgumentParser(); a.add_argument('what'); a.add_argument('dir'); a.add_argument('n', type=int, nargs='?'); a.add_argument('seed', type=int, nargs='?')
-    a.add_argument('--threads', type=int, default=4); a.add_argument('--cards', default=generate.CARDS); a.add_argument('--skip'); a.add_argument('--ignore'); a.add_argument('--focus'); a.add_argument('--long', action='store_true')
+    a.add_argument('--threads', type=int, default=4); a.add_argument('--cards', default=generate.CARDS); a.add_argument('--skip'); a.add_argument('--ignore'); a.add_argument('--focus'); a.add_argument('--long', nargs='?', const='2,4', type=lambda t: tuple(map(int, t.split(','))))
     a.add_argument('--each', type=int, default=4); a.add_argument('--rounds', type=int, default=12)
     a = a.parse_args()
     J = lambda f: os.path.join(a.dir, f)

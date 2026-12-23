@@ -9,7 +9,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use mtg_ai::combat::Declaration;
 use mtg_ai::floor::{combat_step, keeps, Effect, Outcome, Verdict, Why};
 
-use super::{doom, lookahead, Scene, Trouble};
+use super::{doom, lookahead, spent, Scene, Trouble};
 use crate::act::{Act, Tgt};
 use crate::layer::Layer;
 use crate::speed::mix;
@@ -26,6 +26,9 @@ pub trait Ahead {
     fn wins_anyway(&mut self, i: usize) -> bool;
     /// `lookahead::wins_surely`. phase takes `wins_anyway` for certain.
     fn wins_surely(&mut self, i: usize) -> bool;
+    /// Asked of an option that does nothing: whether a card it spends may be of use to me
+    /// all the same (`spent.rs`). phase doesn't ask.
+    fn of_use(&mut self, view: &View, i: usize) -> bool;
     /// `lookahead::castable_after`.
     fn castable_after(&mut self, land: usize) -> Option<usize>;
     /// `doom::doomed`, one per option.
@@ -49,6 +52,12 @@ pub fn judge(scene: &Scene) -> (Verdict, Trouble) {
     let mut ahead = Worlds { scene, world: None, trouble: Trouble::default() };
     let v = decide(scene.view, scene.step, &mut ahead);
     (v, ahead.trouble)
+}
+
+/// Whether what option `i` spends for nothing may still be of use ([`Ahead::of_use`]), for
+/// the checks: phase strikes such an option, we advise against it.
+pub fn of_use(scene: &Scene, i: usize) -> bool {
+    Worlds { scene, world: None, trouble: Trouble::default() }.of_use(scene.view, i)
 }
 
 /// The rules on a view, with the look-aheads of `ahead`.
@@ -165,7 +174,7 @@ fn priority(view: &View, ahead: &mut dyn Ahead, v: &mut Verdict) {
     }
     for (i, o) in outs.iter().enumerate() {
         let Some(o) = o else { continue };
-        if o.nothing && o.effect == Effect::None {
+        if o.nothing && o.effect == Effect::None && !ahead.of_use(view, i) {
             v.strike(i, Why::Nothing);
         } else if o.nothing {
             v.lean(i, Why::Nothing);
@@ -225,7 +234,8 @@ fn targets(view: &View, ahead: &mut dyn Ahead, v: &mut Verdict) {
     // left. With the spell already on the stack there is no "before" to compare with,
     // so a target or X that leaves the board's value where it is counts as nothing when
     // another one raises it. An offer that costs mana, cards or counters is the seat's
-    // to refuse.
+    // to refuse. (No card is spent here that isn't with the other options, too: while a
+    // spell is cast nothing is ever called nothing, and a card that goes otherwise shows.)
     let w = view.ask.waiting;
     let offer = matches!(w, Waiting::OptionalEffectChoice | Waiting::OptionalCostChoice);
     let free = |o: &Outcome| o.board >= now - 0.01 && !(offer && o.paid);
@@ -387,6 +397,12 @@ impl Ahead for Worlds<'_> {
         self.with(|s, w, t| lookahead::wins_surely(w, s.view.me, &w.options()[i].mv, s.view.options[i].subject(), t)).unwrap_or(false)
     }
 
+    fn of_use(&mut self, view: &View, i: usize) -> bool {
+        // What can't be told counts as "may be".
+        let leaves = |s: &Scene, w: &Layer, t: &mut Trouble| lookahead::leaves_a_card(w, s.view.me, &w.options()[i].mv, s.view.options[i].subject(), t);
+        spent::of_use(view) && self.with(leaves).flatten().unwrap_or(true)
+    }
+
     fn castable_after(&mut self, land: usize) -> Option<usize> {
         self.with(|s, w, t| lookahead::castable_after(w, s.view.me, &w.options()[land].mv, t))?
     }
@@ -419,6 +435,7 @@ mod tests {
         pass: Option<f32>,
         only_here: bool,
         by_luck: bool,
+        of_use: bool,
         casts: Vec<Option<usize>>,
         dead: Vec<bool>,
         asked: usize,
@@ -437,6 +454,9 @@ mod tests {
         }
         fn wins_surely(&mut self, _i: usize) -> bool {
             !self.by_luck
+        }
+        fn of_use(&mut self, _view: &View, _i: usize) -> bool {
+            self.of_use
         }
         fn castable_after(&mut self, land: usize) -> Option<usize> {
             self.casts[land]
@@ -564,6 +584,9 @@ mod tests {
         let maybe = Outcome { nothing: true, ..PLAIN };
         let o = told(&v, Told { outs: vec![None, Some(NOTHING), Some(bad), Some(maybe)], ..Told::default() }).1;
         assert_eq!((o.struck, o.leans), (vec![(1, Why::Nothing)], vec![(2, Why::Harmful), (3, Why::Nothing)]));
+        // The card spent may still be good for something: advice, no ban.
+        let o = told(&v, Told { outs: vec![None, Some(NOTHING), Some(bad), Some(maybe)], of_use: true, ..Told::default() }).1;
+        assert_eq!((o.struck, o.leans), (vec![], vec![(1, Why::Nothing), (2, Why::Harmful), (3, Why::Nothing)]));
         // Something gained: up to 3 points are the seat's to pay.
         let trade = Outcome { gains: true, ..bad };
         assert_eq!(told(&v, Told { outs: vec![None, Some(trade), None, None], ..Told::default() }).1.leans, []);

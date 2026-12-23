@@ -1,0 +1,161 @@
+25479 cards for random decks
+walk: 0 of 400, 0 s, 3 kinds of fault
+walk: 20 of 400, 1 s, 11 kinds of fault
+walk: 40 of 400, 1 s, 14 kinds of fault
+walk: 60 of 400, 2 s, 18 kinds of fault
+walk: 80 of 400, 3 s, 18 kinds of fault
+walk: 100 of 400, 3 s, 18 kinds of fault
+walk: 120 of 400, 4 s, 20 kinds of fault
+walk: 140 of 400, 4 s, 20 kinds of fault
+walk: 160 of 400, 5 s, 20 kinds of fault
+walk: 180 of 400, 6 s, 20 kinds of fault
+walk: 200 of 400, 6 s, 20 kinds of fault
+walk: 220 of 400, 7 s, 20 kinds of fault
+walk: 240 of 400, 7 s, 22 kinds of fault
+walk: 260 of 400, 8 s, 22 kinds of fault
+walk: 280 of 400, 8 s, 23 kinds of fault
+walk: 300 of 400, 9 s, 24 kinds of fault
+walk: 320 of 400, 10 s, 25 kinds of fault
+walk: 340 of 400, 11 s, 25 kinds of fault
+walk: 360 of 400, 11 s, 26 kinds of fault
+walk: 380 of 400, 12 s, 26 kinds of fault
+-- counts
+      4745  deals mid
+     28976  deals ordinary
+       400  games
+         2  games cut at 3000 questions or 260 objects
+     66449  groups dealt (about as many should have kept)
+   1681223  hidden places
+     66754  hidden places that kept their card
+        51  mid questions CastFromExile
+      1167  mid questions ChooseCard
+      1088  mid questions ChooseColor
+         5  mid questions ChooseCopy
+       122  mid questions ChooseOption
+        12  mid questions ChooseReplacement
+       112  mid questions ChooseType
+         5  mid questions ChooseX
+         2  mid questions CopyTarget
+       372  mid questions Discard
+       111  mid questions Edict
+        34  mid questions LegendRule
+        66  mid questions PayOrCounter
+         6  mid questions PutFromHand
+         2  mid questions RevealHandOrTop
+       188  mid questions Scry
+       336  mid questions SearchLibrary
+       113  mid questions Surveil
+        58  mid questions TopOrBottom
+       895  mid questions YouMay
+       327  ordinary questions AssignCombatDamage
+         1  ordinary questions Bargain
+       808  ordinary questions Bottom
+         2  ordinary questions Buyback
+         1  ordinary questions Casualty
+         5  ordinary questions ChooseAdditionalCost
+        82  ordinary questions ChooseAttackTarget
+        18  ordinary questions ChooseDiscardCost
+       224  ordinary questions ChooseMode
+        57  ordinary questions ChooseSacrifice
+      6668  ordinary questions ChooseTarget
+       822  ordinary questions ChooseX
+      5843  ordinary questions DeclareAttackers
+      2237  ordinary questions DeclareBlockers
+       404  ordinary questions Discard
+        11  ordinary questions Divide
+         4  ordinary questions FormBand
+         3  ordinary questions Gift
+        14  ordinary questions Kicker
+      1608  ordinary questions Mulligan
+         1  ordinary questions Multikicker
+         3  ordinary questions Offspring
+         1  ordinary questions OptionalCost
+       459  ordinary questions OrderTriggers
+        14  ordinary questions PhyrexianLife
+    268850  ordinary questions PriorityAction
+         1  ordinary questions Replicate
+         2  ordinary questions Teamwork
+        27  ordinary questions YouMay
+     53087  serials followed through a move
+     16100  serials new
+      1158  shuffles seen
+    293242  steps
+-- faults: 27 kinds
+       1  field empty in shown, not before nor after: cost_change_sources at ChooseOption ability of Restoration Angel
+            1 | 0 | 1 [seed 34010 step 452 turn 22]
+       1  field empty in shown, not before nor after: legendary_count at ChooseOption ability of Restoration Angel
+            1 | 0 | 1 [seed 34010 step 452 turn 22]
+       9  field empty in shown, not before nor after: stack at LegendRule no stack
+            [ObjId(53v5)] | [] | [ObjId(81v5)] [seed 34001 step 303 turn 15]
+            [ObjId(20v5)] | [] | [ObjId(81v65)] [seed 34002 step 686 turn 29]
+            [ObjId(10v5)] | [] | [ObjId(81v1)] [seed 34066 step 81 turn 5]
+      15  known in a library just shuffled: 1 card(s)
+            player 1 knows ["Island"] of 1's, place Some(23) of 24 [seed 34003 step 235 turn 12]
+            player 0 knows ["Forest"] of 0's, place Some(21) of 22 [seed 34067 step 643 turn 24]
+            player 1 knows ["Forest"] of 0's, place Some(21) of 22 [seed 34067 step 643 turn 24]
+       1  option names a card the seat doesn't know: Discard Hand ability of Adventurer's Airship
+            Territory Culler [seed 34348 step 713 turn 27]
+       3  option names a card the seat doesn't know: PriorityAction Hand no stack
+            Mountain [seed 34042 step 927 turn 38]
+            Mountain [seed 34042 step 931 turn 38]
+            Mountain [seed 34042 step 935 turn 38]
+       1  option names an object not in shown: ChooseCard Conjurer's Ban
+            ? serial None [seed 34046 step 615 turn 29]
+       1  option names an object not in shown: ChooseCard Dispossess
+            ? serial None [seed 34263 step 335 turn 15]
+       3  option names an object not in shown: ChooseCard Disruptor Flute
+            ? serial None [seed 34283 step 174 turn 9]
+            ? serial None [seed 34283 step 840 turn 31]
+            ? serial None [seed 34314 step 44 turn 3]
+       1  option names an object not in shown: ChooseCard Memoricide
+            ? serial None [seed 34229 step 180 turn 10]
+       1  option names an object not in shown: ChooseCard Necromentia
+            ? serial None [seed 34379 step 865 turn 34]
+       1  option names an object not in shown: ChooseCard Phyrexian Revoker
+            ? serial None [seed 34033 step 129 turn 8]
+       1  option names an object not in shown: ChooseCard Pithing Needle
+            ? serial None [seed 34021 step 538 turn 22]
+       1  option names an object not in shown: ChooseCard Sorcerous Spyglass
+            ? serial None [seed 34321 step 58 turn 3]
+       4  serials: a live object's number changed
+            Cubwarden [seed 34111 step 433 turn 20]
+            Ogre Battledriver [seed 34111 step 433 turn 20]
+            Cloudpiercer [seed 34361 step 174 turn 9]
+       1  serials: a token's or ability's number lives on in another object
+            Combadge [seed 34105 step 141 turn 8]
+      20  serials: gone object's old id doesn't tell it
+            None 140 Echocasting Symposium token true lki false [seed 34002 step 910 turn 35]
+            None 149 Echocasting Symposium token true lki false [seed 34002 step 981 turn 37]
+            None 160 Echocasting Symposium token true lki false [seed 34002 step 1061 turn 39]
+       1  shown stack lacks another entry of before: Discard now Some(Graveyard)
+            Spare Supplies resolving Dismal Failure [seed 34050 step 548 turn 25]
+       2  shown stack lacks another entry of before: YouMay now Some(Graveyard)
+            Archmage of Runes resolving Put Away [seed 34233 step 778 turn 32]
+            Tetsuko Umezawa, Fugitive resolving Put Away [seed 34233 step 1241 turn 49]
+       7  shown stack lacks the top entry of before: ChooseCard now Some(Stack)
+            Pithing Needle resolving Pithing Needle [seed 34021 step 538 turn 22]
+            Phyrexian Revoker resolving Phyrexian Revoker [seed 34033 step 129 turn 8]
+            Grifter's Blade resolving Grifter's Blade [seed 34046 step 558 turn 28]
+      20  shown stack lacks the top entry of before: ChooseColor now Some(Stack)
+            Floating Shield resolving Floating Shield [seed 34002 step 181 turn 9]
+            Floating Shield resolving Floating Shield [seed 34020 step 615 turn 26]
+            Floating Shield resolving Floating Shield [seed 34020 step 1050 turn 38]
+       8  shown stack lacks the top entry of before: ChooseOption now Some(Stack)
+            Arachne, Psionic Weaver resolving Arachne, Psionic Weaver [seed 34010 step 248 turn 14]
+            Citadel Siege resolving Citadel Siege [seed 34017 step 359 turn 18]
+            Stuffy Doll resolving Stuffy Doll [seed 34118 step 443 turn 20]
+      20  shown stack lacks the top entry of before: ChooseType now Some(Stack)
+            Mirror of the Forebears resolving Mirror of the Forebears [seed 34046 step 266 turn 15]
+            The Ringhart Crest resolving The Ringhart Crest [seed 34129 step 343 turn 14]
+            Chronicle of Victory resolving Chronicle of Victory [seed 34135 step 1018 turn 36]
+       1  shown stack lacks the top entry of before: LegendRule now None
+            Echocasting Symposium resolving no stack [seed 34002 step 981 turn 37]
+      29  shown stack lacks the top entry of before: LegendRule now Some(Battlefield)
+            Spider-UK resolving no stack [seed 34001 step 238 turn 13]
+            Lavinia of the Tenth resolving no stack [seed 34001 step 303 turn 15]
+            Lurrus of the Dream-Den resolving no stack [seed 34002 step 963 turn 36]
+       1  shown stack lacks the top entry of before: LegendRule now Some(Exile)
+            Echocasting Symposium resolving no stack [seed 34002 step 686 turn 29]
+       2  shown stack lacks the top entry of before: LegendRule now Some(Graveyard)
+            Rise of the Dark Realms resolving no stack [seed 34000 step 880 turn 36]
+            Genesis Wave resolving no stack [seed 34222 step 486 turn 20]

@@ -39,6 +39,11 @@ fn cases() -> Vec<Case> {
         json!({"name": "x", "theirs": true, "sides": [{"life": life, "hand": hand, "battlefield": ["Island", "Island", "Mountain"]}, {"hand": ["Shock"], "battlefield": ["Mountain"]}],
             "moves": [{"cast": "Shock"}, {"target": "me"}]})
     };
+    // Four to each player: at four each the game is drawn.
+    let rift = |life: i32, theirs: i32| {
+        json!({"name": "x", "theirs": true, "sides": [{"life": life, "hand": ["Negate"], "battlefield": ["Island", "Island"]}, {"life": theirs, "hand": ["Flame Rift"], "battlefield": ["Mountain", "Mountain"]}],
+            "moves": [{"cast": "Flame Rift"}]})
+    };
     let mut second_hit = attack(2, &["Shock"], &["Mountain"], &["Swiftblade Vindicator"], true);
     second_hit["moves"].as_array_mut().expect("moves").push(json!({"pass_to": "CombatDamage"}));
     let forests = ["Forest"; 4];
@@ -56,6 +61,8 @@ fn cases() -> Vec<Case> {
         case("removal can wait for the blocks", attack(3, &["Shock"], &["Mountain"], &["Runeclaw Bear", "Llanowar Elves"], false), &[]),
         case("after the blocks it can't", attack(3, &["Shock"], &["Mountain"], &["Runeclaw Bear", "Llanowar Elves"], true), &["PassPriority"]),
         case("removal that isn't enough", attack(3, &["Shock"], &["Mountain"], &["Centaur Courser"], true), &[]),
+        case("what kills us both is a draw, no loss", rift(4, 4), &[]),
+        case("what kills me alone is one", rift(4, 5), &["PassPriority"]),
         case("double strike: there is time between the two hits", attack(2, &["Shock"], &["Mountain"], &["Swiftblade Vindicator"], true), &[]),
         case("double strike: the second hit is still to come", second_hit, &["PassPriority"]),
     ]
@@ -116,7 +123,7 @@ fn ours(c: &Case, seed: u64) -> (Vec<String>, Vec<bool>) {
 
 /// The same here, without trouble. Needs what the other needs, and the layer.
 #[test]
-#[ignore = "W3: needs the layer"]
+#[ignore = "needs MTG_FORMAT and the card data"]
 fn sure_losses_are_seen() {
     let mut wrong = Vec::new();
     for c in cases().iter().chain(&only_here()) {
@@ -146,10 +153,35 @@ fn only_here() -> Vec<Case> {
     ]
 }
 
+/// The engine lists X up to 30. Where even that isn't enough and I could pay for more,
+/// nobody looked at what saves me: no sure loss.
+#[test]
+#[ignore = "needs MTG_FORMAT"]
+fn an_x_beyond_the_list_may_save_me() {
+    let look = |lands: usize| {
+        let mut mine = vec!["Plains"];
+        mine.resize(lands, "Island");
+        let giants = ["Ghalta, Primal Hunger", "Koma, World-Eater", "Craw Wurm", "Colossal Dreadmaw"];
+        let p: Position = serde_json::from_value(serde_json::json!({"name": "x", "theirs": true,
+            "sides": [{"life": 1, "hand": ["Sphinx's Revelation"], "battlefield": mine, "library": vec!["Island"; 60]}, {"battlefield": giants}],
+            "moves": [{"pass_to": "DeclareAttackers"}, {"attack": giants}, {"pass_to": "DeclareBlockers"}]})).expect("a position");
+        let layer = p.to_aky(None).expect("a position");
+        let view = from_aky::view(&layer, &p.deck(0));
+        let mut trouble = Trouble::default();
+        let deal = |k: u64| layer.deal(0, k).expect("a world");
+        let dead = doom::lost(&deal(0), &mut |k, _| Some(deal(1 + k)), &view, None, 4_000, &mut trouble);
+        assert_eq!(trouble, Trouble::default());
+        view.options.iter().map(|o| words::describe(&view, o)).zip(dead).map(|(o, d)| (o.split([':', ',']).next().expect("a word").to_string(), d)).collect::<Vec<_>>()
+    };
+    // 32 damage at 1 life: X = 32 saves me. With 20 lands X is 17 at most, and all is looked at.
+    let of = |spell: bool| vec![("PassPriority".to_string(), true), ("CastSpell".to_string(), spell)];
+    assert_eq!((look(20), look(35)), (of(true), of(false)));
+}
+
 /// A card drawn on the way might save me: a loss has to hold in three worlds. Half of
 /// this library is counterspells, and only a drawn one helps after Think Twice.
 #[test]
-#[ignore = "W3: needs the layer"]
+#[ignore = "needs MTG_FORMAT and the card data"]
 fn what_could_be_drawn_is_no_sure_loss() {
     let library: Vec<&str> = (0..20).map(|k| if k % 2 == 0 { "Negate" } else { "Island" }).collect();
     let c = Case {
@@ -233,7 +265,7 @@ fn lives(world: &Layer, step: Option<&mtg_ai::combat::Declaration>, k: usize, r:
     for _ in 0..500 {
         let seat = match l.settle(20_000) {
             Status::Over(winner) => return winner != Some(1),
-            Status::TooLong => return true,
+            Status::TooLong | Status::TooMany => return true,
             Status::Ask(seat) => seat,
         };
         let v = from_aky::view(&l, &Default::default());
@@ -265,7 +297,7 @@ fn lives(world: &Layer, step: Option<&mtg_ai::combat::Declaration>, k: usize, r:
 /// games played on by chance lose every one.
 /// MTG_DOOM_BOARDS=N, MTG_DOOM_SEED=N.
 #[test]
-#[ignore = "W3: needs the layer"]
+#[ignore = "needs MTG_FORMAT and the card data"]
 fn sure_losses_are_phases_on_random_boards() {
     let num = |name: &str, or: u64| std::env::var(name).map_or(or, |n| n.parse().expect("a number"));
     let (n, from) = (num("MTG_DOOM_BOARDS", 1500), num("MTG_DOOM_SEED", 1));

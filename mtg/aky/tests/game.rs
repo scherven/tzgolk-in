@@ -87,7 +87,7 @@ fn seats<G: Game>(deal: u64, deck: impl Fn(&G) -> Vec<String>) -> [Option<Vec<St
 
 /// A deal is the same pair of decks as in `mtg-play`, in the same seats.
 #[test]
-#[ignore = "needs MTG_FORMAT and MTG_HUMAN_DECKS, a file made by `aky-play decks`; and the layer"]
+#[ignore = "needs MTG_FORMAT and MTG_HUMAN_DECKS, a file made by `aky-play decks`"]
 fn a_deal_is_the_same_pair_as_on_phase() {
     let n = decks().len() as u64;
     assert_eq!(n as usize, mtg_ai::ctx::ctx().decks.len(), "decks are left out of this file, so its deals differ: make one with `aky-play decks`");
@@ -127,7 +127,7 @@ fn statistics_have_phases_fields() {
 /// The same deal and actions give the same decisions, inputs and end, also from a
 /// copy, and also from the actions alone.
 #[test]
-#[ignore = "W4: needs everything, MTG_FORMAT and MTG_HUMAN_DECKS"]
+#[ignore = "needs MTG_FORMAT and MTG_HUMAN_DECKS"]
 fn games_replay_exactly() {
     for bot in ["random", "floor_random"] {
         for deal in 0..20 {
@@ -140,7 +140,7 @@ fn games_replay_exactly() {
 /// seat that decides, floor and all, and so do the decisions that follow
 /// (`check::leaks`); and the test can fail: hidden cards did change.
 #[test]
-#[ignore = "W4: needs everything, MTG_FORMAT and MTG_HUMAN_DECKS"]
+#[ignore = "needs MTG_FORMAT and MTG_HUMAN_DECKS"]
 fn nothing_hidden_shows() {
     let mut seen = check::Leaks::default();
     for bot in ["random", "floor_random"] {
@@ -153,7 +153,7 @@ fn nothing_hidden_shows() {
 
 /// Every pair of players: no fault, and played again the same to the last byte.
 #[test]
-#[ignore = "W4: needs everything, MTG_FORMAT and MTG_HUMAN_DECKS"]
+#[ignore = "needs MTG_FORMAT and MTG_HUMAN_DECKS"]
 fn games_are_sound_and_the_same_again() {
     let agent = |s: &str| Agent::<AkyGame>::parse(s, &AkyGame::spec());
     let players = ["random", "bot:heuristic", "bot:floor", "bot:floor_random"].map(agent);
@@ -177,7 +177,7 @@ fn games_are_sound_and_the_same_again() {
 
 /// The clock of `check speed` changes nothing.
 #[test]
-#[ignore = "W4: needs everything, MTG_FORMAT and MTG_HUMAN_DECKS"]
+#[ignore = "needs MTG_FORMAT and MTG_HUMAN_DECKS"]
 fn a_timed_game_is_the_same_game() {
     for deal in 0..10 {
         let (mut a, mut b) = (AkyGame::new(2, deal), AkyGame::new(2, deal));
@@ -221,7 +221,7 @@ fn the_winner_is_the_one_who_won() {
 /// In a world the net sees the copied decision, the critic the other hand; the world's
 /// own game goes on by itself and leaves the real one alone.
 #[test]
-#[ignore = "W4: needs everything, MTG_FORMAT and MTG_HUMAN_DECKS"]
+#[ignore = "needs MTG_FORMAT and MTG_HUMAN_DECKS"]
 fn a_world_is_another_game_with_the_same_question() {
     let mut rng = SmallRng::seed_from_u64(5);
     for deal in 0..10 {

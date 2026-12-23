@@ -1,0 +1,17 @@
+     Running unittests src/lib.rs (target.nosync/release/build/mtg-aky/7cc90820e566b74d/out/mtg_aky-7cc90820e566b74d)
+test result: ok. 73 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.59s
+     Running tests/boards.rs (target.nosync/release/build/mtg-aky/91154fe5fd4cab0b/out/boards-91154fe5fd4cab0b)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.71s
+     Running tests/cards.rs (target.nosync/release/build/mtg-aky/573cfc496295b4c0/out/cards-573cfc496295b4c0)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.09s
+     Running tests/games.rs (target.nosync/release/build/mtg-aky/0647b5d39aab4a35/out/games-0647b5d39aab4a35)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 49.63s
+     Running tests/layer.rs (target.nosync/release/build/mtg-aky/e710bbe77c1cff16/out/layer-e710bbe77c1cff16)
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.94s
+     Running tests/positions.rs (target.nosync/release/build/mtg-aky/d7a477f160822f58/out/positions-d7a477f160822f58)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s
+     Running tests/reader.rs (target.nosync/release/build/mtg-aky/dedd9d3dace415fc/out/reader-dedd9d3dace415fc)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.15s
+     Running tests/reading.rs (target.nosync/release/build/mtg-aky/2593359a2d414bbd/out/reading-2593359a2d414bbd)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.57s
+exit 0
