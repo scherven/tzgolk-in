@@ -9,9 +9,11 @@ use mtg_aky::support::{dropped_numbers, test_file, Golden};
 
 /// Every line of `tests/golden/encoder.jsonl` (made by `aky-play check golden`, without
 /// MTG_COMBAT_OBS). Needs MTG_FORMAT=set:FDN and the card data: the vocabulary is
-/// the format's. Every byte equal, and the file has what is rare in it.
+/// the format's. Every byte equal, and the file has what is rare in it. The file isn't in
+/// git (data files, `*.jsonl`, are ignored, and its decks are from the human deck data):
+/// make it first; the same games give the same file.
 #[test]
-#[ignore = "W2: needs the encoder, the golden file and MTG_FORMAT"]
+#[ignore = "needs MTG_FORMAT and the card data"]
 fn golden_decisions_encode_to_phases_bytes() {
     assert!(!mtg_ai::play::combat_obs(), "the file is made without MTG_COMBAT_OBS");
     let text = std::fs::read_to_string(test_file("golden/encoder.jsonl")).expect("tests/golden/encoder.jsonl");

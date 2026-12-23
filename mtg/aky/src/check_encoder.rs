@@ -10,14 +10,16 @@
 //! floor's advice and strikes, and one asked without a floor once more as if it had
 //! one, with advice made up: the answer and advice bytes of every option.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use engine::game::combat::AttackTarget;
 use engine::types::game_state::{CombatDamageAssignmentMode, WaitingFor};
-use mtg_ai::combat::{self, Declaration, Fighter, To};
+use engine::types::identifiers::ObjectId;
+use mtg_ai::combat::{self, Declaration, Fighter, Prompt, To};
 use mtg_ai::encoder::Encoder;
 use mtg_ai::floor::Why;
 use mtg_ai::play::{combat_obs, PlayDecision, PlayGame, D_ACT, D_HIDDEN, D_OBS};
@@ -30,7 +32,7 @@ use crate::check::EXPECTED;
 use crate::encode::Decision;
 use crate::names::HIDDEN;
 use crate::support::{diff, dropped_numbers, test_file, Golden};
-use crate::view::Zone;
+use crate::view::{Obj, View, Zone};
 use crate::{from_phase, steps};
 
 /// What a decision gives a net, whichever encoder made it; sparse ids sorted.
@@ -120,9 +122,10 @@ fn bytes(ours: &[u8], theirs: &[u8], per_row: usize) -> String {
 /// What differs between the two encoders at a decision, in words.
 fn differ(d: &PlayDecision, o: &Decision, a: &Bytes, b: &Bytes) -> Vec<String> {
     let mut out = o.view.faults();
+    let mut found = Vec::new();
     let mut add = |same: bool, how: &dyn Fn() -> String| {
         if !same {
-            out.push(how());
+            found.push(how());
         }
     };
     add(o.kind() == d.kind(), &|| format!("kind: {} | {}", o.kind(), d.kind()));
@@ -139,12 +142,77 @@ fn differ(d: &PlayDecision, o: &Decision, a: &Bytes, b: &Bytes) -> Vec<String> {
         let there: Vec<Fighter> = combat::creatures(&d.view, engine::types::player::PlayerId(seat)).into_iter().map(Fighter::new).collect();
         add(here == there, &|| format!("creatures of seat {seat}: {here:?} | {there:?}"));
     }
+    if let (Some(a), Some(b)) = (&o.step, &d.step) {
+        out.extend(prompts(a.prompt(), b.prompt()));
+    }
     if let (WaitingFor::AssignCombatDamage { trample, assignment_modes, .. }, Some(split)) = (&d.view.waiting_for, &o.view.ask.split) {
         let free = assignment_modes.contains(&CombatDamageAssignmentMode::AsThoughUnblocked);
         let list = steps::splits(split, false, trample.is_some(), free);
         add(list == o.view.options, &|| format!("splits: {list:?} | {:?}", o.view.options));
     }
+    out.extend(found);
     out
+}
+
+/// The planeswalkers that may be attacked.
+fn walkers(p: &Prompt) -> BTreeSet<u64> {
+    let walker = |t: &To| match t {
+        To::Attack(AttackTarget::Planeswalker(x)) => Some(x.0),
+        _ => None,
+    };
+    p.asks.iter().flat_map(|a| a.1.iter().filter_map(walker)).collect()
+}
+
+/// What differs in the fixed parts of a declaration: all of `Prompt`, also what no byte
+/// of this decision shows. Lists in which the order says nothing are sorted; an attacker
+/// that takes one blocker, like most, has no entry in ours. phase notes the loyalty of
+/// every card that has one, wherever it lies; read is that of planeswalkers that can be
+/// attacked, so those are compared.
+fn prompts(ours: &Prompt, theirs: &Prompt) -> Vec<String> {
+    let text = |p: &Prompt| {
+        let sorted = |l: &[ObjectId]| l.iter().map(|x| x.0).collect::<BTreeSet<_>>();
+        let map = |m: &HashMap<ObjectId, u32>| m.iter().map(|(x, n)| (x.0, *n)).collect::<BTreeMap<_, _>>();
+        let mut needs = map(&p.needs);
+        needs.retain(|_, n| *n != 1);
+        let mut loyalty = map(&p.loyalty);
+        loyalty.retain(|x, _| walkers(p).contains(x));
+        [
+            ("who", format!("{:?} {} {} {}", p.me, p.blocking, p.my_life, p.their_life)),
+            ("asks", format!("{:?}", p.asks)),
+            ("mine", format!("{:?}", p.mine)),
+            ("theirs", format!("{:?}", p.theirs)),
+            ("stops_mine", format!("{:?}", p.stops_mine)),
+            ("stops_theirs", format!("{:?}", p.stops_theirs)),
+            ("needs", format!("{needs:?}")),
+            ("at_me", format!("{:?}", sorted(&p.at_me))),
+            ("attackers", format!("{:?}", sorted(&p.attackers))),
+            ("pinned", format!("{:?}", sorted(&p.pinned))),
+            ("loyalty", format!("{loyalty:?}")),
+        ]
+    };
+    text(ours).into_iter().zip(text(theirs)).filter(|(a, b)| a != b).map(|(a, b)| format!("declaration, {}: {} | {}", a.0, a.1, b.1)).collect()
+}
+
+/// Rare things a decision has that a fault could hide behind: counted, so that a clean
+/// run says how often it has met them.
+fn rare(d: &PlayDecision, v: &View) -> Vec<&'static str> {
+    let free = matches!(&d.view.waiting_for, WaitingFor::AssignCombatDamage { assignment_modes, .. } if assignment_modes.contains(&CombatDamageAssignmentMode::AsThoughUnblocked));
+    let mine = |o: &Obj| o.owner == v.me && v.deck.iter().any(|(n, _)| *n == o.name);
+    let p = d.step.as_ref().map(Declaration::prompt);
+    [
+        ("a creature that can't attack", p.is_some_and(|p| !p.pinned.is_empty())),
+        ("an attacker that takes two blockers", p.is_some_and(|p| p.needs.values().any(|n| *n > 1))),
+        ("a planeswalker that can be attacked", p.is_some_and(|p| !walkers(p).is_empty())),
+        ("damage as though unblocked", free),
+        ("a token of a card in the deck", v.objs.iter().any(|o| o.token && mine(o))),
+        ("a card under another's control", v.objs.iter().any(|o| o.on_battlefield() && o.owner != o.controller)),
+        ("the same in exile", v.objs.iter().any(|o| o.zone == Zone::Exile && o.owner != o.controller)),
+        ("an emblem", v.objs.iter().any(|o| o.zone == Zone::Command)),
+        ("a hidden card", v.objs.iter().any(|o| o.name.text == HIDDEN)),
+    ]
+    .into_iter()
+    .filter_map(|(name, holds)| holds.then_some(name))
+    .collect()
 }
 
 /// The variant of an option, for counting what has been seen.
@@ -178,6 +246,8 @@ struct Tally {
     /// Decisions in which an option of this kind was compared.
     options: BTreeMap<String, usize>,
     advice: BTreeMap<&'static str, usize>,
+    /// Decisions with something rare in them (`rare`).
+    rare: BTreeMap<&'static str, usize>,
     /// Decisions a view can't hold, by kind.
     cant: BTreeMap<String, usize>,
     /// Decisions with a difference.
@@ -212,6 +282,7 @@ impl Tally {
             from.into_iter().for_each(|(k, n)| *to.entry(k).or_default() += n);
         }
         t.advice.into_iter().for_each(|(k, n)| *self.advice.entry(k).or_default() += n);
+        t.rare.into_iter().for_each(|(k, n)| *self.rare.entry(k).or_default() += n);
         self.examples.extend(t.examples);
     }
 
@@ -253,6 +324,7 @@ impl Tally {
         self.struck += usize::from(o.live() + o.unnamed < o.len());
         self.unnamed += o.unnamed;
         *self.questions.entry(format!("{:?}", o.view.ask.waiting)).or_default() += 1;
+        rare(d, &o.view).into_iter().for_each(|k| *self.rare.entry(k).or_default() += 1);
         o.advice.iter().flatten().for_each(|w| *self.advice.entry(w.name()).or_default() += 1);
         let mut kinds: Vec<String> = o.view.options.iter().map(variant).collect();
         kinds.sort();

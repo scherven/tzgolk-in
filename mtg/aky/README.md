@@ -141,6 +141,8 @@ cargo test --release -p mtg-aky -j 5      # what needs no data, the positions on
 export MTG_FORMAT=set:FDN MTG_HUMAN_DECKS=$PWD/data.nosync/human/fdn-decks.jsonl
 export MTG_DECK_MODEL=$PWD/data.nosync/human/fdn-deck-model.json
 cargo test --release -p mtg-aky -j 5 --test reader -- --include-ignored
+target.nosync/release/aky-play check golden --games 400         # makes tests/golden/encoder.jsonl, which isn't in git
+cargo test --release -p mtg-aky -j 5 --test encoder -- --include-ignored
 target.nosync/release/aky-play check encoder --games 2000      # the large runs: see check.rs
 ```
 
