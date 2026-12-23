@@ -28,7 +28,7 @@ use selfplay::cli::{Agent, Args};
 use selfplay::game::Game as _;
 
 use super::rules::{board, by_numbers, can_answer, decide, idle_step, Ahead};
-use super::{Scene, Trouble};
+use super::{spent, Scene, Trouble};
 use crate::check::EXPECTED;
 use crate::support::Position;
 use crate::view::View;
@@ -43,6 +43,10 @@ const WRITTEN: usize = 40;
 struct Theirs<'a> {
     world: &'a GameState,
     d: &'a PlayDecision,
+    /// Options that do nothing and are advised against here, not struck ([`soften`]).
+    of_use: Vec<usize>,
+    /// What [`Ahead::doomed`] said last.
+    dead: Vec<bool>,
 }
 
 impl Theirs<'_> {
@@ -74,6 +78,21 @@ impl Ahead for Theirs<'_> {
         true
     }
 
+    fn of_use(&mut self, view: &View, i: usize) -> bool {
+        use engine::types::actions::GameAction::ActivateAbility;
+        let spends = match &self.d.candidates[i].action {
+            // Its source, to a graveyard from play or from the hand.
+            ActivateAbility { source_id, ability_index, .. } => {
+                let o = &self.world.objects[source_id];
+                o.zone == engine::types::zones::Zone::Hand || o.abilities.get(*ability_index).is_none_or(|a| format!("{:?}", a.cost).contains("Sacrifice"))
+            }
+            _ => true,
+        };
+        let yes = spends && spent::of_use(view);
+        self.of_use.extend(yes.then_some(i));
+        yes
+    }
+
     fn castable_after(&mut self, land: usize) -> Option<usize> {
         theirs::castable_after(self.world, self.d.me, &self.d.candidates[land].action)
     }
@@ -81,7 +100,8 @@ impl Ahead for Theirs<'_> {
     fn doomed(&mut self) -> Vec<bool> {
         let actions: Vec<_> = self.d.candidates.iter().map(|c| &c.action).collect();
         let options = self.d.step.as_ref().map_or(their_doom::Options::Actions(&actions), their_doom::Options::Step);
-        their_doom::doomed(self.world, self.d.me, options)
+        self.dead = their_doom::doomed(self.world, self.d.me, options);
+        self.dead.clone()
     }
 }
 
@@ -130,6 +150,25 @@ impl Tally {
             self.differences.push(what);
         }
     }
+}
+
+/// phase's verdict with the one deliberate difference of the rules: what does nothing but
+/// spend a card that may still be of use (`options`) is advised against, not struck. (One
+/// that is also a sure loss is struck as that: of two reasons to strike phase gives the first.)
+fn soften(v: &Verdict, options: &[usize], dead: &[bool]) -> Verdict {
+    let mut v = v.clone();
+    for &i in options {
+        if let Some(k) = v.struck.iter().position(|s| *s == (i, Why::Nothing)) {
+            v.struck.remove(k);
+            v.lean(i, Why::Nothing);
+            if dead.get(i) == Some(&true) {
+                v.strike(i, Why::Loses);
+            }
+        }
+    }
+    v.struck.sort_by_key(|s| s.0);
+    v.leans.sort_by_key(|l| l.0);
+    v
 }
 
 /// Each reason of a verdict, in order: list, option, name.
@@ -257,13 +296,17 @@ fn compare(world: &GameState, d: &PlayDecision, at: &str, damage: fn(&mut View),
         return v;
     }
     let step = step.flatten();
-    let ours = decide(&view, step.as_ref(), &mut Theirs { world, d });
-    let (a, b) = (said(&v), said(&ours));
+    let mut ahead = Theirs { world, d, of_use: Vec::new(), dead: Vec::new() };
+    let ours = decide(&view, step.as_ref(), &mut ahead);
+    let (a, b) = if ahead.of_use.is_empty() { (said(&v), said(&ours)) } else { (said(&soften(&v, &ahead.of_use, &ahead.dead)), said(&soften(&ours, &[], &[]))) };
     let kind = if d.step.is_some() { "step" } else { waiting };
     let e = tally.judged.entry(kind.into()).or_default();
     *e = (e.0 + 1, e.1 + u64::from(!a.is_empty()));
     for (list, _, why) in &a {
         *tally.reasons.entry(format!("{list} {why}")).or_default() += 1;
+    }
+    for (_, _, why) in said(&v).iter().filter(|x| x.0 == "struck" && x.2 == Why::Nothing.name()) {
+        *tally.reasons.entry(format!("struck {why} on phase, {kind}")).or_default() += 1;
     }
     let at = format!("{at}, seat {}, {:?}, {waiting}", view.me, view.step);
     if a != b {
@@ -448,13 +491,15 @@ pub fn floors(p: &Position) -> Result<Side, String> {
     let me = PlayerId(seat);
     let d = from_phase::asked(&state, me, &p.names(seat))?;
     let (view, ours) = (from_phase::view(&d)?, from_aky::view(&layer, &p.deck(seat)));
-    let v = theirs::judge(&mtg_room::obs::sample_world(&state, me), me, &d.candidates, d.step.as_ref());
+    let world = mtg_room::obs::sample_world(&state, me);
+    let v = theirs::judge(&world, me, &d.candidates, d.step.as_ref());
     let step: Option<Declaration> = steps::start(&ours);
     if step.is_some() != d.step.is_some() {
         return Err("a declaration on one side only".into());
     }
     let mut trouble = Trouble::default();
-    let w = super::judge(&Scene { view: &ours, step: step.as_ref(), layer: &layer, seed: 1 }, &mut trouble);
+    let scene = Scene { view: &ours, step: step.as_ref(), layer: &layer, seed: 1 };
+    let w = super::judge(&scene, &mut trouble);
     let name = |view: &View, step: Option<&Declaration>, i: usize| match step {
         Some(s) => format!("{:?}: {:?}", s.asked(), s.options()[i]),
         None => crate::words::describe(view, &view.options[i]),
@@ -462,6 +507,10 @@ pub fn floors(p: &Position) -> Result<Side, String> {
     // A step has the same options in the same order: then their words are equal too.
     let words = |view: &View, step: Option<&Declaration>| (0..step.map_or(view.options.len(), |s| s.options().len())).map(|i| name(view, step, i)).collect::<Vec<_>>();
     let (a, b) = (words(&view, d.step.as_ref()), words(&ours, step.as_ref()));
+    // The one deliberate difference in what they say.
+    let here = |i: usize| b.iter().position(|x| *x == a[i]);
+    let spent: Vec<usize> = v.struck.iter().filter(|s| s.1 == Why::Nothing && here(s.0).is_some_and(|k| super::rules::of_use(&scene, k))).map(|s| s.0).collect();
+    let v = if spent.is_empty() { v } else { soften(&v, &spent, &Theirs { world: &world, d: &d, of_use: vec![], dead: vec![] }.doomed()) };
     let both = |i: usize, from: &[String], to: &[String]| to.contains(&from[i]);
     let list = |v: &Verdict, from: &[String], to: &[String]| {
         let mut l: Vec<String> = said(v).into_iter().filter(|x| both(x.1, from, to)).map(|(list, i, why)| format!("{} {list} {why}", from[i])).collect();

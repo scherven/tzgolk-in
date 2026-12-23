@@ -489,6 +489,12 @@ impl<'a> Start<'a> {
         lasting(t) > lasting(s) && !shows
     }
 
+    /// Whether the card used lies in a graveyard now and didn't before.
+    pub(super) fn leaves(&self, a: &After) -> bool {
+        let there = |all: &[Thing]| self.skip.and_then(|s| find(all, s)).is_some_and(|t| t.zone == Zone::Graveyard);
+        !there(&self.things) && there(&a.things)
+    }
+
     /// Whether it cost something the score doesn't show: mana, cards from hand or
     /// graveyard, counters.
     pub(super) fn paid(&self, a: &After) -> bool {

@@ -45,6 +45,7 @@ use crate::act::Act;
 use crate::game::{AkyGame, Clock};
 use crate::speed::mix;
 use crate::support::Inputs;
+use crate::view::View;
 use crate::waiting::Waiting;
 
 /// Decisions of phase's a view can't hold: the text of `from_phase`'s error before
@@ -772,6 +773,9 @@ impl crate::floor::rules::Ahead for Blind {
         false
     }
     fn wins_surely(&mut self, _: usize) -> bool {
+        false
+    }
+    fn of_use(&mut self, _: &View, _: usize) -> bool {
         false
     }
     fn castable_after(&mut self, _: usize) -> Option<usize> {

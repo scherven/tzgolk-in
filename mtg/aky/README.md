@@ -33,7 +33,7 @@ game = all of it as selfplay::Game;  puzzle, check and bin/aky-play use game
 | `layer.rs`, `layer/asks.rs`, `layer/declare.rs` | which engine questions reach the seat, options and moves, silent and forced ones; phase's names for them; attacks and blocks made whole | done, not checked by another yet |
 | `game.rs`, `check.rs`, `bin/aky-play.rs` | the game, large checks, the program | done, not checked by another yet |
 | `floor/lookahead.rs` | playing an option out in dealt worlds | W5 |
-| `floor/mod.rs`, `floor/rules.rs`, `floor/doom.rs`, `floor/against.rs`, `puzzle.rs`, `words.rs` | the floor's rules, sure losses, puzzles, options in words | W6 |
+| `floor/mod.rs`, `floor/rules.rs`, `floor/spent.rs`, `floor/doom.rs`, `floor/against.rs`, `puzzle.rs`, `words.rs` | the floor's rules, sure losses, puzzles, options in words | W6 |
 | `speed.rs` | random games on the bare engine, to time builds | done |
 
 ## Contracts
@@ -121,7 +121,7 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
 - **State: written, its tests pass (9 and the random boards of `tests/floor.rs`, 56 positions in `tests/floor.json`); not yet checked by another agent.** Numbers and what differs from phase: the experiment record, "Look-ahead".
 - What is a fact: `nothing` (every line read to its end, none does anything) and a win with `Ahead::wins_surely` (nothing hidden, no coin). An option not read to its end is `complete: false` and says neither. No outcome at all (None): no line came to its end within the budget; then there is no fact and no hint. That is rare and only on crowded boards.
 - Counted as one question: cards picked one by one for a discard, a sacrifice or a search, and triggers put in order. Where all cards there are have to go, it is none. Of more than four triggers only the listed order and its reverse are tried, as on phase. Orders of triggers cost no depth.
-- As on phase, "does nothing" leaves out that the spent card fills my graveyard and that a spell was cast (Tolarian Terror, threshold, Thousand-Year Storm).
+- "Does nothing" leaves out, as on phase, that the spent card fills my graveyard and that a spell was cast (Tolarian Terror, threshold, Thousand-Year Storm). So it bans only if `Ahead::of_use` says no: no card spent, or none I may know of cares (`floor/spent.rs`, from the compiled rules' words); else it advises against. A row in ENGINE_SWITCH.md; `check rules` and `check floors` allow it by this reason alone (`against::soften`, counted).
 - The random boards (`random_boards_come_out_alike`): both engines play on, each option's outcome is compared at every priority and question. `FROM=0 BOARDS=100` which boards, `BOARD=2070` one of them with all it asks, `CHANGES=1` what each engine changed for an option that differs, `MORE=20000` the second larger budget. `tests/pair/mod.rs`, `explained`, names each known difference; an option neither alike nor named fails the test, unless the budget cut it short on one side: those are listed.
 
 **W6 Rules, sure losses, puzzles**: `floor/mod.rs`, `floor/rules.rs`, `floor/doom.rs`, `floor/against.rs`, `puzzle.rs`, `words.rs`

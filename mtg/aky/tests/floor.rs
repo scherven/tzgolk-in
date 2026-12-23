@@ -113,7 +113,7 @@ fn each_effect_is_seen_as_on_phase() {
 }
 
 fn at(p: &str) -> (Position, Layer) {
-    let p: Position = serde_json::from_str(p).expect("a position");
+    let p: Position = serde_json::from_str(p).unwrap_or_else(|e| panic!("{e}: {p}"));
     let mut l = p.to_aky(None).expect("a position");
     assert!(matches!(l.settle(1000), Status::Ask(_)));
     (p, l)
@@ -122,6 +122,55 @@ fn at(p: &str) -> (Position, Layer) {
 fn option(l: &Layer, view: &View, words: &str) -> usize {
     let all: Vec<String> = l.options().iter().map(|o| describe(view, &o.act)).collect();
     all.iter().position(|o| o == words).unwrap_or_else(|| panic!("no {words} in {all:?}"))
+}
+
+/// Only what is certain is banned (ENGINE_SWITCH.md, "Does nothing"): a card spent for
+/// nothing is a sure mistake while no card of mine could still gain by it, else it is
+/// advised against. An ability that spends no card stays banned whatever my cards are.
+#[test]
+#[ignore = "needs the vocabulary (MTG_FORMAT)"]
+fn a_card_spent_for_nothing_is_banned_only_if_no_card_of_mine_cares() {
+    use mtg_ai::floor::Why;
+    use mtg_aky::floor::judge;
+    let said = |mine: &str, theirs: &str, more: &str, words: &str| {
+        let (p, l) = at(&format!(r#"{{"name": "spent", "sides": [{{{mine}}}, {{"battlefield": ["Forest"{theirs}]}}]{more}}}"#));
+        let view = from_aky::view(&l, &p.deck(0));
+        let i = option(&l, &view, words);
+        let mut trouble = Trouble::default();
+        let v = judge(&Scene { view: &view, step: None, layer: &l, seed: 1 }, &mut trouble);
+        assert_eq!(trouble, Trouble::default());
+        let of = |l: &[(usize, Why)]| l.iter().filter(|x| x.0 == i).map(|x| x.1).collect::<Vec<_>>();
+        (of(&v.struck), of(&v.leans))
+    };
+    let (banned, advised) = ((vec![Why::Nothing], vec![]), (vec![], vec![Why::Nothing]));
+    let sweeper = |mine: &str, theirs: &str| {
+        let mine = format!(r#""battlefield": ["Plains", "Plains", "Plains", "Plains"], "hand": ["Day of Judgment"{mine}]"#);
+        said(&mine, theirs, "", "CastSpell: Day of Judgment, type=Auto")
+    };
+    // Nobody cares; what the opponent holds or has lost isn't mine to gain by.
+    assert_eq!(sweeper("", ""), banned);
+    assert_eq!(sweeper(r#", "Counterspell", "Shock""#, r#"], "hand": ["Zombify"], "graveyard": ["Think Twice""#), banned);
+    // In hand, in the library (my deck list tells), in the graveyard, in play on either side.
+    for (mine, theirs) in [
+        (r#", "Zombify""#, ""),
+        (r#"], "library": ["Tolarian Terror""#, ""),
+        (r#"], "graveyard": ["Think Twice""#, ""),
+        ("", r#", "Thousand-Year Storm""#),
+    ] {
+        assert_eq!(sweeper(mine, theirs), advised, "{mine} {theirs}");
+    }
+    // Equipping what has it already spends no card.
+    let equip = |hand: &str| {
+        let mine = format!(r#""battlefield": ["Forest", "Runeclaw Bear", "Short Bow"], "hand": [{hand}]"#);
+        said(&mine, "", r#", "more": [{"attached": [["Short Bow", "Runeclaw Bear"]]}, {}]"#, "ActivateAbility: ability_index=0, Short Bow")
+    };
+    assert_eq!((equip(""), equip(r#""Zombify""#)), (banned.clone(), banned.clone()));
+    // An ability whose cost is its own source spends that card.
+    let bomb = |hand: &str| {
+        let mine = format!(r#""battlefield": ["Forest", "Ratchet Bomb"], "hand": [{hand}]"#);
+        said(&mine, "", "", "ActivateAbility: ability_index=1, Ratchet Bomb")
+    };
+    assert_eq!((bomb(""), bomb(r#""Zombify""#)), (banned, advised));
 }
 
 /// Trap 8: a spell with a land on its back is played as a land, and that isn't a cast. And the

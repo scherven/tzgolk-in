@@ -14,7 +14,7 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | | phase | here | why |
 |---|---|---|---|
 | Backing out of a cast (`CancelCast`) | offered at most steps | never | only castable spells are offered; it only invites loops |
-| Several ways to cast one card | asked after the cast is chosen; under Omniscience always for free, without asking | asked after the cast is chosen; under Omniscience too | the same question as on phase, and every way legal |
+| Several ways to cast one card | asked after the cast is chosen; under Omniscience for free first, then for its cost | the same, in the same order | an old net answers by the number |
 | Who starts | asked; the floor advises "me", so a player by chance (`floor_random`) gives it away half the time | decided by the deal | no real choice; when a floor player meets a random one the better player starts 3 of 4 games on phase, half of them here |
 | Mulligans | first player finishes, then the second | the engine's order | neither sees more |
 | Scry, surveil | keep none, all or one | every subset (still encoded as "cards kept on top"), then the order of what stays, if two different cards do | phase leaves out legal choices |
@@ -46,6 +46,7 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | Priority after an empty attack, and in turn 1's draw step | not asked | passed silently | nothing is lost, same rhythm |
 | Priority once all attackers have left combat | asked in the two steps that follow | those steps end at once | the engine's way; two windows fewer, nothing to do in them |
 | A win that hangs on a card of the library, a shuffle, a coin | played by force if it comes in four worlds and nobody can answer | advice, never forced; no win either while an answer of the opponent couldn't be played out | only what is certain is forced |
+| "Does nothing" when a card is spent or a spell cast | banned | banned only if no card I may know of cares about graveyards, spells cast or what I have spent: my deck list, my cards in any zone, everything on the battlefield; else advised against | only what is certain is banned; read from the cards' compiled rules (`floor/spent.rs`) |
 | A loop a player could leave | goes on until the clock stops the game | in a turn with 500 resolutions or 2,000 actions, what a player has done 100 times isn't offered any more until the turn ends; a "may" is then declined by the engine | the rules want a number of repetitions (CR 732.2a); no ordinary turn comes near it |
 | Limits per game | 5 s engine, 5 s floor, on the clock | counts of steps | the same game on every computer, exact replay |
 | Mana payment | automatic; about 0.3% of the casts stop to ask before a Treasure is used up, and some abilities ask for a colour | automatic, sources sorted by phase's rule, never asked | games stay comparable |

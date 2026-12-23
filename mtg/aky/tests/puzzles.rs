@@ -97,6 +97,34 @@ fn the_floor_solves_what_it_solves_on_phase() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// F13 and F21 want an attack left open, and so they must not be open for another reason
+/// than the one they are about: without Pacifism the attack is advised against, and with
+/// creatures that deal plain damage it is played by force.
+#[test]
+#[ignore = "needs MTG_FORMAT and the card data"]
+fn an_open_attack_is_open_for_its_reason() {
+    let path = format!("{}/../puzzles/floor.json", env!("CARGO_MANIFEST_DIR"));
+    let all: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(path).expect("the puzzles")).expect("JSON");
+    let other = |name: &str, from: &str, to: &str| {
+        let mut p = all.iter().find(|p| p["name"] == name).expect("the puzzle").clone();
+        let me = p["me"].to_string();
+        assert!(me.contains(from), "{name}: {me}");
+        p["me"] = serde_json::from_str(&me.replace(from, to)).expect("JSON");
+        p["goals"] = serde_json::json!(["open-at:DeclareAttackers"]);
+        p
+    };
+    let dir = std::env::temp_dir().join(format!("aky-open-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let file = dir.join("other.json");
+    let list = [other("F13-pacified-cant-swing-back", "\"Pacifism\"", ""), other("F21-infect", "Glistener Elf", "Llanowar Elves")];
+    std::fs::write(&file, serde_json::json!(list).to_string()).expect("written");
+    let at = |p: &std::path::Path| p.to_str().expect("a path").to_string();
+    mtg_aky::puzzle::main(&["--file", &at(&file), "--agents", "floor", "--runs", "3", "--out-dir", &at(&dir)].map(String::from));
+    let summary: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("puzzles-summary.json")).expect("a summary")).expect("JSON");
+    let passed: Vec<_> = summary["floor"]["puzzles"].as_array().expect("rows").iter().map(|p| p["passed"].as_u64()).collect();
+    assert_eq!(passed, [Some(0), Some(0)]);
+}
+
 /// The comparison is about these puzzles: every file's, and the exceptions are
 /// puzzles phase solves.
 #[test]
