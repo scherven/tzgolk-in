@@ -9,6 +9,7 @@ dependencies = [
  "antikythera-agents",
  "antikythera-core",
  "antikythera-dsl",
+ "antikythera-scenario",
  "antikythera-sim",
  "serde_json",
 ]
@@ -45,6 +46,14 @@ dependencies = [
 
 [[package]]
 name = "antikythera-formats"
+version = "0.1.0"
+dependencies = [
+ "antikythera-core",
+ "thiserror",
+]
+
+[[package]]
+name = "antikythera-scenario"
 version = "0.1.0"
 dependencies = [
  "antikythera-core",

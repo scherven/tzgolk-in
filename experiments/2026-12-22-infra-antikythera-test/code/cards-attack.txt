@@ -1,0 +1,219 @@
+attack Abyssal Harvester
+attack Adventuring Gear
+attack Aegis Turtle
+attack Affectionate Indrik
+attack Ajani's Pridemate
+attack Ajani, Caller of the Pride
+attack Akroma's Memorial
+attack Alesha, Who Laughs at Fate
+attack Ambush Wolf
+attack Angel of Finality
+attack Anthem of Champions
+attack Apothecary Stomper
+attack Arahbo, the First Fang
+attack Arbiter of Woe
+attack Archmage of Runes
+attack Armasaur Guide
+attack Ashroot Animist
+attack Authority of the Consuls
+attack Axgard Cavalry
+attack Balmor, Battlemage Captain
+attack Banishing Light
+attack Banner of Kinship
+attack Battlesong Berserker
+attack Beast-Kin Ranger
+attack Bigfin Bouncer
+attack Billowing Shriekmass
+attack Blanchwood Armor
+attack Bloodfell Caves
+attack Bloodthirsty Conqueror
+attack Bloom Tender
+attack Blossoming Sands
+attack Brazen Scourge
+attack Brineborn Cutthroat
+attack Burglar Rat
+attack Burnished Hart
+attack Cackling Prowler
+attack Campus Guide
+attack Cat Collector
+attack Cathar Commando
+attack Celestial Armor
+attack Cephalid Inkmage
+attack Chandra, Flameshaper
+attack Clinquant Skymage
+attack Consuming Aberration
+attack Courageous Goblin
+attack Crackling Cyclops
+attack Crypt Feaster
+attack Crystal Barricade
+attack Curator of Destinies
+attack Dauntless Veteran
+attack Dazzling Angel
+attack Diregraf Ghoul
+attack Dismal Backwater
+attack Doubling Season
+attack Dragon Trainer
+attack Drake Hatcher
+attack Drakuseth, Maw of Flames
+attack Dreadwing Scavenger
+attack Dwynen's Elite
+attack Dwynen, Gilt-Leaf Daen
+attack Eager Trufflesnout
+attack Elementalist Adept
+attack Elenda, Saint of Dusk
+attack Elfsworn Giant
+attack Elvish Archdruid
+attack Elvish Regrower
+attack Embercleave
+attack Empyrean Eagle
+attack Erudite Wizard
+attack Etali, Primal Storm
+attack Evolving Wilds
+attack Exemplar of Light
+attack Extravagant Replication
+attack Fanatical Firebrand
+attack Felidar Savior
+attack Fiend Artisan
+attack Fiendish Panda
+attack Firebrand Archer
+attack Firespitter Whelp
+attack Fishing Pole
+attack Flamewake Phoenix
+attack Forest
+attack Frenzied Goblin
+attack Garruk's Uprising
+attack Ghalta, Primal Hunger
+attack Giada, Font of Hope
+attack Gleaming Barrier
+attack Gnarlid Colony
+attack Goblin Boarders
+attack Goblin Bushwhacker
+attack Goldvein Pick
+attack Good-Fortune Unicorn
+attack Gorehorn Raider
+attack Grappling Kraken
+attack Guarded Heir
+attack Gutless Plunderer
+attack Hare Apparent
+attack Healer's Hawk
+attack Heartfire Immolator
+attack Helpful Hunter
+attack Herald of Eternal Dawn
+attack Heraldic Banner
+attack High Fae Trickster
+attack High-Society Hunter
+attack Homunculus Horde
+attack Hungry Ghoul
+attack Icewind Elemental
+attack Imprisoned in the Moon
+attack Infernal Vessel
+attack Infestation Sage
+attack Inspiring Paladin
+attack Island
+attack Juggernaut
+attack Jungle Hollow
+attack Kaito, Cunning Infiltrator
+attack Kellan, Planar Trailblazer
+attack Kiora, the Rising Tide
+attack Koma, World-Eater
+attack Krenko, Mob Boss
+attack Kykar, Zephyr Awakener
+attack Lathril, Blade of the Elves
+attack Leyline Axe
+attack Lightshell Duo
+attack Liliana, Dreadhorde General
+attack Llanowar Elves
+attack Loot, Exuberant Explorer
+attack Marauding Blight-Priest
+attack Meteor Golem
+attack Micromancer
+attack Midnight Snack
+attack Mild-Mannered Librarian
+attack Mischievous Mystic
+attack Mischievous Pup
+attack Mocking Sprite
+attack Mossborn Hydra
+attack Mountain
+attack Muldrotha, the Gravetide
+attack Needletooth Pack
+attack Nessian Hornbeetle
+attack Nine-Lives Familiar
+attack Niv-Mizzet, Visionary
+attack Omniscience
+attack Painful Quandary
+attack Paradise Druid
+attack Perforating Artist
+attack Phyrexian Arena
+attack Plains
+attack Prideful Parent
+attack Progenitus
+attack Quakestrider Ceratops
+attack Quick-Draw Katana
+attack Quilled Greatwurm
+attack Ravenous Amulet
+attack Reassembling Skeleton
+attack Reclamation Sage
+attack Resolute Reinforcements
+attack Rite of the Dragoncaller
+attack Rogue's Passage
+attack Ruby, Daring Tracker
+attack Rugged Highlands
+attack Rune-Scarred Demon
+attack Rune-Sealed Wall
+attack Sanguine Syphoner
+attack Savannah Lions
+attack Scavenging Ooze
+attack Scoured Barrens
+attack Scrawling Crawler
+attack Searslicer Goblin
+attack Secluded Courtyard
+attack Serra Angel
+attack Shivan Dragon
+attack Sire of Seven Deaths
+attack Skyknight Squire
+attack Skyship Buccaneer
+attack Slumbering Cerberus
+attack Solemn Simulacrum
+attack Soul-Shackled Zombie
+attack Soulstone Sanctuary
+attack Sower of Chaos
+attack Spectral Sailor
+attack Sphinx of Forgotten Lore
+attack Sphinx's Tutelage
+attack Spinner of Souls
+attack Spitfire Lagac
+attack Squad Rallier
+attack Strix Lookout
+attack Stromkirk Bloodthief
+attack Strongbox Raider
+attack Sun-Blessed Healer
+attack Swamp
+attack Swiftblade Vindicator
+attack Swiftfoot Boots
+attack Swiftwater Cliffs
+attack Sylvan Scavenging
+attack Tatyova, Benthic Druid
+attack Thornwood Falls
+attack Thousand-Year Storm
+attack Tinybones, Bauble Burglar
+attack Tolarian Terror
+attack Tragic Banshee
+attack Tranquil Cove
+attack Treetop Snarespinner
+attack Twinblade Blessing
+attack Twinflame Tyrant
+attack Valkyrie's Call
+attack Vampire Gourmand
+attack Vampire Nighthawk
+attack Vampire Soulcaller
+attack Vanguard Seraph
+attack Vengeful Bloodwitch
+attack Vivien Reid
+attack Wardens of the Cycle
+attack Wary Thespian
+attack Wildwood Scourge
+attack Wind-Scarred Crag
+attack Witness Protection
+attack Youthful Valkyrie
+attack Zimone, Paradox Sculptor
+attack Zul Ashur, Lich Lord

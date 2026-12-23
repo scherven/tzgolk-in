@@ -3,9 +3,9 @@ id: 2026-12-22-mtg-model-small-tests
 title: Does the floor help the model learn, and which update suits it (four arms, two seeds)
 area: mtg
 kind: test
-status: running
+status: stopped
 started: 2026-12-22
-ended: 
+ended: 2026-12-22
 machine: pc
 asked_by: user
 recorded: live
@@ -90,11 +90,15 @@ The first plan, now void: 117 s per 1,000 games for A, 24 for B, 106 for D.
 Seen in a two-update smoke test (60 games): parity 5e-7; the kept quarter holds 32 to 35% of attack and block decisions, 22% of priority decisions and
 2% of mulligan decisions. Arm C may therefore learn mulligans slowly.
 
+**About 14:45, `model-tests-3` stopped by the user, in its first pilot.** User, about 14:45, to the PC's session: "Stop everything queued and download it, i think we're going to switch off phase anyway".
+Four of the 8 pilot updates were done: 77 to 88 s per 1,000 games (113 to 128 before), 1.5 to 3.2% of games cut off in the first three. No arm had started and no match was played.
+
 ## Verdict
+No answer: whether the floor helps the model learn, and which update suits it, is still open. The questions don't depend on the engine.
 
 
 ## Next
-After the verdicts: the long run with the settings that won, on the user's word.
+Nothing runs until the user decides on the engine. On phase: `model-tests-3` can go on where it stopped. On another engine: the same arms and rule, once the floor is there.
 
 ## Sources
 

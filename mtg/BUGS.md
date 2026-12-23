@@ -7,6 +7,7 @@ Known rules-engine bugs, open and fixed. One entry per bug, not per card. When o
 | MTG-1 | Midnight Snack (70 cards share the shape) | Ability offered when the only opponent has hexproof, then refused | Low: a dead option, the game is unaffected | fixed in phase f6c3104456 on `tzgolk/fix-sweep`; not in `tzgolk/base` yet, so the programs in use still have it |
 | MTG-2 | Cat Collector, Vanguard Seraph | "First time you gain life" is treated as "once per turn" | Low to medium: wrong rule, and silent | open, deferred by the user 2026-12-22 |
 | MTG-3 | Syr Ginger, the Meal Ender (WOE) | "Sacrifice this: you gain life equal to its power" gives no life | Low: not in FDN or DSK | open, found by the floor's card sweep 2026-12-22, not looked into |
+| MTG-4 | Chandra, Flameshaper | −4 deals 8 damage to every target instead of 8 divided among them | Medium when she is played (mythic): up to 8 targets take 8 each | open, found by comparing engines 2026-12-22, cause not looked into |
 
 ## MTG-1: "target opponent" abilities offered against a hexproof player
 - **Seen:** FDN play check, 72 refusals in 1 game of 600 (opponent had Crystal Barricade).
@@ -28,3 +29,9 @@ Known rules-engine bugs, open and fixed. One entry per bug, not per card. When o
 - **Seen:** in the card sweep the ability resolved in the upkeep and no life total changed. By the rules it uses the power it last had (CR 608.2h).
 - **Not known:** the cause, and whether other cards with this shape are hit.
 - **Record:** `experiments/2026-12-22-floor-card-sweep`.
+
+## MTG-4: Chandra, Flameshaper's damage isn't divided
+- **Text:** "[−4]: Chandra deals 8 damage divided as you choose among any number of target creatures and/or planeswalkers."
+- **Seen:** with five targets of 14 toughness in all, every one died. The engine asks for the targets, then never for the division (no `DistributeAmong`), though her card data has `"distribute":{"type":"Damage"}`.
+- **Not known:** the cause, and whether other planeswalkers or abilities that divide damage are hit.
+- **Record:** `experiments/2026-12-22-infra-antikythera-test`.

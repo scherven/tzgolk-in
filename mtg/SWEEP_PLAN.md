@@ -1,5 +1,7 @@
 # Card sweep: two writers, one tester
 
+**ON HOLD since Dec 22, by the user, who may switch off phase. Start nothing here until they say so (see Part 4 of [HOLIDAY_PLAN.md](HOLIDAY_PLAN.md)).**
+
 Asked for by the user on 2026-12-22: "set up a sweep plan where there's no dead time; a pair of agents hand off cards to a tester, which reports back." This replaces the single sweep agent that queued a batch and waited for it.
 
 ## Who does what

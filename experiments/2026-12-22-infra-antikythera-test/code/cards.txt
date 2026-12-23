@@ -1,0 +1,572 @@
+hand Abrade
+board Abrade
+hand Abyssal Harvester
+board Abyssal Harvester
+hand Adventuring Gear
+board Adventuring Gear
+hand Aegis Turtle
+board Aegis Turtle
+hand Aetherize
+board Aetherize
+hand Affectionate Indrik
+board Affectionate Indrik
+hand Ajani's Pridemate
+board Ajani's Pridemate
+hand Ajani, Caller of the Pride
+board Ajani, Caller of the Pride
+hand Akroma's Memorial
+board Akroma's Memorial
+hand Alesha, Who Laughs at Fate
+board Alesha, Who Laughs at Fate
+hand Ambush Wolf
+board Ambush Wolf
+hand An Offer You Can't Refuse
+board An Offer You Can't Refuse
+hand Angel of Finality
+board Angel of Finality
+hand Anthem of Champions
+board Anthem of Champions
+hand Apothecary Stomper
+board Apothecary Stomper
+hand Arahbo, the First Fang
+board Arahbo, the First Fang
+hand Arbiter of Woe
+board Arbiter of Woe
+hand Arcane Epiphany
+board Arcane Epiphany
+hand Archmage of Runes
+board Archmage of Runes
+hand Armasaur Guide
+board Armasaur Guide
+hand Ashroot Animist
+board Ashroot Animist
+hand Authority of the Consuls
+board Authority of the Consuls
+hand Axgard Cavalry
+board Axgard Cavalry
+hand Bake into a Pie
+board Bake into a Pie
+hand Balmor, Battlemage Captain
+board Balmor, Battlemage Captain
+hand Banishing Light
+board Banishing Light
+hand Banner of Kinship
+board Banner of Kinship
+hand Battlesong Berserker
+board Battlesong Berserker
+hand Beast-Kin Ranger
+board Beast-Kin Ranger
+hand Bigfin Bouncer
+board Bigfin Bouncer
+hand Billowing Shriekmass
+board Billowing Shriekmass
+hand Bite Down
+board Bite Down
+hand Blanchwood Armor
+board Blanchwood Armor
+hand Blasphemous Edict
+board Blasphemous Edict
+hand Bloodfell Caves
+board Bloodfell Caves
+hand Bloodthirsty Conqueror
+board Bloodthirsty Conqueror
+hand Bloom Tender
+board Bloom Tender
+hand Blossoming Sands
+board Blossoming Sands
+hand Boltwave
+board Boltwave
+hand Brass's Bounty
+board Brass's Bounty
+hand Brazen Scourge
+board Brazen Scourge
+hand Brineborn Cutthroat
+board Brineborn Cutthroat
+hand Broken Wings
+board Broken Wings
+hand Bulk Up
+board Bulk Up
+hand Burglar Rat
+board Burglar Rat
+hand Burnished Hart
+board Burnished Hart
+hand Burst Lightning
+board Burst Lightning
+hand Bushwhack
+board Bushwhack
+hand Cackling Prowler
+board Cackling Prowler
+hand Campus Guide
+board Campus Guide
+hand Cat Collector
+board Cat Collector
+hand Cathar Commando
+board Cathar Commando
+hand Celestial Armor
+board Celestial Armor
+hand Cephalid Inkmage
+board Cephalid Inkmage
+hand Chandra, Flameshaper
+board Chandra, Flameshaper
+hand Claws Out
+board Claws Out
+hand Clinquant Skymage
+board Clinquant Skymage
+hand Condemn
+board Condemn
+hand Consuming Aberration
+board Consuming Aberration
+hand Courageous Goblin
+board Courageous Goblin
+hand Crackling Cyclops
+board Crackling Cyclops
+hand Crypt Feaster
+board Crypt Feaster
+hand Crystal Barricade
+board Crystal Barricade
+hand Curator of Destinies
+board Curator of Destinies
+hand Dauntless Veteran
+board Dauntless Veteran
+hand Day of Judgment
+board Day of Judgment
+hand Dazzling Angel
+board Dazzling Angel
+hand Diregraf Ghoul
+board Diregraf Ghoul
+hand Dismal Backwater
+board Dismal Backwater
+hand Divine Resilience
+board Divine Resilience
+hand Doubling Season
+board Doubling Season
+hand Dragon Trainer
+board Dragon Trainer
+hand Drake Hatcher
+board Drake Hatcher
+hand Drakuseth, Maw of Flames
+board Drakuseth, Maw of Flames
+hand Dreadwing Scavenger
+board Dreadwing Scavenger
+hand Dwynen's Elite
+board Dwynen's Elite
+hand Dwynen, Gilt-Leaf Daen
+board Dwynen, Gilt-Leaf Daen
+hand Eager Trufflesnout
+board Eager Trufflesnout
+hand Eaten Alive
+board Eaten Alive
+hand Electroduplicate
+board Electroduplicate
+hand Elementalist Adept
+board Elementalist Adept
+hand Elenda, Saint of Dusk
+board Elenda, Saint of Dusk
+hand Elfsworn Giant
+board Elfsworn Giant
+hand Elvish Archdruid
+board Elvish Archdruid
+hand Elvish Regrower
+board Elvish Regrower
+hand Embercleave
+board Embercleave
+hand Empyrean Eagle
+board Empyrean Eagle
+hand Erudite Wizard
+board Erudite Wizard
+hand Essence Scatter
+board Essence Scatter
+hand Etali, Primal Storm
+board Etali, Primal Storm
+hand Evolving Wilds
+board Evolving Wilds
+hand Exemplar of Light
+board Exemplar of Light
+hand Exsanguinate
+board Exsanguinate
+hand Extravagant Replication
+board Extravagant Replication
+hand Faebloom Trick
+board Faebloom Trick
+hand Fake Your Own Death
+board Fake Your Own Death
+hand Fanatical Firebrand
+board Fanatical Firebrand
+hand Felidar Savior
+board Felidar Savior
+hand Felling Blow
+board Felling Blow
+hand Fiend Artisan
+board Fiend Artisan
+hand Fiendish Panda
+board Fiendish Panda
+hand Fiery Annihilation
+board Fiery Annihilation
+hand Firebrand Archer
+board Firebrand Archer
+hand Firespitter Whelp
+board Firespitter Whelp
+hand Fishing Pole
+board Fishing Pole
+hand Flamewake Phoenix
+board Flamewake Phoenix
+hand Fleeting Distraction
+board Fleeting Distraction
+hand Fleeting Flight
+board Fleeting Flight
+hand Forest
+board Forest
+hand Frenzied Goblin
+board Frenzied Goblin
+hand Garruk's Uprising
+board Garruk's Uprising
+hand Genesis Wave
+board Genesis Wave
+hand Ghalta, Primal Hunger
+board Ghalta, Primal Hunger
+hand Giada, Font of Hope
+board Giada, Font of Hope
+hand Giant Growth
+board Giant Growth
+hand Gleaming Barrier
+board Gleaming Barrier
+hand Gnarlid Colony
+board Gnarlid Colony
+hand Goblin Boarders
+board Goblin Boarders
+hand Goblin Bushwhacker
+board Goblin Bushwhacker
+hand Goblin Negotiation
+board Goblin Negotiation
+hand Goblin Surprise
+board Goblin Surprise
+hand Goldvein Pick
+board Goldvein Pick
+hand Good-Fortune Unicorn
+board Good-Fortune Unicorn
+hand Gorehorn Raider
+board Gorehorn Raider
+hand Grappling Kraken
+board Grappling Kraken
+hand Grim Tutor
+board Grim Tutor
+hand Grow from the Ashes
+board Grow from the Ashes
+hand Guarded Heir
+board Guarded Heir
+hand Gutless Plunderer
+board Gutless Plunderer
+hand Hare Apparent
+board Hare Apparent
+hand Healer's Hawk
+board Healer's Hawk
+hand Heartfire Immolator
+board Heartfire Immolator
+hand Helpful Hunter
+board Helpful Hunter
+hand Herald of Eternal Dawn
+board Herald of Eternal Dawn
+hand Heraldic Banner
+board Heraldic Banner
+hand Hero's Downfall
+board Hero's Downfall
+hand Heroic Reinforcements
+board Heroic Reinforcements
+hand Hidetsugu's Second Rite
+board Hidetsugu's Second Rite
+hand High Fae Trickster
+board High Fae Trickster
+hand High-Society Hunter
+board High-Society Hunter
+hand Homunculus Horde
+board Homunculus Horde
+hand Hungry Ghoul
+board Hungry Ghoul
+hand Icewind Elemental
+board Icewind Elemental
+hand Imprisoned in the Moon
+board Imprisoned in the Moon
+hand Incinerating Blast
+board Incinerating Blast
+hand Infernal Vessel
+board Infernal Vessel
+hand Infestation Sage
+board Infestation Sage
+hand Inspiration from Beyond
+board Inspiration from Beyond
+hand Inspiring Call
+board Inspiring Call
+hand Inspiring Paladin
+board Inspiring Paladin
+hand Involuntary Employment
+board Involuntary Employment
+hand Island
+board Island
+hand Joust Through
+board Joust Through
+hand Juggernaut
+board Juggernaut
+hand Jungle Hollow
+board Jungle Hollow
+hand Kaito, Cunning Infiltrator
+board Kaito, Cunning Infiltrator
+hand Kellan, Planar Trailblazer
+board Kellan, Planar Trailblazer
+hand Kiora, the Rising Tide
+board Kiora, the Rising Tide
+hand Koma, World-Eater
+board Koma, World-Eater
+hand Krenko, Mob Boss
+board Krenko, Mob Boss
+hand Kykar, Zephyr Awakener
+board Kykar, Zephyr Awakener
+hand Lathril, Blade of the Elves
+board Lathril, Blade of the Elves
+hand Leyline Axe
+board Leyline Axe
+hand Lightshell Duo
+board Lightshell Duo
+hand Liliana, Dreadhorde General
+board Liliana, Dreadhorde General
+hand Llanowar Elves
+board Llanowar Elves
+hand Loot, Exuberant Explorer
+board Loot, Exuberant Explorer
+hand Luminous Rebuke
+board Luminous Rebuke
+hand Lunar Insight
+board Lunar Insight
+hand Macabre Waltz
+board Macabre Waltz
+hand Make Your Move
+board Make Your Move
+hand Marauding Blight-Priest
+board Marauding Blight-Priest
+hand Meteor Golem
+board Meteor Golem
+hand Micromancer
+board Micromancer
+hand Midnight Snack
+board Midnight Snack
+hand Mild-Mannered Librarian
+board Mild-Mannered Librarian
+hand Mischievous Mystic
+board Mischievous Mystic
+hand Mischievous Pup
+board Mischievous Pup
+hand Mocking Sprite
+board Mocking Sprite
+hand Mossborn Hydra
+board Mossborn Hydra
+hand Mountain
+board Mountain
+hand Muldrotha, the Gravetide
+board Muldrotha, the Gravetide
+hand Needletooth Pack
+board Needletooth Pack
+hand Nessian Hornbeetle
+board Nessian Hornbeetle
+hand Nine-Lives Familiar
+board Nine-Lives Familiar
+hand Niv-Mizzet, Visionary
+board Niv-Mizzet, Visionary
+hand Omniscience
+board Omniscience
+hand Overrun
+board Overrun
+hand Painful Quandary
+board Painful Quandary
+hand Paradise Druid
+board Paradise Druid
+hand Perforating Artist
+board Perforating Artist
+hand Phyrexian Arena
+board Phyrexian Arena
+hand Pilfer
+board Pilfer
+hand Plains
+board Plains
+hand Preposterous Proportions
+board Preposterous Proportions
+hand Prideful Parent
+board Prideful Parent
+hand Progenitus
+board Progenitus
+hand Quakestrider Ceratops
+board Quakestrider Ceratops
+hand Quick-Draw Katana
+board Quick-Draw Katana
+hand Quilled Greatwurm
+board Quilled Greatwurm
+hand Raise the Past
+board Raise the Past
+hand Ravenous Amulet
+board Ravenous Amulet
+hand Reassembling Skeleton
+board Reassembling Skeleton
+hand Reclamation Sage
+board Reclamation Sage
+hand Refute
+board Refute
+hand Resolute Reinforcements
+board Resolute Reinforcements
+hand Revenge of the Rats
+board Revenge of the Rats
+hand Rise of the Dark Realms
+board Rise of the Dark Realms
+hand Rite of the Dragoncaller
+board Rite of the Dragoncaller
+hand Rogue's Passage
+board Rogue's Passage
+hand Ruby, Daring Tracker
+board Ruby, Daring Tracker
+hand Rugged Highlands
+board Rugged Highlands
+hand Run Away Together
+board Run Away Together
+hand Rune-Scarred Demon
+board Rune-Scarred Demon
+hand Rune-Sealed Wall
+board Rune-Sealed Wall
+hand Sanguine Syphoner
+board Sanguine Syphoner
+hand Savannah Lions
+board Savannah Lions
+hand Scavenging Ooze
+board Scavenging Ooze
+hand Scoured Barrens
+board Scoured Barrens
+hand Scrawling Crawler
+board Scrawling Crawler
+hand Searslicer Goblin
+board Searslicer Goblin
+hand Secluded Courtyard
+board Secluded Courtyard
+hand Seeker's Folly
+board Seeker's Folly
+hand Seismic Rupture
+board Seismic Rupture
+hand Self-Reflection
+board Self-Reflection
+hand Serra Angel
+board Serra Angel
+hand Shivan Dragon
+board Shivan Dragon
+hand Sire of Seven Deaths
+board Sire of Seven Deaths
+hand Skyknight Squire
+board Skyknight Squire
+hand Skyship Buccaneer
+board Skyship Buccaneer
+hand Slagstorm
+board Slagstorm
+hand Slumbering Cerberus
+board Slumbering Cerberus
+hand Snakeskin Veil
+board Snakeskin Veil
+hand Solemn Simulacrum
+board Solemn Simulacrum
+hand Soul-Shackled Zombie
+board Soul-Shackled Zombie
+hand Soulstone Sanctuary
+board Soulstone Sanctuary
+hand Sower of Chaos
+board Sower of Chaos
+hand Spectral Sailor
+board Spectral Sailor
+hand Sphinx of Forgotten Lore
+board Sphinx of Forgotten Lore
+hand Sphinx's Tutelage
+board Sphinx's Tutelage
+hand Spinner of Souls
+board Spinner of Souls
+hand Spitfire Lagac
+board Spitfire Lagac
+hand Squad Rallier
+board Squad Rallier
+hand Stab
+board Stab
+hand Strix Lookout
+board Strix Lookout
+hand Stroke of Midnight
+board Stroke of Midnight
+hand Stromkirk Bloodthief
+board Stromkirk Bloodthief
+hand Strongbox Raider
+board Strongbox Raider
+hand Sun-Blessed Healer
+board Sun-Blessed Healer
+hand Sure Strike
+board Sure Strike
+hand Swamp
+board Swamp
+hand Swiftblade Vindicator
+board Swiftblade Vindicator
+hand Swiftfoot Boots
+board Swiftfoot Boots
+hand Swiftwater Cliffs
+board Swiftwater Cliffs
+hand Sylvan Scavenging
+board Sylvan Scavenging
+hand Tatyova, Benthic Druid
+board Tatyova, Benthic Druid
+hand Temporal Manipulation
+board Temporal Manipulation
+hand Think Twice
+board Think Twice
+hand Thornwood Falls
+board Thornwood Falls
+hand Thousand-Year Storm
+board Thousand-Year Storm
+hand Thrill of Possibility
+board Thrill of Possibility
+hand Time Stop
+board Time Stop
+hand Tinybones, Bauble Burglar
+board Tinybones, Bauble Burglar
+hand Tolarian Terror
+board Tolarian Terror
+hand Tragic Banshee
+board Tragic Banshee
+hand Tranquil Cove
+board Tranquil Cove
+hand Treetop Snarespinner
+board Treetop Snarespinner
+hand Twinblade Blessing
+board Twinblade Blessing
+hand Twinflame Tyrant
+board Twinflame Tyrant
+hand Uncharted Voyage
+board Uncharted Voyage
+hand Valkyrie's Call
+board Valkyrie's Call
+hand Vampire Gourmand
+board Vampire Gourmand
+hand Vampire Nighthawk
+board Vampire Nighthawk
+hand Vampire Soulcaller
+board Vampire Soulcaller
+hand Vanguard Seraph
+board Vanguard Seraph
+hand Vengeful Bloodwitch
+board Vengeful Bloodwitch
+hand Vivien Reid
+board Vivien Reid
+hand Wardens of the Cycle
+board Wardens of the Cycle
+hand Wary Thespian
+board Wary Thespian
+hand Wildwood Scourge
+board Wildwood Scourge
+hand Wind-Scarred Crag
+board Wind-Scarred Crag
+hand Witness Protection
+board Witness Protection
+hand Youthful Valkyrie
+board Youthful Valkyrie
+hand Zimone, Paradox Sculptor
+board Zimone, Paradox Sculptor
+hand Zombify
+board Zombify
+hand Zul Ashur, Lich Lord
+board Zul Ashur, Lich Lord

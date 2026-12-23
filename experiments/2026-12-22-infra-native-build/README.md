@@ -3,9 +3,9 @@ id: 2026-12-22-infra-native-build
 title: Is the player faster when built for the PC's own processor
 area: infra
 kind: test
-status: planned
+status: abandoned
 started: 2026-12-22
-ended: 
+ended: 2026-12-22
 machine: pc
 asked_by: user
 recorded: live
@@ -24,13 +24,14 @@ Does `-C target-cpu=native` make training games faster on the PC? Flagged on 202
 Use the tuned build if every game is the same and it takes at least 3% less time, with the whole 95% interval on the faster side. Otherwise keep the normal build.
 
 ## Results
-Not started.
+Never started.
 
 ## Verdict
+Dropped with everything queued on the PC. User, about 14:45, to the PC's session: "Stop everything queued and download it, i think we're going to switch off phase anyway".
 
 
 ## Next
-If it wins, build the long run's program this way.
+Try it again if phase stays.
 
 ## Sources
 
