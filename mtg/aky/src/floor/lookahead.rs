@@ -14,6 +14,8 @@
 //!   abilities. None at all when the player holds nothing quick and controls no
 //!   ability (`respond_options`).
 //! - A payment (`Move::Pay`) is a question of its own, the best payment counts.
+//! - Cards discarded or sacrificed one by one are one question on phase ("two of
+//!   these"): each set of them is tried once and counted once ([`Picked`]).
 //! - An attack, block or damage split that comes up inside a line: attack and
 //!   block none; the split is phase's own, the first of `steps::splits`.
 //! - "Is the stack empty" and "before" leave out an activated ability being
@@ -27,7 +29,7 @@ mod fields;
 mod start;
 
 use antikythera_core::card::{AbilityDef, CardType, Keyword};
-use antikythera_core::decision::{Choice, StepResult};
+use antikythera_core::decision::{Choice, DecisionKind, StepResult};
 use antikythera_core::ids::ObjId;
 use antikythera_core::state::{GameResult, GameState};
 use mtg_ai::floor::{Effect, Outcome};
@@ -38,6 +40,7 @@ use crate::layer::{Layer, Move, Status};
 use crate::view::{Id, View};
 use crate::waiting::Waiting;
 use crate::{cards, eng};
+use crate::eng::Serial;
 
 /// Options tried per option looked at.
 pub const BUDGET: u32 = 48;
@@ -80,7 +83,7 @@ pub fn explore(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, tr
         return None;
     }
     let mut e = Explorer { me, start: &start, cast, budget: BUDGET, effect: Effect::None, gains: false, unknown: false, trouble };
-    let end = e.node(first, 0, 0, true)?;
+    let Line::Ends(end) = e.node(first, 0, 0, true, None) else { return None };
     Some(Outcome {
         wins: end.wins,
         nothing: e.effect <= Effect::Shield && !e.unknown && !end.wins && start.alone(),
@@ -261,6 +264,60 @@ struct End {
     paid: bool,
 }
 
+/// What comes of a line.
+enum Line {
+    Ends(End),
+    /// It couldn't be read: a limit, or a fault.
+    Lost,
+    /// The same cards picked in another order, tried elsewhere.
+    Again,
+}
+
+/// One of several cards picked, where only which ones counts, not the order: all go the
+/// same way (discarded, sacrificed).
+struct Picked {
+    kind: DecisionKind,
+    seat: u8,
+    /// What was offered besides it, and of that what was offered after it; sorted.
+    others: Vec<Serial>,
+    after: Vec<Serial>,
+}
+
+impl Picked {
+    fn new(l: &Layer, seat: u8, moves: &[Move], k: usize) -> Option<Picked> {
+        let StepResult::Decision(d) = l.engine.current() else { return None };
+        if !matches!(d.kind, DecisionKind::Discard | DecisionKind::Edict) {
+            return None;
+        }
+        card(l, &moves[k])?;
+        let of = |m: &[Move]| {
+            let mut c: Vec<Serial> = m.iter().filter_map(|m| card(l, m)).collect();
+            c.sort_unstable();
+            c
+        };
+        let after = of(&moves[k + 1..]);
+        let mut others = of(&moves[..k]);
+        others.extend(&after);
+        others.sort_unstable();
+        Some(Picked { kind: d.kind.clone(), seat, others, after })
+    }
+
+    /// Whether `l` asks for the next of them: the same question, one card fewer.
+    fn goes_on(&self, l: &Layer, seat: u8, moves: &[Move]) -> bool {
+        let mut offered: Vec<Serial> = moves.iter().filter_map(|m| card(l, m)).collect();
+        offered.sort_unstable();
+        matches!(l.engine.current(), StepResult::Decision(d) if d.kind == self.kind) && seat == self.seat && offered == self.others
+    }
+}
+
+/// The card a move discards or sacrifices.
+fn card(l: &Layer, mv: &Move) -> Option<Serial> {
+    match choice(l, mv)? {
+        Choice::Discard { card, .. } | Choice::Sacrifice(card) => eng::serial(eng::shown(&l.engine), *card),
+        _ => None,
+    }
+}
+
 struct Explorer<'a, 'w> {
     me: u8,
     start: &'a Start<'w>,
@@ -274,9 +331,9 @@ struct Explorer<'a, 'w> {
 }
 
 impl Explorer<'_, '_> {
-    fn lost(&mut self) -> Option<End> {
+    fn lost(&mut self) -> Line {
         self.unknown = true;
-        None
+        Line::Lost
     }
 
     fn end(&mut self, l: &Layer, over: Option<Option<u8>>, clean: bool) -> End {
@@ -292,23 +349,25 @@ impl Explorer<'_, '_> {
 
     /// Plays `l` on until the stack is empty, everyone passing priority; at each choice
     /// along the way, every option (within the budget). None when nothing could be
-    /// resolved. `clean`: no response of the seat's own on this line.
-    fn node(&mut self, mut l: Layer, depth: u32, responded: u32, clean: bool) -> Option<End> {
+    /// resolved. `clean`: no response of the seat's own on this line. `picked`: what the
+    /// last answer was, if it is one of a set.
+    fn node(&mut self, mut l: Layer, depth: u32, responded: u32, clean: bool, mut picked: Option<Picked>) -> Line {
         for _ in 0..ROUNDS {
             let seat = match settle(&mut l, self.trouble) {
                 None | Some(Status::TooLong) => return self.lost(),
-                Some(Status::Over(winner)) => return Some(self.end(&l, Some(winner), clean)),
+                Some(Status::Over(winner)) => return Line::Ends(self.end(&l, Some(winner), clean)),
                 Some(Status::Ask(seat)) => seat,
             };
+            let picked = picked.take();
             let next = match l.waiting() {
                 Waiting::Priority => {
                     if l.engine.state().stack.is_empty() {
-                        return Some(self.end(&l, None, clean));
+                        return Line::Ends(self.end(&l, None, clean));
                     }
                     if responded < RESPONSES && self.budget > 0 {
                         let Some(quick) = responses(&l, seat, self.trouble) else { return self.lost() };
                         if !quick.is_empty() {
-                            return self.choose(&l, seat, depth, responded, clean, &quick, true);
+                            return self.choose(&l, seat, depth, responded, clean, &quick, true, false);
                         }
                     }
                     pass(&l, self.trouble)
@@ -320,13 +379,19 @@ impl Explorer<'_, '_> {
                     if depth > DEPTH {
                         return self.lost();
                     }
-                    let moves = l.moves();
+                    let mut moves = l.moves();
                     if moves.is_empty() {
                         self.trouble.add(format!("look-ahead: no answer at {}", l.waiting().name()));
                         return self.lost();
                     }
-                    let end = self.choose(&l, seat, depth, responded, clean, &moves, false);
-                    return end.or_else(|| self.lost());
+                    let more = picked.filter(|p| p.goes_on(&l, seat, &moves));
+                    if let Some(p) = &more {
+                        moves.retain(|m| card(&l, m).is_none_or(|c| p.after.binary_search(&c).is_ok()));
+                    }
+                    return match self.choose(&l, seat, depth, responded, clean, &moves, false, more.is_some()) {
+                        Line::Lost => self.lost(),
+                        end => end,
+                    };
                 }
             };
             if !next.is_some_and(|m| take(&mut l, &m, self.trouble)) {
@@ -338,16 +403,18 @@ impl Explorer<'_, '_> {
 
     /// A choice among `moves`: the seat's own at its best for the seat, the opponent's at
     /// its worst. At priority they are responses (`moves[0]` is passing): each but
-    /// passing counts toward [`RESPONSES`].
+    /// passing counts toward [`RESPONSES`]. `more`: the next card of a set, whose first
+    /// way on is paid for by the card before.
     #[allow(clippy::too_many_arguments)]
-    fn choose(&mut self, l: &Layer, seat: u8, depth: u32, responded: u32, clean: bool, moves: &[Move], at_priority: bool) -> Option<End> {
+    fn choose(&mut self, l: &Layer, seat: u8, depth: u32, responded: u32, clean: bool, moves: &[Move], at_priority: bool, more: bool) -> Line {
         let mine = seat == self.me;
         let mut got: Option<End> = None;
-        let mut seen = 0;
+        let (mut seen, mut again, mut free) = (0, 0, more);
         for (k, m) in moves.iter().enumerate() {
             let respond = at_priority && k > 0;
             // Passing on a stack costs no budget: it is the line explored anyway.
-            if respond || !at_priority {
+            let costs = (respond || !at_priority) && !std::mem::take(&mut free);
+            if costs {
                 if self.budget == 0 {
                     // Out of budget among responses the line read so far stands, but no win is
                     // certified; among answers the best may be missed.
@@ -359,14 +426,28 @@ impl Explorer<'_, '_> {
             seen += 1;
             let mut branch = l.clone();
             let end = if take(&mut branch, m, self.trouble) {
-                self.node(branch, depth + 1, responded + u32::from(respond), clean && !(respond && mine))
+                let picked = if at_priority { None } else { Picked::new(l, seat, moves, k) };
+                self.node(branch, depth + 1, responded + u32::from(respond), clean && !(respond && mine), picked)
             } else {
                 self.lost()
             };
-            let Some(e) = end else {
-                // The opponent may take the option we couldn't read.
-                self.unknown |= !mine && !at_priority;
-                continue;
+            let e = match end {
+                Line::Ends(e) => e,
+                Line::Again => {
+                    // Nothing was tried.
+                    again += 1;
+                    if costs {
+                        self.budget += 1;
+                    } else {
+                        free = more;
+                    }
+                    continue;
+                }
+                Line::Lost => {
+                    // The opponent may take the option we couldn't read.
+                    self.unknown |= !mine && !at_priority;
+                    continue;
+                }
             };
             got = Some(match got {
                 None => e,
@@ -384,7 +465,12 @@ impl Explorer<'_, '_> {
         if !mine && seen < moves.len() {
             got = got.map(|e| End { wins: false, ..e });
         }
-        got
+        match got {
+            Some(e) => Line::Ends(e),
+            // Nothing left to pick that isn't picked first elsewhere.
+            None if more && again == moves.len() => Line::Again,
+            None => Line::Lost,
+        }
     }
 }
 

@@ -10,7 +10,7 @@ use engine::types::actions::GameAction;
 use engine::types::game_state::{GameState, WaitingFor};
 use engine::types::identifiers::ObjectId;
 use engine::types::player::PlayerId;
-use mtg_ai::floor::{self as phase, Outcome};
+use mtg_ai::floor::{self as phase, Effect, Outcome};
 use mtg_aky::act::Act;
 use mtg_aky::floor::{lookahead, Trouble};
 use mtg_aky::layer::{Layer, Move, Status};
@@ -71,6 +71,89 @@ impl Seen {
     }
 }
 
+/// Cards that do something else on phase, against the rules or by the way they are asked, and
+/// whether they can come up as an answer to anything.
+const APART: [(&str, &str, bool); 7] = [
+    ("Vivien Reid", "phase destroys only what flies (rules-gaps.md 2.1)", false),
+    ("Broken Wings", "phase destroys only what flies (rules-gaps.md 2.1)", true),
+    ("Make Your Move", "phase destroys only what has power 4 (rules-gaps.md 2.1)", true),
+    ("Chandra, Flameshaper", "phase deals her 8 damage to each target", false),
+    ("Heartfire Immolator", "phase forgets its prowess once it is sacrificed (CR 608.2h)", true),
+    ("Etali, Primal Storm", "one free cast at a time here", false),
+    ("Time Stop", "phase stops in the cleanup step, here the next turn begins", true),
+];
+
+/// Why the two differ, where that is known. What can be proved is: by asking again with the
+/// reason taken away. A card with a fault of its own counts only where it is acted with (`said`:
+/// the option and what led to the question) or can answer.
+pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> Option<String> {
+    if let (GameAction::OrderTriggers { .. }, 2) = (&o.action, q.options.len()) {
+        // Neither says which trigger is its first: then the two options are just swapped.
+        let other = q.options.iter().find(|x| x.words != o.words)?;
+        let swapped = Seen { there: b.look(q, other).there, here: seen.here, trouble: Trouble::default() };
+        if swapped.differs().is_empty() {
+            return Some("the triggers are numbered the other way round".into());
+        }
+    }
+    if let (Some(there), Act::Target(None) | Act::Select(_)) = (seen.there, &o.act) {
+        // phase asks once for all of them, the engine goes on asking: with nothing more taken it
+        // has to be the same.
+        let mut l = b.here.clone();
+        let w = l.waiting();
+        l.take(&o.mv).ok()?;
+        while matches!(l.settle(100_000), Status::Ask(me) if me == q.me) && l.waiting() == w {
+            let Some(end) = l.options().iter().find(|x| matches!(&x.act, Act::Target(None)) || matches!(&x.act, Act::Select(c) if c.is_empty())).map(|x| x.mv.clone()) else { break };
+            let last = lookahead::explore(&l, q.me, &end, None, &mut Trouble::default());
+            let rest = Seen { there: Some(there), here: last, trouble: Trouble::default() }.differs();
+            // What came of the cards already picked isn't new any more at the next question.
+            if rest.is_empty() || (matches!(o.act, Act::Select(_)) && !rest.iter().any(|f| ["wins", "board", "complete", "only on phase"].contains(f))) {
+                return Some("one of several, and here more may follow".into());
+            }
+            l.take(&end).ok()?;
+        }
+    }
+    if let (Some(there), Some(here)) = (seen.there, seen.here) {
+        if there.effect == Effect::Hidden && here.effect == Effect::None {
+            // What the last resolution left behind is cleared by the next one, and phase's
+            // comparison of whole states takes that for something the option did.
+            let mut clean = Pair { p: b.p.clone(), there: b.there.clone(), here: b.here.clone() };
+            let s = &mut clean.there;
+            s.player_actions_this_way.clear();
+            (s.last_effect_count, s.last_effect_amount, s.last_effect_excess_amount) = Default::default();
+            s.resolving_modal_instruction = None;
+            if clean.look(q, o).differs().is_empty() {
+                return Some("phase: what it remembers of the last resolution counts as changed".into());
+            }
+        }
+        if seen.differs() == ["paid"] {
+            return Some("two ways equally good, and only one of them costs a card".into());
+        }
+    }
+    let objs = &q.theirs.objs;
+    APART.iter().find_map(|(n, why, answers)| {
+        let at = |z: &[Zone]| objs.iter().any(|x| x.name.text == *n && z.contains(&x.zone));
+        if said.contains(n) || at(&[Zone::Stack]) {
+            Some(format!("{n}: {why}"))
+        } else if *answers && at(&[Zone::Hand, Zone::Battlefield]) {
+            Some(format!("{n} may be the answer: {why}"))
+        } else {
+            None
+        }
+    })
+}
+
+/// A card where everybody sees it: name, place, controller, tapped, size and damage, counters.
+type Row = (&'static str, Zone, u8, bool, (i32, i32, i32), u32);
+
+fn table(v: &View) -> Vec<Row> {
+    let mut l: Vec<Row> = v.objs.iter().filter(|o| o.zone != Zone::Library).map(|o| {
+        let on = o.zone == Zone::Battlefield;
+        (o.name.text, o.zone, o.controller, on && o.tapped, if on && o.types.has(Types::CREATURE) { (o.power, o.toughness, o.damage as i32) } else { (0, 0, 0) }, o.counters)
+    }).collect();
+    l.sort_unstable();
+    l
+}
+
 /// The answer the engines part at, or a fault.
 pub type Stop = String;
 
@@ -129,21 +212,13 @@ impl Pair {
 
     /// The two games are still the same: what is on the table, hands, life, the stack.
     fn same_table(&self, theirs: &View, ours: &View) -> Result<(), Stop> {
-        let table = |v: &View| {
-            let mut l: Vec<_> = v.objs.iter().filter(|o| o.zone != Zone::Library).map(|o| {
-                let on = o.zone == Zone::Battlefield;
-                (o.name.text, o.zone, o.controller, on && o.tapped, if on && o.types.has(Types::CREATURE) { (o.power, o.toughness, o.damage as i32) } else { (0, 0, 0) }, o.counters)
-            }).collect();
-            l.sort_unstable();
-            l
-        };
         let rest = |v: &View| (v.players.iter().map(|p| (p.life, p.hand, p.library)).collect::<Vec<_>>(), v.stack.len(), v.step, v.opp_hand.iter().map(|n| n.text).collect::<Vec<_>>());
         if rest(theirs) != rest(ours) {
             return Err("parted: life, hands or the stack".into());
         }
         let (a, b) = (table(theirs), table(ours));
         if a != b {
-            let untapped = |l: &[(&'static str, Zone, u8, bool, (i32, i32, i32), u32)]| { let mut l = l.to_vec(); l.iter_mut().for_each(|x| x.3 = false); l.sort_unstable(); l };
+            let untapped = |l: &[Row]| { let mut l = l.to_vec(); l.iter_mut().for_each(|x| x.3 = false); l.sort_unstable(); l };
             return Err(if untapped(&a) == untapped(&b) { "parted: others tapped for mana" } else { "parted: the table" }.into());
         }
         Ok(())
@@ -222,6 +297,36 @@ impl Pair {
         engine::game::engine::apply_as_current(&mut self.there, action).map_err(|e| format!("phase refuses a declaration: {}", format!("{e:?}").split(['(', '{']).next().unwrap_or("")))?;
         Ok(())
     }
+}
+
+/// Where the tables differ once `o` is taken and the stack is empty, everyone passing. For
+/// looking into a difference.
+pub fn apart(b: &Pair, o: &Both) -> Vec<String> {
+    let mut b = Pair { p: b.p.clone(), there: b.there.clone(), here: b.here.clone() };
+    if let Err(e) = b.play(o) {
+        return vec![e];
+    }
+    for _ in 0..20 {
+        let q = match b.question() {
+            Ok(Some(q)) => q,
+            Ok(None) => return vec!["the game is over in both".into()],
+            Err(e) => {
+                let Status::Ask(me) = b.here.settle(100_000) else { return vec![e] };
+                let ours = from_aky::view(&b.here, &b.p.deck(me));
+                let theirs = from_phase::asked(&b.there, PlayerId(me), &b.p.names(me)).ok().and_then(|a| from_phase::view(&a).ok().map(|v| table(&v)));
+                let (mut x, mut y) = (theirs.unwrap_or_default(), table(&ours));
+                x.retain(|l| if let Some(k) = y.iter().position(|m| m == l) { y.remove(k); false } else { true });
+                return std::iter::once(e).chain(x.iter().map(|l| format!("phase {l:?}"))).chain(y.iter().map(|l| format!("here  {l:?}"))).collect();
+            }
+        };
+        let Some(pass) = q.options.iter().find(|o| o.act == Act::Pass).filter(|_| !q.ours.stack.is_empty()) else {
+            return vec![format!("alike up to {}", q.ours.ask.waiting.name())];
+        };
+        if let Err(e) = b.play(pass) {
+            return vec![e];
+        }
+    }
+    Vec::new()
 }
 
 /// Where phase's state is another once `action` is taken and all is resolved, everyone passing:

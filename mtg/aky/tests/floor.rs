@@ -10,13 +10,16 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
+use mtg_ai::floor::Outcome;
 use mtg_aky::act::Act;
 use mtg_aky::floor::against::crowded;
-use mtg_aky::floor::{lookahead, Trouble};
-use mtg_aky::layer::Status;
+use mtg_aky::floor::{lookahead, Scene, Trouble};
+use mtg_aky::layer::{Layer, Status};
 use mtg_aky::support::Position;
-use mtg_aky::view::Step;
+use mtg_aky::view::{Step, View};
 use mtg_aky::waiting::Waiting;
+use mtg_aky::words::describe;
+use mtg_aky::{eng, from_aky};
 use mtg_room::puzzle::Card;
 use rand::seq::IndexedRandom as _;
 use rand::{Rng as _, SeedableRng as _};
@@ -50,6 +53,146 @@ fn a_winning_spell_is_seen() {
 fn the_board_is_counted_as_on_phase() {
     let l = position(r#"{"name": "count", "sides": [{"battlefield": ["Forest", "Runeclaw Bear"]}, {"life": 10, "battlefield": ["Forest", "Forest"]}]}"#);
     assert_eq!(lookahead::value(&l, 0), 4.0 + 1.0 - 2.0 + 10.0 - 5.0);
+}
+
+/// A position, one of its options, and what both look-aheads must say of it.
+#[derive(serde::Deserialize)]
+struct Case {
+    about: String,
+    option: String,
+    /// The outcome in words ([`say`]).
+    says: String,
+    /// The score at the end less the board's value now.
+    change: f32,
+    position: Position,
+}
+
+fn cases() -> Vec<Case> {
+    serde_json::from_str(&std::fs::read_to_string("tests/floor.json").expect("tests/floor.json")).expect("tests/floor.json")
+}
+
+fn say(o: &Outcome) -> String {
+    let words = [("wins", o.wins), ("nothing", o.nothing), ("gains", o.gains), ("paid", o.paid), ("in part", !o.complete)];
+    [format!("{:?}", o.effect)].into_iter().chain(words.into_iter().filter(|w| w.1).map(|w| w.0.to_string())).collect::<Vec<_>>().join(", ")
+}
+
+/// Each effect of floor.md 3.3 and 3.4 and each trap of its section 0: phase says what
+/// `floor.json` says, and so do we. SAY=1: what both say instead of a test.
+#[test]
+#[ignore = "needs the card data of phase"]
+fn each_effect_is_seen_as_on_phase() {
+    let show = std::env::var("SAY").is_ok();
+    let mut wrong = Vec::new();
+    for c in cases() {
+        let end = (|| -> Result<(), String> {
+            let mut b = Pair::new(c.position.clone())?;
+            let q = b.question()?.ok_or("the game is over")?;
+            let o = q.options.iter().find(|o| o.words == c.option).ok_or_else(|| format!("no such option in {:?}, {:?}", q.options.iter().map(|o| &o.words).collect::<Vec<_>>(), q.single))?;
+            let seen = b.look(&q, o);
+            let (Some(there), Some(here)) = (seen.there, seen.here) else { return Err(format!("phase {:?}, here {:?}", seen.there, seen.here)) };
+            let now = lookahead::value(&b.here, q.me);
+            if now != mtg_ai::floor::value(&b.there, engine::types::player::PlayerId(q.me)) {
+                return Err("the board now".into());
+            }
+            if show {
+                println!("{:<70} {:<34} {}", c.about, say(&there), there.best - now);
+            } else if (say(&there), there.best - now) != (c.says.clone(), c.change) {
+                return Err(format!("phase says {}, {}", say(&there), there.best - now));
+            }
+            if !seen.differs().is_empty() || seen.trouble != Trouble::default() {
+                return Err(format!("{:?}: phase {there:?}, here {here:?}, {:?}", seen.differs(), seen.trouble));
+            }
+            Ok(())
+        })();
+        if let Err(e) = end {
+            wrong.push(format!("{}: {e}", c.about));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+fn at(p: &str) -> (Position, Layer) {
+    let p: Position = serde_json::from_str(p).expect("a position");
+    let mut l = p.to_aky(None).expect("a position");
+    assert!(matches!(l.settle(1000), Status::Ask(_)));
+    (p, l)
+}
+
+fn option(l: &Layer, view: &View, words: &str) -> usize {
+    let all: Vec<String> = l.options().iter().map(|o| describe(view, &o.act)).collect();
+    all.iter().position(|o| o == words).unwrap_or_else(|| panic!("no {words} in {all:?}"))
+}
+
+/// Trap 8: a spell with a land on its back is played as a land, and that isn't a cast. And the
+/// land that comes in tapped leaves less to cast (puzzle F03).
+#[test]
+#[ignore = "needs the vocabulary (MTG_FORMAT)"]
+fn a_land_counts_what_can_be_cast_after_it() {
+    let (_, l) = at(r#"{"name": "lands", "sides": [{"hand": ["Bloodfell Caves", "Swamp", "Hungry Ghoul", "Boggart Trawler // Boggart Bog", "Shock"], "battlefield": ["Swamp"]}, {"battlefield": ["Forest"]}]}"#);
+    let after = |card: &str| {
+        let mut trouble = Trouble::default();
+        let n = l.options().iter().filter(|o| matches!(o.act, Act::PlayLand(id) if eng::shown(&l.engine).name_of(l.object(eng::shown(&l.engine), id).expect("a card")).starts_with(card)))
+            .map(|o| lookahead::castable_after(&l, 0, &o.mv, &mut trouble)).collect::<Vec<_>>();
+        assert_eq!(trouble, Trouble::default());
+        n
+    };
+    // The trigger resolved, the Caves lie tapped: one Swamp casts nothing. The Bog may come
+    // untapped for 3 life: that is a choice, so no number.
+    assert_eq!((after("Swamp"), after("Bloodfell"), after("Boggart")), (vec![Some(1)], vec![Some(0)], vec![None]));
+}
+
+/// A win that hangs on the next card of the library is none: only the plain one is sure.
+#[test]
+#[ignore = "needs the vocabulary (MTG_FORMAT)"]
+fn a_lucky_win_is_no_win() {
+    let library: Vec<&str> = std::iter::repeat_n("Forest", 19).chain(["Shock"]).collect();
+    let (p, l) = at(&format!(r#"{{"name": "luck", "sides": [{{"hand": ["Think Twice"], "battlefield": ["Island", "Island", "Mountain"], "library": {library:?}}}, {{"life": 2, "battlefield": ["Forest"]}}]}}"#));
+    let view = from_aky::view(&l, &p.deck(0));
+    let k = option(&l, &view, "CastSpell: Think Twice, type=Auto");
+    let mut trouble = Trouble::default();
+    // The card drawn wins only once the stack is empty again: not in this line.
+    let out = lookahead::explore(&l, 0, &l.options()[k].mv, view.options[k].subject(), &mut trouble).expect("an outcome");
+    assert!(!out.wins && out.gains && out.complete);
+    let sure = |p: &str, words: &str| {
+        let (p, l) = at(p);
+        let view = from_aky::view(&l, &p.deck(0));
+        let k = option(&l, &view, words);
+        let mut t = Trouble::default();
+        let here = lookahead::explore(&l, 0, &l.options()[k].mv, view.options[k].subject(), &mut t).expect("an outcome").wins;
+        let sure = lookahead::wins_anyway(&Scene { view: &view, step: None, layer: &l, seed: 5 }, k, &mut t);
+        assert_eq!(t, Trouble::default());
+        (here, sure)
+    };
+    let burn = |hand: &str| format!(r#"{{"name": "burn", "sides": [{{"hand": ["Shock"], "battlefield": ["Mountain"]}}, {{"life": 2, "hand": [{hand}], "battlefield": ["Forest"]}}]}}"#);
+    assert_eq!(sure(&burn(""), "CastSpell: Shock, type=Auto"), (true, true));
+    // The next card that is no land decides: 6 damage of the true one, 1 of any other.
+    let library: Vec<&str> = std::iter::repeat_n("Shock", 19).chain(["Craw Wurm"]).collect();
+    let p = format!(r#"{{"name": "top", "sides": [{{"hand": ["Erratic Explosion"], "battlefield": ["Mountain", "Mountain", "Mountain"], "library": {library:?}}}, {{"life": 6, "battlefield": ["Forest"]}}]}}"#);
+    assert_eq!(sure(&p, "CastSpell: Erratic Explosion, type=Auto"), (true, false));
+}
+
+/// Trap 2: at a question in the middle of a resolution a dealt world asks the same, and what
+/// comes out of an answer is what comes out in the game: nothing here hangs on hidden cards.
+#[test]
+#[ignore = "needs the vocabulary (MTG_FORMAT)"]
+fn dealt_worlds_come_out_the_same_in_the_middle_of_a_resolution() {
+    for p in cases().into_iter().filter(|c| c.about.starts_with("trap 1")).map(|c| c.position) {
+        let mut l = p.to_aky(None).expect("a position");
+        assert!(matches!(l.settle(1000), Status::Ask(0)));
+        assert!(eng::resolving(&l.engine).is_some(), "{}", p.name);
+        let mut t = Trouble::default();
+        for k in 0..l.options().len() {
+            let mut outs = vec![say(&lookahead::explore(&l, 0, &l.options()[k].mv, None, &mut t).expect("an outcome"))];
+            for seed in 0..5 {
+                let w = l.deal(0, seed).expect("a world");
+                assert_eq!((w.options()[k].act.clone(), lookahead::value(&w, 0)), (l.options()[k].act.clone(), lookahead::value(&l, 0)));
+                outs.push(say(&lookahead::explore(&w, 0, &w.options()[k].mv, None, &mut t).expect("an outcome")));
+            }
+            outs.dedup();
+            assert_eq!(outs.len(), 1, "{}, option {k}: {outs:?}", p.name);
+        }
+        assert_eq!(t, Trouble::default());
+    }
 }
 
 /// A crowded board; every second one with lands for everything and any cards in the
@@ -118,10 +261,16 @@ fn play_on(seed: u64, tell: bool, count: &mut Count, differ: &mut Vec<String>, s
             if tell {
                 println!("   {}: {}", o.words, if fields.is_empty() { "alike".into() } else { format!("{fields:?}\n      phase {:?}\n      here  {:?}", seen.there, seen.here) });
                 if !fields.is_empty() && std::env::var("CHANGES").is_ok() {
+                    println!("      {}", pair::apart(&b, o).join("\n      "));
                     println!("      {}", pair::changes(&b.there, &o.action).join("\n      "));
                 }
             }
-            if !fields.is_empty() {
+            if tell && !fields.is_empty() {
+                println!("      {:?}", pair::explained(&b, &q, o, &seen, &o.words));
+            }
+            if let (false, Some(why)) = (fields.is_empty(), pair::explained(&b, &q, o, &seen, &format!("{}; {}", log.iter().rev().take(2).cloned().collect::<Vec<_>>().join("; "), o.words))) {
+                *count.entry(format!("explained, {why} | {}", fields.join(" "))).or_default() += 1;
+            } else if !fields.is_empty() {
                 // Where the budget runs out both see only a part, and not the same one.
                 let cut = [seen.there, seen.here].iter().flatten().any(|o| !o.complete);
                 *count.entry(format!("{} {}", if cut { "cut short:" } else { "DIFFERENT" }, fields.join(" "))).or_default() += 1;
