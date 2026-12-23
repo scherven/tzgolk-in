@@ -4,6 +4,12 @@
 //! on each other (what anthems, Auras, Equipment, counters and "can't block" make of
 //! a creature, and whom it may attack or block).
 //!
+//! `spells_read_the_same` goes on from such boards: seat 0 casts its hand, the same answers
+//! go to both engines, and the views are compared at every question both ask. There the
+//! engine also deals the hidden cards anew, and the view must stay as it is. Where the
+//! engines part (another question, other mana left to answer with, a rule), the board ends:
+//! each reason is counted and printed.
+//!
 //! Needs MTG_FORMAT and the card data (README). BOARDS: how many (300), BOARD (SPELL): this
 //! one alone, in words; LIST: which boards stopped with this text.
 //! `cargo test --release -p mtg-aky -j 4 --test boards -- --include-ignored --nocapture`.
@@ -306,6 +312,17 @@ impl Both {
         format!("{:?}", self.there.phase) == step && eng::seat(&self.here.engine) == owner && self.asked().is_some_and(|w| same.contains(&w))
     }
 
+    /// The engine deals the hidden cards anew: the view stays as it is. Whether the other
+    /// hand is another one.
+    fn hides(&self, seen: &View, seed: u64) -> Result<bool, String> {
+        let mut world = self.here.clone();
+        world.engine = self.here.engine.deal(antikythera_core::ids::PlayerId(seen.me), seed).map_err(|e| format!("{e:?}"))?;
+        let again = from_aky::read(&world, seen.ask.waiting, seen.options.clone(), &self.p.deck(seen.me));
+        let other = again.opp_hand != seen.opp_hand;
+        let again = View { opp_hand: seen.opp_hand.clone(), ..again };
+        if again == *seen { Ok(other) } else { Err(format!("{:?}", diff(seen, &again))) }
+    }
+
     /// Where the views differ because the games do: what is known of it.
     fn rules(&self, last: &str) -> Option<&'static str> {
         let s = eng::shown(&self.here.engine);
@@ -476,6 +493,9 @@ fn cast(cards: &Cards, seed: u64, met: &mut BTreeMap<String, u32>) -> Result<(),
         }
         let v = b.compare(None).map_err(|e| if let (Stop::Wrong(_), Some(why)) = (&e, b.rules(&last)) { Stop::Other(why.into()) } else if let Stop::Wrong(mut d) = e { d.insert(0, format!("after {last}")); Stop::Wrong(d) } else { e })?;
         *met.entry(format!("{:?}", v.ask.waiting)).or_default() += 1;
+        if b.hides(&v, seed).map_err(|d| Stop::Wrong(vec![format!("after {last}, another deal shows: {d}")]))? {
+            *met.entry("(dealt again, with another hand)".into()).or_default() += 1;
+        }
         if std::mem::take(&mut b.lands) > 0 {
             *met.entry("(other lands tapped)".into()).or_default() += 1;
         }
@@ -535,7 +555,7 @@ fn spells_read_the_same() {
     });
     let (stops, wrong, met) = (stops.into_inner().unwrap(), wrong.into_inner().unwrap(), met.into_inner().unwrap());
     stops.iter().for_each(|(k, n)| println!("{n:6}  {k}"));
-    println!("{} views compared: {met:?}", met.values().sum::<u32>());
+    println!("{} views compared: {met:?}", met.iter().filter(|(k, _)| !k.starts_with('(')).map(|(_, n)| n).sum::<u32>());
     assert!(wrong.is_empty(), "{} of {} boards differ\n{}", wrong.len(), to - from, wrong.join("\n"));
 }
 

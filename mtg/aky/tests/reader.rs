@@ -7,6 +7,7 @@ use mtg_aky::differences::{agreed, Difference};
 use mtg_aky::layer::{Layer, Numbers};
 use mtg_aky::support::{diff, pair, placed, placed_there, positions, Position};
 use mtg_aky::view::View;
+use mtg_aky::waiting::Waiting;
 use mtg_aky::{eng, from_aky, from_phase};
 
 mod walk;
@@ -32,7 +33,7 @@ fn compare(p: &Position) -> Result<Vec<String>, String> {
 }
 
 #[test]
-#[ignore = "W1: needs the reader, both set-ups, MTG_FORMAT and the card data"]
+#[ignore = "W3: needs the layer's questions and options, MTG_FORMAT and the card data"]
 fn both_engines_give_the_same_view() {
     let mut wrong = Vec::new();
     let list: Vec<Position> = positions().into_iter().filter(|p| p.only_here.is_none()).collect();
@@ -50,7 +51,7 @@ fn both_engines_give_the_same_view() {
 /// the same but for `opp_hand`. And the hidden cards do change, else this shows
 /// nothing.
 #[test]
-#[ignore = "W1: needs the reader and `Engine::deal`"]
+#[ignore = "W3: needs the layer and `Layer::deal`"]
 fn a_view_holds_nothing_hidden() {
     let mut changed = 0;
     for p in positions() {
@@ -133,4 +134,32 @@ fn the_reader_alone_sees_what_phase_shows() {
     }
     println!("{} of {} positions equal", list.len() - wrong.len(), list.len());
     assert!(wrong.is_empty(), "{} of {} positions differ\n{}", wrong.len(), list.len(), wrong.join("\n"));
+}
+
+/// `a_view_holds_nothing_hidden` without the layer: the engine deals other hidden cards at
+/// the question of each position, and the reader sees nothing of it.
+#[test]
+#[ignore = "needs MTG_FORMAT and the card data"]
+fn the_reader_alone_sees_nothing_hidden() {
+    let (mut changed, mut dealt) = (0, 0);
+    for p in positions() {
+        let fail = |e: String| -> ! { panic!("{}: {e}", p.name) };
+        let mut engine = p.engine(&mtg_aky::cards::cards().pool).unwrap_or_else(|e| fail(e));
+        walk::go(&p, &mut engine).unwrap_or_else(|e| fail(e));
+        let seat = eng::seat(&engine).expect("a question");
+        let deck = p.deck(seat);
+        // The question's name is the layer's: what the rest shows doesn't hang on it.
+        let see = |engine| from_aky::read(&Layer::new(engine), Waiting::Priority, Vec::new(), &deck);
+        let seen = see(engine.clone());
+        for seed in 0..5 {
+            let world = engine.deal(antikythera_core::ids::PlayerId(seat), seed).unwrap_or_else(|e| fail(format!("{e:?}")));
+            let mut again = see(world);
+            dealt += 1;
+            changed += u32::from(again.opp_hand != seen.opp_hand);
+            again.opp_hand.clone_from(&seen.opp_hand);
+            assert!(again == seen, "{} seed {seed}: {:?}", p.name, diff(&seen, &again));
+        }
+    }
+    println!("{dealt} worlds, another hand in {changed}");
+    assert!(changed > 0, "no world had another hand: nothing was dealt");
 }
