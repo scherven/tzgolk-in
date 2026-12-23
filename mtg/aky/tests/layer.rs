@@ -319,6 +319,17 @@ fn an_ability_given_to_a_card_in_the_hand() {
     assert!(acts(&l).iter().any(|a| matches!(a, Act::Activate { source, .. } if name(&l, *source) == "Forest")), "{:?}", acts(&l));
 }
 
+/// Every type of either side is there, a token's too; a changeling, which has them all,
+/// counts for the one it is printed with.
+#[test]
+fn creature_types_of_both_sides_and_of_tokens() {
+    let mine = ["Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Llanowar Elves", "Healer's Hawk", "Walking Corpse"];
+    let l = at(side(&["Dragon Fodder", "Banner of Kinship"], &mine), side(&[], &["Woodland Changeling", "Runeclaw Bear"]),
+        vec![Do::Cast("Dragon Fodder".into()), Do::Resolve, Do::Cast("Banner of Kinship".into()), Do::Resolve]);
+    let names: Vec<_> = acts(&l).into_iter().map(|a| if let Act::Named(t) = a { t.0 } else { panic!("{a:?}") }).collect();
+    assert_eq!(names, ["Bear", "Bird", "Druid", "Elf", "Goblin", "Shapeshifter", "Zombie"]);
+}
+
 /// Who chooses for another chooses from the other's types: "my deck" is the deck of the
 /// player whose card it is.
 #[test]
