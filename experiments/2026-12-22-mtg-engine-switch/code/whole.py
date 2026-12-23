@@ -35,9 +35,11 @@ def run(workers):
 line = lambda f: [json.loads(l) for l in f.read_text().splitlines() if l.startswith("{")][-1]
 
 def report():
-    s = [line(f) for f in sorted(W.glob("sound-*.json"))]
+    # A part whose check found something to report counts too, and its games are named below.
+    s = [line(f) for f in sorted([*W.glob("sound-*.json"), *W.glob("sound-*.failed")])]
     print(f"sound: {len(s)} parts, " + ", ".join(f"{k} {sum(d[k] for d in s)}" for k in ("games", "decisions", "failed", "refused", "repaired", "games_unnamed")), "cut off", sum(len(d["cut_off"]) for d in s))
-    print("failed parts:", [f.name for f in W.glob("*.failed")])
+    for f in sorted(W.glob("*.failed")):
+        print("failed part:", f.name, *sorted({l.strip()[:400] for l in f.read_text().splitlines() if l.startswith("game ")}), sep="\n  ")
     for n in PAIRS:
         side = {}
         for e in ("aky", "phase"):
