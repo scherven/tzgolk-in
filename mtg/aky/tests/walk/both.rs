@@ -11,7 +11,7 @@ use mtg_aky::cards::cards;
 use mtg_aky::differences::agreed;
 use mtg_aky::layer::{Layer, Numbers};
 use mtg_aky::support::{diff, pair, placed, placed_there, Do, More, Position};
-use mtg_aky::view::{Id, Obj, Types, View, Zone};
+use mtg_aky::view::{Id, Keys, Obj, Step, Types, View, Zone};
 use mtg_aky::waiting::Waiting;
 use mtg_aky::{eng, from_aky, from_phase};
 use mtg_room::puzzle::{Card, Side};
@@ -235,7 +235,8 @@ impl Both {
         if treasures(&wanted) != treasures(&ours) {
             return Err(Stop::Other("a Treasure spent in one of them".into()));
         }
-        let many = ours.objs.iter().any(|o| o.tapped && matches!(o.name.text, "Bloom Tender" | "Elvish Archdruid"));
+        // What it made may be spent after it has died.
+        let many = ours.objs.iter().any(|o| (o.tapped || o.zone == Zone::Graveyard) && matches!(o.name.text, "Bloom Tender" | "Elvish Archdruid"));
         let (mut other, mut which, mut seen) = (0i32, Vec::new(), Vec::new());
         // A token has another number here, but the same place.
         let same = wanted.objs.len() == ours.objs.len();
@@ -279,10 +280,11 @@ impl Both {
             if library.len() != q.library.len() && q.library.iter().chain(&q.graveyard).any(|&o| s.name_of(o) == "Progenitus") {
                 return Err(Stop::Other("rules: Progenitus milled by Sphinx's Tutelage: phase counts it, and goes on".into()));
             }
-            // Sphinx's Tutelage goes on while the two cards have a color in common.
+            // Sphinx's Tutelage goes on while the two cards have a color in common, Consuming
+            // Aberration until there is a land.
             let grave = |l: &mut dyn Iterator<Item = u32>| ascending(l);
             let all = (grave(&mut p.library.iter().chain(&p.graveyard).map(|o| o.0 as u32)), grave(&mut own(&q.library).into_iter().chain(own(&q.graveyard))));
-            if library.len() != q.library.len() && all.0 == all.1 && s.battlefield.iter().any(|&o| s.name_of(o) == "Sphinx's Tutelage") {
+            if library.len() != q.library.len() && all.0 == all.1 && s.battlefield.iter().any(|&o| matches!(s.name_of(o), "Sphinx's Tutelage" | "Consuming Aberration")) {
                 return Err(Stop::Other("other cards milled from a library just shuffled".into()));
             }
         }
@@ -532,6 +534,23 @@ fn known(wrong: &[String], theirs: &View, ours: &View) -> Option<&'static str> {
         if six && only(&|w| w.contains(&format!("]({n}).")) || w.contains(".order[")) {
             return Some("threshold: phase counts a token on its way through the graveyard as the seventh card, and goes on doing so");
         }
+    }
+    // Elenda gets +1/+1 while her player has more life than at the start.
+    let elenda = |o: &Obj| o.name.text == "Legitimate Businessperson" && ours.players[usize::from(o.controller)].life > 20 && theirs.obj(o.id).is_some_and(|t| (t.power, t.toughness) == (o.power + 1, o.toughness + 1));
+    if ours.objs.iter().any(elenda) && only(&|w| w.contains("(Legitimate Businessperson).") || w.contains(".order")) {
+        return Some("Witness Protection: phase goes on giving Elenda, Saint of Dusk what her player's life gave her");
+    }
+    if has(ours, "Slumbering Cerberus") && only(&|w| w.contains("(Slumbering Cerberus).counters: ")) {
+        return Some("Slumbering Cerberus: phase takes a stun counter off as it untaps, though it isn't tapped");
+    }
+    let moon = |o: &Obj| matches!(o.name.text, "Gnarlid Colony" | "Inspiring Paladin") && o.zone == Zone::Battlefield && !o.is(Types::CREATURE);
+    if has(ours, "Imprisoned in the Moon") && ours.objs.iter().any(moon) && only(&|w| w.contains(").keys")) {
+        return Some("Imprisoned in the Moon: phase goes on giving what Gnarlid Colony or Inspiring Paladin gave");
+    }
+    // Asked for in engine-requests.md; to go when it is there.
+    let first = |o: &Obj| o.zone == Zone::Battlefield && o.controller != ours.active && o.keys.has(Keys::FIRST_STRIKE);
+    if ours.step == Step::CombatDamage && theirs.step == Step::CombatDamage && ours.objs.iter().any(first) && only(&|w| w.contains("].life: ")) {
+        return Some("a blocker with first strike whose attacker has left combat: ours has no first-strike damage step for it");
     }
     if has(ours, "Legitimate Businessperson") && only(&|w| w.contains(").keys")) {
         return Some("Witness Protection: phase goes on giving what Gnarlid Colony gave, ours leaves Skyknight Squire the flying it gives itself");
