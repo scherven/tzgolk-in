@@ -21,7 +21,7 @@ python3 -I $D/diff.py one $N/round0 12         # small position 12 ("position 12
 python3 -I $D/diff.py show $N/round0/pos.jsonl 1756   # the whole original position ("id 1756")
 ```
 
-Options of `run`: `--cards FILE` (another list of card names, one a line: other sets), `--focus "NAME"` (this card in every position), `--rounds 0` (no shrinking), `--each K` (shrink K examples of each kind), `--threads`. `PHASE_PLAY` and `AKY_PLAY` name other builds of the programs, to compare two versions.
+Options of `run`: `--cards FILE` (another list of card names, one a line: other sets), `--focus "NAME"` (this card in every position), `--rounds 0` (no shrinking), `--long` (three to five stages one after another, so that a state made in one is played on in the next), `--each K` (shrink K examples of each kind; 4), `--threads`. `PHASE_PLAY` and `AKY_PLAY` name other builds of the programs, to compare two versions.
 
 Results in the folder: `report.md`, `diff.jsonl` (every difference), `small.jsonl` (shrunk), `pos.jsonl`, `lead.jsonl`. Each step writes its files when done; a stopped run is started again with the same seed and gives the same positions.
 
@@ -33,7 +33,7 @@ Results in the folder: `report.md`, `diff.jsonl` (every difference), `small.json
    - `respond`: an option, and the opponent answers with each thing he can do.
    - `combat`: two attacks, up to three sets of blocks (double blocks too), all splits of damage, and in most a trick by one player in one step.
    - `pass`: the whole next turn up to its main phase, in most with a trick in the end step, upkeep, draw step or main phase.
-3. `aky-play` takes the same ways, tries all choices, and compares. Also compared: the plays offered, and who can attack or block what.
+3. `aky-play` takes the same ways, tries all choices, and compares. Up to 12 states that look the same as the end position are tried as the start of the next stage (`SAME_TEXT`): what differs in them doesn't show in the text. Also compared: the plays offered, and who can attack or block what.
 4. `diff.py` keeps one example for each kind of difference, makes it as small as it can (all examples side by side, one batch a round) and groups them.
 
 An end position is one line: step, life, hands, graveyards, libraries (count, hash, top three), exile, untapped mana sources, and every permanent with controller, types, colours, P/T, tapped, damage, counters, keywords, host.
@@ -41,11 +41,12 @@ An end position is one line: step, life, hands, graveyards, libraries (count, ha
 ## Classes
 
 - `only in P`, `only in A`, `both differ`, `option only in A/P`: to be judged.
+- `paid amount differs`: the end positions are the same but for how many mana sources are left. Left out where a source makes several mana or turns into something else (`MANY` in `aky/src/main.rs`).
 - `aky problem: not offered`: the trick of phase isn't possible in A. Goes with an `option only in P`.
 - `start differs`: the setup or a static ability.
 - Counted, not looked at further:
   - `phase lists some`: phase leaves out choices on purpose (surveil, scry, divided damage, big damage splits). A real fault of A in such a play is hidden if everything phase has is also in A.
-  - `payment only`: the engines tapped different lands or creatures for mana. Only that differs. A wrong cost could hide here: only when a source other than a basic land is on the field.
+  - `payment only`: the engines tapped different lands or creatures for mana. Only that differs. A different number of sources used is `paid amount differs`.
   - `random cards only`, `random, not compared`: after a shuffle.
   - `search cut short in A`, `damage split, A offers one`: over 60,000 steps; over 512 splits.
 
@@ -56,6 +57,7 @@ An end position is one line: step, life, hands, graveyards, libraries (count, ha
 - Not compared: the stack, mana in the pool, effects that show only later (unless a later stage meets them), keywords outside the 13 in the list, protection, who saw what.
 - Later stages start only from end positions that both engines have.
 - An option is known by its name ("activate X"): a missing second ability of X shows only in the end positions.
-- Only cards both engines have. `skip.txt`: cards left out.
-- `known.txt` hides everything of that kind the card does. Take a line out when the fault is fixed.
+- Only cards both engines have. `skip.txt`: cards left out (none now).
+- `known.txt`: `KIND | TEXT | CARDS`. A line hides everything of its kind with TEXT in the play or the difference; with CARDS only if the shrunk position holds all of them. A real fault of A in such a position stays hidden. Take a line out when the fault is fixed. Reasons: `notes/rules/phase-faults.md`.
+- Two permanents that look the same are one choice, unless a spell aims at one, one is in combat, or they wear Auras or Equipment of different players or in different number.
 - Setup: phase counts what the setup did as done this turn, so `phase_play` clears those histories; Auras keep their place's timestamp; creatures sized by graveyards get graveyards.

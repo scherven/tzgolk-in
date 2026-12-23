@@ -223,12 +223,12 @@ def cards_of(p):
     return out
 
 def ignored(f):
-    """Lines "TEXT" or "KIND | TEXT" (see known)."""
+    """Lines "TEXT", "KIND | TEXT" or "KIND | TEXT | CARDS" (see known)."""
     if not f: return []
     out = []
     for l in open(f):
         l = l.split('#')[0].strip()
-        if l: out.append(tuple(x.strip() for x in l.split('|', 1)) if '|' in l else ('', l))
+        if l: out.append(tuple(x.strip() for x in l.split('|', 2)) if '|' in l else ('', l))
     return out
 
 def describe(p):
@@ -241,10 +241,11 @@ def describe(p):
         out.append(f"P{k}{' (active)' if k == act else ''} life {s['life']}; field: {', '.join(rest) or '-'}; lands: {', '.join(f'{n} {l}' for l, n in lands.items()) or '-'}; hand: {', '.join(s['hand']) or '-'}; graveyard: {', '.join(s['graveyard']) or '-'}; library: {lib}")
     return out
 
-def known(d, ign):
-    """The first line of --ignore that a difference fits: "KIND | TEXT", KIND the start of its class, TEXT in its play or facts."""
-    t = d['label'] + ' ' + ' '.join(d.get('a', []) + d.get('p', []))
-    return next((i for i in ign if d['what'].startswith(i[0]) and i[1] in t), None)
+def known(d, ign, pos=None):
+    """The first line of --ignore that a difference fits: "KIND | TEXT", KIND the start of its class, TEXT in its play, facts or kinds of choice.
+    "KIND | TEXT | CARDS": also all of these cards (with ";" between) are in the shrunk position. Asked only for shrunk ones: a large position holds them by chance."""
+    t = ' '.join([d['label']] + d.get('kinds', []) + d.get('a', []) + d.get('p', []))
+    return next((i for i in ign if d['what'].startswith(i[0]) and i[1] in t and (len(i) < 3 or pos and {x.strip() for x in i[2].split(';')} <= set(cards_of(pos)))), None)
 
 def report(small, out, ignore, head):
     groups = collections.defaultdict(list)
@@ -263,7 +264,7 @@ def report(small, out, ignore, head):
         t += [f'- A: {x}' for x in d.get('a', [])[:6]] + [f'- P: {x}' for x in d.get('p', [])[:6]]
         if 'na' in d: t.append(f"- end positions: {d['common']} shared, {d['na']} only in A, {d['np']} only in P")
         body = '\n'.join(t)
-        hit = known(d, ign)
+        hit = known(d, ign, v['pos'])
         if hit: skipped[' | '.join(hit)] += n; continue
         shown += 1
         lines += [body, '']
@@ -288,8 +289,8 @@ def main():
         sys.argv[1:] = ['show', os.path.join(d, 'one.jsonl'), str(x['pos']['id'])]
         return main()
     a = argparse.ArgumentParser(); a.add_argument('what'); a.add_argument('dir'); a.add_argument('n', type=int, nargs='?'); a.add_argument('seed', type=int, nargs='?')
-    a.add_argument('--threads', type=int, default=4); a.add_argument('--cards', default=generate.CARDS); a.add_argument('--skip'); a.add_argument('--ignore'); a.add_argument('--focus')
-    a.add_argument('--each', type=int, default=1); a.add_argument('--rounds', type=int, default=12)
+    a.add_argument('--threads', type=int, default=4); a.add_argument('--cards', default=generate.CARDS); a.add_argument('--skip'); a.add_argument('--ignore'); a.add_argument('--focus'); a.add_argument('--long', action='store_true')
+    a.add_argument('--each', type=int, default=4); a.add_argument('--rounds', type=int, default=12)
     a = a.parse_args()
     J = lambda f: os.path.join(a.dir, f)
     if a.what == 'report':
@@ -297,7 +298,7 @@ def main():
         return report(read(J('small.jsonl')), J('report.md'), a.ignore, head)
     os.makedirs(a.dir, exist_ok=True)
     cards, by = generate.pool(a.cards, a.skip)
-    pos = [generate.position(generate.random.Random(f'{a.seed} {i}'), i, cards, by, focus=a.focus) for i in range(a.n)]
+    pos = [generate.position(generate.random.Random(f'{a.seed} {i}'), i, cards, by, focus=a.focus, long=a.long) for i in range(a.n)]
     t0 = time.time()
     d = both(pos, J(''), a.threads)
     t1 = time.time()

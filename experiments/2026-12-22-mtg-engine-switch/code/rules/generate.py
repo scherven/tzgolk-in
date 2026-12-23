@@ -34,7 +34,7 @@ class Card:
         s.instant = 'Instant' in s.types or bool(re.search(r'(^|\n)Flash\b', s.text))
         s.loyal = 'Planeswalker' in s.types
 
-def position(r, i, cards, by, basics_only=False, focus=None):
+def position(r, i, cards, by, basics_only=False, focus=None, long=False):
     pool = [c for c in cards if c.name not in BASICS]
     spells = [c for c in pool if 'Land' not in c.types]
     lands = [c for c in pool if 'Land' in c.types]
@@ -108,6 +108,8 @@ def position(r, i, cards, by, basics_only=False, focus=None):
     # In some positions a shuffle changes nothing: every library card is the same.
     if r.random() < .35:
         for s in sides: s['library'] = [r.choice(s['library'])] * len(s['library'])
+        # A library of Progenitus only: phase mills it with Sphinx's Tutelage for ever.
+        for s in sides: s['library'] = ['Forest' if n == 'Progenitus' else n for n in s['library']]
     for k in range(2):
         for p in sides[k]['board']:
             if 'host' in p:
@@ -120,6 +122,11 @@ def position(r, i, cards, by, basics_only=False, focus=None):
     play = {'kind': 'play'}
     stages = ([play] if x < .2 else [play, play] if x < .32 else [play, combat] if x < .47 else [combat] if x < .6 else [combat, play] if x < .67 else [{'kind': 'respond'}] if x < .77
               else [turn] if x < .85 else [play, turn] if x < .92 else [turn, combat] if x < .96 else [combat, turn])
+    if long:
+        # Three to five stages one after another: what an earlier play leaves behind (until end of turn, this turn, counted) meets later ones.
+        fight = lambda: {'kind': 'combat', 'trick': r.choice([None, ['attackers', r.randrange(2)], ['blockers', r.randrange(2)], ['begin', r.randrange(2)]])}
+        one = lambda: r.choice([play, play, play, {'kind': 'respond'}, fight(), {'kind': 'pass', 'trick': r.choice([None, ['end', 1 - active], ['upkeep', r.randrange(2)], ['main1', r.randrange(2)]])}])
+        stages = [dict(play)] + [dict(one()) for _ in range(r.randint(2, 4))]
     mana = sorted({p['name'] for s in sides for p in s['board'] if p['name'] in by and by[p['name']].mana} | {n for s in sides for z in ('hand', 'library', 'graveyard') for n in s[z] if n in by and by[n].mana})
     return {'id': i, 'seed': r.getrandbits(40), 'focus': c.name, 'active': active, 'turn': 6 + active, 'players': sides, 'stages': stages, 'mana': mana, 'keep': 2}
 
@@ -131,9 +138,9 @@ def pool(cards_file=CARDS, skip=None):
 
 if __name__ == '__main__':
     a = argparse.ArgumentParser(); a.add_argument('out'); a.add_argument('n', type=int); a.add_argument('seed', type=int)
-    a.add_argument('--cards', default=CARDS); a.add_argument('--skip'); a.add_argument('--focus')
+    a.add_argument('--cards', default=CARDS); a.add_argument('--skip'); a.add_argument('--focus'); a.add_argument('--long', action='store_true')
     a = a.parse_args()
     cards, by = pool(a.cards, a.skip)
     with open(a.out, 'w') as f:
         for i in range(a.n):
-            f.write(json.dumps(position(random.Random(f'{a.seed} {i}'), i, cards, by, focus=a.focus)) + '\n')
+            f.write(json.dumps(position(random.Random(f'{a.seed} {i}'), i, cards, by, focus=a.focus, long=a.long)) + '\n')

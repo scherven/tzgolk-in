@@ -176,6 +176,11 @@ fn text(s: &GameState, id: ObjectId, full: bool) -> String {
             t += &format!(" [{}]", k.into_iter().collect::<Vec<_>>().join(","));
         }
     }
+    for c in &o.chosen_attributes {
+        if let engine::types::ability::ChosenAttribute::Color(k) = c {
+            t += &format!(" chose {k:?}");
+        }
+    }
     if let Some(engine::types::object_data::AttachTarget::Object(h)) = o.attached_to {
         t += &format!(" on {}", s.objects.get(&h).map_or(String::from("gone"), |h| format!("{}{}", h.controller.0, h.name)));
     }
@@ -183,7 +188,8 @@ fn text(s: &GameState, id: ObjectId, full: bool) -> String {
 }
 
 /// Replaces "ObjectId(7)" by what object 7 is, so that equal options have equal text.
-fn canon(s: &GameState, a: &GameAction) -> String {
+/// `busy`: what is going on (the question, stack, combat). Two equal tokens aren't the same choice if a spell aims at one of them.
+fn canon(s: &GameState, a: &GameAction, busy: &str) -> String {
     let d = format!("{a:?}");
     let mut out = String::with_capacity(d.len());
     let mut rest = d.as_str();
@@ -191,7 +197,13 @@ fn canon(s: &GameState, a: &GameAction) -> String {
         out += &rest[..i];
         let tail = &rest[i + 9..];
         let end = tail.find(')').unwrap_or(0);
-        out += &tail[..end].parse::<u64>().map_or("?".into(), |n| text(s, ObjectId(n), true));
+        out += &tail[..end].parse::<u64>().map_or("?".into(), |n| {
+            let mut worn: Vec<u8> = s.battlefield.iter().filter_map(|o| s.objects.get(o)).filter(|o| matches!(o.attached_to, Some(engine::types::object_data::AttachTarget::Object(h)) if h == ObjectId(n))).map(|o| o.controller.0).collect();
+            worn.sort_unstable();
+            // Whom it blocks: two equal blockers of different attackers aren't the same choice.
+            let role = s.combat.as_ref().and_then(|c| c.blocker_to_attacker.get(&ObjectId(n))).map_or(String::new(), |a| format!(" blocks {:?}", a.iter().map(|x| x.0).collect::<Vec<_>>()));
+            format!("{}{role} worn{worn:?} in{}", text(s, ObjectId(n), true), busy.matches(&format!("ObjectId({n})")).count())
+        });
         rest = &tail[(end + 1).min(tail.len())..];
     }
     out + rest
@@ -531,13 +543,14 @@ fn walk(p: &Plan, w: &mut Out, mut s: GameState, mut done: bool, kinds: &BTreeSe
                 let mut seen = BTreeSet::new();
                 let mut a: Vec<(u64, GameAction)> = Vec::new();
                 let all = splits(&s);
+                let busy = format!("{d}{:?}{:?}", s.stack, s.combat);
                 let width = if all.is_some() { SPLITS } else { WIDTH };
                 w.few |= all.is_none() && matches!(s.waiting_for, WaitingFor::AssignCombatDamage { .. });
                 for x in all.unwrap_or_else(|| legal_actions(&s)) {
                     if matches!(x, GameAction::CancelCast) {
                         continue;
                     }
-                    let c = canon(&s, &x);
+                    let c = canon(&s, &x, &busy);
                     let h = hash(p.seed, &c);
                     if seen.insert(c) {
                         a.push((h, x));

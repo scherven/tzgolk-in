@@ -1,2 +1,1 @@
-# Not in Antikythera yet: no position can hold it.
-Temporal Manipulation
+# Cards no position may hold, one a line (none since Antikythera has Temporal Manipulation).

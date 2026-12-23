@@ -5,7 +5,7 @@ use antikythera_core::decision::{Choice, Decision, DecisionKind, StepResult};
 use antikythera_core::engine::{Engine, PlayerSetup, Setup, SetupPermanent};
 use antikythera_core::ids::{ObjId, PlayerId};
 use antikythera_core::mana::Color;
-use antikythera_core::state::{GameResult, GameState, ObjKind, Target, Zone};
+use antikythera_core::state::{Chosen, GameResult, GameState, ObjKind, Target, Zone};
 use antikythera_core::turn::Step;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -146,6 +146,9 @@ fn text(s: &GameState, id: ObjId, full: bool) -> String {
             t += &format!(" [{}]", k.into_iter().collect::<Vec<_>>().join(","));
         }
     }
+    if let Chosen::Color(k) = o.chosen {
+        t += &format!(" chose {k:?}");
+    }
     if let Some(h) = o.attached_to {
         t += &format!(" on {}", s.obj(h).map_or(String::from("gone"), |x| format!("{}{}", x.controller.0, s.name_of(h))));
     }
@@ -162,7 +165,18 @@ fn canon(s: &GameState, c: &Choice) -> String {
         let tail = &rest[i + 6..];
         let end = tail.find(')').unwrap_or(0);
         let id = ids_in(s).find(|x| format!("{x:?}").as_str() == &rest[i..i + 6 + end + 1]);
-        out += &id.map_or("?".into(), |x| text(s, x, true));
+        out += &id.map_or("?".into(), |x| {
+            // Two equal tokens aren't the same choice if a spell already aims at one of them, an ability is one's own, or one is in combat.
+            let aimed = s.stack.iter().filter(|o| s.obj(**o).is_some_and(|o| o.targets.contains(&Target::Object(x)) || o.ability.is_some_and(|a| a.source == x))).count();
+            let role = s.combat.as_ref().map_or(String::new(), |c| match c.attackers.iter().find(|a| a.id == x) {
+                Some(a) => format!(" attacks {:?}{}{}", a.attacking, a.blocked, a.blockers.len()),
+                None => c.attackers.iter().filter(|a| a.blockers.contains(&x)).map(|a| format!(" blocks {:?}", a.id)).collect(),
+            });
+            // What it wears, by who controls each.
+            let mut worn: Vec<u8> = s.battlefield.iter().filter_map(|o| s.obj(*o)).filter(|o| o.attached_to == Some(x)).map(|o| o.controller.0).collect();
+            worn.sort_unstable();
+            format!("{}{role} worn{worn:?}{}", text(s, x, true), if aimed > 0 { format!(" aimed{aimed}") } else { String::new() })
+        });
         rest = &tail[(end + 1).min(tail.len())..];
     }
     out + rest
@@ -294,7 +308,8 @@ struct Out {
     nodes: usize,
     cut: bool,
     leaves: BTreeMap<String, BTreeSet<String>>,
-    states: HashMap<String, Engine>,
+    /// Ways to the same text may differ in what it doesn't show (which card got flashback, which one may be played from exile).
+    states: HashMap<String, Vec<Engine>>,
     problems: BTreeSet<String>,
     found: BTreeSet<String>,
     /// How many ways led to the place looked at.
@@ -446,8 +461,8 @@ fn walk(p: &Plan, w: &mut Out, mut e: Engine, mut done: bool, kinds: &BTreeSet<S
                 };
                 if end {
                     let l = leaf(s, None, p.rng, p.mana);
-                    if p.wanted.contains(&l) && !w.states.contains_key(&l) {
-                        w.states.insert(l.clone(), e.clone());
+                    if p.wanted.contains(&l) && w.states.get(&l).is_none_or(|v| v.len() < SAME_TEXT) {
+                        w.states.entry(l.clone()).or_default().push(e.clone());
                     }
                     w.leaves.entry(l).or_default().extend(kinds);
                     return;
@@ -476,6 +491,9 @@ fn walk(p: &Plan, w: &mut Out, mut e: Engine, mut done: bool, kinds: &BTreeSet<S
                     for (a, t) in p.attack {
                         let Some(id) = pick(s, &ids, &used, a) else { continue };
                         used.insert(id);
+                        // What it was to attack is gone: it stays at home, as in phase_play.
+                        let foe = PlayerId(1 - s.active_player.0);
+                        if !t.starts_with("player") && !s.permanents_of(foe).into_iter().any(|o| s.name_of(o) == t.as_str() && s.characteristics(o).is_some_and(|c| c.is_planeswalker())) { continue }
                         want.push((id, t.clone()));
                     }
                 }
@@ -658,6 +676,13 @@ fn unpaid(l: &str, mana: &[String], any: bool) -> String {
     }
     v.join(" | ") + " | board " + &board(field)
 }
+/// `unpaid`, but with how many sources are untapped.
+fn paid(l: &str, mana: &[String]) -> String {
+    let m: Vec<&str> = l.split(" | ").filter(|f| f.starts_with("mana")).collect();
+    format!("{} | {}", unpaid(l, mana, true), m.join(" | "))
+}
+/// Sources of more than one mana, or a card that takes a tapped or an untapped one away: how many are tapped depends on which.
+const MANY: [&str; 6] = ["Paradise Druid", "Giada, Font of Hope", "Mischievous Pup", "Soulstone Sanctuary", "Bloom Tender", "Elvish Archdruid"];
 /// Without the cards a shuffle may have changed.
 fn undrawn(l: &str) -> String {
     l.split(" | ").filter(|f| !["hand", "lib", "grave", "exile"].iter().any(|k| f.starts_with(k))).collect::<Vec<_>>().join(" | ")
@@ -667,6 +692,9 @@ fn undrawn(l: &str) -> String {
 const FEWER: [&str; 9] = ["AssignCombatDamage", "Divide", "Surveil", "Scry", "OrderTriggers", "ChooseX", "Discard", "ChooseReplacement", "Edict"];
 
 type Diff = serde_json::Value;
+
+/// States with the same text tried as the start of a later stage: the one that agrees best with phase counts.
+const SAME_TEXT: usize = 12;
 
 /// Later stages followed, and those that couldn't be because their start differs (mostly by which lands paid).
 static LATER: AtomicUsize = AtomicUsize::new(0);
@@ -688,7 +716,7 @@ fn compare_edge(lead: &Edge, w: &Out, mana: &[String], uniform: bool, base: &ser
     // On some ways the one who wanted to do it is gone.
     let gone = |v: &BTreeSet<String>| v.iter().all(|p| p.starts_with("not offered"));
     if !gone(&w.problems) || w.leaves.is_empty() && !w.problems.is_empty() && !lead.leaves.is_empty() {
-        push("aky problem", serde_json::json!({"a": w.problems}));
+        push(if w.cut { "search cut short in A" } else { "aky problem" }, serde_json::json!({"a": w.problems, "kinds": []}));
         return;
     }
     let random = lead.leaves.keys().chain(w.leaves.keys()).any(|l| l.contains('~'));
@@ -719,6 +747,16 @@ fn compare_edge(lead: &Edge, w: &Out, mana: &[String], uniform: bool, base: &ser
         }
     }
     if let (Some(what), true) = (aside, same(&a, &p)) {
+        // Which source paid is no ruling, but how much was paid is: with sources of one mana each, as many are left untapped.
+        if !w.cut && !lead.cut && !random && !w.leaves.keys().chain(lead.leaves.keys()).any(|l| MANY.iter().any(|m| l.contains(m))) {
+            let (x, y) = (blurred(&w.leaves, &|l| paid(l, mana)), blurred(&lead.leaves, &|l| paid(l, mana)));
+            let (da, dp): (Vec<_>, Vec<_>) = (x.keys().filter(|l| !y.contains_key(*l)).collect(), y.keys().filter(|l| !x.contains_key(*l)).collect());
+            if !da.is_empty() || !dp.is_empty() {
+                let m = |v: &[&String]| v.iter().take(3).map(|l| l.split(" | ").filter(|f| f.starts_with("mana")).collect::<Vec<_>>().join(" ")).collect::<BTreeSet<_>>();
+                push("paid amount differs", serde_json::json!({"a": m(&da), "p": m(&dp), "kinds": []}));
+                return;
+            }
+        }
         push(what, serde_json::json!({"kinds": []}));
         return;
     }
@@ -816,17 +854,21 @@ fn one(pool: &Arc<CardPool>, p: &Pos, lead: &Lead, show: bool) -> Vec<Diff> {
         return vec![v];
     }
     let uniform = p.players.iter().all(|s| s.library.windows(2).all(|w| w[0] == w[1]));
-    let mut have: HashMap<(usize, usize, String), Engine> = HashMap::new();
+    let mut have: HashMap<(usize, usize, String), Vec<Engine>> = HashMap::new();
     let (mut later, mut lost) = (0, 0);
     for (ri, r) in lead.runs.iter().enumerate() {
-        let start = match &r.parent {
-            None => e.clone(),
+        let starts = match &r.parent {
+            None => vec![e.clone()],
             Some(k) => match have.get(k) {
                 Some(e) => { later += 1; e.clone() }
                 // Its start is an end position that differs, already told.
                 None => { lost += 1; continue }
             },
         };
+        let mut best: Option<(usize, Vec<Diff>, Vec<((usize, usize, String), Vec<Engine>)>)> = None;
+        for start in starts {
+        let mut told: Vec<Diff> = Vec::new();
+        let mut ends = Vec::new();
         let StepResult::Decision(d) = start.current().clone() else { continue };
         let s = start.state();
         let rng = s.rng.get_word_pos();
@@ -859,7 +901,7 @@ fn one(pool: &Arc<CardPool>, p: &Pos, lead: &Lead, show: bool) -> Vec<Diff> {
                 let x = match name.split_once(" after ") { Some((_, n)) => match of(n) { Some(x) => x, None => continue }, None => &none_ };
                 found(explore(plan!(&x.attack, &x.block, Some((step, *who, None)), Collect::Trick, &none), &start, None))
             };
-            compare_options(name, &got, theirs, ways, &base, &mut out);
+            compare_options(name, &got, theirs, ways, &base, &mut told);
         }
         for (ei, x) in r.edges.iter().enumerate() {
             let wanted: BTreeSet<String> = lead.runs.iter().filter_map(|r| r.parent.as_ref()).filter(|k| k.0 == ri && k.1 == ei).map(|k| k.2.clone()).collect();
@@ -886,10 +928,20 @@ fn one(pool: &Arc<CardPool>, p: &Pos, lead: &Lead, show: bool) -> Vec<Diff> {
             }
             let mut b = base.clone();
             b["label"] = x.label.clone().into();
-            compare_edge(x, &w, &p.mana, uniform, &b, &mut out);
+            compare_edge(x, &w, &p.mana, uniform, &b, &mut told);
             for (l, s) in w.states {
-                have.insert((ri, ei, l), s);
+                ends.push(((ri, ei, l), s));
             }
+        }
+        let n = told.iter().filter(|d| !matches!(d["what"].as_str(), Some("payment only" | "random cards only" | "random, not compared"))).count();
+        if best.as_ref().is_none_or(|b| n < b.0) {
+            best = Some((n, told, ends));
+        }
+        if n == 0 { break }
+        }
+        if let Some((_, told, ends)) = best {
+            out.extend(told);
+            have.extend(ends);
         }
     }
     LATER.fetch_add(later, Ordering::Relaxed);

@@ -1,28 +1,96 @@
-# Differences already judged (diff-round0.md): --ignore known.txt counts them and leaves them out.
-# KIND | TEXT: KIND is how the class begins, TEXT must be in the play or in the facts that differ.
-# A line hides everything of its kind that this card does, so take it out as soon as the fault is fixed.
-# Antikythera wrong: Drakuseth can't be one of the "other targets" of its own trigger
-only in P | Drakuseth, Maw of Flames C:R
-# Antikythera wrong: castable with the creatures of one player only
-option only in A | cast Run Away Together
+# Differences already judged: --ignore known.txt counts them and leaves them out. Reasons: notes/rules/phase-faults.md.
+# KIND | TEXT (| CARDS): KIND is how the class begins, TEXT must be in the play or in the facts that differ,
+# CARDS (";" between) must all be in the shrunk position.
+# A line hides everything of its kind that fits, so take it out as soon as the fault is fixed.
 # phase wrong: base power instead of the power it last had
 both differ | activate Heartfire Immolator
+only in P | activate Heartfire Immolator
+only in A | activate Heartfire Immolator
 # phase wrong: 8 damage to each target instead of divided
 only in P | activate Chandra, Flameshaper
 both differ | activate Chandra, Flameshaper
 # phase lists only some of the piles
 only in A | Curator of Destinies
-# Antikythera wrong: Etali's spells are cast in a fixed order
-only in P | Etali, Primal Storm C:R
-# Antikythera wrong: a creature is no longer "blocking" once its attacker is gone
-option only in P | cast Joust Through
-only in P | cast Joust Through
-aky problem | cast Joust Through
-# Not judged: one or several "loses life" when several creatures deal combat damage at once (Bloodthirsty Conqueror)
-both differ | Fiendish Panda C:WB
+only in A | hand | Curator of Destinies
+# phase doesn't cast a spell of Etali's at another one
+only in A | CastFromExile | Etali, Primal Storm
 # phase wrong: takes a stun counter off a creature that wasn't tapped
 both differ | cast Involuntary Employment
+only in P | cast Involuntary Employment
+both differ | stun= | Slumbering Cerberus
 # phase wrong: abilities taken away in the same layer still work on others (CR 613.8a)
 both differ | cast Witness Protection
-# Neither: which creatures the counters come from is not a choice in either engine
-both differ | cast Quilled Greatwurm from Graveyard
+both differ | firststrike | Witness Protection; Inspiring Paladin
+only in P | cast Imprisoned in the Moon | Inspiring Paladin
+only in P | cast Imprisoned in the Moon | Gnarlid Colony
+both differ | trample | Imprisoned in the Moon; Gnarlid Colony
+both differ | trample | Witness Protection; Gnarlid Colony
+only in P | cast Witness Protection
+start differs | [trample] | Gnarlid Colony; Witness Protection
+start differs | [trample] | Gnarlid Colony; Imprisoned in the Moon
+start differs | [firststrike] | Inspiring Paladin; Witness Protection
+start differs | Legitimate Businessperson | Dreadwing Scavenger; Witness Protection
+# phase wrong: one trigger for each creature when several deal combat damage at once (CR 510.2)
+both differ | p1p1= | Bloodthirsty Conqueror; Fiendish Panda
+both differ | p1p1= | Bloodthirsty Conqueror; Ajani's Pridemate
+both differ | p1p1= | Bloodthirsty Conqueror; Exemplar of Light
+only in P | p1p1= | Bloodthirsty Conqueror; Fiendish Panda
+only in P | p1p1= | Bloodthirsty Conqueror; Ajani's Pridemate
+only in P | p1p1= | Bloodthirsty Conqueror; Exemplar of Light
+only in A | p1p1= | Bloodthirsty Conqueror; Fiendish Panda
+only in A | p1p1= | Bloodthirsty Conqueror; Ajani's Pridemate
+only in A | p1p1= | Bloodthirsty Conqueror; Exemplar of Light
+# phase wrong: life lost for not paying doesn't trigger the Conqueror
+both differ | life | Bloodthirsty Conqueror; Perforating Artist
+# phase wrong: a sacrificed token counts as a card in the graveyard
+both differ | activate Food | Dreadwing Scavenger
+both differ | Billowing Shriekmass | Billowing Shriekmass; Rite of the Dragoncaller
+both differ | Billowing Shriekmass | Billowing Shriekmass; Fake Your Own Death
+both differ | Billowing Shriekmass | Billowing Shriekmass; Self-Reflection
+# phase wrong: activated without a legal target (the opponent has hexproof)
+option only in P | activate Midnight Snack | Crystal Barricade
+phase problem | activate Midnight Snack | Crystal Barricade
+aky problem | activate Midnight Snack | Crystal Barricade
+# phase wrong: life gained before it entered doesn't count as the first time
+both differ | Cat token | Cat Collector
+# phase wrong: the copies of tokens put in at once don't see one another enter
+only in P | life | Dazzling Angel; Self-Reflection
+# the same for the first life gained each turn
+only in P | SurveilChoice | Vanguard Seraph
+both differ | lib | Vanguard Seraph
+# phase wrong: my own creatures from the opponent's graveyard enter tapped (Authority of the Consuls)
+both differ | cast Rise of the Dark Realms | Authority of the Consuls
+both differ | cast Rise of the Dark Realms | Goblin Boarders
+# phase wrong: ward doesn't trigger for a copy of a spell
+only in P | mana | Thousand-Year Storm; Tolarian Terror
+only in A | PayOrCounter | Thousand-Year Storm; Tolarian Terror
+both differ | PayOrCounter | Thousand-Year Storm; Tolarian Terror
+# phase wrong: the legend rule doesn't offer every legendary permanent of the same name
+only in A | cast Witness Protection
+only in A | cast Embercleave | Embercleave
+# phase wrong: an Equipment that protection made fall off still gives its bonus
+both differ | Akroma's Memorial | Embercleave
+# phase wrong: Giada doesn't count for creatures put in by Rise of the Dark Realms
+both differ | cast Rise of the Dark Realms | Giada, Font of Hope
+# phase doesn't ask which creatures the counters come from
+only in A | cast Quilled Greatwurm from Graveyard
+# phase wrong: an attacker made a land by Imprisoned in the Moon still deals combat damage
+only in P | cast Imprisoned in the Moon | High Fae Trickster
+# phase wrong: damage prevented and doubled still kills
+both differ | cast Fiery Annihilation | Crystal Barricade; Twinflame Tyrant
+# Tester: which card the Sphinx gave flashback doesn't show in the text of a state
+options differ | from Graveyard | Sphinx of Forgotten Lore
+# Payment: Bloom Tender makes two or more mana, Paradise Druid loses hexproof
+both differ | mana | Bloom Tender
+both differ | hexproof | Paradise Druid
+both differ | Treasure token | Elvish Archdruid
+both differ | Treasure token | Bloom Tender
+both differ | tapped | Imprisoned in the Moon
+# Antikythera pays the cheapest of two flashback costs (KNOWN-ISSUES.md), phase asks
+paid amount | from Graveyard | Sphinx of Forgotten Lore
+# Payment: which land or creature was tapped for mana decides whether it can attack or fly on
+both differ | Soulstone Sanctuary | Soulstone Sanctuary
+both differ | cast Mischievous Pup | Imprisoned in the Moon
+only in P | cast Mischievous Pup | Imprisoned in the Moon
+only in P | cast Broken Wings | Imprisoned in the Moon
+both differ | cast Broken Wings | Imprisoned in the Moon
