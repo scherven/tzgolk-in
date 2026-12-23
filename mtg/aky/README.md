@@ -100,6 +100,7 @@ Each can start now: the others' parts are stubs with fixed signatures. If you mu
   - Speed, computer busy (load 31): 13.4 us for settle and list per question asked, **target 3 missed**. A question asked takes 4.6 steps of the engine, and nearly all of it is those; listing and naming is about a tenth. `take` 5.5 us, one step.
   - One game in 1,000 grows to thousands of tokens and takes minutes (seed 230 of the test: 14,432 steps). The time is the engine's; games need their limit.
 - Found by `check sound` and mended (W4, 23:20): an Aura that comes back when "exile ... until this leaves" ends (Cathar Commando destroys Banishing Light) is recognised by the link between the two (`asks::comes_back`), whatever ends it. phase asks the same with the Aura on the battlefield already: difference `AuraEntering`, three positions.
+- The same way: a cost of several permanents of an ability ("tap ten untapped Elves", Lathril) is `PayCost` for each of them, not only the first (`asks::pays_several`; twice in 20,000 games).
 - `Memory::doing` is new: the play last made, until the next priority; it says whose cost a question in the middle of paying is for.
 
 **W4 Game and program**: `game.rs`, `check.rs`, `bin/aky-play.rs`

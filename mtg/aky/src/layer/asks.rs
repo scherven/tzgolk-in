@@ -132,6 +132,14 @@ fn crewing(layer: &Layer) -> Option<(ObjId, Crews)> {
     crews(layer.engine.state().pool.ability(ability?)).map(|c| (source, c))
 }
 
+/// Whether the ability whose cost is being paid takes several permanents ("tap ten
+/// untapped Elves you control", Lathril): the first is named in the engine's `Activate`,
+/// each of the others is asked for.
+fn pays_several(layer: &Layer) -> bool {
+    let cost = |a| if let AbilityDef::Activated(a) = layer.engine.state().pool.ability(a) { a.cost.count > 1 && a.cost.sacrifice.is_some() } else { false };
+    layer.memory.doing.and_then(|d| d.1).is_some_and(cost)
+}
+
 /// phase's name for the engine's question. `Err`: the nearest name; the caller counts it.
 pub fn waiting(layer: &Layer, d: &Decision) -> Result<Waiting, Waiting> {
     use DecisionKind as K;
@@ -205,6 +213,9 @@ pub fn waiting(layer: &Layer, d: &Decision) -> Result<Waiting, Waiting> {
                     Some(Crews::Crew) => return Ok(Waiting::CrewVehicle),
                     Some(Crews::Saddle) => return Ok(Waiting::SaddleMount),
                     Some(Crews::Station) | None => {}
+                }
+                if pays_several(layer) {
+                    return Ok(Waiting::PayCost);
                 }
             }
             match by_card(layer, d, false) {

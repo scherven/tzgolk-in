@@ -159,6 +159,26 @@ fn a_shuffled_library_does_not_tell_either() {
     assert!(hidden >= 3, "only {hidden} of 9 would show it");
 }
 
+/// "Tap ten untapped Elves you control": one at a time, as every cost of several cards,
+/// each under the name phase has for the whole set; what needs no choice isn't asked.
+#[test]
+fn ten_elves_are_tapped_one_by_one() {
+    let board: Vec<&str> = ["Llanowar Elves"; 5].into_iter().chain(["Dwynen's Elite"; 4]).chain(["Elvish Archdruid"; 3]).chain(["Lathril, Blade of the Elves", "Forest"]).collect();
+    let mut l = at(side(&["Giant Growth"], &board), side(&[], &["Forest"]), vec![Do::Activate("Lathril, Blade of the Elves".into())]);
+    let mut asked = 0;
+    while l.waiting() == Waiting::PayCost {
+        let one = |a: &Act| matches!(a, Act::Select(c) if c.len() == 1);
+        assert!(acts(&l).iter().all(one) && l.options().len() == 12 - asked, "{:?}", acts(&l));
+        l.take(&l.options()[0].mv.clone()).expect("taken");
+        assert_eq!(l.settle(1000), Status::Ask(0));
+        asked += 1;
+    }
+    assert!((2..=10).contains(&asked), "{asked} questions");
+    assert!(l.counts.unknown.is_empty(), "{:?}", l.counts.unknown);
+    let s = mtg_aky::eng::shown(&l.engine);
+    assert_eq!(s.battlefield.iter().filter(|&&o| s.objects[o].tapped).count(), 11, "ten and Lathril");
+}
+
 /// The types of my deck and of the board, no others; the rest are counted.
 #[test]
 fn creature_types_that_matter_are_offered() {

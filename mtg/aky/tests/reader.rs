@@ -124,7 +124,10 @@ fn compare_reader(p: &Position) -> Result<Vec<String>, String> {
 #[test]
 #[ignore = "needs MTG_FORMAT and the card data"]
 fn the_reader_alone_sees_what_phase_shows() {
-    let list: Vec<Position> = positions().into_iter().filter(|p| p.only_here.is_none()).collect();
+    // The first Elf tapped is part of the engine's option to activate: without the layer,
+    // which asks for it, the engine stands a question further on, with Lathril tapped.
+    let layers = "ten Elves of twelve to tap";
+    let list: Vec<Position> = positions().into_iter().filter(|p| p.only_here.is_none() && p.name != layers).collect();
     let mut wrong = Vec::new();
     for p in &list {
         match compare_reader(p) {
