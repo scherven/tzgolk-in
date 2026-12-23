@@ -583,7 +583,10 @@ impl Compared {
         let winner = stats["winner"].as_u64();
         let share = |seat: u64| winner.map_or(0.5, |w| f64::from(u8::from(w == seat)));
         self.note("a_wins", share(a as u64));
-        self.note("starter_wins", share(stats["first"].as_u64().unwrap_or(0)));
+        let first = stats["first"].as_u64().unwrap_or(0);
+        self.note("starter_wins", share(first));
+        // On phase a player picks who starts, and by chance picks the other half the time.
+        self.note("a_starts", f64::from(u8::from(first == a as u64)));
         for k in ["turns", "decisions"] {
             self.note(k, stats[k].as_f64().unwrap_or(0.0));
         }
@@ -621,6 +624,42 @@ impl Compared {
     }
 }
 
+/// The counters of quick spells in `stats`.
+const QUICK: [&str; 5] = ["instant_own", "instant_opp", "instant_response", "flash_own", "flash_opp"];
+
+/// Casts taken back (`CancelCast`, phase alone has it), by seat, and those of quick
+/// spells: phase counts a spell when its cast begins, so one taken back and cast again
+/// counts twice, and only without these are the two engines' counts comparable.
+#[derive(Default)]
+struct TakenBack {
+    all: [u64; 2],
+    quick: [u64; 2],
+    /// The seat whose cast has begun, and its count of quick spells before.
+    casting: Option<(usize, u64)>,
+}
+
+impl TakenBack {
+    fn quick<G: Game>(g: &G, seat: usize) -> u64 {
+        let s = g.stats().expect("statistics");
+        QUICK.iter().map(|k| s[*k][seat].as_u64().unwrap_or(0)).sum()
+    }
+
+    /// At every decision, before it is made.
+    fn look<G: Game>(&mut self, g: &G, seat: usize, a: u16) {
+        let words = g.action_name(a);
+        if words.starts_with("CancelCast") {
+            self.all[seat] += 1;
+            if let Some((_, before)) = self.casting.take().filter(|c| c.0 == seat) {
+                self.quick[seat] += Self::quick(g, seat) - before;
+            }
+        } else if words.starts_with("CastSpell") {
+            self.casting = Some((seat, Self::quick(g, seat)));
+        } else if words.starts_with("PassPriority") {
+            self.casting = None;
+        }
+    }
+}
+
 fn compared<G: Asked>(given: &Given) -> (Compared, Faults) {
     let players = ["a", "b"].map(|k| player::<G>(given.text(k)));
     // phase asks these for whole declarations otherwise.
@@ -629,17 +668,23 @@ fn compared<G: Asked>(given: &Given) -> (Compared, Faults) {
     let one = |deal: u64| {
         let a = (deal % 2) as usize;
         let seats = if a == 0 { [&players[0], &players[1]] } else { [&players[1], &players[0]] };
-        let mut kinds: BTreeMap<String, Kind> = BTreeMap::new();
-        let g = whole(deal, seats, seats.map(mode), &mut |g: &G, _, legal, _| {
+        let (mut kinds, mut back): (BTreeMap<String, Kind>, _) = (BTreeMap::new(), TakenBack::default());
+        let g = whole(deal, seats, seats.map(mode), &mut |g: &G, seat, legal, a| {
+            back.look(g, usize::from(seat), a);
             let (name, options) = g.asked();
             let k = kinds.entry(name).or_default();
             *k = Kind { asked: k.asked + 1, options: k.options + options as u64, open: k.open + legal.len() as u64 };
         });
-        (kinds, g.stats().expect("statistics"), a)
+        (kinds, g.stats().expect("statistics"), a, back)
     };
     in_parts(given.num("seed"), given.num("games"), given.num("threads"), one, |deal, r| match r {
-        Ok((kinds, stats, a)) => {
+        Ok((kinds, stats, a, back)) => {
             all.game(&stats, a);
+            for (who, seat) in [("a", a), ("b", 1 - a)] {
+                let quick: u64 = QUICK.iter().map(|k| stats[*k][seat].as_u64().unwrap_or(0)).sum();
+                all.note(&format!("taken_back_{who}"), back.all[seat] as f64);
+                all.note(&format!("quick_not_taken_back_{who}"), (quick - back.quick[seat]) as f64);
+            }
             for (name, k) in kinds {
                 let t = all.kinds.entry(name).or_default();
                 *t = Kind { asked: t.asked + k.asked, options: t.options + k.options, open: t.open + k.open };
@@ -844,7 +889,8 @@ impl FirstUnknown {
 }
 
 /// One random game played twice at once, the second changed for a copy of itself now
-/// and then, and then from its action ids alone: the same decisions with the same
+/// and then (which must give the same decision when it is made anew from its engine),
+/// and then from its action ids alone: the same decisions with the same
 /// inputs, to the order of the sparse ids, and the same end. A clean game leaves no
 /// note. Returns the number of decisions.
 pub fn replay(deal: u64, bot: &str) -> Result<usize, String> {
@@ -856,8 +902,10 @@ pub fn replay(deal: u64, bot: &str) -> Result<usize, String> {
             return Err(format!("decision {}: another seat", actions.len()));
         }
         same("another game from the same seed and actions", actions.len(), Inputs::of(g.decision()).diff(&Inputs::of(again.decision()), true))?;
-        if rng.gen_bool(0.1) {
+        if rng.gen_bool(0.1) || g.decision().step.is_some() && rng.gen_bool(0.3) {
             again = again.clone();
+            // Also what a copy doesn't show at once: how far a declaration has come.
+            same("a copy, read again, is another", actions.len(), Inputs::of(g.decision()).diff(&Inputs::of(&again.reread()), true))?;
         }
         let a = some(&g, &mut rng);
         unknown.look(&g, a);
