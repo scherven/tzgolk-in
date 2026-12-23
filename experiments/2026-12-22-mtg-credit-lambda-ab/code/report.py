@@ -18,7 +18,7 @@ for run in sorted(runs.glob("cl-*")):
           + (f", q_corr mean of last 20 {sum(r.get('q_corr', 0) for r in rows[-20:]) / 20:.3f}, q_sd {last.get('q_sd', 0):.3f} of {last.get('d_sd', 0):.3f}" if "q_loss" in last else ""))
     if ev:
         print("   evals:", ev)
-for arm in ("g50", "q30", "q00"):
+for arm in ("g50", "q30", "q70"):
     r = [read(res / f"{arm}-vs-g85-s{s}.jsonl") for s in (1, 2)]
     for s, x in zip((1, 2), r):
         if x:
@@ -27,7 +27,7 @@ for arm in ("g50", "q30", "q00"):
         win, se = sum(x["win"] for x in r) / 2, math.sqrt(sum(x["se"] ** 2 for x in r)) / 2
         v = "better" if win - 0.5 > 2 * se and all(x["win"] > 0.5 for x in r) else "worse" if 0.5 - win > 2 * se and all(x["win"] < 0.5 for x in r) else "no clear difference"
         print(f"{arm} vs g85 pooled: {win:.4f} +- {2 * se:.4f}: {v}")
-for p in sorted(res.glob("*-vs-phase-*.jsonl")) + [res / "cq30-vs-cg85-s1.jsonl", res / "q70-vs-g85-s1.jsonl", res / "cg50-vs-cg85-s1.jsonl"]:
+for p in sorted(res.glob("*-vs-phase-*.jsonl")) + [res / "cq30-vs-cg85-s1.jsonl", res / "cg50-vs-cg85-s1.jsonl"]:
     x = read(p)
     if x:
         print(f"{p.stem}: {x['win']:.4f} +- {2 * x['se']:.4f}, {x['deals']} deals")
