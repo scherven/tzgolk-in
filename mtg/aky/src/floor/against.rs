@@ -423,7 +423,9 @@ fn pressed_to(seed: u64, damage: fn(&mut View), tally: &mut Tally) -> Result<&'s
 
 /// One position in both engines, each floor as it is in its game. What each says of
 /// the options both have (options one of them has alone are named), and whether that is
-/// the same.
+/// the same. An option on one side alone is a difference too, unless the position names
+/// one of the deliberate ones: else a question whose options all go by other words would
+/// pass with nothing compared.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct Side {
     pub name: String,
@@ -464,7 +466,9 @@ pub fn floors(p: &Position) -> Result<Side, String> {
     };
     let alone = |from: &[String], to: &[String]| from.iter().filter(|x| !to.contains(x)).cloned().collect::<Vec<_>>();
     let (phase, here) = (list(&v, &a, &b), list(&w, &b, &a));
-    Ok(Side { name: p.name.clone(), same: phase == here && trouble == Trouble::default(), phase, here, only_phase: alone(&a, &b), only_here: alone(&b, &a), trouble: trouble.seen })
+    let (only_phase, only_here) = (alone(&a, &b), alone(&b, &a));
+    let apart = p.differs.is_empty() && !(only_phase.is_empty() && only_here.is_empty());
+    Ok(Side { name: p.name.clone(), same: phase == here && !apart && trouble == Trouble::default(), phase, here, only_phase, only_here, trouble: trouble.seen })
 }
 
 /// Pairs of players, one after the other.
