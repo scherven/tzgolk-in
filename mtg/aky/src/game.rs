@@ -123,9 +123,18 @@ struct Rest {
     notes: Vec<String>,
     last_refused: bool,
     refused: u32,
-    /// Options that got no action id (`Decision::unnamed`), over all decisions asked.
-    unnamed: usize,
+    /// Options that got no action id (`Decision::unnamed`), over all decisions asked,
+    /// by question.
+    unnamed: BTreeMap<&'static str, usize>,
     clock: Option<Clock>,
+}
+
+impl Rest {
+    fn count_unnamed(&mut self, d: &Decision) {
+        if d.unnamed > 0 {
+            *self.unnamed.entry(d.view.ask.waiting.name()).or_default() += d.unnamed;
+        }
+    }
 }
 
 pub struct AkyGame {
@@ -277,7 +286,7 @@ impl AkyGame {
         let rest = Rest {
             decks: decks.map(from_aky::deck), colors: decks.map(colors), seed, first: state.active_player.0, modes: [combat::STEPS; 2], pending: None, steps: 0, over: false,
             winner: None, end: "", turn: state.turn_number, life: [0, 1].map(|p| state.players[p].life), tally: Default::default(), floor: Default::default(),
-            trouble: Trouble::default(), notes: Vec::new(), last_refused: false, refused: 0, unnamed: 0, clock: None,
+            trouble: Trouble::default(), notes: Vec::new(), last_refused: false, refused: 0, unnamed: BTreeMap::new(), clock: None,
         };
         AkyGame { layer: Mutex::new(layer), rest, undealt: Mutex::default() }
     }
@@ -411,7 +420,7 @@ impl AkyGame {
             self.rest.clock = clock;
             match decision {
                 Some(decision) => {
-                    self.rest.unnamed += decision.unnamed;
+                    self.rest.count_unnamed(&decision);
                     if decision.step.as_ref().is_some_and(|d| d.is_block()) {
                         self.rest.tally[seat as usize].block_choices += 1;
                     }
@@ -465,7 +474,7 @@ impl AkyGame {
             if d.choose(i) {
                 p.steps.push(i);
                 p.decision.step_to(d);
-                self.rest.unnamed += p.decision.unnamed;
+                self.rest.count_unnamed(&p.decision);
                 self.rest.pending = Some(p);
                 self.clocked(|c| c.ids += since(t));
                 return self.floor_check();
@@ -508,7 +517,7 @@ impl AkyGame {
                 found.push((kind, serde_json::json!({ "seen": seen })));
             }
         }
-        if r.unnamed > 0 {
+        if !r.unnamed.is_empty() {
             found.push(("unnamed", serde_json::json!({"options": r.unnamed})));
         }
         for (kind, more) in found {
@@ -864,7 +873,7 @@ mod tests {
         let layer = Layer::new(eng::tests::bare());
         let rest = Rest {
             decks: Default::default(), colors: [0; 2], seed: 7, first: 0, modes: [combat::STEPS; 2], pending: None, steps: 3, over: false, winner: None, end: "",
-            turn: 5, life: [20; 2], tally: Default::default(), floor: Default::default(), trouble: Trouble::default(), notes: vec![], last_refused: false, refused: 0, unnamed: 0, clock: None,
+            turn: 5, life: [20; 2], tally: Default::default(), floor: Default::default(), trouble: Trouble::default(), notes: vec![], last_refused: false, refused: 0, unnamed: BTreeMap::new(), clock: None,
         };
         AkyGame { layer: Mutex::new(layer), rest, undealt: Mutex::default() }
     }

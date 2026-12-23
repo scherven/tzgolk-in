@@ -16,6 +16,7 @@
 //! | `rules` | on phase's games and with phase's look-aheads the floor's rules here say what phase's floor says (`floor/against.rs`) | `--games N` |
 //! | `floors` | both floors on the same positions: facts and advice side by side | `--only NAME` |
 //! | `games` | questions by kind, win rates, length and combat of the same players here and on phase | `--games N --a SPEC --b SPEC --engine aky or phase` |
+//! | `show` | nothing: one game in words, to look at what another check found | `--seed DEAL --a SPEC --b SPEC --from K --most N` |
 //! | `speed` | milliseconds a game and microseconds of each part, one thread, against the targets of the README | `--games N --floor-games N --rounds N` |
 //!
 //! `encoder` wants every byte equal to phase's own, with `Decision::like_phase` on,
@@ -34,15 +35,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
-use mtg_ai::play::{PlayGame, D_ACT, D_HIDDEN, D_OBS};
+use mtg_ai::play::{PlayGame, D_ACT, D_HIDDEN, D_OBS, N_POS};
 use rand08::rngs::SmallRng;
 use rand08::{Rng, SeedableRng};
 use selfplay::cli::Agent;
 use selfplay::game::Game;
 
+use crate::act::Act;
 use crate::game::{AkyGame, Clock};
 use crate::speed::mix;
 use crate::support::Inputs;
+use crate::waiting::Waiting;
 
 /// Decisions of phase's a view can't hold: the text of `from_phase`'s error before
 /// the ":", and why that is no loss.
@@ -65,7 +68,8 @@ pub fn main(args: &[String]) {
         Some("sound") => done(all_sound(rest)),
         Some("games") => done(all_games(rest)),
         Some("speed") => done(speed(rest)),
-        other => selfplay::cli::die(&format!("check {}? It takes encoder, golden, reader, leaks, replay, sound, rules, floors, games or speed", other.unwrap_or(""))),
+        Some("show") => show(rest),
+        other => selfplay::cli::die(&format!("check {}? It takes encoder, golden, reader, leaks, replay, sound, rules, floors, games, speed or show", other.unwrap_or(""))),
     }
 }
 
@@ -305,6 +309,13 @@ pub struct Sound {
     pub refused: u64,
     pub repaired: u64,
     pub cut: BTreeMap<String, u64>,
+    /// Options without an action id because all 63 places were taken (a board full of
+    /// tokens, every one a target), by question, and the games with any. phase drops them
+    /// too. An option without an id while a place is free is a fault.
+    pub unnamed: BTreeMap<String, u64>,
+    pub games_unnamed: u64,
+    /// The notes of the games that met a limit, at most 20.
+    pub cut_off: Vec<String>,
     /// The sum of a hash per game over every input, option and action: equal on two
     /// computers if all their games are.
     pub hash: u64,
@@ -319,8 +330,10 @@ impl Sound {
         self.turns += o.turns;
         self.refused += o.refused;
         self.repaired += o.repaired;
+        self.games_unnamed += o.games_unnamed;
+        self.cut_off.extend(o.cut_off.iter().take(20 - self.cut_off.len().min(20)).cloned());
         self.hash = self.hash.wrapping_add(o.hash);
-        for (to, from) in [(&mut self.ends, &o.ends), (&mut self.notes, &o.notes), (&mut self.cut, &o.cut)] {
+        for (to, from) in [(&mut self.ends, &o.ends), (&mut self.notes, &o.notes), (&mut self.cut, &o.cut), (&mut self.unnamed, &o.unnamed)] {
             from.iter().for_each(|(k, n)| *to.entry(k.clone()).or_default() += n);
         }
     }
@@ -337,9 +350,10 @@ impl Sound {
     }
 }
 
-/// Everything a decision gives a net or a critic, and what is taken, in one number.
-fn hashed(mut h: u64, g: &AkyGame, legal: &[u16], action: u16, room: &mut Room) -> u64 {
+/// Everything a decision gives a net or a critic, in one number.
+fn hashed(g: &AkyGame, legal: &[u16], room: &mut Room) -> u64 {
     room.fill(g, legal);
+    let mut h = 0;
     let mut add = |x: u64| h = mix(h ^ x);
     for bytes in [&room.obs, &room.hidden, &room.rows] {
         add(bytes.len() as u64);
@@ -349,7 +363,7 @@ fn hashed(mut h: u64, g: &AkyGame, legal: &[u16], action: u16, room: &mut Room) 
         add(ids.len() as u64);
         ids.iter().for_each(|x| add(u64::from(*x)));
     }
-    legal.iter().chain([&action]).for_each(|a| add(u64::from(*a)));
+    legal.iter().for_each(|a| add(u64::from(*a)));
     h
 }
 
@@ -383,23 +397,43 @@ impl Room {
 }
 
 /// One game: at every decision two or more different options, a view without faults and
-/// the seat that is to move; at the end a result, and no note but that of a limit.
+/// the seat that is to move; no spell whose cast leads back to where it began (the engine
+/// offered one that can't be cast, and took it back); at the end a result, and no note but
+/// that of a limit.
 pub fn sound(deal: u64, players: [&Agent<AkyGame>; 2]) -> (Sound, Result<(), String>) {
     let (mut s, mut wrong, mut room, mut hash) = (Sound { games: 1, ..Sound::default() }, None, Room::new(), mix(deal));
+    let mut casting: Option<(u8, u64, String)> = None;
     let mut g = whole(deal, players, players.map(Agent::mode), &mut |g: &AkyGame, seat, legal, a| {
         s.asked += 1;
-        hash = hashed(hash, g, legal, a, &mut room);
+        let now = hashed(g, legal, &mut room);
+        hash = mix(hash ^ now ^ u64::from(a));
         let d = g.decision();
+        let mut undone = None;
+        if d.view.ask.waiting == Waiting::Priority {
+            if let Some((by, _, card)) = casting.take().filter(|c| c.0 == seat && c.1 == now) {
+                undone = Some(format!("seat {by} cast {card} and is where it was before"));
+            }
+            if matches!(d.view.options[d.index_of(a).expect("an option")], Act::Cast(_)) {
+                casting = Some((seat, now, g.action_name(a)));
+            }
+        }
         let mut ids = legal.to_vec();
         ids.sort_unstable();
         ids.dedup();
-        let fault = if ids.len() < 2 || ids.len() < legal.len() {
+        let fault = if undone.is_some() {
+            undone
+        } else if ids.len() < 2 || ids.len() < legal.len() {
             Some(format!("the options {legal:?}"))
         } else if g.mover() != Some(seat) || d.view.me != seat {
             Some(format!("seat {seat} is asked, but {:?} is to move and seat {} looks", g.mover(), d.view.me))
+        } else if d.unnamed > 0 && !(1..N_POS as u16).all(|id| d.ids.contains(&id) || d.mode == mtg_ai::combat::FLOOR) {
+            Some(format!("{} options without an id, and places are free: {:?}", d.unnamed, d.ids))
         } else {
             d.view.faults().first().cloned()
         };
+        if d.unnamed > 0 {
+            *s.unnamed.entry(d.view.ask.waiting.name().into()).or_default() += d.unnamed as u64;
+        }
         if let (Some(f), true) = (fault, wrong.is_none()) {
             wrong = Some(format!("decision {}, {}: {f}", s.asked, d.view.ask.waiting.name()));
         }
@@ -415,9 +449,11 @@ pub fn sound(deal: u64, players: [&Agent<AkyGame>; 2]) -> (Sound, Result<(), Str
         let kind = serde_json::from_str::<serde_json::Value>(n).ok().and_then(|n| Some(n["kind"].as_str()?.to_string())).unwrap_or_else(|| "no JSON".into());
         *s.notes.entry(kind).or_default() += 1;
     }
+    s.games_unnamed = u64::from(!s.unnamed.is_empty());
+    s.cut_off = notes.iter().filter(|n| n.contains("_cap\"")).cloned().collect();
     let decided = g.scores().iter().any(|x| *x != 0.0);
     if wrong.is_none() {
-        let bad: Vec<&String> = notes.iter().filter(|n| !n.contains("_cap\"")).collect();
+        let bad: Vec<&String> = notes.iter().filter(|n| !n.contains("_cap\"") && !n.contains("\"unnamed\"")).collect();
         if !bad.is_empty() {
             wrong = Some(format!("notes: {bad:?}"));
         } else if s.refused > 0 {
@@ -599,6 +635,25 @@ fn all_games(args: &[String]) -> bool {
     faults.end(given.num("games"), Vec::new())
 }
 
+/// `check show --seed DEAL [--a SPEC] [--b SPEC] [--from K] [--most N]`: the decisions of
+/// one game in words, a line each, as `check sound` plays it (A in seat 0); its notes
+/// and statistics at the end.
+fn show(args: &[String]) {
+    let given = Given::of(args, &[("seed", "0"), ("a", "random"), ("b", "random"), ("from", "0"), ("most", "100000")]);
+    let players = ["a", "b"].map(|k| player::<AkyGame>(given.text(k)));
+    let (from, most, mut k) = (given.num("from"), given.num("most"), 0);
+    let mut g = whole(given.num("seed"), players.each_ref(), players.each_ref().map(Agent::mode), &mut |g: &AkyGame, seat, legal, a| {
+        if (from..from + most).contains(&k) {
+            let v = &g.decision().view;
+            let others: Vec<String> = legal.iter().filter(|x| **x != a).map(|x| g.action_name(*x)).collect();
+            println!("{k}: turn {} {:?} seat {seat} {}: {} | {}", v.turn, v.step, v.ask.waiting.name(), g.action_name(a), others.join(" | "));
+        }
+        k += 1;
+    });
+    g.take_notes().iter().for_each(|n| println!("{n}"));
+    println!("{}", g.stats().expect("statistics"));
+}
+
 /// Nothing is looked ahead: what the floor's rules cost by themselves.
 struct Blind(usize);
 
@@ -670,7 +725,7 @@ fn speed(args: &[String]) -> bool {
     let round = |x: f64| (x * 100.0).round() / 100.0;
     let per_question = [("settle_and_list", sum(|c| c.settle) / a, 3.0), ("view", sum(|c| c.view) / views, 3.0), ("ids_and_inputs", (sum(|c| c.ids) + encode as f64 / 1e3) / a, 4.0)];
     let mut line = serde_json::json!({
-        "games": games, "ms_per_game": round(ms), "target_ms": 2.5, "asked_per_game": round(a / games as f64), "engine_steps_per_game": round(steps as f64 / games as f64),
+        "games": games, "ms_per_game": round(ms), "ms_per_game_best_round": round(secs[0] * 1e3 / games as f64), "target_ms": 2.5, "asked_per_game": round(a / games as f64), "engine_steps_per_game": round(steps as f64 / games as f64),
         "thousand_decisions_per_second": round(a / games as f64 / ms), "us_take": round(sum(|c| c.take) / a),
     });
     let mut missed: Vec<String> = (ms > 2.5).then(|| format!("a game: {ms:.2} ms, target 2.5")).into_iter().collect();
@@ -687,7 +742,7 @@ fn speed(args: &[String]) -> bool {
         // The rules were timed at the decisions left open; per decision judged alike.
         let rules = rules as f64 / asked.max(1) as f64;
         line["floor"] = serde_json::json!({"games": floor_games, "ms_per_game": round(secs * 1e3 / floor_games as f64), "judged_per_game": round(judged / floor_games as f64),
-            "us_per_decision": round(floor / judged / 1e3), "us_rules_alone": round(rules / 1e3), "look_ahead_share": round(1.0 - rules * judged / floor)});
+            "us_per_decision": round(floor / judged / 1e3), "us_rules_alone": round(rules / 1e3), "look_ahead_share": (1000.0 - 1000.0 * rules * judged / floor).round() / 1000.0});
     }
     println!("{line}");
     println!("{}", if missed.is_empty() { "ok: every target met".to_string() } else { format!("targets missed: {}", missed.join("; ")) });
