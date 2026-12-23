@@ -10,7 +10,7 @@ use mtg_ai::combat::Declaration;
 use mtg_ai::floor::{combat_step, keeps, Effect, Outcome, Verdict, Why};
 
 use super::{doom, lookahead, spent, Scene, Trouble};
-use crate::act::{Act, Tgt};
+use crate::act::Act;
 use crate::layer::Layer;
 use crate::speed::mix;
 use crate::view::{Obj, Step, Types, View, Zone};
@@ -221,7 +221,6 @@ fn targets(view: &View, ahead: &mut dyn Ahead, v: &mut Verdict) {
     if let Some(i) = (0..n).find(|&i| outs[i].is_some_and(|o| o.wins) && ahead.wins_anyway(i)) {
         return wins(view, i, ahead, v);
     }
-    small_targets(view, v);
     let ok = |o: &Option<Outcome>| o.is_some_and(|o| !lookahead::harmful(&o, view, now));
     if !outs.iter().any(ok) {
         return;
@@ -252,31 +251,6 @@ fn targets(view: &View, ahead: &mut dyn Ahead, v: &mut Verdict) {
         } else if o.nothing || raises && (o.best - now).abs() < 0.01 {
             v.lean(i, Why::Nothing);
         }
-    }
-}
-
-/// When every target on offer is a creature of the opponent's: advice against all but
-/// the biggest (power plus toughness, damage not counted). `mtg_ai::floor::small_targets`.
-fn small_targets(view: &View, v: &mut Verdict) {
-    let size = |act: &Act| {
-        let target = match act {
-            Act::Target(Some(t)) => t,
-            Act::Targets(t) if t.len() == 1 => &t[0],
-            _ => return None,
-        };
-        let Tgt::Card(id) = target else { return None };
-        let o = view.obj(*id)?;
-        (o.zone == Zone::Battlefield && o.controller != view.me && o.is_creature()).then_some(o.power as i32 + o.toughness as i32)
-    };
-    // Taking the cast back is in views made from phase only.
-    let mut sizes = Vec::with_capacity(view.options.len());
-    for (i, act) in view.options.iter().enumerate().filter(|(_, a)| **a != Act::Cancel) {
-        let Some(s) = size(act) else { return };
-        sizes.push((i, s));
-    }
-    let Some(top) = sizes.iter().map(|x| x.1).max() else { return };
-    for (i, _) in sizes.iter().filter(|x| x.1 < top) {
-        v.lean(*i, Why::SmallTarget);
     }
 }
 
@@ -515,29 +489,6 @@ mod tests {
         v.players[1].hand = 1;
         let (_, o) = told(&v, wins());
         assert_eq!((o.forced, o.leans), (None, vec![(0, Why::Wins)]));
-    }
-
-    #[test]
-    fn of_the_opponents_creatures_the_biggest_is_advised() {
-        let size = |id, power, toughness, zone, seat| Obj { power, toughness, ..card(id, "x", Types::CREATURE, zone, seat) };
-        let on = |id| Act::Target(Some(Tgt::Card(Id(id))));
-        let ask = |last: Obj, options: Vec<Act>| {
-            let mut v = main_phase(vec![size(1, 2, 2, Zone::Battlefield, 1), Obj { damage: 4, ..size(2, 1, 5, Zone::Battlefield, 1) }, last], options);
-            v.ask.waiting = Waiting::TargetSelection;
-            told(&v, Told::default()).1.leans
-        };
-        let third = || size(3, 3, 3, Zone::Battlefield, 1);
-        // Damage doesn't count; the biggest share the honour.
-        assert_eq!(ask(third(), vec![on(1), on(2), on(3)]), [(0, Why::SmallTarget)]);
-        assert_eq!(ask(third(), vec![Act::Cancel, on(3), Act::Targets(vec![Tgt::Card(Id(1))])]), [(2, Why::SmallTarget)]);
-        assert_eq!(ask(third(), vec![Act::Cancel, on(1)]), []);
-        // Nothing is said if one target isn't a creature of theirs on the battlefield, or is no target.
-        assert_eq!(ask(size(3, 3, 3, Zone::Battlefield, 0), vec![on(1), on(3)]), []);
-        assert_eq!(ask(size(3, 3, 3, Zone::Graveyard, 1), vec![on(1), on(3)]), []);
-        assert_eq!(ask(Obj { types: Types(Types::LAND), ..third() }, vec![on(1), on(3)]), []);
-        assert_eq!(ask(third(), vec![on(1), on(3), Act::Target(Some(Tgt::Player(1)))]), []);
-        assert_eq!(ask(third(), vec![on(1), on(3), Act::Target(None)]), []);
-        assert_eq!(ask(third(), vec![on(1), Act::Targets(vec![Tgt::Card(Id(1)), Tgt::Card(Id(3))])]), []);
     }
 
     #[test]
