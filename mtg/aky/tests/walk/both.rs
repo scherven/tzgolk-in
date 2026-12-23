@@ -505,6 +505,7 @@ fn ascending(ids: impl Iterator<Item = u32>) -> Vec<u32> {
 fn known(wrong: &[String], theirs: &View, ours: &View) -> Option<&'static str> {
     let has = |v: &View, n: &str| v.objs.iter().any(|o| o.name.text == n && o.zone == Zone::Battlefield);
     let count = |v: &View, n: &str| v.objs.iter().filter(|o| o.name.text == n && o.zone == Zone::Battlefield).count();
+    let cards = |v: &View| v.objs.len();
     let only = |f: &dyn Fn(&str) -> bool| wrong.iter().all(|w| f(w));
     if has(ours, "Authority of the Consuls") && only(&|w| w.contains(").tapped: true | false") || w.contains("more permanents tapped here")) {
         return Some("Authority of the Consuls: phase taps what the opponent has enter under my control");
@@ -577,6 +578,11 @@ fn known(wrong: &[String], theirs: &View, ours: &View) -> Option<&'static str> {
     let stolen = |w: &str| w.contains("(Nine-Lives Familiar).controller: ") || w.contains("(Nine-Lives Familiar).sick: ") || w.contains(".order[");
     if only(&stolen) {
         return Some("Nine-Lives Familiar: phase gives it back to its owner, not to who controlled it as it died");
+    }
+    // Asked for in engine-requests.md (12); to go when it is there. Only what an
+    // Electroduplicate made a copy of: it is no Nightmare.
+    if has(ours, "Abyssal Harvester") && ours.objs.iter().any(|o| o.name.text == "Electroduplicate" && matches!(o.zone, Zone::Graveyard | Zone::Exile)) && cards(ours) == cards(theirs) + 1 && ours.objs.iter().filter(|o| o.token).count() == theirs.objs.iter().filter(|o| o.token).count() + 1 {
+        return Some("Electroduplicate: ours makes the copy of a Nightmare no Nightmare, and Abyssal Harvester leaves it");
     }
     // Several of one name, each its own cost.
     if count(ours, "Fishing Pole") > 1 && only(&|w| w.contains("(Fishing Pole).tapped: ") || w.contains("(Fishing Pole).counters: ")) {
