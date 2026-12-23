@@ -170,6 +170,13 @@ fn waits(o: &GameObject) -> bool {
     o.zone == Zone::Exile && (o.cast.adventure() || matches!(o.alt, Foretold | Plotted | Airbent | Suspended | Rebounding | MadnessExiled))
 }
 
+/// Effects that last: phase's `transient_continuous_effects`. What gives a card in a graveyard
+/// another way to be cast stands in lists of its own here.
+fn lasting(s: &GameState) -> usize {
+    let given = [&s.granted_flashback, &s.granted_graveyard_cast, &s.granted_graveyard_play, &s.granted_harmonize, &s.granted_embalm];
+    s.effects.len() + given.iter().map(|l| l.len()).sum::<usize>()
+}
+
 /// Cards in exile that somebody may play or cast: phase's `casting_permissions`.
 fn permits(s: &GameState) -> usize {
     let listed = s.exile_casts.iter().flat_map(|x| &x.playable).filter(|p| s.objects.get(p.card).is_some_and(|o| o.zone == Zone::Exile)).count();
@@ -376,7 +383,7 @@ impl<'a> Start<'a> {
     fn shows(&self, a: &After) -> bool {
         let (s, t) = (self.state, a.state);
         let newest = |s: &GameState| s.effects.iter().map(|e| e.timestamp).max();
-        let game = |s: &GameState| (s.turn_number, s.step, s.delayed_triggers.len(), s.effects.len(), newest(s));
+        let game = |s: &GameState| (s.turn_number, s.step, s.delayed_triggers.len(), lasting(s), newest(s));
         let seats = |s: &GameState| s.players.iter().map(|p| (p.life, p.poison, p.library.len())).collect::<SmallVec<[_; 2]>>();
         // Hands go by what lies in them: every card is among the things.
         let alike = || {
@@ -479,7 +486,7 @@ impl<'a> Start<'a> {
         if a.things.iter().any(|y| y.controller == self.me && y.on.as_ref().is_some_and(|p| !p.on) && new(y)) {
             return true;
         }
-        t.effects.len() > s.effects.len() && !shows
+        lasting(t) > lasting(s) && !shows
     }
 
     /// Whether it cost something the score doesn't show: mana, cards from hand or

@@ -77,7 +77,7 @@ impl Seen {
 
 /// Cards that do something else on phase, against the rules or by the way they are asked, and
 /// whether they can come up as an answer to anything.
-const APART: [(&str, &str, bool); 9] = [
+const APART: [(&str, &str, bool); 10] = [
     ("Vivien Reid", "phase destroys only what flies (rules-gaps.md 2.1)", false),
     ("Broken Wings", "phase destroys only what flies (rules-gaps.md 2.1)", true),
     ("Make Your Move", "phase destroys only what has power 4 (rules-gaps.md 2.1)", true),
@@ -85,6 +85,7 @@ const APART: [(&str, &str, bool); 9] = [
     ("Heartfire Immolator", "phase forgets its prowess once it is sacrificed (CR 608.2h)", true),
     ("Etali, Primal Storm", "one free cast at a time here", false),
     ("Squad Rallier", "what it looks at next was put on the bottom at random", false),
+    ("Witness Protection", "phase leaves a land that has become a creature as it is (CR 613.7)", false),
     ("Run Away Together", "offered here though all creatures have one controller (engine, known)", true),
     ("Time Stop", "phase stops in the cleanup step, here the next turn begins", true),
 ];
@@ -112,12 +113,13 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
             break;
         }
     }
-    if let (GameAction::OrderTriggers { .. }, 2) = (&o.action, q.options.len()) {
-        // Neither says which trigger is its first: then the two options are just swapped.
+    if let (GameAction::OrderTriggers { .. } | GameAction::ChooseCastingVariant { .. }, 2) = (&o.action, q.options.len()) {
+        // Neither says which trigger is its first, and under Omniscience phase puts casting for
+        // free first, the layer the printed cost: then the two options are just swapped.
         let other = q.options.iter().find(|x| x.words != o.words)?;
         let swapped = Seen { there: b.look(q, other).there, here: seen.here, trouble: Trouble::default(), took: Default::default() };
         if swapped.differs().is_empty() {
-            return Some("the triggers are numbered the other way round".into());
+            return Some(format!("the two {} are numbered the other way round", if matches!(o.act, Act::CastVariant(_)) { "ways to cast" } else { "triggers" }));
         }
     }
     if let (Some(there), Act::Target(None) | Act::FreeCast(None) | Act::Select(_)) = (seen.there, &o.act) {
@@ -151,7 +153,7 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
             s.resolving_modal_instruction = None;
             // phase counts what it notes on the card used: its mode, its leave to come at any time,
             // and the turn a card was discarded in.
-            let noted = |c: &str| c.starts_with("at ") || [".chosen_modes:", ".cast_timing_permission:", ".discarded_turn:", ".player_actions_this_way:", ".resolving_modal_instruction:"].iter().any(|n| c.contains(n));
+            let noted = |c: &str| c.starts_with("at ") || [".chosen_modes:", ".cast_timing_permission:", ".played_from_zone:", ".discarded_turn:", ".player_actions_this_way:", ".resolving_modal_instruction:", ".pending_trigger_order:", ".pending_trigger_construction_priority_recipient:", ".completed_hidden_search_audiences:"].iter().any(|n| c.contains(n));
             if changes(&clean, q, o).iter().all(|c| noted(c)) {
                 return Some("phase: what it notes on a card counts as changed".into());
             }
@@ -162,6 +164,20 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
                 return Some("phase: what it remembers of the last resolution counts as changed".into());
             }
         }
+        if q.ours.ask.waiting == Waiting::SurveilChoice && seen.differs() == ["gains"] {
+            let mut l = b.here.clone();
+            l.take(&o.mv).ok()?;
+            if matches!(l.settle(100_000), Status::Ask(_)) && l.waiting() == Waiting::LibraryTopArrangement {
+                return Some("here the order of the cards left on top is still to be chosen, and another order counts as something gained".into());
+            }
+        }
+        // phase keeps the order the same triggers got before, and doesn't ask again.
+        if !b.there.decision_templates.is_empty() {
+            let mut a = Pair { p: b.p.clone(), there: b.there.clone(), here: b.here.clone() };
+            if a.play(o).is_ok() && a.question().is_err_and(|e| e.contains("OrderTriggers here")) {
+                return Some("phase puts triggers in the order they got the last time, here it is asked again".into());
+            }
+        }
         let mut after = Pair { p: b.p.clone(), there: b.there.clone(), here: b.here.clone() };
         if after.play(o).is_ok() && (after.tapped_lands() || after.question().is_err_and(|e| e.contains("tapped for mana"))) {
             return Some("other lands are tapped for it, and what can be done with the rest differs".into());
@@ -169,10 +185,31 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
         if seen.differs() == ["paid"] {
             return Some("two ways equally good, and only one of them costs a card".into());
         }
+        if seen.differs().iter().all(|f| ["board", "paid"].contains(f)) {
+            return Some("two ways equally good, and they leave different boards".into());
+        }
     }
     let objs = &q.theirs.objs;
-    if ["Valkyrie's Call", "Giada, Font of Hope"].iter().all(|n| objs.iter().any(|x| x.name.text == *n && x.zone == Zone::Battlefield)) {
-        return Some("Giada's counters for a creature that Valkyrie's Call makes an Angel as it enters: only on phase".into());
+    let on = |n: &str| objs.iter().any(|x| x.name.text == n && x.zone == Zone::Battlefield);
+    if on("Valkyrie's Call") && (on("Giada, Font of Hope") || on("Youthful Valkyrie")) {
+        return Some("a creature that Valkyrie's Call makes an Angel isn't one yet here as it enters: phase is right (CR 611.2e, engine-requests.md 7)".into());
+    }
+    if let (true, Some(there)) = (on("Evolving Wilds"), seen.there) {
+        // Each engine shuffles in its own way. Is what comes out a matter of the cards on top?
+        let best = |k| lookahead::explore(&b.here.deal(q.me, k).ok()?, q.me, &o.mv, o.act.subject(), &mut Trouble::default()).map(|x| x.best);
+        let all: Vec<f32> = (0..16).filter_map(best).collect();
+        if all.iter().any(|x| *x < there.best) && all.iter().any(|x| *x >= there.best) || all.iter().any(|x| *x > there.best) && all.contains(&there.best) {
+            return Some("a library is shuffled on the way (Evolving Wilds), and what lies on top then counts".into());
+        }
+    }
+    if on("Embercleave") && (on("Akroma's Memorial") || said.contains("Akroma's Memorial")) {
+        return Some("Embercleave falls off a creature with protection from red, on phase its bonus stays (known, reader-check)".into());
+    }
+    if on("Quilled Greatwurm") && q.ours.ask.waiting == Waiting::OrderTriggers {
+        return Some("Quilled Greatwurm: its counters go on a creature that died and came back, another object: phase is right (CR 400.7, engine-requests.md 8)".into());
+    }
+    if (on("Cat Collector") || said.contains("Cat Collector")) && b.there.players[q.theirs.active as usize].life_gained_this_turn > 0 {
+        return Some("Cat Collector: phase takes for the first life gained this turn what came after it (rules-gaps.md 2.3)".into());
     }
     APART.iter().find_map(|(n, why, answers)| {
         let at = |z: &[Zone]| objs.iter().any(|x| x.name.text == *n && z.contains(&x.zone));
@@ -267,6 +304,11 @@ impl Pair {
         let rest = |v: &View| (v.players.iter().map(|p| (p.life, p.hand, p.library)).collect::<Vec<_>>(), v.stack.len(), v.step, v.opp_hand.iter().map(|n| n.text).collect::<Vec<_>>());
         if rest(theirs) != rest(ours) {
             return Err("parted: life, hands or the stack".into());
+        }
+        // Of two creatures of one name the position may have equipped another.
+        let worn = |v: &View| { let mut l: Vec<_> = v.objs.iter().filter(|o| o.zone == Zone::Battlefield && !o.token && o.attachments > 0).map(|o| (o.id, o.attachments)).collect(); l.sort_unstable(); l };
+        if table(theirs) == table(ours) && worn(theirs) != worn(ours) {
+            return Err("parted: what an Aura or Equipment is on".into());
         }
         let (a, b) = (table(theirs), table(ours));
         if a != b {
@@ -392,6 +434,11 @@ impl Pair {
 /// Where the tables differ once `o` is taken and the stack is empty, everyone passing. For
 /// looking into a difference.
 pub fn apart(b: &Pair, o: &Both) -> Vec<String> {
+    after(b, o, true)
+}
+
+/// `deep`: the answers to the questions on the way that differ are followed too.
+fn after(b: &Pair, o: &Both, deep: bool) -> Vec<String> {
     let mut b = Pair { p: b.p.clone(), there: b.there.clone(), here: b.here.clone() };
     if let Err(e) = b.play(o) {
         return vec![e];
@@ -413,6 +460,9 @@ pub fn apart(b: &Pair, o: &Both) -> Vec<String> {
         for o in &q.options {
             let seen = b.look(&q, o);
             out.push(format!("then seat {} {}: {:?} {:?} {:?}", q.me, o.words, seen.differs(), seen.there.map(|o| o.best), seen.here.map(|o| o.best)));
+            if deep && !seen.differs().is_empty() {
+                out.extend(after(&b, o, false).into_iter().map(|l| format!("   {l}")));
+            }
         }
         let Some(pass) = q.options.iter().find(|o| o.act == Act::Pass).filter(|_| !q.ours.stack.is_empty()) else {
             out.push(format!("alike up to {}", q.ours.ask.waiting.name()));

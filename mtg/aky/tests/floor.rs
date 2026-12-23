@@ -275,6 +275,8 @@ fn play_on(seed: u64, tell: bool, count: &mut Count, differ: &mut Vec<String>, s
             if tell {
                 println!("   {}: {}", o.words, if fields.is_empty() { "alike".into() } else { format!("{fields:?}\n      phase {:?}\n      here  {:?}", seen.there, seen.here) });
                 if !fields.is_empty() && std::env::var("CHANGES").is_ok() {
+                    println!("      in play: {}", q.theirs.objs.iter().filter(|o| o.zone == mtg_aky::view::Zone::Battlefield).map(|o| format!("{} {}", o.controller, o.name.text)).collect::<Vec<_>>().join(", "));
+                    println!("      phase asks {}, on the stack {}", mtg_room::game::short_debug(&b.there.waiting_for), b.there.stack.iter().map(|e| format!("{}: {}", e.controller.0, mtg_room::game::short_debug(&e.kind))).collect::<Vec<_>>().join("; "));
                     println!("      {}", pair::apart(&b, o).join("\n      "));
                     println!("      {}", pair::changes(&b, &q, o).join("\n      "));
                 }

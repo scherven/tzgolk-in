@@ -16,7 +16,7 @@
 //! - A payment (`Move::Pay`) is a question of its own, the best payment counts.
 //! - Cards discarded, sacrificed, found or taken one by one are one question on phase
 //!   ("two of these"): each set of them is counted once, against the budget and the depth,
-//!   and tried once where the order can't matter ([`Picked`]).
+//!   and tried once where the order can't matter ([`Picked`]). So is each order of triggers.
 //! - An attack, block or damage split that comes up inside a line: attack and
 //!   block none; the split is phase's own, the first of `steps::splits`.
 //! - "Is the stack empty" and "before" leave out an activated ability being
@@ -298,7 +298,7 @@ enum Line {
     Again,
 }
 
-/// One of several cards picked.
+/// One of several cards picked, or of several triggers put in order.
 struct Picked {
     kind: DecisionKind,
     seat: u8,
@@ -306,6 +306,8 @@ struct Picked {
     /// taken from the top of the library). Of cards searched for the first may be meant for
     /// another place than the second.
     alike: bool,
+    /// Of many triggers ([`orders`]): they go on as listed (true) or the other way round.
+    straight: Option<bool>,
     /// What was offered besides it, and of that what was offered after it; sorted.
     others: Vec<Serial>,
     after: Vec<Serial>,
@@ -317,6 +319,10 @@ impl Picked {
         let alike = match d.kind {
             DecisionKind::Discard | DecisionKind::Edict => true,
             DecisionKind::SearchLibrary => l.waiting() == Waiting::DigChoice,
+            DecisionKind::OrderTriggers => {
+                let straight = (moves.len() < d.options.len()).then(|| moves[k] == Move::Engine(0));
+                return Some(Picked { kind: DecisionKind::OrderTriggers, seat, alike: false, straight, others: vec![], after: vec![] });
+            }
             _ => return None,
         };
         card(l, &moves[k])?;
@@ -329,7 +335,7 @@ impl Picked {
         let mut others = of(&moves[..k]);
         others.extend(&after);
         others.sort_unstable();
-        Some(Picked { kind: d.kind.clone(), seat, alike, others, after })
+        Some(Picked { kind: d.kind.clone(), seat, alike, straight: None, others, after })
     }
 
     /// Whether `l`, the question right after, asks for the next of them.
@@ -343,6 +349,19 @@ impl Picked {
         let mut offered: Vec<Serial> = moves.iter().filter_map(|m| card(l, m)).collect();
         offered.sort_unstable();
         self.alike && offered == self.others
+    }
+}
+
+/// The triggers to go on with: each of up to four; of more only the order they are listed in
+/// and its reverse are tried, as on phase (`order_triggers_candidates`), which asks for a
+/// whole order at once.
+fn orders(moves: &mut Vec<Move>, straight: Option<bool>) {
+    let last = moves.len() - 1;
+    match straight {
+        Some(true) => moves.truncate(1),
+        Some(false) => drop(moves.drain(..last)),
+        None if moves.len() > 4 => drop(moves.drain(1..last)),
+        None => {}
     }
 }
 
@@ -434,6 +453,9 @@ impl Explorer<'_, '_> {
                     if moves.is_empty() {
                         self.trouble.add(format!("look-ahead: no answer at {}", l.waiting().name()));
                         return self.lost();
+                    }
+                    if l.waiting() == Waiting::OrderTriggers {
+                        orders(&mut moves, more.as_ref().and_then(|p| p.straight));
                     }
                     let set = more.as_ref().filter(|p| p.in_any_order(&l, &moves));
                     if let Some(p) = set {
