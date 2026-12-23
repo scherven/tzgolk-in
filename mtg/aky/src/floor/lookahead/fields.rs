@@ -58,7 +58,9 @@ fields! { of_state, GameState, "GameState";
         loyalty_any_time loyalty_twice loyalty_again exile_abilities linked_exiles temp_copies emblems epics paradigms trigger_again_links
         extra_turns extra_after_next extra_phases extra_steps no_powerup_extra no_powerup_turn unpreventable_extra unpreventable_turn
         pending_combat_attackers combat_attackers combat desig eot_mana_triggers remembered_exiles chosen_links prepared_spells melded merged
-        turned_face_down restarts end_turn;
+        turned_face_down restarts end_turn
+        // A permanent that came and is gone again: "a creature died this turn" may be worth it.
+        entered_this_turn;
     elsewhere turn_number step players objects battlefield replacements exile_casts restricted_pool result;
     book
         // The program's own.
@@ -77,7 +79,7 @@ fields! { of_state, GameState, "GameState";
         loyalty_activated activated_once activated_ever grave_types_used limited_this_turn resolved_this_turn modes_chosen attackers_this_turn
         battle_attackers_this_turn attacked_last_turn blockers_this_turn dealt_damage_this_turn damaged_players_this_turn combat_damaged_players_this_turn
         counters_put_this_turn lore_put_this_turn dealt_damage_ever noncombat_last_turn lost_life_last_turn creature_entered_last_turn creatures_entered
-        creatures_entered_last mains_begun entered_this_turn damaged_by_this_turn damaged_by_player_this_turn combat_damaged_creature_this_turn
+        creatures_entered_last mains_begun damaged_by_this_turn damaged_by_player_this_turn combat_damaged_creature_this_turn
         damage_to_players_this_turn last_phased crewed turn_started_at last_turn_ended_at resolutions_this_turn mana_spent_this_turn
         mana_spent_before_cast died_this_turn sacrificed_this_turn prowl_damage mayhem_discarded cast_this_turn cast_this_game cast_as turn_log
         spells_last_turn attacked_this_turn drawn_before_draw_step craft_exiled object_events targeted_by_controller unattached_from

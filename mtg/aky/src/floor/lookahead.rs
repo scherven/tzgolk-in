@@ -22,6 +22,9 @@
 //!   announced and what is resolving (floor.md 8.3).
 //! - Steps the engine refuses and lines without an end can't happen; if they do they are
 //!   counted in `Trouble`, and the option is unknown.
+//! - More careful than phase with wins, which may be played by force: one on whose way an
+//!   answer of the opponent couldn't be read is none, and one that a card of a library or
+//!   chance has a part in is not sure ([`wins_surely`]).
 //! - Playing past the end of the turn isn't expected; ids that are gone then
 //!   count as gone.
 
@@ -76,15 +79,33 @@ pub fn value(world: &Layer, me: u8) -> f32 {
 /// `Act::subject`: the card cast, or the ability's source. None: nothing could be
 /// resolved. Steps the engine refuses go to `trouble`.
 pub fn explore(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, trouble: &mut Trouble) -> Option<Outcome> {
+    explore_within(world, me, mv, subject, (BUDGET, RESPONSES), trouble)
+}
+
+/// [`explore`] with other limits than [`BUDGET`] and [`RESPONSES`], for tests.
+pub fn explore_within(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, limits: (u32, u32), trouble: &mut Trouble) -> Option<Outcome> {
+    play_out(world, me, mv, subject, limits, trouble).map(|(o, _)| o)
+}
+
+/// Whether an option that wins here does so without a card of a library having been seen
+/// or moved and without chance: then it wins in every world, whatever is hidden (what the
+/// opponent holds is `rules::can_answer`'s). Else three more worlds
+/// ([`wins_anyway`]) make it likely, not certain.
+pub fn wins_surely(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, trouble: &mut Trouble) -> bool {
+    play_out(world, me, mv, subject, (BUDGET, RESPONSES), trouble).is_some_and(|(o, sure)| o.wins && sure)
+}
+
+/// The outcome, and whether its win is sure ([`wins_surely`]).
+fn play_out(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, (budget, responses): (u32, u32), trouble: &mut Trouble) -> Option<(Outcome, bool)> {
     let start = Start::new(world, me, subject.map(|s| s.0));
     let cast = subject.is_some_and(|s| s.1);
     let mut first = world.look_ahead();
     if !take(&mut first, mv, trouble) {
         return None;
     }
-    let mut e = Explorer { me, start: &start, cast, budget: BUDGET, effect: Effect::None, gains: false, unknown: false, trouble };
+    let mut e = Explorer { me, start: &start, cast, budget, responses, effect: Effect::None, gains: false, unknown: false, trouble };
     let Line::Ends(end) = e.node(first, 0, 0, true, None) else { return None };
-    Some(Outcome {
+    let out = Outcome {
         wins: end.wins,
         nothing: e.effect <= Effect::Shield && !e.unknown && !end.wins && start.alone(),
         effect: e.effect,
@@ -93,7 +114,8 @@ pub fn explore(world: &Layer, me: u8, mv: &Move, subject: Option<(Id, bool)>, tr
         gains: e.gains,
         paid: end.paid,
         complete: !e.unknown,
-    })
+    };
+    Some((out, end.sure))
 }
 
 /// The score (`Start::score`) of passing at a stack that isn't empty: what a
@@ -261,6 +283,8 @@ struct End {
     score: f32,
     board: f32,
     wins: bool,
+    /// A win that hangs on nothing hidden.
+    sure: bool,
     paid: bool,
 }
 
@@ -324,6 +348,7 @@ struct Explorer<'a, 'w> {
     /// A cast: the card becoming a permanent is its effect (CR 608.3).
     cast: bool,
     budget: u32,
+    responses: u32,
     effect: Effect,
     gains: bool,
     unknown: bool,
@@ -344,7 +369,8 @@ impl Explorer<'_, '_> {
             self.effect = if seen { Effect::Seen } else { self.effect.max(self.start.effect(&after)) };
         }
         self.gains |= self.start.gains(&after);
-        End { score: self.start.score(&after), board: after.value(self.me), wins: over == Some(Some(self.me)), paid: self.start.paid(&after) }
+        let wins = over == Some(Some(self.me));
+        End { score: self.start.score(&after), board: after.value(self.me), wins, sure: wins && !self.start.chance(&after), paid: self.start.paid(&after) }
     }
 
     /// Plays `l` on until the stack is empty, everyone passing priority; at each choice
@@ -364,7 +390,7 @@ impl Explorer<'_, '_> {
                     if l.engine.state().stack.is_empty() {
                         return Line::Ends(self.end(&l, None, clean));
                     }
-                    if responded < RESPONSES && self.budget > 0 {
+                    if responded < self.responses && self.budget > 0 {
                         let Some(quick) = responses(&l, seat, self.trouble) else { return self.lost() };
                         if !quick.is_empty() {
                             return self.choose(&l, seat, depth, responded, clean, &quick, true, false);
@@ -403,13 +429,13 @@ impl Explorer<'_, '_> {
 
     /// A choice among `moves`: the seat's own at its best for the seat, the opponent's at
     /// its worst. At priority they are responses (`moves[0]` is passing): each but
-    /// passing counts toward [`RESPONSES`]. `more`: the next card of a set, whose first
+    /// passing counts toward `responses`. `more`: the next card of a set, whose first
     /// way on is paid for by the card before.
     #[allow(clippy::too_many_arguments)]
     fn choose(&mut self, l: &Layer, seat: u8, depth: u32, responded: u32, clean: bool, moves: &[Move], at_priority: bool, more: bool) -> Line {
         let mine = seat == self.me;
         let mut got: Option<End> = None;
-        let (mut seen, mut again, mut free) = (0, 0, more);
+        let (mut seen, mut again, mut free, mut unread) = (0, 0, more, false);
         for (k, m) in moves.iter().enumerate() {
             let respond = at_priority && k > 0;
             // Passing on a stack costs no budget: it is the line explored anyway.
@@ -446,24 +472,27 @@ impl Explorer<'_, '_> {
                 Line::Lost => {
                     // The opponent may take the option we couldn't read.
                     self.unknown |= !mine && !at_priority;
+                    unread = true;
                     continue;
                 }
             };
             got = Some(match got {
                 None => e,
                 Some(b) => {
-                    let wins = if mine { b.wins || e.wins } else { b.wins && e.wins };
+                    let both = |x: bool, y: bool| if mine { x || y } else { x && y };
+                    let (wins, sure) = (both(b.wins, e.wins), both(b.sure, e.sure));
                     let better = if mine { e.score > b.score } else { e.score < b.score };
-                    End { wins, ..if better { e } else { b } }
+                    End { wins, sure, ..if better { e } else { b } }
                 }
             });
             if mine && e.wins {
                 break;
             }
         }
-        // A win the opponent could still avoid on an option not looked at isn't one.
-        if !mine && seen < moves.len() {
-            got = got.map(|e| End { wins: false, ..e });
+        // A win the opponent could still avoid on an option not looked at, or not read to its
+        // end, isn't one. (phase lets the second pass.)
+        if !mine && (unread || seen < moves.len()) {
+            got = got.map(|e| End { wins: false, sure: false, ..e });
         }
         match got {
             Some(e) => Line::Ends(e),

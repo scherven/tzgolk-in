@@ -70,6 +70,10 @@ impl Ahead for Theirs<'_> {
         theirs::wins_anyway(self.world, self.d.me, &self.d.candidates[i].action)
     }
 
+    fn wins_surely(&mut self, _: usize) -> bool {
+        true
+    }
+
     fn castable_after(&mut self, land: usize) -> Option<usize> {
         theirs::castable_after(self.world, self.d.me, &self.d.candidates[land].action)
     }

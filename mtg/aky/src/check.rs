@@ -703,6 +703,9 @@ impl crate::floor::rules::Ahead for Blind {
     fn wins_anyway(&mut self, _: usize) -> bool {
         false
     }
+    fn wins_surely(&mut self, _: usize) -> bool {
+        false
+    }
     fn castable_after(&mut self, _: usize) -> Option<usize> {
         None
     }

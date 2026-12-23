@@ -40,6 +40,7 @@ Started 2026-12-22. Record, conditions and results: `experiments/2026-12-22-mtg-
 | Attackers or blockers that cost mana | never declared in steps | never declared | phase doesn't pay in steps; legal choices lost, but no FDN card asks for such mana |
 | Priority after an empty attack, and in turn 1's draw step | not asked | passed silently | nothing is lost, same rhythm |
 | Priority once all attackers have left combat | asked in the two steps that follow | those steps end at once | the engine's way; two windows fewer, nothing to do in them |
+| A win that hangs on a card of the library, a shuffle, a coin | played by force if it comes in four worlds and nobody can answer | advice, never forced; no win either while an answer of the opponent couldn't be played out | only what is certain is forced |
 | Limits per game | 5 s engine, 5 s floor, on the clock | counts of steps | the same game on every computer, exact replay |
 | Mana payment | automatic; about 0.3% of the casts stop to ask before a Treasure is used up, and some abilities ask for a colour | automatic, sources sorted by phase's rule, never asked | games stay comparable |
 | A number that equals the id of a card the option names (X = 7 beside card 7) | left out of the option's bytes | written | an accident of numbering |

@@ -153,22 +153,27 @@ fn a_lucky_win_is_no_win() {
     // The card drawn wins only once the stack is empty again: not in this line.
     let out = lookahead::explore(&l, 0, &l.options()[k].mv, view.options[k].subject(), &mut trouble).expect("an outcome");
     assert!(!out.wins && out.gains && out.complete);
+    // What the look-ahead says, what three more worlds say, and whether it is certain.
     let sure = |p: &str, words: &str| {
         let (p, l) = at(p);
         let view = from_aky::view(&l, &p.deck(0));
         let k = option(&l, &view, words);
         let mut t = Trouble::default();
         let here = lookahead::explore(&l, 0, &l.options()[k].mv, view.options[k].subject(), &mut t).expect("an outcome").wins;
+        let certain = lookahead::wins_surely(&l, 0, &l.options()[k].mv, view.options[k].subject(), &mut t);
         let sure = lookahead::wins_anyway(&Scene { view: &view, step: None, layer: &l, seed: 5 }, k, &mut t);
         assert_eq!(t, Trouble::default());
-        (here, sure)
+        (here, sure, certain)
     };
     let burn = |hand: &str| format!(r#"{{"name": "burn", "sides": [{{"hand": ["Shock"], "battlefield": ["Mountain"]}}, {{"life": 2, "hand": [{hand}], "battlefield": ["Forest"]}}]}}"#);
-    assert_eq!(sure(&burn(""), "CastSpell: Shock, type=Auto"), (true, true));
+    assert_eq!(sure(&burn(""), "CastSpell: Shock, type=Auto"), (true, true, true));
     // The next card that is no land decides: 6 damage of the true one, 1 of any other.
     let library: Vec<&str> = std::iter::repeat_n("Shock", 19).chain(["Craw Wurm"]).collect();
     let p = format!(r#"{{"name": "top", "sides": [{{"hand": ["Erratic Explosion"], "battlefield": ["Mountain", "Mountain", "Mountain"], "library": {library:?}}}, {{"life": 6, "battlefield": ["Forest"]}}]}}"#);
-    assert_eq!(sure(&p, "CastSpell: Erratic Explosion, type=Auto"), (true, false));
+    assert_eq!(sure(&p, "CastSpell: Erratic Explosion, type=Auto"), (true, false, false));
+    // All worlds dealt here agree, for no card in it is another: still it hangs on the library.
+    let p = p.replace("Shock", "Craw Wurm");
+    assert_eq!(sure(&p, "CastSpell: Erratic Explosion, type=Auto"), (true, true, false));
 }
 
 /// Trap 2: at a question in the middle of a resolution a dealt world asks the same, and what
@@ -215,7 +220,7 @@ fn board(seed: u64) -> Position {
 /// Plays board `seed` on, comparing at each question. `Err`: where the engines part.
 fn play_on(seed: u64, tell: bool, count: &mut Count, differ: &mut Vec<String>, short: &mut Vec<String>) -> Result<(), String> {
     let r = &mut ChaCha8Rng::seed_from_u64(seed ^ 0x5EED);
-    let mut b = Pair::new(board(seed)).map_err(|e| format!("not set up: {}", e.split(':').next().unwrap_or("")))?;
+    let mut b = Pair::new(board(seed)).map_err(|e| format!("not set up: {}", if std::env::var("BOARD").is_ok() { &e } else { e.split(':').next().unwrap_or("") }))?;
     let mut log: Vec<String> = Vec::new();
     for _ in 0..40 {
         let Some(q) = b.question()? else { return Ok(()) };
@@ -248,7 +253,15 @@ fn play_on(seed: u64, tell: bool, count: &mut Count, differ: &mut Vec<String>, s
             }
             let seen = b.look(&q, o);
             *count.entry(format!("options at {}", w.name())).or_default() += 1;
+            for (who, t) in ["phase", "here"].into_iter().zip(seen.took) {
+                *count.entry(format!("microseconds in all, {who}")).or_default() += t.as_micros() as u64;
+            }
             let fields = seen.differs();
+            match seen.here.map(|out| b.facts(&q, o, &out)) {
+                Some(Ok(facts)) => facts.into_iter().for_each(|f| *count.entry(format!("fact in 8 more worlds: {f}")).or_default() += 1),
+                Some(Err(e)) => differ.push(format!("board {seed}, {}: NO FACT, {e} after {}", o.words, log.last().cloned().unwrap_or_default())),
+                None => {}
+            }
             if let Some(out) = seen.there {
                 *count.entry(format!("effect {:?}", out.effect)).or_default() += 1;
                 for (what, is) in [("wins", out.wins), ("nothing", out.nothing), ("gains", out.gains), ("paid", out.paid), ("complete", out.complete)] {
@@ -262,13 +275,13 @@ fn play_on(seed: u64, tell: bool, count: &mut Count, differ: &mut Vec<String>, s
                 println!("   {}: {}", o.words, if fields.is_empty() { "alike".into() } else { format!("{fields:?}\n      phase {:?}\n      here  {:?}", seen.there, seen.here) });
                 if !fields.is_empty() && std::env::var("CHANGES").is_ok() {
                     println!("      {}", pair::apart(&b, o).join("\n      "));
-                    println!("      {}", pair::changes(&b.there, &o.action).join("\n      "));
+                    println!("      {}", pair::changes(&b, &q, o).join("\n      "));
                 }
             }
             if tell && !fields.is_empty() {
                 println!("      {:?}", pair::explained(&b, &q, o, &seen, &o.words));
             }
-            if let (false, Some(why)) = (fields.is_empty(), pair::explained(&b, &q, o, &seen, &format!("{}; {}", log.iter().rev().take(2).cloned().collect::<Vec<_>>().join("; "), o.words))) {
+            if let (false, Some(why)) = (fields.is_empty(), pair::explained(&b, &q, o, &seen, &format!("{}; {}", log.iter().rev().take(2).chain(log.iter().rev().skip(2).take_while(|l| l.starts_with("ChooseTarget") || log.last().is_some_and(|l| l.starts_with("ChooseTarget"))).take(8)).cloned().collect::<Vec<_>>().join("; "), o.words))) {
                 *count.entry(format!("explained, {why} | {}", fields.join(" "))).or_default() += 1;
             } else if !fields.is_empty() {
                 // Where the budget runs out both see only a part, and not the same one.

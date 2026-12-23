@@ -413,6 +413,14 @@ impl<'a> Start<'a> {
         s.players.iter().zip(&t.players).any(|(p, q)| p.library.len() != q.library.len() || p.library.iter().zip(&q.library).any(|(x, y)| s.objects[*x].serial != t.objects[*y].serial))
     }
 
+    /// Cards of a library were seen or moved, or something was left to chance (a shuffle, a
+    /// coin, a discard at random): what came of it may be otherwise in another world.
+    pub(super) fn chance(&self, a: &After) -> bool {
+        let (s, t) = (self.state, a.state);
+        let seen = |x: ObjId, y: ObjId| s.objects[x].revealed != t.objects[y].revealed;
+        s.rng != t.rng || self.libraries_differ(a) || s.players.iter().zip(&t.players).any(|(p, q)| p.library.iter().zip(&q.library).any(|(x, y)| seen(*x, *y)))
+    }
+
     /// Anything else that isn't known to be a cost or bookkeeping.
     fn differs(&self, a: &After) -> bool {
         let (s, t) = (self.state, a.state);

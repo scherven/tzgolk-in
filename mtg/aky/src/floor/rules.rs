@@ -24,6 +24,8 @@ pub trait Ahead {
     fn passing(&mut self, pass: usize) -> Option<f32>;
     /// `lookahead::wins_anyway`.
     fn wins_anyway(&mut self, i: usize) -> bool;
+    /// `lookahead::wins_surely`. phase takes `wins_anyway` for certain.
+    fn wins_surely(&mut self, i: usize) -> bool;
     /// `lookahead::castable_after`.
     fn castable_after(&mut self, land: usize) -> Option<usize>;
     /// `doom::doomed`, one per option.
@@ -132,7 +134,7 @@ fn priority(view: &View, ahead: &mut dyn Ahead, v: &mut Verdict) {
         }
     }
     if let Some(i) = (0..n).find(|&i| outs[i].is_some_and(|o| o.wins) && ahead.wins_anyway(i)) {
-        return wins(view, i, v);
+        return wins(view, i, ahead, v);
     }
     if let (true, Some(p)) = (idle_step(view), pass) {
         v.prefer(p, n, Why::Idle);
@@ -191,9 +193,10 @@ fn priority(view: &View, ahead: &mut dyn Ahead, v: &mut Verdict) {
     }
 }
 
-/// Option `i` wins: certain only if the opponent can't answer it.
-fn wins(view: &View, i: usize, v: &mut Verdict) {
-    if can_answer(view, view.opp()) {
+/// Option `i` wins: certain only if the opponent can't answer it and no hidden card and no
+/// chance has a part in it.
+fn wins(view: &View, i: usize, ahead: &mut dyn Ahead, v: &mut Verdict) {
+    if can_answer(view, view.opp()) || !ahead.wins_surely(i) {
         v.prefer(i, view.options.len(), Why::Wins);
     } else {
         v.force(i, Why::Wins);
@@ -207,7 +210,7 @@ fn targets(view: &View, ahead: &mut dyn Ahead, v: &mut Verdict) {
     // these rules are compared with phase's.
     let outs: Vec<Option<Outcome>> = (0..n).map(|i| if view.options[i] == Act::Cancel { None } else { ahead.explore(i) }).collect();
     if let Some(i) = (0..n).find(|&i| outs[i].is_some_and(|o| o.wins) && ahead.wins_anyway(i)) {
-        return wins(view, i, v);
+        return wins(view, i, ahead, v);
     }
     let ok = |o: &Option<Outcome>| o.is_some_and(|o| !lookahead::harmful(&o, view, now));
     if !outs.iter().any(ok) {
@@ -354,6 +357,10 @@ impl Ahead for Worlds<'_> {
         caught(&mut self.trouble, |t| lookahead::wins_anyway(scene, i, t)).unwrap_or(false)
     }
 
+    fn wins_surely(&mut self, i: usize) -> bool {
+        self.with(|s, w, t| lookahead::wins_surely(w, s.view.me, &w.options()[i].mv, s.view.options[i].subject(), t)).unwrap_or(false)
+    }
+
     fn castable_after(&mut self, land: usize) -> Option<usize> {
         self.with(|s, w, t| lookahead::castable_after(w, s.view.me, &w.options()[land].mv, t))?
     }
@@ -385,6 +392,7 @@ mod tests {
         outs: Vec<Option<Outcome>>,
         pass: Option<f32>,
         only_here: bool,
+        by_luck: bool,
         casts: Vec<Option<usize>>,
         dead: Vec<bool>,
         asked: usize,
@@ -400,6 +408,9 @@ mod tests {
         }
         fn wins_anyway(&mut self, _i: usize) -> bool {
             !self.only_here
+        }
+        fn wins_surely(&mut self, _i: usize) -> bool {
+            !self.by_luck
         }
         fn castable_after(&mut self, land: usize) -> Option<usize> {
             self.casts[land]
@@ -452,6 +463,9 @@ mod tests {
         // Only in this world: no win at all.
         let (_, o) = told(&v, Told { only_here: true, ..wins() });
         assert_eq!((o.forced, o.leans), (None, vec![]));
+        // By a card of the library or by chance: advice.
+        let (_, o) = told(&v, Told { by_luck: true, ..wins() });
+        assert_eq!((o.forced, o.leans), (None, vec![(0, Why::Wins)]));
         v.players[1].hand = 1;
         let (_, o) = told(&v, wins());
         assert_eq!((o.forced, o.leans), (None, vec![(0, Why::Wins)]));
