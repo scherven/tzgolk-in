@@ -403,8 +403,10 @@ impl Room {
 pub fn sound(deal: u64, players: [&Agent<AkyGame>; 2]) -> (Sound, Result<(), String>) {
     let (mut s, mut wrong, mut room, mut hash) = (Sound { games: 1, ..Sound::default() }, None, Room::new(), mix(deal));
     let mut casting: Option<(u8, u64, String)> = None;
+    let mut unknown = FirstUnknown::default();
     let mut g = whole(deal, players, players.map(Agent::mode), &mut |g: &AkyGame, seat, legal, a| {
         s.asked += 1;
+        unknown.look(g, a);
         let now = hashed(g, legal, &mut room);
         hash = mix(hash ^ now ^ u64::from(a));
         let d = g.decision();
@@ -455,7 +457,7 @@ pub fn sound(deal: u64, players: [&Agent<AkyGame>; 2]) -> (Sound, Result<(), Str
     if wrong.is_none() {
         let bad: Vec<&String> = notes.iter().filter(|n| !n.contains("_cap\"") && !n.contains("\"unnamed\"")).collect();
         if !bad.is_empty() {
-            wrong = Some(format!("notes: {bad:?}"));
+            wrong = Some(format!("notes: {bad:?}{}", unknown.told()));
         } else if s.refused > 0 {
             wrong = Some("an option was refused".into());
         } else if let Some(why) = strange_win(&stats) {
@@ -801,6 +803,34 @@ fn some(g: &AkyGame, rng: &mut SmallRng) -> u16 {
     legal[rng.gen_range(0..legal.len())]
 }
 
+/// The decision after which the layer first met a question it doesn't know, in words:
+/// the note at the end of a game doesn't say where it was.
+#[derive(Default)]
+struct FirstUnknown {
+    before: String,
+    found: Option<String>,
+}
+
+impl FirstUnknown {
+    /// At every decision, before it is made: `a` is what will be taken.
+    fn look(&mut self, g: &AkyGame, a: u16) {
+        if self.found.is_some() {
+            return;
+        }
+        let v = &g.decision().view;
+        if !g.with_layer(|l| l.counts.unknown.is_empty()) {
+            let options: Vec<String> = (0..g.decision().len().min(12)).map(|i| crate::words::option(g.decision(), i)).collect();
+            let stack: Vec<&str> = v.stack.iter().map(|e| e.name.map_or("?", |n| n.text)).collect();
+            self.found = Some(format!("turn {} {:?} {}: {}; on the stack {stack:?}; before it {}", v.turn, v.step, v.ask.waiting.name(), options.join(" | "), self.before));
+        }
+        self.before = format!("{} {}", v.ask.waiting.name(), g.action_name(a));
+    }
+
+    fn told(&self) -> String {
+        self.found.as_ref().map(|f| format!("; the first unknown question by {f}")).unwrap_or_default()
+    }
+}
+
 /// One random game played twice at once, the second changed for a copy of itself now
 /// and then, and then from its action ids alone: the same decisions with the same
 /// inputs, to the order of the sparse ids, and the same end. A clean game leaves no
@@ -808,7 +838,7 @@ fn some(g: &AkyGame, rng: &mut SmallRng) -> u16 {
 pub fn replay(deal: u64, bot: &str) -> Result<usize, String> {
     let mut rng = SmallRng::seed_from_u64(deal);
     let (mut g, mut again) = (game(deal, bot), game(deal, bot));
-    let mut actions = Vec::new();
+    let (mut actions, mut unknown) = (Vec::new(), FirstUnknown::default());
     while let Some(seat) = g.to_move() {
         if again.to_move() != Some(seat) {
             return Err(format!("decision {}: another seat", actions.len()));
@@ -818,6 +848,7 @@ pub fn replay(deal: u64, bot: &str) -> Result<usize, String> {
             again = again.clone();
         }
         let a = some(&g, &mut rng);
+        unknown.look(&g, a);
         (g.apply(a), again.apply(a));
         actions.push(a);
     }
@@ -833,7 +864,7 @@ pub fn replay(deal: u64, bot: &str) -> Result<usize, String> {
     }
     match g.take_notes().as_slice() {
         [] => Ok(actions.len()),
-        notes => Err(format!("notes: {notes:?}")),
+        notes => Err(format!("notes: {notes:?}{}", unknown.told())),
     }
 }
 
