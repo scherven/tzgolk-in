@@ -198,7 +198,8 @@ impl Both {
         self.here.memory.before = None;
         let bare = from_aky::read(&self.here, w, Vec::new(), &deck);
         self.here.memory.before = theirs.ask.before.map(|id| walk::renumbered(&[Act::Cast(id)], &theirs, &bare).remove(0)).and_then(|a| a.primary());
-        let ours = from_aky::read(&self.here, w, walk::renumbered(&agreed(&theirs, &theirs).0.options, &theirs, &bare), &deck);
+        let options = walk::named_here(&agreed(&theirs, &theirs).0.options, &theirs, &bare, &self.there, &self.here).map_err(Stop::Other)?;
+        let ours = from_aky::read(&self.here, w, options, &deck);
         if let (Some(a), Some(b)) = (&theirs.ask.split, &ours.ask.split) {
             // The walk asks at every attacker with two blockers, phase only where there is a choice.
             if a.source != b.source {
@@ -251,8 +252,9 @@ impl Both {
         self.tapped.extend(seen.iter().copied());
         if !seen.is_empty() && (other == 0 || many) {
             // phase goes on with ours, and is read again: a land may be a creature too.
-            for (a, b) in theirs.objs.iter().zip(&wanted.objs).filter(|(a, b)| a.id == b.id && a.tapped != b.tapped) {
-                self.there.objects.get_mut(&ObjectId(a.id.0.into())).expect("a card of phase's").tapped = b.tapped;
+            // By number: the cards of a library are in one list only.
+            for b in wanted.objs.iter().filter(|b| theirs.obj(b.id).is_some_and(|a| a.tapped != b.tapped)) {
+                self.there.objects.get_mut(&ObjectId(b.id.0.into())).expect("a card of phase's").tapped = b.tapped;
             }
             // Who can attack or block was listed as the question came up.
             engine::game::combat::refresh_combat_declaration_waiting_for(&mut self.there);

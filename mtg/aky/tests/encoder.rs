@@ -46,6 +46,7 @@ fn changed_positions_encode_to_phases_bytes() {
     for combat_obs in [false, true] {
         let mut run = std::process::Command::new(env!("CARGO_BIN_EXE_aky-play"));
         run.args(["check", "encoder", "--games", "40", "--seed", "300000", "--styles", "1", "--any-deck", "1", "--bend", "1"]);
+        run.args(["--threads", &std::env::var("RUST_TEST_THREADS").unwrap_or("2".into())]);
         run.env_remove("MTG_COMBAT_OBS").envs(combat_obs.then_some(("MTG_COMBAT_OBS", "1")));
         let out = run.output().expect("aky-play runs");
         let text = String::from_utf8_lossy(&out.stdout);

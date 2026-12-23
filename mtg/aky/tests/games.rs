@@ -13,7 +13,8 @@
 //! had in them.
 //!
 //! Needs MTG_FORMAT and the card data (README). GAMES: how many (300), GAME: this one
-//! alone, in words, FROM: the first.
+//! alone, in words, FROM: the first. FILE: positions to start from, one a line, in place of
+//! the random boards (the record's `code/reader/positions.py` makes them).
 //! `cargo test --release -p mtg-aky -j 4 --test games -- --include-ignored --nocapture`.
 #![recursion_limit = "1024"]
 
@@ -91,17 +92,29 @@ struct Game {
     vague: bool,
 }
 
+/// FILE: positions to start from, one a line, in place of random boards.
+fn lines() -> &'static [String] {
+    static L: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    L.get_or_init(|| std::env::var("FILE").map_or(Vec::new(), |f| std::fs::read_to_string(f).expect("FILE").lines().map(String::from).collect()))
+}
+
 impl Game {
     fn new(cards: &Cards, seed: u64) -> Result<Game, Stop> {
         let mut r = ChaCha8Rng::seed_from_u64(seed ^ 0xA7);
-        let mut p = board(cards, seed);
-        for side in &mut p.sides {
-            side.battlefield.extend(["Plains", "Island", "Swamp", "Mountain", "Forest"].iter().flat_map(|n| [n, n, n]).map(|n| Card::Name(n.to_string())));
-            side.library = (0..15).map(|_| cards.all.choose(&mut r).expect("cards").clone()).collect();
-            side.hand = (0..5).map(|_| cards.all.choose(&mut r).expect("cards").clone()).collect();
-            side.life = Some(r.random_range(5..60));
-        }
-        p.theirs = r.random_bool(0.5);
+        let p = if !lines().is_empty() {
+            let l = lines().get(seed as usize).expect("a line of FILE");
+            serde_json::from_str(l).map_err(|e| Stop::Wrong(vec![e.to_string()]))?
+        } else {
+            let mut p = board(cards, seed);
+            for side in &mut p.sides {
+                side.battlefield.extend(["Plains", "Island", "Swamp", "Mountain", "Forest"].iter().flat_map(|n| [n, n, n]).map(|n| Card::Name(n.to_string())));
+                side.library = (0..15).map(|_| cards.all.choose(&mut r).expect("cards").clone()).collect();
+                side.hand = (0..5).map(|_| cards.all.choose(&mut r).expect("cards").clone()).collect();
+                side.life = Some(r.random_range(5..60));
+            }
+            p.theirs = r.random_bool(0.5);
+            p
+        };
         let mut b = Both::new(p).map_err(|e| Stop::Wrong(vec![e]))?;
         settle_there(&mut b.there).map_err(other)?;
         walk::settle(&mut b.here.engine).map_err(other)?;
@@ -518,7 +531,7 @@ fn games_read_the_same() {
         here.into_iter().for_each(|(k, n)| *met.lock().unwrap().entry(k).or_default() += n);
     };
     std::thread::scope(|s| {
-        for _ in 0..3 {
+        for _ in 0..walk::threads() {
             std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, work).expect("a thread");
         }
     });

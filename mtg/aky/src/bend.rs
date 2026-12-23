@@ -141,6 +141,10 @@ fn fight(s: &mut GameState, defending: PlayerId, rng: &mut SmallRng) {
     if rng.gen_bool(0.3) {
         c.blockers_declared_by = if c.blockers_declared_by.is_empty() { vec![defending] } else { vec![] };
     }
+    if c.attackers.is_empty() {
+        // Nobody blocks where nobody attacks: a view says so (`Combat::blocks_declared`).
+        c.blockers_declared_by.clear();
+    }
     s.combat = Some(c);
 }
 

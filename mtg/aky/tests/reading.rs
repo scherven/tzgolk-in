@@ -85,7 +85,7 @@ fn random_games_are_read_without_a_fault() {
     let decks = decks();
     let games = std::env::var("GAMES").ok().map_or(200, |v| v.parse::<u64>().expect("a number"));
     let speed = std::env::var("SPEED").is_ok();
-    let threads = if speed { 1 } else { 3 };
+    let threads = if speed { 1 } else { std::env::var("RUST_TEST_THREADS").map_or(2, |n| n.parse().expect("a number")) };
     let sums: Vec<Sum> = std::thread::scope(|s| {
         let work = |t: u64| {
             let mut sum = Sum::default();

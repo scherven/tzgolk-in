@@ -108,7 +108,8 @@ fn compare_reader(p: &Position) -> Result<Vec<String>, String> {
     let options = agreed(&theirs, &theirs).0.options;
     let deck = p.deck(seat);
     let bare = from_aky::read(&layer, theirs.ask.waiting, Vec::new(), &deck);
-    let ours = from_aky::read(&layer, theirs.ask.waiting, walk::renumbered(&options, &theirs, &bare), &deck);
+    let options = walk::named_here(&options, &theirs, &bare, &state, &layer)?;
+    let ours = from_aky::read(&layer, theirs.ask.waiting, options, &deck);
     // Only the layer knows which creature types to offer: those of phase, all.
     let (wanted, used) = agreed(&theirs, &ours);
     let mut wrong: Vec<String> = ours.faults().into_iter().map(|f| format!("our view: {f}")).collect();

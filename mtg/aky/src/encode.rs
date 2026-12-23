@@ -515,6 +515,8 @@ mod tests {
         let mut d = decision(3);
         v.force(2, Why::Wins);
         assert_eq!((d.judged(&v).forced, d.ids.as_slice(), d.live()), (Some("wins_now"), &[GONE, GONE, 2][..], 1));
+        // The advice is written down all the same.
+        assert_eq!(d.advice, [None, Some(Why::Idle), None]);
         let mut d = decision(3);
         d.ids[2] = GONE;
         assert_eq!(d.judged(&v).forced, None);

@@ -180,7 +180,7 @@ fn spells_read_the_same() {
     let next = AtomicU64::new(from);
     let (stops, wrong, met) = (Mutex::new(BTreeMap::<String, u32>::new()), Mutex::new(Vec::new()), Mutex::new(BTreeMap::<String, u32>::new()));
     std::thread::scope(|s| {
-        for _ in 0..3 {
+        for _ in 0..walk::threads() {
             s.spawn(|| loop {
                 let seed = next.fetch_add(1, Ordering::Relaxed);
                 if seed >= to {
@@ -219,7 +219,7 @@ fn crowded_boards_read_the_same() {
     let (next, stops, wrong) = (AtomicU64::new(from), Mutex::new(BTreeMap::<String, u32>::new()), Mutex::new(Vec::new()));
     let listed = Mutex::new(Vec::<(u64, String)>::new());
     std::thread::scope(|s| {
-        for _ in 0..3 {
+        for _ in 0..walk::threads() {
             s.spawn(|| loop {
                 let seed = next.fetch_add(1, Ordering::Relaxed);
                 if seed >= to {

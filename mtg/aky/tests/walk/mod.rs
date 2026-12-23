@@ -13,6 +13,7 @@ use antikythera_core::engine::Engine;
 use antikythera_core::ids::ObjId;
 use antikythera_core::state::{GameState, Target};
 use mtg_aky::act::Act;
+use mtg_aky::layer::Layer;
 use mtg_aky::support::{Do, Position};
 use mtg_aky::view::{Id, View, Zone};
 use mtg_aky::{eng, from_aky};
@@ -176,6 +177,12 @@ pub fn walk(p: &Position) -> Result<Engine, String> {
     Ok(e)
 }
 
+/// How many threads a test with many games may use: what the test runner was told
+/// (`RUST_TEST_THREADS`, set by `mtg/tools/slots.py`), else 2.
+pub fn threads() -> u64 {
+    std::env::var("RUST_TEST_THREADS").map_or(2, |n| n.parse().expect("RUST_TEST_THREADS: a number"))
+}
+
 /// From its beginning to its question.
 pub fn go(p: &Position, e: &mut Engine) -> Result<(), String> {
     for (k, m) in p.moves.iter().enumerate() {
@@ -195,4 +202,43 @@ pub fn renumbered(options: &[Act], theirs: &View, ours: &View) -> Vec<Act> {
     let mut options = options.to_vec();
     options.iter_mut().for_each(|a| a.each_id(&mut |id| *id = map.iter().find(|m| m.0 == *id).map_or(*id, |m| m.1)));
     options
+}
+
+/// phase's options with our numbers: [`renumbered`], and a token that lies in a library named
+/// as ours is. Put there it stays until state-based actions are looked at next, so a surveil
+/// of the same spell shows it (Uncharted Voyage). No view has it without the options, so it
+/// goes by its depth. `Err`: ours can't be told.
+pub fn named_here(options: &[Act], theirs: &View, bare: &View, there: &engine::types::game_state::GameState, here: &Layer) -> Result<Vec<Act>, String> {
+    let shown = eng::shown(&here.engine);
+    let mut out = renumbered(options, theirs, bare);
+    for (from, to) in options.iter().zip(&mut out) {
+        let mut wrong = None;
+        // `each_id` goes through both in one order.
+        let mut from = from.clone();
+        let mut theirs = Vec::new();
+        from.each_id(&mut |id| theirs.push(*id));
+        let mut theirs = theirs.into_iter();
+        to.each_id(&mut |id| {
+            let object = engine::types::identifiers::ObjectId(theirs.next().expect("as many").0.into());
+            let token = there.objects.get(&object).is_some_and(|o| o.is_token && o.zone == engine::types::zones::Zone::Library);
+            if token {
+                // The top is first there, last here.
+                let place = there.players.iter().enumerate().find_map(|(k, p)| Some((k, p.library.iter().position(|o| *o == object)?)));
+                let ours = place.and_then(|(k, n)| {
+                    let l = &shown.players[k].library;
+                    (l.len() == there.players[k].library.len()).then(|| here.id(shown, l[l.len() - 1 - n])).flatten()
+                });
+                match ours {
+                    Some(o) => *id = o,
+                    None => wrong = Some("a token in a library that isn't as deep here"),
+                }
+            } else if here.object(shown, *id).is_none() {
+                wrong = Some("phase's options name a card that ours can't be told from");
+            }
+        });
+        if let Some(w) = wrong {
+            return Err(w.into());
+        }
+    }
+    Ok(out)
 }
