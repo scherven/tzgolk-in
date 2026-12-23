@@ -96,6 +96,8 @@ const BY_CARD: &[(&str, bool, Waiting)] = &[
     ("Curator of Destinies", false, Waiting::SeparatePilesPartition),
     ("Curator of Destinies", true, Waiting::SeparatePilesChoice),
     ("Etali, Primal Storm", false, Waiting::CastOffer),
+    // A token that is a copy of an Aura: what it enters attached to.
+    ("Extravagant Replication", false, Waiting::ReturnAsAuraTarget),
     ("Quilled Greatwurm", false, Waiting::RemoveCountersChoice),
     ("Muldrotha, the Gravetide", true, Waiting::ChoosePermanentTypeSlot),
 ];
@@ -272,7 +274,7 @@ pub fn act(layer: &Layer, d: &Decision, choice: &Choice, w: Waiting) -> Act {
                     _ => Act::Station { of, with: c },
                 }
             }
-            Waiting::TargetSelection | Waiting::TriggerTargetSelection | Waiting::CopyTargetChoice | Waiting::CopyRetarget => Act::Target(c.map(Tgt::Card)),
+            Waiting::TargetSelection | Waiting::TriggerTargetSelection | Waiting::CopyTargetChoice | Waiting::CopyRetarget | Waiting::ReturnAsAuraTarget => Act::Target(c.map(Tgt::Card)),
             _ => Act::Select(c.into_iter().collect()),
         }
     };
