@@ -1,0 +1,5 @@
+{"name": "order_not_begun_anew", "layer": [], "deeds": [], "noticed": false, "seconds": 50}
+{"name": "pays_life_is_discard", "layer": [], "deeds": [], "noticed": false, "seconds": 50}
+{"name": "pays_none_is_life", "layer": [], "deeds": [], "noticed": false, "seconds": 50}
+{"name": "types_fewer", "layer": [], "deeds": [], "noticed": false, "seconds": 50}
+{"name": "tax_ignored", "layer": [], "deeds": [], "noticed": false, "seconds": 51}
