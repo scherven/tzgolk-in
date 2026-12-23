@@ -501,12 +501,56 @@ fn three_triggers_are_ordered_one_by_one() {
     assert_eq!((l.waiting(), l.engine.state().stack.len()), (Waiting::Priority, 3));
 }
 
+/// The target of the first trigger makes another one trigger (Heartfire Hero), which joins
+/// those still to be ordered: the order is named anew, from the triggers that are left.
+#[test]
+fn a_trigger_that_comes_while_the_others_are_ordered() {
+    let board = ["Mountain", "Training Regimen", "Siege Veteran", "Luminarch Aspirant", "Heartfire Hero"];
+    let mut l = at(side(&["Shock"], &board), side(&[], &["Forest"]), vec![Do::PassTo("BeginCombat".into())]);
+    let mut asked = Vec::new();
+    while l.waiting() != Waiting::Priority {
+        let (w, options) = (l.waiting(), l.options().to_vec());
+        let pick = match w {
+            Waiting::OrderTriggers => {
+                asked.push(acts(&l).into_iter().map(|a| if let Act::OrderTriggers(o) = a { o } else { panic!("{a:?}") }).collect::<Vec<_>>());
+                0
+            }
+            Waiting::TriggerTargetSelection => options.iter().position(|o| matches!(o.act, Act::Target(Some(Tgt::Card(c))) if name(&l, c) == "Heartfire Hero")).expect("mine"),
+            w => panic!("{w:?}"),
+        };
+        l.take(&options[pick].mv).expect("it was offered");
+        l.settle(1000);
+    }
+    // Three; two and the Hero's, begun anew; then what is left.
+    assert_eq!(asked, [vec![vec![0], vec![1], vec![2]], vec![vec![0], vec![1], vec![2]], vec![vec![0, 1, 2], vec![0, 2, 1]]]);
+    assert_eq!(l.engine.state().stack.len(), 4);
+}
+
 /// "Search ... for a card" has to find one: no option to take none.
 #[test]
 fn a_search_for_any_card_has_no_way_out() {
     let me = Side { library: ["Forest", "Island", "Forest"].map(String::from).to_vec(), ..side(&["Grim Tutor"], &["Swamp", "Swamp", "Swamp"]) };
     let l = at(me, side(&[], &["Forest"]), vec![Do::Cast("Grim Tutor".into()), Do::Resolve]);
     assert_eq!((l.waiting(), named(&l)), (Waiting::SearchChoice, vec![vec!["Forest".to_string()], vec!["Island".into()]]));
+}
+
+/// "Unless that player sacrifices a creature or pays 3 life": the branches by phase's
+/// numbers, and each does what it says.
+#[test]
+fn an_unless_with_a_sacrifice_or_life_does_what_it_says() {
+    for (k, act) in [Act::UnlessBranch(None), Act::UnlessBranch(Some(0)), Act::UnlessBranch(Some(2))].into_iter().enumerate() {
+        let mut l = at(side(&["Shock"], &["Mountain", "Runeclaw Bear"]), side(&[], &["Swamp", "Indulgent Tormentor"]), vec![Do::PassTo("Upkeep".into()), Do::Resolve]);
+        assert_eq!((l.waiting(), acts(&l).len(), &acts(&l)[k]), (Waiting::UnlessPaymentChooseCost, 3, &act));
+        let hand = l.engine.state().players[1].hand.len();
+        l.take(&l.options()[k].mv.clone()).expect("it was offered");
+        // (Which creature: there is one.)
+        while l.engine.mid_decision() {
+            l.take(&Move::Engine(0)).expect("the bear");
+        }
+        let s = l.engine.state();
+        let bear = s.battlefield.iter().any(|o| s.name_of(*o) == "Runeclaw Bear");
+        assert_eq!((s.players[1].hand.len() - hand, bear, s.players[0].life), [(1, true, 20), (0, false, 20), (0, true, 17)][k], "{act:?}");
+    }
 }
 
 /// Ward: pay or not. Paying lets the spell go on.
