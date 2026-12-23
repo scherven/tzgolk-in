@@ -1,0 +1,83 @@
+1600 1600 {'decision_cap': 1, 'game_over': 1599} {'game_over': 1599, 'object_cap': 1} asked 105.7 102.128
+a_starts                  0.517    0.758  z -14.8
+a_wins                    0.808    0.820  z  -0.8
+attackers_a              10.264   10.216  z   0.3
+attackers_b               4.308    4.081  z   1.3
+block_choices_a           1.853    1.769  z   1.2
+block_choices_b           2.517    2.479  z   0.5
+blockers_a                2.466    2.399  z   0.2
+blockers_b                2.239    2.151  z   1.1
+decisions               511.387  487.459  z   3.0
+flash_opp_a               0.006    0.006  z   0.0
+flash_opp_b               0.018    0.017  z   0.2
+flash_own_a               0.533    0.531  z   0.1
+flash_own_b               0.418    0.444  z  -1.0
+instant_opp_a             0.066    0.055  z   1.1
+instant_opp_b             0.154    0.211  z  -3.3
+instant_own_a             3.903    2.019  z   1.0
+instant_own_b             1.684    2.066  z  -5.7
+instant_response_a        0.315    0.294  z   0.8
+instant_response_b        0.275    0.318  z  -1.7
+life_a                   14.994   15.593  z  -1.5
+life_b                   -0.987   -1.031  z   0.1
+mulligans_a               0.149    0.140  z   0.6
+mulligans_b               1.063    1.034  z   0.6
+no_blocks_a               0.535    0.511  z   0.7
+no_blocks_b               0.763    0.745  z   0.6
+quick_not_taken_back_a    4.822    2.905  z   1.0
+quick_not_taken_back_b    2.548    2.546  z   0.0
+starter_wins              0.538    0.677  z  -8.2
+taken_back_a              0.000    0.000  z   0.0
+taken_back_b              0.000    0.971  z -24.9
+turns                    22.344   21.887  z   1.5
+AbilityModeChoice             0.251    2.000    2.000 |    0.228    2.000    2.000
+AssignCombatDamage            0.351    2.797    2.797 |    0.313    2.628    2.628
+CastOffer                     0.028    2.000    2.000 |    0.039    2.413    2.413
+CategoryChoice                0.001    6.000    6.000 |                           
+ChooseFromZoneChoice          0.031    2.960    2.960 |    0.029    2.915    2.915
+ChooseLegend                  0.026    2.000    2.000 |    0.015    2.000    2.000
+ChooseManaColor                                       |    0.088    5.000    5.000
+ChooseStartingPlayer                                  |    1.000    2.000    2.000
+ChooseXValue                  0.075    4.717    4.717 |    0.072    4.609    4.609
+DeclareAttackers             23.445    2.017    2.017 |   22.863    2.020    2.020
+DeclareBlockers               7.626    2.497    2.471 |    7.613    2.455    2.432
+DigChoice                     0.341    2.853    2.853 |    0.349    2.953    2.953
+DiscardChoice                 1.195    4.006    4.006 |    1.107    4.521    4.521
+DiscardToHandSize             0.287    8.063    8.063 |    0.298    9.294    9.290
+DistributeAmong               0.003   12.600   12.600 |                           
+EffectZoneChoice              0.146    3.457    3.457 |    0.052    4.530    4.530
+ManaPayment                                           |    0.123    3.219    3.219
+ManaSourceSelection                                   |    0.088    2.100    2.100
+ModeChoice                    0.311    2.000    2.000 |    0.655    2.594    2.594
+MulliganDecision              4.401    3.126    3.126 |    3.786    4.093    4.093
+NamedChoice                   0.061    6.500    6.500 |    0.056  103.233   18.533
+OptionalCostChoice            0.260    2.000    2.000 |    0.275    2.991    2.991
+OptionalEffectChoice          0.621    2.000    2.000 |    0.567    2.000    2.000
+OrderTriggers                 0.741    2.246    2.246 |    0.481    2.787    2.787
+PayCost                       0.509    3.507    3.507 |    0.662    3.474    3.474
+Priority                     53.921    2.907    2.893 |   51.787    2.948    2.930
+RevealChoice                  0.058    3.602    3.602 |    0.052    3.759    3.759
+SearchChoice                  0.641    3.783    3.783 |    0.612   13.796   13.666
+SeparatePilesChoice           0.042    2.000    2.000 |    0.044    2.000    2.000
+SeparatePilesPartition        0.085    4.868    4.868 |    0.044    3.957    3.957
+SurveilChoice                 0.927    2.541    2.541 |    0.926    2.442    2.442
+TargetSelection               7.105    3.861    3.735 |    5.909    5.067    4.797
+TopOrBottomChoice             0.239    2.000    2.000 |    0.228    2.000    2.000
+TriggerTargetSelection        1.786    4.464    4.445 |    1.591    4.678    4.678
+UnlessPayment                 0.094    2.000    2.000 |    0.099    2.000    2.000
+UnlessPaymentChooseCost       0.072    2.400    2.400 |    0.068    3.000    3.000
+WardDiscardChoice             0.018    3.571    3.571 |    0.011    4.000    4.000
+WardSacrificeChoice           0.003    2.000    2.000 |    0.003    2.200    2.200
+A forced lethal_attack          0.002    0.002
+A forced wins_now               0.011    0.008
+A judged                       55.821   51.011
+A open                         55.008   50.699
+A struck does_nothing           1.773    1.284
+A struck survive                0.183    0.149
+B forced lethal_attack          0.001    0.001
+B forced wins_now               0.009    0.008
+B judged                       51.429   51.778
+B open                         50.692   51.369
+B struck does_nothing           1.106    0.706
+B struck loses_now              0.014    0.013
+B struck survive                0.471    0.435

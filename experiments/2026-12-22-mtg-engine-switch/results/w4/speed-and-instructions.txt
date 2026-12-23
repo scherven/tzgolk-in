@@ -1,0 +1,84 @@
+bare engine, 4000 games
+136969 decks (0 left out), pool in 1.01 s; 4000 games, 1 threads: 1266 games/s, 0.790 ms a game, 678 decisions a game, 1.165 us a decision; hash 3afd6b027d542448
+        4.51 real         4.31 user         0.13 sys
+          1178566656  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               71163  page reclaims
+                1189  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                1275  involuntary context switches
+         56239077584  instructions retired
+         17291474654  cycles elapsed
+          1159087592  peak memory footprint
+random players, inputs written, 1 round and 1 timed of 2000 games
+{"asked_per_game":149.38,"engine_steps_per_game":682.64,"games":2000,"ms_per_game":1.46,"ms_per_game_best_round":1.46,"target_ms":2.5,"thousand_decisions_per_second":102.63,"us_ids_and_inputs":1.01,"us_settle_and_list":4.56,"us_take":1.72,"us_view":2.48}
+targets missed: settle_and_list: 4.56 us, target 3
+        8.01 real         7.66 user         0.22 sys
+          2051833856  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              124447  page reclaims
+                1200  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                2225  involuntary context switches
+        100694399841  instructions retired
+         30675129615  cycles elapsed
+          2012498104  peak memory footprint
+the same with 20 games
+{"asked_per_game":135.65,"engine_steps_per_game":640.9,"games":20,"ms_per_game":1.34,"ms_per_game_best_round":1.34,"target_ms":2.5,"thousand_decisions_per_second":101.06,"us_ids_and_inputs":0.93,"us_settle_and_list":4.26,"us_take":1.65,"us_view":2.39}
+targets missed: settle_and_list: 4.26 us, target 3
+        2.11 real         1.92 user         0.18 sys
+          2051112960  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              125603  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                 403  involuntary context switches
+         24555519225  instructions retired
+          8125653855  cycles elapsed
+          2012498080  peak memory footprint
+and 200 floor games more
+{"asked_per_game":135.65,"engine_steps_per_game":640.9,"floor":{"games":200,"judged_per_game":159.84,"look_ahead_share":0.996,"ms_per_game":14.95,"us_per_decision":82.78,"us_rules_alone":0.33},"games":20,"ms_per_game":1.27,"ms_per_game_best_round":1.27,"target_ms":2.5,"thousand_decisions_per_second":106.72,"us_ids_and_inputs":0.92,"us_settle_and_list":4.23,"us_take":1.64,"us_view":2.39}
+targets missed: settle_and_list: 4.23 us, target 3
+        5.09 real         4.87 user         0.19 sys
+          2052669440  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              125678  page reclaims
+                  20  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                 907  involuntary context switches
+         64470797769  instructions retired
+         19666875629  cycles elapsed
+          2012448952  peak memory footprint
+done

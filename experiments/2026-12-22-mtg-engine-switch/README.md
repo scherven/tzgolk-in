@@ -124,6 +124,16 @@ Started 2026-12-22, about 15:00.
 
 **First copy on the PC** (reported by the PC's session): one `sync-code mac` set up Antikythera at 84ec2a51; everything built on Windows without a change (25 min 35 s with four threads beside a training run); the same `check sound` gives the same hash, 8e07fc122a4ffe6d, and the same counts (126,463 decisions, 200 games). To be repeated with the corrected engine.
 
+**Game and program** (W4, until 00:05 on 12-23). `aky-play` plays whole games with every player, floor and old nets included. Not yet checked by another agent. Scripts `code/w4`, output `results/w4`.
+- Tests: 22 of 22 pass (`tests.txt`). Last round on the final code: 1,200 games replayed and 600 games searched for leaks (75,589 worlds with other hidden cards, in 58,086 the hidden cards did change), no failure; 91 of 91 positions read alike.
+- `check sound`, 6,000 games on the final code: **10 fail, all by Run Away Together**, cast without two legal targets and taken back. The mend is on `tzgolk/base`, not yet merged into the layer's branch.
+- 20,000 games before that: 16 more by the same card, and 2 by a question without a name (Lathril's ten Elves, mended since). An Aura coming back when its exiler leaves was mended the same way. 8 games of 20,000 met a limit.
+- `leaks` and `replay` used to fail on any note. They now let pass a limit met and options without a place, count them (`limits`), and fail from one game in 100. The reason was one leak game that met the object limit in a world played on; the last round had 2 such notes in 600 leak games.
+- Both engines side by side: floor against floor_random, 1,600 games each: 0.808 of games won here, 0.820 on phase (z -0.8). An old net (play-steps i00080) against the floor, 600 each: 0.714 and 0.753 (z -1.5). Turns, attackers, blocks and mulligans alike. The net seems to cast fewer quick spells here (z -6.5); that is phase counting 2.2 casts a game that are taken back, without them z is 1.3. Who starts differs on purpose.
+- Planted errors: 14 of 15 were caught, two of them only after new tests. The 15th, a step limit too low, got a check afterwards and wasn't planted again (`planted-errors.txt`).
+- Speed, computer busy, so no valid figure: 1.3 to 1.5 ms a random game (target 2.5); settling and listing 4.2 to 4.6 us (target 3, missed). By the count, 19 million instructions a random game with inputs, about 200 million a floor game.
+- Not done: the 100,000 games, a `ppo.py` run, Mac against PC, speed on a quiet computer.
+
 ## Verdict
 
 

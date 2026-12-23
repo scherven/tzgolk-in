@@ -1,0 +1,36 @@
+    Finished `release` profile [optimized] target(s) in 1m 23s
+     Running tests/game.rs (target.nosync/release/build/mtg-aky/851d0ab2a9fc761a/out/game-851d0ab2a9fc761a)
+
+running 11 tests
+test a_deal_is_the_same_pair_as_on_phase ... ok
+test a_deck_file_is_copied_line_by_line ... ok
+test a_timed_game_is_the_same_game ... ok
+test a_world_is_another_game_with_the_same_question ... ok
+test decks_with_unknown_cards_are_left_out_and_named ... ok
+test either_seat_may_start ... ok
+test games_are_sound_and_the_same_again ... ok
+test games_replay_exactly ... ok
+test nothing_hidden_shows ... ok
+test statistics_have_phases_fields ... ok
+test the_winner_is_the_one_who_won ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.60s
+
+    Finished `release` profile [optimized] target(s) in 35.98s
+     Running unittests src/lib.rs (target.nosync/release/build/mtg-aky/7cc90820e566b74d/out/mtg_aky-7cc90820e566b74d)
+
+running 11 tests
+test check::tests::a_game_that_panics_costs_itself_alone ... ok
+test check::tests::a_games_line_says_who_won_from_which_seat ... ok
+test check::tests::a_leak_check_that_changes_nothing_fails ... ok
+test check::tests::a_limit_met_is_no_fault_and_all_else_is ... ok
+test check::tests::an_option_nobody_knows_is_refused ... ok
+test check::tests::games_cut_off_are_a_fault_from_one_in_a_hundred ... ok
+test game::tests::a_game_can_go_between_threads ... ok
+test game::tests::a_panic_stops_the_game_and_no_more ... ok
+test game::tests::a_refused_option_is_struck_and_noted ... ok
+test game::tests::a_stopped_game_leaves_one_note_of_its_kind ... ok
+test game::tests::modes_of_phase_are_refused_in_words ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 62 filtered out; finished in 3.52s
+

@@ -1,0 +1,19 @@
+none: caught by nothing
+world_is_the_truth: caught by leaks, tests
+floor_sees_the_truth: caught by leaks, tests
+search_names_the_first_copy: caught by layer
+their_hand_in_my_view: caught by leaks, tests
+floor_seed_from_a_hidden_card: caught by leaks, tests
+shuffled_by_the_clock: caught by replay, tests
+a_copy_forgets_the_step: caught by replay, tests
+floor_seed_by_the_clock: caught by leaks, replay, tests
+winner_and_loser_swapped: caught by sound, tests
+decks_swapped: caught by tests (sound failed too, but by the Lathril question, not by this)
+seat_knows_the_other_deck: caught by tests
+starter_always_seat_0: caught by tests
+an_unknown_question: caught by leaks, replay, sound, tests, layer
+stops_too_early: caught by nothing
+  (a step limit of 1,500 instead of 50,000 cuts off only the longest games, under 1%. Afterwards
+  games_are_sound_and_the_same_again got a check that the limit is 20 times the longest of its
+  games; it must fail at 1,500, a game taking about 620 steps. Not planted again.)
+takes_the_option_before: caught by sound, tests

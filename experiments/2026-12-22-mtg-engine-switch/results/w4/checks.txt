@@ -1,0 +1,170 @@
+== many/0.txt
+{"asked":247803,"cut":{"ChooseType":15237},"cut_off":[],"decisions":1143972,"ends":{"game_over":2000},"engine_steps":1208631,"failed":0,"games":2000,"games_unnamed":1,"hash":"497b1fc11732f52e","notes":{"unnamed":1},"refused":0,"repaired":108,"turns":50245,"unnamed":{"OrderTriggers":1}}
+ok
+== many/1.txt
+{"asked":262075,"cut":{"ChooseType":10941},"cut_off":["{\"decisions\":6000,\"kind\":\"decision_cap\",\"seed\":203738,\"turn\":14}"],"decisions":1184729,"ends":{"decision_cap":1,"game_over":1999},"engine_steps":1250816,"failed":3,"games":2000,"games_unnamed":2,"hash":"9107e480cba70979","notes":{"decision_cap":1,"unnamed":2},"refused":0,"repaired":59,"turns":51711,"unnamed":{"DeclareBlockers":171,"TargetSelection":6,"TriggerTargetSelection":56}}
+3 of 2000 games failed, the first of them:
+game 202841: bot:floor_random/bot:floor_random: decision 96, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 203738: bot:floor/bot:heuristic: decision 52, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 203849: random/bot:floor_random: decision 57, Priority: seat 0 cast CastSpell: Run Away Together, type=Auto and is where it was before
+== many/2.txt
+{"asked":255188,"cut":{"ChooseType":5864},"cut_off":[],"decisions":1172290,"ends":{"game_over":2000},"engine_steps":1237588,"failed":2,"games":2000,"games_unnamed":1,"hash":"2c4d9224a1ba6c17","notes":{"unknown_question":1,"unnamed":1},"refused":0,"repaired":55,"turns":51217,"unnamed":{"OrderTriggers":153}}
+2 of 2000 games failed, the first of them:
+game 204020: random/random: decision 81, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 204119: random/bot:floor_random: notes: ["{\"decisions\":457,\"kind\":\"unknown_question\",\"seed\":204119,\"seen\":{\"ChooseCard / Lathril, Blade of the Elves\":9},\"turn\":21}"]; the first unknown question by turn 21 Draw EffectZoneChoice: SelectCards: Elvish Archdruid | SelectCards: Elvish Archdruid | SelectCards: Elf Warrior | SelectCards: Elf Warrior | SelectCards: Elf Warrior | SelectCards: Elf Warrior | SelectCards: Elf Warrior | SelectCards: Elf Warrior | SelectCards: Elf Warrior | SelectCards: Elf Warrior | SelectCards: Elf Warrior; on the stack []; before it PayCost SelectCards: Elf Warrior
+== many/3.txt
+{"asked":263089,"cut":{"ChooseType":9010},"cut_off":["{\"decisions\":6000,\"kind\":\"decision_cap\",\"seed\":206763,\"turn\":5}","{\"decisions\":6000,\"kind\":\"decision_cap\",\"seed\":207047,\"turn\":20}"],"decisions":1173333,"ends":{"decision_cap":2,"game_over":1998},"engine_steps":1238676,"failed":2,"games":2000,"games_unnamed":4,"hash":"526a4fe7a603e383","notes":{"decision_cap":2,"unnamed":4},"refused":0,"repaired":64,"turns":50979,"unnamed":{"EffectZoneChoice":12,"TargetSelection":151,"TriggerTargetSelection":12}}
+2 of 2000 games failed, the first of them:
+game 206763: bot:floor/bot:heuristic: decision 15, Priority: seat 0 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 207047: bot:heuristic/random: decision 71, Priority: seat 0 cast CastSpell: Run Away Together, type=Auto and is where it was before
+== many/4.txt
+{"asked":250919,"cut":{"ChooseType":7032},"cut_off":[],"decisions":1161426,"ends":{"game_over":2000},"engine_steps":1226330,"failed":1,"games":2000,"games_unnamed":0,"hash":"6650e8ccbaa8adb1","notes":{},"refused":0,"repaired":69,"turns":50998,"unnamed":{}}
+1 of 2000 games failed, the first of them:
+game 208737: bot:heuristic/random: decision 39, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+== many/5.txt
+{"asked":252603,"cut":{"ChooseType":7395},"cut_off":[],"decisions":1171044,"ends":{"game_over":2000},"engine_steps":1237168,"failed":0,"games":2000,"games_unnamed":0,"hash":"b9342707159e1c07","notes":{},"refused":0,"repaired":71,"turns":51368,"unnamed":{}}
+ok
+== many/6.txt
+{"asked":254082,"cut":{"ChooseType":14869},"cut_off":[],"decisions":1167437,"ends":{"game_over":2000},"engine_steps":1232419,"failed":1,"games":2000,"games_unnamed":0,"hash":"7612a02ce8564f52","notes":{},"refused":0,"repaired":80,"turns":51080,"unnamed":{}}
+1 of 2000 games failed, the first of them:
+game 212386: bot:floor_random/bot:floor_random: decision 29, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+== many/7.txt
+{"asked":267031,"cut":{"ChooseType":11372},"cut_off":["{\"decisions\":652,\"kind\":\"object_cap\",\"limit\":600,\"objects\":867,\"seed\":214068,\"turn\":25}","{\"decisions\":6000,\"kind\":\"decision_cap\",\"seed\":214823,\"turn\":15}","{\"decisions\":6000,\"kind\":\"decision_cap\",\"seed\":215122,\"turn\":14}"],"decisions":1190790,"ends":{"decision_cap":2,"game_over":1997,"object_cap":1},"engine_steps":1257343,"failed":4,"games":2000,"games_unnamed":2,"hash":"5446d90ca94d310f","notes":{"decision_cap":2,"object_cap":1,"unnamed":2},"refused":0,"repaired":57,"turns":51847,"unnamed":{"EffectZoneChoice":3,"TargetSelection":48}}
+4 of 2000 games failed, the first of them:
+game 214823: bot:floor/bot:heuristic: decision 59, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 215122: bot:heuristic/random: decision 59, Priority: seat 0 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 215617: bot:heuristic/random: decision 40, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 215752: bot:heuristic/random: decision 110, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+== many/8.txt
+{"asked":255220,"cut":{"ChooseType":12135},"cut_off":["{\"decisions\":6001,\"kind\":\"decision_cap\",\"seed\":216833,\"turn\":8}","{\"decisions\":1855,\"kind\":\"object_cap\",\"limit\":600,\"objects\":601,\"seed\":217626,\"turn\":46}"],"decisions":1168873,"ends":{"decision_cap":1,"game_over":1998,"object_cap":1},"engine_steps":1234326,"failed":1,"games":2000,"games_unnamed":2,"hash":"0758c008ae1831f1","notes":{"decision_cap":1,"object_cap":1,"unnamed":2},"refused":0,"repaired":61,"turns":51057,"unnamed":{"DeclareBlockers":8,"OrderTriggers":2675,"PayCost":68,"TargetSelection":37}}
+1 of 2000 games failed, the first of them:
+game 216282: bot:heuristic/random: decision 50, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+== many/9.txt
+{"asked":251432,"cut":{"ChooseType":5489},"cut_off":[],"decisions":1155598,"ends":{"game_over":2000},"engine_steps":1220853,"failed":4,"games":2000,"games_unnamed":0,"hash":"5fd003faf04d0e9b","notes":{"unknown_question":1},"refused":0,"repaired":66,"turns":50726,"unnamed":{}}
+4 of 2000 games failed, the first of them:
+game 218191: bot:floor_random/bot:floor_random: decision 50, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 218884: random/bot:floor_random: decision 73, Priority: seat 0 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 218960: random/random: decision 51, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 219163: bot:floor/bot:heuristic: notes: ["{\"decisions\":345,\"kind\":\"unknown_question\",\"seed\":219163,\"seen\":{\"ChooseCard / Lathril, Blade of the Elves\":4},\"turn\":14}"]; the first unknown question by turn 14 Upkeep EffectZoneChoice: SelectCards: Dwynen's Elite | SelectCards: Llanowar Elves | SelectCards: Llanowar Elves | SelectCards: Dwynen's Elite | SelectCards: Elf Warrior | SelectCards: Elf Warrior | SelectCards: Elf Warrior | SelectCards: Elf Warrior | SelectCards: Elf Warrior | SelectCards: Elf Warrior; on the stack []; before it PayCost SelectCards: Dwynen's Elite
+== big3/leaks-a.txt
+50 games, 0 failed: {"changed":4847,"decisions":6385,"limits":0,"played":314,"played_decisions":5833,"undealt":0,"worlds":6385}
+100 games, 0 failed: {"changed":9859,"decisions":12941,"limits":0,"played":642,"played_decisions":11971,"undealt":0,"worlds":12941}
+150 games, 0 failed: {"changed":14250,"decisions":18686,"limits":0,"played":938,"played_decisions":17503,"undealt":0,"worlds":18686}
+200 games, 0 failed: {"changed":18933,"decisions":24934,"limits":0,"played":1234,"played_decisions":22985,"undealt":0,"worlds":24934}
+250 games, 0 failed: {"changed":24102,"decisions":31794,"limits":0,"played":1599,"played_decisions":29857,"undealt":0,"worlds":31794}
+300 games, 0 failed: {"changed":28888,"decisions":37800,"limits":0,"played":1905,"played_decisions":35556,"undealt":0,"worlds":37800}
+{"failed":0,"games":300,"seen":{"changed":28888,"decisions":37800,"limits":0,"played":1905,"played_decisions":35556,"undealt":0,"worlds":37800}}
+ok
+
+real	0m11.500s
+user	0m10.885s
+sys	0m0.369s
+== big3/leaks-b.txt
+50 games, 0 failed: {"changed":4906,"decisions":6064,"limits":0,"played":331,"played_decisions":6006,"undealt":0,"worlds":6064}
+100 games, 0 failed: {"changed":9497,"decisions":11966,"limits":0,"played":653,"played_decisions":11908,"undealt":0,"worlds":11966}
+150 games, 0 failed: {"changed":14411,"decisions":18654,"limits":0,"played":1000,"played_decisions":18303,"undealt":0,"worlds":18654}
+200 games, 0 failed: {"changed":19773,"decisions":25552,"limits":0,"played":1348,"played_decisions":24785,"undealt":0,"worlds":25552}
+250 games, 0 failed: {"changed":24617,"decisions":31541,"limits":0,"played":1629,"played_decisions":29989,"undealt":0,"worlds":31541}
+300 games, 0 failed: {"changed":29198,"decisions":37789,"limits":2,"played":1945,"played_decisions":35869,"undealt":0,"worlds":37789}
+{"failed":0,"games":300,"seen":{"changed":29198,"decisions":37789,"limits":2,"played":1945,"played_decisions":35869,"undealt":0,"worlds":37789}}
+ok
+
+real	1m10.203s
+user	1m7.529s
+sys	0m1.830s
+== big3/reader.txt
+{"positions":91,"same":91}
+== big3/replay-a.txt
+100 games, 0 failed, 12348 decisions
+200 games, 0 failed, 24860 decisions
+300 games, 0 failed, 36553 decisions
+400 games, 0 failed, 48878 decisions
+500 games, 0 failed, 62072 decisions
+600 games, 0 failed, 74080 decisions
+{"decisions":74080,"failed":0,"games":600,"limits":0}
+ok
+
+real	0m15.052s
+user	0m12.831s
+sys	0m0.393s
+== big3/replay-b.txt
+100 games, 0 failed, 13299 decisions
+200 games, 0 failed, 26641 decisions
+300 games, 0 failed, 38273 decisions
+400 games, 0 failed, 51244 decisions
+500 games, 0 failed, 63653 decisions
+600 games, 0 failed, 75548 decisions
+{"decisions":75548,"failed":0,"games":600,"limits":0}
+ok
+
+real	0m23.310s
+user	0m22.500s
+sys	0m0.421s
+== big3/sound-0.txt
+game 70998: bot:floor/bot:heuristic: decision 29, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+{"asked":137298,"cut":{"ChooseType":7449},"cut_off":["{\"decisions\":6000,\"kind\":\"decision_cap\",\"seed\":70998,\"turn\":9}"],"decisions":602929,"ends":{"decision_cap":1,"game_over":999},"engine_steps":635813,"failed":1,"games":1000,"games_unnamed":0,"hash":"995768a4bf30722a","notes":{"decision_cap":1},"refused":0,"repaired":39,"turns":25973,"unnamed":{}}
+{"asked":137298,"cut":{"ChooseType":7449},"cut_off":["{\"decisions\":6000,\"kind\":\"decision_cap\",\"seed\":70998,\"turn\":9}"],"decisions":602929,"ends":{"decision_cap":1,"game_over":999},"engine_steps":635813,"failed":1,"games":1000,"games_unnamed":0,"hash":"995768a4bf30722a","notes":{"decision_cap":1},"refused":0,"repaired":39,"turns":25973,"unnamed":{}}
+1 of 1000 games failed, the first of them:
+game 70998: bot:floor/bot:heuristic: decision 29, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+
+real	0m9.270s
+user	0m8.760s
+sys	0m0.310s
+== big3/sound-1.txt
+game 71040: random/random: decision 57, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 71400: random/random: decision 44, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 71595: random/random: decision 46, Priority: seat 0 cast CastSpell: Run Away Together, type=Auto and is where it was before
+{"asked":128192,"cut":{"ChooseType":5867},"cut_off":[],"decisions":598261,"ends":{"game_over":1000},"engine_steps":632124,"failed":3,"games":1000,"games_unnamed":0,"hash":"e1d4a5fa4be3cf88","notes":{},"refused":0,"repaired":17,"turns":26379,"unnamed":{}}
+{"asked":128192,"cut":{"ChooseType":5867},"cut_off":[],"decisions":598261,"ends":{"game_over":1000},"engine_steps":632124,"failed":3,"games":1000,"games_unnamed":0,"hash":"e1d4a5fa4be3cf88","notes":{},"refused":0,"repaired":17,"turns":26379,"unnamed":{}}
+3 of 1000 games failed, the first of them:
+game 71040: random/random: decision 57, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 71400: random/random: decision 44, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 71595: random/random: decision 46, Priority: seat 0 cast CastSpell: Run Away Together, type=Auto and is where it was before
+
+real	0m8.314s
+user	0m7.899s
+sys	0m0.315s
+== big3/sound-2.txt
+game 72239: random/bot:floor_random: decision 48, Priority: seat 0 cast CastSpell: Run Away Together, type=Auto and is where it was before
+{"asked":127053,"cut":{"ChooseType":2365},"cut_off":[],"decisions":591504,"ends":{"game_over":1000},"engine_steps":624579,"failed":1,"games":1000,"games_unnamed":1,"hash":"766002c39fc54282","notes":{"unnamed":1},"refused":0,"repaired":38,"turns":26004,"unnamed":{"TargetSelection":4}}
+{"asked":127053,"cut":{"ChooseType":2365},"cut_off":[],"decisions":591504,"ends":{"game_over":1000},"engine_steps":624579,"failed":1,"games":1000,"games_unnamed":1,"hash":"766002c39fc54282","notes":{"unnamed":1},"refused":0,"repaired":38,"turns":26004,"unnamed":{"TargetSelection":4}}
+1 of 1000 games failed, the first of them:
+game 72239: random/bot:floor_random: decision 48, Priority: seat 0 cast CastSpell: Run Away Together, type=Auto and is where it was before
+
+real	0m9.056s
+user	0m8.590s
+sys	0m0.309s
+== big3/sound-3.txt
+game 73201: bot:floor_random/bot:floor_random: decision 61, Priority: seat 0 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 73468: bot:floor/bot:heuristic: decision 57, Priority: seat 0 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 73635: random/random: decision 44, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 73636: bot:floor_random/bot:floor_random: decision 32, Priority: seat 0 cast CastSpell: Run Away Together, type=Auto and is where it was before
+{"asked":130354,"cut":{"ChooseType":4664},"cut_off":["{\"decisions\":6000,\"kind\":\"decision_cap\",\"seed\":73468,\"turn\":15}"],"decisions":589174,"ends":{"decision_cap":1,"game_over":999},"engine_steps":622655,"failed":4,"games":1000,"games_unnamed":1,"hash":"868eac6849a94798","notes":{"decision_cap":1,"unnamed":1},"refused":0,"repaired":22,"turns":25692,"unnamed":{"TriggerTargetSelection":58}}
+{"asked":130354,"cut":{"ChooseType":4664},"cut_off":["{\"decisions\":6000,\"kind\":\"decision_cap\",\"seed\":73468,\"turn\":15}"],"decisions":589174,"ends":{"decision_cap":1,"game_over":999},"engine_steps":622655,"failed":4,"games":1000,"games_unnamed":1,"hash":"868eac6849a94798","notes":{"decision_cap":1,"unnamed":1},"refused":0,"repaired":22,"turns":25692,"unnamed":{"TriggerTargetSelection":58}}
+4 of 1000 games failed, the first of them:
+game 73201: bot:floor_random/bot:floor_random: decision 61, Priority: seat 0 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 73468: bot:floor/bot:heuristic: decision 57, Priority: seat 0 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 73635: random/random: decision 44, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+game 73636: bot:floor_random/bot:floor_random: decision 32, Priority: seat 0 cast CastSpell: Run Away Together, type=Auto and is where it was before
+
+real	0m9.214s
+user	0m8.792s
+sys	0m0.295s
+== big3/sound-4.txt
+game 74184: random/bot:floor_random: decision 58, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+{"asked":125880,"cut":{"ChooseType":1570},"cut_off":[],"decisions":581755,"ends":{"game_over":1000},"engine_steps":615222,"failed":1,"games":1000,"games_unnamed":0,"hash":"24eefa9c5835bd5c","notes":{},"refused":0,"repaired":30,"turns":25663,"unnamed":{}}
+{"asked":125880,"cut":{"ChooseType":1570},"cut_off":[],"decisions":581755,"ends":{"game_over":1000},"engine_steps":615222,"failed":1,"games":1000,"games_unnamed":0,"hash":"24eefa9c5835bd5c","notes":{},"refused":0,"repaired":30,"turns":25663,"unnamed":{}}
+1 of 1000 games failed, the first of them:
+game 74184: random/bot:floor_random: decision 58, Priority: seat 1 cast CastSpell: Run Away Together, type=Auto and is where it was before
+
+real	0m9.366s
+user	0m8.956s
+sys	0m0.280s
+== big3/sound-5.txt
+{"asked":128183,"cut":{"ChooseType":3924},"cut_off":[],"decisions":586647,"ends":{"game_over":1000},"engine_steps":619260,"failed":0,"games":1000,"games_unnamed":0,"hash":"53f2a9125ffc8b45","notes":{},"refused":0,"repaired":61,"turns":25695,"unnamed":{}}
+{"asked":128183,"cut":{"ChooseType":3924},"cut_off":[],"decisions":586647,"ends":{"game_over":1000},"engine_steps":619260,"failed":0,"games":1000,"games_unnamed":0,"hash":"53f2a9125ffc8b45","notes":{},"refused":0,"repaired":61,"turns":25695,"unnamed":{}}
+ok
+
+real	0m9.292s
+user	0m8.878s
+sys	0m0.279s
