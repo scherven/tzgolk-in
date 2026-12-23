@@ -360,3 +360,33 @@ fn crowded_boards_read_the_same() {
     assert!(wrong.is_empty(), "{} of {} boards differ\n{}", wrong.len(), to - from, wrong.join("\n"));
     assert!(from + 1 == to || stops.get("the end").is_some_and(|n| *n > 0), "no board came to its end");
 }
+
+/// The same boards with other cards in the opponent's hand and in both libraries: the
+/// view stays the same but for `opp_hand`, which changes. (`tests/reader.rs` does this
+/// at every question with dealt worlds, once the engine deals them.)
+#[test]
+#[ignore = "needs MTG_FORMAT and the card data"]
+fn a_board_tells_nothing_hidden() {
+    let cards = format();
+    let mut changed = 0;
+    for seed in 0..300 {
+        let mut p = board(&cards, seed);
+        let r = &mut ChaCha8Rng::seed_from_u64(seed ^ 0xF2);
+        let mut any = |n: usize| (0..n).map(|_| cards.all.choose(r).expect("cards").clone()).collect::<Vec<_>>();
+        (p.sides[0].library, p.sides[1].library) = (any(12), any(12));
+        let see = |p: &Position| {
+            let layer = Layer::new(p.engine(&mtg_aky::cards::cards().pool).expect("a board"));
+            from_aky::read(&layer, Waiting::Priority, Vec::new(), &p.deck(0))
+        };
+        let seen = see(&p);
+        let hand = p.sides[1].hand.len();
+        (p.sides[1].hand, p.sides[1].library) = (any(hand), any(12));
+        p.sides[0].library.reverse();
+        let mut again = see(&p);
+        changed += u32::from(again.opp_hand != seen.opp_hand);
+        again.opp_hand.clone_from(&seen.opp_hand);
+        assert!(again == seen, "board {seed}: {:?}", diff(&seen, &again));
+    }
+    println!("another hand in {changed} of 300");
+    assert!(changed > 150, "{changed}");
+}
