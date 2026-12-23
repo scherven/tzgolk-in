@@ -229,3 +229,14 @@ The two testers (98,500 positions) and two reviewers (831 scenarios) found, that
 | Chandra, Flameshaper's -4 can't be used with zero targets | both | hardly any |
 
 **The comparison program had a fault of its own** since 4f5c94d (`code/rules/README.md`, last section): it left most follow-up plays out. Round 3 ran with it. Mended; tester 1 ran its 57,000 positions again with the mended one, tester 2 (41,500) had the faulty one. Fixes of the engine and a second round with both testers are running.
+
+### A training run stood still, 2026-12-23, 04:28 to 07:46
+
+**On the PC, fq-l1 (floor test, arm L, seed 1) stopped in its 16th round:** one thread busy, the graphics card idle, three hours lost. Its nets and seed fetched from the PC, the same round stands still on the Mac too (`code/hang/run1.sh`), so it is the program and not the computer.
+
+- **Cause:** in the floor's look-ahead, one effect made token copies of an Aura in a number that doubles, each copy looking for a creature among all the others. The limit of 600 objects was looked at only between two questions, and this never came to the next question. The 100,000 games before didn't meet it: random and floor players seldom build such boards.
+- **Mended** (engine 41881b4e, main 0447b68): if tokens would take a game past the limit, none are made and the game ends as `object_cap`; a look-ahead gives that line up. The same 1,000 games take 7 s. 200 games of seed 1 (5edfaab2b8663cab) and 5,000 of seed 2100000 (afaa22d9e2595550) are the same as before.
+- **Condition 5 is open again.** Tokens are only one way to do endless work in one step. Two agents now bound the rest, give a stuck game a stop of its own, and make the trainer play a stuck round again with another seed; a third tries to freeze it. After that 100,000 games again, also with a trained net, which builds other boards than the bots.
+- The PC skipped fq-l1 and goes on with the other arms on its present program. What it had by then, three seeds each against B (no floor at equal time), 2,000 deals a seed, provisional: A (whole floor) 0.511, s.e. 0.003, ahead in every seed; V (advice only) 0.500; F (facts only) 0.478; N, one seed only, 0.512.
+
+Also since then on main: "does nothing" is a ban only if the card or spell spent can't be of use later, else advice (5810f3c), so the reference hash of 200 games is now 0719b7fe4dec4c47.
