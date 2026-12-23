@@ -46,12 +46,19 @@ The cut stays if the unit tests pass and no check shows a change other than the 
 
   The step from 121209 to 121741 decisions is the Mac's change to "does nothing" (5810f3c), not the cut. Cut and
   switched off play the same games (decisions, turns, engine steps, repairs equal) but differ in one look-ahead of
-  26,451 and so in the hash. Not traced; my guess is a question where a lean that is later switched off still saved a
-  look-ahead.
-- The Mac gets the same hashes (8ba2dea4087d8f98 cut, 7ba55e33a229a173 switched off). Its reading of the difference,
-  from the code and not yet tested: a verdict keeps only the first reason per option and `MTG_FLOOR_OFF` removes reasons
-  afterwards; `small_targets` ran before the harmful-target advice, so a switched-off small_target still hid "harmful"
-  on the same option. If so, arm N of the parts test missed that advice in rare cases.
+  26,451 and so in the hash.
+- The Mac gets the same hashes (8ba2dea4087d8f98 cut, 7ba55e33a229a173 switched off) and traced the difference. Both
+  causes come from `MTG_FLOOR_OFF` taking reasons out after the rules have run:
+  1. `small_targets` ran first and a verdict keeps the first reason per option, so a switched-off small_target still
+     hid "harmful" on that option.
+  2. When blocking, the look-ahead for sure death runs only if there is any lean. A switched-off free_block or
+     needless_chump still set it off, so in a few blocks options were struck as "survive" that the cut program leaves
+     open.
+  Tested there: 125e84b with the five switched off gives 7ba55e33a229a173; with cause 1 taken away b414f04463a9458c;
+  with both taken away 8ba2dea4087d8f98 and 26,451 asked, exactly the cut. So arm N of the parts test had the extra
+  strikes of 2 and lacked the advice of 1, both rare. phase's floor is written the same way.
+- On the Mac's main as merge 3396439: all tests of `mtg-aky` and the unit tests of `mtg-ai` pass; `check rules` over
+  300 games, 31,141 decisions, no difference from phase.
 - The same-games check with a net was not run: the sound check already shows equal games, and no finished net was
   trained on a program with the Mac's newer rule.
 

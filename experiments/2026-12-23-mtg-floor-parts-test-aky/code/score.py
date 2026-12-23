@@ -41,7 +41,7 @@ for arm in ARMS[1:]:
 
 print("\nruns: updates, s/update (second half), games, notes by kind, worst parity")
 runs = {}
-for r in sorted(RUNS.glob("fq-[abfvnlot][123]")):
+for r in sorted(RUNS.glob("fq-[abfvnlot][123]*")):
     if not (r / "log.jsonl").exists():
         continue
     rows = mt.log_rows(r)
