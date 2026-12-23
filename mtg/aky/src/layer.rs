@@ -105,6 +105,8 @@
 //! engine's serial, or in tests that compare with phase the number phase has for the
 //! card ([`Numbers`]), so that everything that goes by number (ties among
 //! creatures, the order of options and of damage splits) comes out in phase's order.
+//! In a dealt world another card lies under the number of each face-down card of the
+//! opponent's, but the number stays where it is ([`Layer::deal`]).
 
 use std::collections::BTreeMap;
 
@@ -273,12 +275,14 @@ pub struct Layer {
     ahead: bool,
     /// Tests only; see "Numbers of cards" above.
     numbers: Option<std::sync::Arc<Numbers>>,
+    /// Only in a dealt world: (the number a card has by itself, the one it goes by here).
+    dealt: Vec<(Id, Id)>,
 }
 
 impl Layer {
     /// `engine` from `eng::start` or `eng::start_from`, nothing played yet.
     pub fn new(engine: Engine) -> Layer {
-        Layer { engine, memory: Memory::default(), counts: Counts::default(), opts: None, ahead: false, numbers: None }
+        Layer { engine, memory: Memory::default(), counts: Counts::default(), opts: None, ahead: false, numbers: None, dealt: Vec::new() }
     }
 
     /// From now on cards go by these numbers. Before the first `settle`: ids already
@@ -292,12 +296,14 @@ impl Layer {
     /// for an object the state doesn't know (gone before this turn).
     pub fn id(&self, state: &GameState, object: ObjId) -> Option<Id> {
         let serial = eng::serial(state, object)?;
-        Some(self.numbers.as_ref().map_or(Id(serial), |n| n.id(serial)))
+        let own = self.numbers.as_ref().map_or(Id(serial), |n| n.id(serial));
+        Some(self.dealt.iter().find(|x| x.0 == own).map_or(own, |x| x.1))
     }
 
     /// The object a number stands for, wherever it is now. Walks all objects.
     pub fn object(&self, state: &GameState, id: Id) -> Option<ObjId> {
-        eng::by_serial(state, self.numbers.as_ref().map_or(id.0, |n| n.serial(id)))
+        let own = self.dealt.iter().find(|x| x.1 == id).map_or(id, |x| x.0);
+        eng::by_serial(state, self.numbers.as_ref().map_or(own.0, |n| n.serial(own)))
     }
 
     /// Goes on to the next question (see above), the end of the game, or until
@@ -351,6 +357,9 @@ impl Layer {
                 return Status::TooLong;
             }
             *if silent { &mut self.counts.silent } else { &mut self.counts.forced } += 1;
+            if !self.ahead && !silent {
+                self.count_cut(1);
+            }
             self.take(&mv).unwrap_or_else(|e| panic!("the only answer was refused: {e}"));
         }
     }
@@ -367,19 +376,30 @@ impl Layer {
         if moves.len() == 1 { moves.pop() } else { None }
     }
 
+    /// Counts what the open question leaves out, `offered` options being left.
+    fn count_cut(&mut self, offered: usize) {
+        let d = self.decision();
+        let (kind, all) = match d.kind {
+            DecisionKind::ChooseType => ("ChooseType", d.options.len()),
+            DecisionKind::ChooseX { .. } => ("ChooseX", d.options.len()),
+            _ => return,
+        };
+        if all > offered {
+            *self.counts.cut.entry(kind).or_default() += (all - offered) as u32;
+        }
+    }
+
     /// Lists the open question.
     fn list(&mut self) {
         let d = self.decision();
         let (waiting, known) = self.named();
         let mut unknown = (!known).then(|| asks::unknown(self, d, "")).into_iter().collect::<Vec<_>>();
         let moves = self.moves();
-        let mut cut = 0;
+        self.count_cut(moves.len());
+        let d = self.decision();
         let mut opts: Vec<Opt> = if let DecisionKind::AssignCombatDamage { .. } = d.kind {
             asks::splits(self)
         } else {
-            if matches!(d.kind, DecisionKind::ChooseType | DecisionKind::ChooseX { .. }) {
-                cut = d.options.len() - moves.len();
-            }
             moves.into_iter().map(|mv| Opt { act: self.act(d, &mv, waiting), mv }).collect()
         };
         if !matches!(d.kind, DecisionKind::AssignCombatDamage { .. }) {
@@ -390,10 +410,6 @@ impl Layer {
         }
         for u in unknown {
             *self.counts.unknown.entry(u).or_default() += 1;
-        }
-        if cut > 0 {
-            let kind = if self.decision().kind == DecisionKind::ChooseType { "ChooseType" } else { "ChooseX" };
-            *self.counts.cut.entry(kind).or_default() += cut as u32;
         }
         self.opts = Some((waiting, opts));
     }
@@ -597,15 +613,40 @@ impl Layer {
     /// same is what `check leaks` finds out. `counts` start at 0.
     pub fn deal(&self, viewer: u8, seed: u64) -> Result<Layer, String> {
         let engine = eng::deal(&self.engine, PlayerId(viewer), seed)?;
-        let mut world = Layer { engine, memory: self.memory.clone(), counts: Counts::default(), opts: None, ahead: false, numbers: self.numbers.clone() };
+        let mut world = Layer { engine, memory: self.memory.clone(), counts: Counts::default(), opts: None, ahead: false, numbers: self.numbers.clone(), dealt: self.dealt.clone() };
+        world.keep_numbers(self);
         world.list();
         Ok(world)
+    }
+
+    /// The other's cards that lie face down are dealt too, but they are there to be seen,
+    /// and named by options, views and declarations: each place keeps the number it has in
+    /// `before`, and the card dealt there trades its own for it.
+    fn keep_numbers(&mut self, before: &Layer) {
+        let (was, now) = (eng::shown(&before.engine), eng::shown(&self.engine));
+        let open = now.battlefield.iter().chain(&now.stack).chain(now.players.iter().flat_map(|p| &p.exile));
+        for &place in open {
+            let (Some(old), Some(new)) = (before.id(was, place), self.id(now, place)) else { continue };
+            if old == new {
+                continue;
+            }
+            // Whatever went by one of the two goes by the other from here on.
+            for n in [old, new] {
+                if !self.dealt.iter().any(|x| x.1 == n) {
+                    self.dealt.push((n, n));
+                }
+            }
+            for x in &mut self.dealt {
+                x.1 = if x.1 == old { new } else if x.1 == new { old } else { x.1 };
+            }
+            self.dealt.retain(|x| x.0 != x.1);
+        }
     }
 
     /// A copy to play on in: a plain copy of the engine, whose `settle` lists no
     /// options and stops at every priority. `counts` start at 0.
     pub fn look_ahead(&self) -> Layer {
-        Layer { engine: self.engine.clone(), memory: self.memory.clone(), counts: Counts::default(), opts: None, ahead: true, numbers: self.numbers.clone() }
+        Layer { engine: self.engine.clone(), memory: self.memory.clone(), counts: Counts::default(), opts: None, ahead: true, numbers: self.numbers.clone(), dealt: self.dealt.clone() }
     }
 
     /// A copy of a look-ahead copy at its open question that lists its options again,
@@ -616,11 +657,11 @@ impl Layer {
 }
 
 /// Priority that is passed without a word: after an empty attack, and in turn 1's draw
-/// step.
+/// step. An attack whose creatures have all left combat since is no empty one.
 fn silent(s: &GameState) -> bool {
     s.stack.is_empty()
         && match s.step {
-            Step::DeclareAttackers => s.combat.as_ref().is_none_or(|c| c.attackers.is_empty()),
+            Step::DeclareAttackers => s.combat.as_ref().is_none_or(|c| c.attackers.is_empty() && c.left_attackers.is_empty()),
             Step::Draw => s.turn_number == 1,
             _ => false,
         }

@@ -62,6 +62,24 @@ fn an_empty_attack_asks_nothing_more() {
     assert!(l.counts.silent > silent, "windows passed without a word are counted");
 }
 
+/// An attack whose only creature died is no empty attack: both still have priority in
+/// that step and in the two that follow (rules 508.2 and 508.8, and phase alike).
+#[test]
+fn an_attack_that_died_is_not_an_empty_one() {
+    let mut l = at(side(&["Shock"], &["Mountain", "Llanowar Elves"]), side(&["Shock", "Shock"], &["Mountain", "Mountain"]),
+        vec![attack(), Do::Attack(vec!["Llanowar Elves".into()]), Do::Pass, Do::Cast("Shock".into()), Do::Target("Llanowar Elves".into()), Do::Resolve]);
+    let mut asked = Vec::new();
+    while step(&l) < Step::EndCombat {
+        assert_eq!(l.waiting(), Waiting::Priority);
+        assert!(l.engine.state().combat.as_ref().is_some_and(|c| c.attackers.is_empty()), "nobody attacks any more");
+        asked.push((l.settle(1000), step(&l)));
+        l.take(&l.options()[0].mv.clone()).expect("pass");
+        l.settle(1000);
+    }
+    let both = |s: Step| [(Status::Ask(0), s), (Status::Ask(1), s)];
+    assert_eq!(asked, [both(Step::DeclareAttackers), both(Step::DeclareBlockers), both(Step::CombatDamage)].concat());
+}
+
 /// A single creature that must attack, with one thing to attack: phase asks
 /// nothing, and neither do we. The attack is counted.
 #[test]
@@ -199,6 +217,20 @@ fn creature_types_that_matter_are_offered() {
     assert!(l.counts.cut.values().sum::<u32>() > 300);
 }
 
+/// With one type to choose from, or none that matters, nothing is asked; what is left out
+/// is counted all the same.
+#[test]
+fn a_creature_type_chosen_without_a_question_is_counted() {
+    for (creatures, chosen) in [(&["Healer's Hawk"][..], "Bird"), (&[], "Advisor")] {
+        let field: Vec<&str> = ["Forest"; 5].into_iter().chain(creatures.iter().copied()).collect();
+        let l = at(side(&["Banner of Kinship"], &field), side(&[], &[]), vec![Do::Cast("Banner of Kinship".into()), Do::Resolve]);
+        let s = l.engine.state();
+        let banner = s.battlefield.iter().find(|x| s.name_of(**x) == "Banner of Kinship").expect("it is there");
+        assert!(matches!(s.objects[*banner].chosen, antikythera_core::state::Chosen::Subtype(t) if s.pool.subtype_name(t) == chosen), "{:?}", s.objects[*banner].chosen);
+        assert!(l.counts.cut.values().sum::<u32>() > 300, "{:?}", l.counts.cut);
+    }
+}
+
 /// A dealt world asks the same: the options are listed from the world itself.
 #[test]
 fn a_world_asks_the_same_question() {
@@ -210,6 +242,36 @@ fn a_world_asks_the_same_question() {
             assert_eq!((w.waiting(), w.options()), (l.waiting(), l.options()), "{} seed {seed}", p.name);
         }
     }
+}
+
+/// The opponent's face-down creature is dealt another card, but it is the creature that is
+/// there to be seen: the options name it by the same number, in the same order, and that
+/// number leads to it.
+#[test]
+fn a_face_down_creature_keeps_its_number_in_a_dealt_world() {
+    let l = at(side(&["Soul Summons"], &["Plains", "Plains", "Llanowar Elves"]), side(&["Shock"], &["Mountain", "Runeclaw Bear"]),
+        vec![Do::Cast("Soul Summons".into()), Do::Resolve, Do::PassTo("Upkeep".into()), Do::Cast("Shock".into())]);
+    assert_eq!((l.waiting(), l.options().len()), (Waiting::TargetSelection, 5));
+    let down = |l: &Layer| {
+        let s = mtg_aky::eng::shown(&l.engine);
+        let id = *s.battlefield.iter().find(|x| s.pool.is_face_down(s.objects[**x].def)).expect("a face-down creature");
+        (l.id(s, id).expect("a number"), l.object(s, l.id(s, id).unwrap()) == Some(id), s.objects[id].serial)
+    };
+    let mut other_cards = 0;
+    for seed in 0..40 {
+        let world = l.deal(1, seed).expect("a world");
+        assert_eq!(world.options(), l.options(), "seed {seed}");
+        assert_eq!((down(&world).0, down(&world).1), (down(&l).0, true));
+        other_cards += u32::from(down(&world).2 != down(&l).2);
+        // A world of a world, and every card has a number of its own still.
+        let again = world.deal(1, seed + 1).expect("a world");
+        assert_eq!(again.options(), l.options());
+        let s = again.engine.state();
+        let numbers: std::collections::BTreeSet<_> = s.objects.iter().map(|(id, _)| again.id(s, id).expect("a number")).collect();
+        assert_eq!(numbers.len(), s.objects.len());
+        assert!(numbers.iter().all(|n| again.object(s, *n).and_then(|o| again.id(s, o)) == Some(*n)));
+    }
+    assert!(other_cards > 30, "{other_cards}");
 }
 
 /// What a world holds follows from what the seat knows and the seed. Two worlds
