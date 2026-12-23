@@ -3,9 +3,9 @@ id: 2026-12-23-mtg-aky-panic-hunt
 title: Games with trained nets on the fixed Antikythera program, to find panics that can be replayed
 area: mtg
 kind: probe
-status: done
+status: running
 started: 2026-12-23 11:45
-ended: 2026-12-23 11:58
+ended: 
 machine: pc
 asked_by: engine-switch session
 recorded: live
@@ -27,6 +27,12 @@ stand still) turn up that can be replayed from a seed and two kept nets?
 - A round has 10 minutes; one that stands still is ended and noted. Game records are deleted after each round; notes, the
   command and the env are kept in the job folder (`rounds.jsonl`, `notes/`).
 
+
+- **Second part, 12:05** (asked by the engine-switch session after the first found nothing): job `fqhunt2`, script
+  `code/hunt_early.py`, same program. 603 rounds with early nets: first the two rounds of the panics themselves with the
+  kept nets nearest to them (fq-l3 `nets/i00020` with seed 3000030; fq-l1r `nets/i00040` with seed 1000046, with past net
+  i00000 and i00020); then 300 rounds with those two nets, new seeds; then 300 spread over updates 10, 20, 30, 40 of the
+  a, f, n, o, t, v and l runs. Past net an earlier one of the same run, `--past-prob 0.2`, `MTG_FLOOR_OFF` as the arm had.
 
 ## Decision rule
 Nothing to decide here: every panic and every round that stood still goes to the engine-switch session with seed, nets and
