@@ -5,6 +5,7 @@
 //! `watch A B FIRST_DEAL GAMES`: A and B are net files or `floor` or `floor_random`;
 //! A sits at seat 0. Nets choose at temperature 1, as in training.
 
+use mtg_aky::act::Tgt;
 use mtg_aky::game::AkyGame;
 use mtg_aky::view::{Obj, Types, View, Zone};
 use rand08::rngs::SmallRng;
@@ -118,6 +119,14 @@ fn run() {
             println!("    hand {}", hand(&v));
             if !v.stack.is_empty() {
                 println!("    stack {}", v.stack.iter().map(|e| format!("{}:{}", e.controller, e.name.map_or("?", |n| n.text))).collect::<Vec<_>>().join(" < "));
+            }
+            let b = &v.beyond;
+            if b.asks.is_some() || !b.about.is_empty() || !b.next.is_empty() {
+                let of = |t: &Tgt| match t {
+                    Tgt::Player(p) => format!("seat {p}"),
+                    Tgt::Card(id) => v.obj(*id).map_or("?".into(), thing),
+                };
+                println!("    asks {} about [{}] next {:?}", b.asks.map_or("-", |n| n.text), b.about.iter().map(of).collect::<Vec<_>>().join(", "), b.next.iter().map(|n| n.text).collect::<Vec<_>>());
             }
             let picked = d.index_of(legal[pick]).expect("legal");
             for i in 0..d.ids.len() {
