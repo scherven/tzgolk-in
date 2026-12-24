@@ -3,9 +3,9 @@ id: 2026-12-23-mtg-reading-games
 title: Reading whole games on the combined Antikythera version, before the long run
 area: mtg
 kind: probe
-status: running
+status: done
 started: 2026-12-23 20:40
-ended: 
+ended: 2026-12-23 21:45
 machine: mac
 asked_by: user
 recorded: live
@@ -62,13 +62,14 @@ Three things a player at the table knows were missing from the net's inputs, eac
 three are mended on switch/see. Nothing else read or counted is worth a change before the long run. Not known: whether the net
 plays better for it, which only training shows. Checked so far: `tests/beyond.rs` against the engine's own state (150 games),
 60 games each of `check leaks` and `check replay`, and 600 bot games equal in every count to those without the change (switch/one).
+The player's whole test suite passes, those that need the card data included: 220 tests, 0 failed, 0 skipped.
 
 
 ## Next
 Attachments, the other keywords and a 13th creature need more inputs than there are free places: worth it only with the next change
 of the net's shape.
 
-The whole test suite on switch/see, then into the version for the long run together with the payment fix. In arenas on phase the
+switch/see (b6f5bc6) goes into the version for the long run together with the payment fix. In arenas on phase the
 net doesn't get these inputs, so its result against phase's AI there may come out a little too low.
 
 
