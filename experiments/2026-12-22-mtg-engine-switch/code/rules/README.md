@@ -81,5 +81,6 @@ From 4f5c94d on, a play whose end position held a `~new`, `~ward` or `~prowess` 
 
 - A trick in a play where cards were shuffled before the place of the trick isn't compared ("random, not compared"): the two engines drew different cards. No later stage starts from it.
 - A creature that is new this turn and an old one of the same name are two choices, not one (`canon` in `aky/src/main.rs`).
+- Two equal cards in a graveyard are two choices if a trigger on the stack names one of them (seed 4011, position 3: Valkyrie's Call and Soul-Shackled Zombie). Seeds before 4012 were run without this.
 - `known-sets.txt` has the faults of phase judged in seeds 4500 to 4615. Lines for Duskmourn and Kaldheim weren't read again after they were written, so they may hide faults of Antikythera.
 - `strict/main.rs` doesn't have these changes.

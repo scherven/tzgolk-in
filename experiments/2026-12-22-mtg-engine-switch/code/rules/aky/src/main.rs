@@ -192,7 +192,17 @@ fn canon(s: &GameState, c: &Choice) -> String {
             let by = s.stack.iter().filter(|o| s.obj(**o).is_some_and(|o| o.ability.is_some_and(|a| a.source == x))).count();
             // One that can't attack yet isn't the same either (which Clammy Prowler gets the counter).
             let new = if s.obj(x).is_some_and(|o| o.zone == Zone::Battlefield && !o.controlled_since_turn_start) && s.characteristics(x).is_some_and(|c| c.is_creature()) { " new" } else { "" };
-            format!("{}{new}{role} worn{worn:?}{}", text(s, x, true), if aimed > 0 { format!(" aimed{aimed} by{by}") } else { String::new() })
+            // Nor are two equal cards in a graveyard if a trigger that waits names one of them ("return that card").
+            let named = if s.obj(x).is_some_and(|o| o.zone == Zone::Graveyard) {
+                let now = |i: ObjId| i == x || s.lki.get(&i).and_then(|l| l.moved_to) == Some(x);
+                match s.stack.iter().filter(|o| s.obj(**o).and_then(|o| o.ability).is_some_and(|a| now(a.source) || a.trigger_obj.is_some_and(now))).count() {
+                    0 => String::new(),
+                    n => format!(" named{n}"),
+                }
+            } else {
+                String::new()
+            };
+            format!("{}{new}{role}{named} worn{worn:?}{}", text(s, x, true), if aimed > 0 { format!(" aimed{aimed} by{by}") } else { String::new() })
         });
         rest = &tail[(end + 1).min(tail.len())..];
     }
