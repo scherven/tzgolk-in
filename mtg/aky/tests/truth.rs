@@ -51,10 +51,17 @@ fn an_attack_is_forced_only_if_no_block_stops_it() {
     assert_eq!(attack(r#""Garruk's Companion""#, r#"{"name": "Runeclaw Bear", "tapped": true}, {"name": "Runeclaw Bear", "tapped": true}"#, 3), Some(Why::Lethal));
     // Elvish Archers 2/1 strike first and kill it.
     assert_eq!(attack(r#""Garruk's Companion""#, r#""Elvish Archers""#, 1), None);
+    // Stampeding Rhino 4/4 trample: two Archers kill it together before it strikes, two Mystics
+    // take 2.
+    assert_eq!(attack(r#""Stampeding Rhino""#, r#""Elvish Mystic", "Elvish Mystic""#, 2), Some(Why::Lethal));
+    assert_eq!(attack(r#""Stampeding Rhino""#, r#""Elvish Archers", "Elvish Archers""#, 2), None);
     // The Rebel has to attack, so nobody is asked about it: a Skirge that blocks it gains the 1
     // life that is missing.
     assert_eq!(attack(r#""Talas Warrior", "Frontline Rebel""#, r#""Runeclaw Bear""#, 2), Some(Why::Lethal));
     assert_eq!(attack(r#""Talas Warrior", "Frontline Rebel""#, r#""Vault Skirge""#, 2), None);
+    // The Bear that is asked about later may attack as well, and give the Skirge its life point.
+    assert_eq!(attack(r#""Talas Warrior", "Runeclaw Bear""#, r#""Runeclaw Bear""#, 2), Some(Why::Lethal));
+    assert_eq!(attack(r#""Talas Warrior", "Runeclaw Bear""#, r#""Vault Skirge""#, 2), None);
     // A second attacker nobody is left to block.
     assert_eq!(attack(r#""Garruk's Companion", "Craw Wurm", "Craw Wurm""#, r#""Runeclaw Bear""#, 6), Some(Why::Lethal));
 }
@@ -64,11 +71,14 @@ fn an_attack_is_forced_only_if_no_block_stops_it() {
 #[ignore = "needs MTG_FORMAT and the card data"]
 fn an_attack_into_a_fog_is_no_sure_win() {
     let with = |hand: &str, moves: &str| {
-        said(&format!(r#"{{"name": "fog", "sides": [{{"battlefield": ["Craw Wurm"]}}, {{"life": 6, "battlefield": ["Forest"], "hand": [{hand}]}}], "moves": [{moves}{{"pass_to": "DeclareAttackers"}}]}}"#))
+        said(&format!(r#"{{"name": "fog", "sides": [{{"battlefield": ["Craw Wurm"]}}, {{"life": 6, "battlefield": ["Forest", "Plains"], "hand": [{hand}]}}], "moves": [{moves}{{"pass_to": "DeclareAttackers"}}]}}"#))
     };
     assert_eq!(with("", "").0.map(|f| f.1), Some(Why::Lethal));
-    let (forced, _, advised) = with(r#""Fog""#, r#"{"pass_to": "BeginCombat"}, {"cast": "Fog"}, "resolve", "#);
-    assert_eq!((forced, advised.iter().map(|a| a.1).collect::<Vec<_>>()), (None, vec![Why::Lethal]));
+    // "You can't lose the game this turn" is a rule for a player, no replacement.
+    for card in ["Fog", "Angel's Grace"] {
+        let (forced, _, advised) = with(&format!("\"{card}\""), &format!(r#"{{"pass_to": "BeginCombat"}}, {{"cast": "{card}"}}, "resolve", "#));
+        assert_eq!((forced, advised.iter().map(|a| a.1).collect::<Vec<_>>()), (None, vec![Why::Lethal]), "{card}");
+    }
 }
 
 /// The numbers say that nothing helps against 6 damage of double strike and trample; but one
@@ -153,6 +163,7 @@ fn cards_that_ask_for_the_turn_are_known() {
         let words = spent::asks_of_the_past(&d.oracle_text);
         asking += usize::from(words > 0);
         if words > spent::compiled(r).count_ones() as usize {
+            assert_eq!(spent::asks_for(r) & spent::EVENTS, spent::EVENTS, "{}", d.name);
             unread.push(format!("{} {:x}: {}", d.name, spent::compiled(r), d.oracle_text.replace('\n', " / ")));
         }
     }
@@ -200,4 +211,47 @@ fn of_two_wins_the_shorter_is_played() {
     let swamps = vec!["\"Swamp\""; 8].join(", ");
     let (forced, ..) = said(&format!(r#"{{"name": "lantern", "sides": [{{"life": 3, "battlefield": ["Tergrid's Lantern", {swamps}]}}, {{"life": 2, "battlefield": ["Forest"]}}], "moves": [{{"activate": "Tergrid's Lantern"}}]}}"#));
     assert_eq!(forced, Some(("ChooseTarget: Player=1".to_string(), Why::Wins)));
+}
+
+/// What the look-ahead takes for a cost, one by one: mana, lands turned, a coin, events; and
+/// whom each is of use to, whether the card that asks is in play, in hand or still in the deck.
+#[test]
+#[ignore = "needs MTG_FORMAT and the card data"]
+fn what_is_left_behind_is_told() {
+    use antikythera_core::state::GameState;
+    use rand_chacha::rand_core::SeedableRng as _;
+    let read = |hand: &str, library: &str| {
+        let p: Position = serde_json::from_str(&format!(r#"{{"name": "left", "sides": [{{"battlefield": [{{"name": "Forest", "tapped": true}}, "Swamp"], "hand": [{hand}], "library": [{library}]}}, {{"battlefield": [{{"name": "Island", "tapped": true}}, "Plains"]}}]}}"#)).expect("JSON");
+        p
+    };
+    let l = read("", "").to_aky(None).expect("a position");
+    let was = l.engine.state();
+    let after = |change: &dyn Fn(&mut GameState)| {
+        let mut now = was.clone();
+        change(&mut now);
+        spent::traces(was, &now, 0)
+    };
+    let turn = |k: usize| after(&|s| { let id = s.battlefield[k]; let o = s.objects.get_mut(id).expect("a land"); o.tapped = !o.tapped });
+    assert_eq!(after(&|_| ()), 0);
+    // My tapped Forest is untapped, my Swamp tapped (a cost); theirs either way.
+    assert_eq!([0, 1, 2, 3].map(turn), [spent::MANA_MOVED, 0, spent::MANA_MOVED, spent::MANA_MOVED]);
+    assert_eq!(after(&|s| s.players[0].mana_pool.colorless += 1), spent::MANA_MOVED);
+    assert_eq!(after(&|s| s.players[1].mana_pool.colorless += 1), 0);
+    assert_eq!(after(&|s| s.mana_spent_this_turn[0] += 1), spent::MANA);
+    assert_eq!(after(&|s| s.rng = rand_chacha::ChaCha8Rng::seed_from_u64(97)), spent::CHANCE);
+
+    let of_use = |hand: &str, library: &str, spends: bool, left: spent::Traces| {
+        let p = read(&format!("{hand}, \"Swamp\""), library);
+        let mut g = AkyGame::from_layer(p.to_aky(None).expect("a position"), [&p.names(0), &p.names(1)], 1);
+        assert_eq!(g.to_move(), Some(0));
+        spent::of_use(&g.decision().view, spends, left)
+    };
+    let bear = r#""Runeclaw Bear""#;
+    assert!(of_use(bear, bear, false, spent::MANA_MOVED) && of_use(bear, bear, false, spent::CHANCE));
+    assert!(!of_use(bear, bear, true, spent::EVENTS | spent::MANA));
+    // "Whenever you expend 4", "if a permanent you controlled left the battlefield this turn",
+    // "return target creature card from your graveyard to your hand".
+    for (card, spends, left) in [(r#""Teapot Slinger""#, false, spent::MANA), (r#""Airdrop Aeronauts""#, false, spent::EVENTS), (r#""Raise Dead""#, true, 0)] {
+        assert_eq!([of_use(card, bear, spends, left), of_use(bear, card, spends, left), of_use(card, bear, false, 0)], [true, true, false], "{card}");
+    }
 }

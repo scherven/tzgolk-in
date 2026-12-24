@@ -13,7 +13,7 @@ use engine::types::player::PlayerId;
 use mtg_ai::floor::{self as phase, Effect, Outcome};
 use mtg_aky::act::Act;
 use mtg_aky::floor::against::both_floors;
-use mtg_aky::floor::{lookahead, rules, Trouble};
+use mtg_aky::floor::{doom, lookahead, rules, Trouble};
 use mtg_aky::layer::{Layer, Move, Status};
 use mtg_aky::support::Position;
 use mtg_aky::view::{Id, Types, View, Zone};
@@ -146,6 +146,18 @@ pub fn explained(b: &Pair, q: &Question, o: &Both, seen: &Seen, said: &str) -> O
             // Cast from the hand it would lie in the graveyard, which neither counts.
             if q.ours.obj(*id).is_some_and(|x| x.zone == Zone::Graveyard) {
                 return Some("a card cast from the graveyard is exiled, which phase counts as something seen".into());
+            }
+        }
+        if there.effect == Effect::Seen && here.effect == Effect::None {
+            // Consuming Aberration in a graveyard counts the card that went there.
+            let elsewhere = |c: &str| {
+                let id = c.strip_prefix(".objects.").and_then(|c| c.split_once('.')).and_then(|(id, _)| id.parse().ok());
+                let away = id.is_some_and(|id| !b.there.battlefield.contains(&ObjectId(id)));
+                away && [".power:", ".toughness:", ".layer_base_power:", ".layer_base_toughness:"].iter().any(|n| c.contains(n))
+            };
+            let all = changes(b, q, o);
+            if all.iter().all(|c| c.starts_with("at ") || elsewhere(c)) && all.iter().any(|c| elsewhere(c)) {
+                return Some("phase: the size of a card that isn't on the battlefield counts as changed".into());
             }
         }
         if there.effect == Effect::Hidden && here.effect == Effect::None {
@@ -573,6 +585,34 @@ fn short(v: &serde_json::Value) -> String {
     v.to_string().chars().take(90).collect()
 }
 
+/// Whether phase, with X chosen, still asks what to pay with.
+fn paid_later(b: &Pair, q: &Question, o: &Both) -> bool {
+    let mut b = Pair { p: b.p.clone(), there: b.there.clone(), here: b.here.clone() };
+    q.ours.ask.waiting == Waiting::ChooseXValue && b.play(o).is_ok() && b.question().is_err() && matches!(b.there.waiting_for, WaitingFor::ManaPayment { .. } | WaitingFor::PayCost { .. })
+}
+
+/// Whether what either calls a sure loss is one if chance is taken as it comes in the worlds
+/// looked at: then a card is drawn or a coin flipped on the way (ENGINE_SWITCH.md).
+fn lost_by_luck(b: &Pair, q: &Question, s: &mtg_aky::floor::against::Side) -> bool {
+    let mut t = Trouble::default();
+    let mut more = |k: u64, _: &mut Trouble| b.here.deal(q.me, 0xD00D ^ k).ok();
+    let dead = doom::lost(&b.here, &mut more, &q.ours, None, (4_000, true), &mut t);
+    if std::env::var("CHANGES").is_ok() {
+        println!("sure losses, chance as it comes: {dead:?} {t:?} {:?} {:?}", q.ours.options, q.options.iter().map(|o| &o.words).collect::<Vec<_>>());
+    }
+    // Of two options that both lose for certain, chance on the way of one leaves the other struck.
+    t == Trouble::default() && dead.len() == q.ours.options.len() && [&s.phase, &s.here].into_iter().flatten().filter_map(|x| x.strip_suffix(" struck loses_now")).all(|words| {
+        let act = q.options.iter().find(|o| o.words == words).map(|o| &o.act);
+        act.and_then(|act| q.ours.options.iter().position(|a| a == act)).is_some_and(|i| dead[i])
+    })
+}
+
+/// Whether the two verdicts are alike in what is certain.
+fn advice(s: &mtg_aky::floor::against::Side) -> bool {
+    let facts = |l: &[String]| l.iter().filter(|x| !x.contains(" leans ")).cloned().collect::<Vec<_>>();
+    facts(&s.phase) == facts(&s.here)
+}
+
 /// Both floors, each with everything of its own, at a question of both engines: what each
 /// bans, plays and advises must be the same but for the deliberate differences
 /// (`against::certain`). Where it isn't, the look-aheads of the options are compared: those
@@ -580,7 +620,7 @@ fn short(v: &serde_json::Value) -> String {
 pub fn whole(b: &Pair, q: &Question, at: &str, log: &str, count: &mut Count, differ: &mut Vec<String>) {
     let s = match both_floors(&b.p, &b.there, &b.here, true) {
         Ok(s) => s,
-        Err(e) => return *count.entry(format!("no two verdicts: {}", e.split(':').next().unwrap_or(""))).or_default() += 1,
+        Err(e) => return *count.entry(format!("no two verdicts: {}", e.split(':').take(2).collect::<Vec<_>>().join(":").chars().take(90).collect::<String>())).or_default() += 1,
     };
     *count.entry("questions".into()).or_default() += 1;
     let what = |x: &String| x.rsplitn(3, ' ').take(2).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" ");
@@ -599,16 +639,37 @@ pub fn whole(b: &Pair, q: &Question, at: &str, log: &str, count: &mut Count, dif
     let mut winners = 0;
     for o in &q.options {
         let seen = b.look(q, o);
+        if std::env::var("CHANGES").is_ok() {
+            println!("{at} {}: {:?}\n  phase {:?}\n  here  {:?}", o.words, seen.differs(), seen.there, seen.here);
+            println!("  {}\n  {}", apart(b, o).join("\n  "), changes(b, q, o).join("\n  "));
+        }
         winners += usize::from(seen.there.is_some_and(|o| o.wins) && seen.here.is_some_and(|o| o.wins));
         if !seen.differs().is_empty() {
             match explained(b, q, o, &seen, &format!("{log}; {}", o.words)) {
                 Some(why) => whys.push(why),
+                None if paid_later(b, q, o) => whys.push("what is given up as a cost is chosen after X on phase, before it here".into()),
+                // Then it is no fact for that one (`Outcome::complete`), and advice goes by what was
+                // read. phase also stops where it asks how to pay.
+                None if advice(&s) && [seen.there, seen.here].iter().flatten().any(|o| !o.complete) => whys.push("one of them, or both, didn't read all lines to their end".into()),
+                // Of an option on which the verdicts agree it is looked at in `random_boards_come_out_alike`.
+                None if !x.iter().chain(&y).any(|s| s.starts_with(&o.words)) => {}
                 None => open.push(format!("{}: {:?}\n    phase {:?}\n    here  {:?}", o.words, seen.differs(), seen.there, seen.here)),
             }
         }
     }
     if !q.single.is_empty() {
         whys.push("an option only one of them has".into());
+    }
+    if q.ours.declare.is_none() && kinds.iter().all(|k| k.ends_with(" struck loses_now")) && lost_by_luck(b, q, &s) {
+        whys.push("a card is drawn or a coin flipped on the way to a loss".into());
+    }
+    if advice(&s) && winners > 0 && kinds.iter().any(|k| k.ends_with(" leans wins_now")) {
+        whys.push("a win that hangs on hidden cards: each tries it in worlds of its own".into());
+    }
+    // Neither looks at such a question with more than twelve options, and phase has one more,
+    // to take the spell back.
+    if q.options.len() == 12 && s.phase.is_empty() && matches!(q.ours.ask.waiting, Waiting::ModeChoice | Waiting::AbilityModeChoice | Waiting::ChooseXValue) {
+        whys.push("too many options for phase, which counts taking it back as one".into());
     }
     // ENGINE_SWITCH.md: phase plays the first, we the shortest.
     if winners > 1 && x.iter().chain(&y).all(|s| s.ends_with(" wins_now")) {

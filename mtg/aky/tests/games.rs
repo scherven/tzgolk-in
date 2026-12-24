@@ -404,7 +404,7 @@ impl Game {
         match b.question() {
             Ok(Some(q)) => pair::whole(&b, &q, &format!("game {seed}"), &self.log.join("; "), &mut self.said, &mut self.differ),
             Ok(None) => {}
-            Err(e) => *self.said.entry(format!("no two verdicts: {}", e.split(':').next().unwrap_or(""))).or_default() += 1,
+            Err(e) => *self.said.entry(format!("no two verdicts: {}", e.split(':').take(2).collect::<Vec<_>>().join(":"))).or_default() += 1,
         }
     }
 
